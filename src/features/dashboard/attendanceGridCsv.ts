@@ -143,6 +143,8 @@ export function buildAttendanceGridCsv(
     { header: 'last_name', value: (row) => row.student.lastName },
     { header: 'grade', value: (row) => row.student.grade },
     { header: 'grade_label', value: (row) => gradeLabel(grades, row.student) },
+    // `male`, `female`, or blank when the people backend holds neither.
+    { header: 'gender', value: (row) => row.student.gender ?? '' },
     { header: 'source_system', value: (row) => studentSource(row.student).system },
     {
       header: 'source_read_at',

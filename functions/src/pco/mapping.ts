@@ -69,6 +69,8 @@ export { canonicalEmail, emailKey, sameAccount } from '../generated/emailKey.js'
 /* -------------------------------------------------------------------------- */
 
 export type StudentStatus = 'active' | 'inactive';
+/** Must match `Gender` in src/types. */
+export type Gender = 'male' | 'female';
 export type Role = 'viewer' | 'counselor' | 'core' | 'admin';
 
 /** Exactly the fields Planning Center owns on a student (PCO_MANAGED_STUDENT_FIELDS). */
@@ -91,6 +93,8 @@ export interface MappedStudent {
    * asks for more.
    */
   birthday: string | null;
+  /** `male`, `female`, or null when Planning Center holds neither. */
+  gender: Gender | null;
   status: StudentStatus;
   /** Denormalised search key; must match `buildSearchName` in src/types. */
   searchName: string;
@@ -382,6 +386,20 @@ export function normaliseStatus(person: PcoPerson): StudentStatus {
   return trimmed(attributes.status)?.toLowerCase() === 'inactive' ? 'inactive' : 'active';
 }
 
+/**
+ * A person's gender as Tally names it, or null.
+ *
+ * Planning Center sends `M` / `F`, and older accounts the whole word; read by
+ * first letter, case-blind, so both answer. Anything else — blank, or a value
+ * neither side defines — is null rather than a guess.
+ */
+export function genderOf(person: PcoPerson): Gender | null {
+  const initial = trimmed((person.attributes ?? {}).gender)?.charAt(0).toUpperCase();
+  if (initial === 'M') return 'male';
+  if (initial === 'F') return 'female';
+  return null;
+}
+
 export function mapPersonToStudent(person: PcoPerson, ctx: StudentMappingContext): MappedStudent {
   const attributes: PcoPersonAttributes = person.attributes ?? {};
 
@@ -397,6 +415,7 @@ export function mapPersonToStudent(person: PcoPerson, ctx: StudentMappingContext
     grade: clampGrade(grade).grade,
     allergies: trimmed(attributes.medical_notes),
     birthday: birthdayOf(person),
+    gender: genderOf(person),
     status: normaliseStatus(person),
     searchName: withPinyin(buildSearchName(firstName, lastName)),
     pcoPersonId: person.id,

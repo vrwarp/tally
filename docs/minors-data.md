@@ -2,7 +2,7 @@
 
 The ministry stores data about children, so the roster is deliberately thin. Tally holds:
 
-- first and last name, and grade,
+- first and last name, grade, and gender,
 - one contact for an adult in the family — name, phone, email,
 - allergies and a free-text notes line, both optional,
 - attendance: which gatherings a student was marked present at, and by whom,
@@ -20,7 +20,7 @@ kiosk's is: on a TTL'd registration record no client can read, until a core-team
 to a household upstream. Nothing about it reaches a student document, and no screen a counselor can
 open ever reads one back.
 
-Most of that list is not Tally's to hold. Names, grades, contact details and allergies live in
+Most of that list is not Tally's to hold. Names, grades, gender, contact details and allergies live in
 Planning Center and are read when needed; `students/{id}` holds only what Tally owns — notes, when
 they first turned up — plus the complete record for a quick-added visitor who does not exist
 upstream yet.
@@ -120,7 +120,7 @@ with the same names, until somebody settles it.
 The core team can download four files — the roster, one gathering's register, the follow-up lists,
 and an attendance grid. Every export is a statement about what leaves the app, so it belongs here.
 
-They carry names, grades, attendance and the Tally-owned annotations a screen already shows: the
+They carry names, grades, gender, attendance and the Tally-owned annotations a screen already shows: the
 allergy **flag**, the notes a counselor typed, which backend holds each student and when it was last
 read. They deliberately do **not** carry a parent's name, phone or email, the allergy note itself, or
 a birthday.
@@ -133,6 +133,12 @@ phone numbers on somebody's laptop, permanently and outside anything this app ca
 clipboard, which is the weaker case. What the follow-up files carry instead is
 `contact_on_file`, a three-state column where blank means *nobody has looked* — the same
 distinction the badges draw on screen.
+
+Gender is in, as a `gender` column beside the grade in all four files, because the jobs these files
+exist for — cabins for the retreat, the small-group sheet — are split that way. It is read through
+from the people backend on the roster read, the same way the grade is, and never written to a
+Tally document. The column holds `male`, `female`, or a blank when the backend holds neither
+(Attendees' `UNSPECIFIED` reads as blank); Tally does not guess.
 
 The birthday is out for a second reason on top of the first: Tally stores `MM-DD` precisely because
 the year is the identifying half, and a birthday column in a spreadsheet invites an age column

@@ -7,6 +7,7 @@ import {
   emailKey,
   extractAdultContact,
   fullBirthdayOf,
+  genderOf,
   hasContactDetails,
   isYouth,
   mapPersonToStudent,
@@ -285,6 +286,29 @@ describe('mapPersonToStudent', () => {
 /* -------------------------------------------------------------------------- */
 /* Names, both directions                                                      */
 /* -------------------------------------------------------------------------- */
+
+describe('genderOf', () => {
+  it('reads Planning Center\'s single letter', () => {
+    expect(genderOf(person('1', { gender: 'M' }))).toBe('male');
+    expect(genderOf(person('1', { gender: 'F' }))).toBe('female');
+  });
+
+  it('reads the whole word too, in any case', () => {
+    expect(genderOf(person('1', { gender: 'Male' }))).toBe('male');
+    expect(genderOf(person('1', { gender: ' female ' }))).toBe('female');
+  });
+
+  it('is null for nothing on file, or anything it cannot name', () => {
+    expect(genderOf(person('1', {}))).toBeNull();
+    expect(genderOf(person('1', { gender: null }))).toBeNull();
+    expect(genderOf(person('1', { gender: '' }))).toBeNull();
+    expect(genderOf(person('1', { gender: 'X' }))).toBeNull();
+  });
+
+  it('is carried onto the mapped student', () => {
+    expect(mapPersonToStudent(person('1', { gender: 'F', grade: 8 }), RANGE).gender).toBe('female');
+  });
+});
 
 describe('displayFirstName', () => {
   it('composes the two halves the way Planning Center does', () => {

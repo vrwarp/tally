@@ -125,7 +125,7 @@ function rosterSignature(students: readonly Student[]): string {
     students
       .map(
         (s) =>
-          `${s.id}|${s.firstName}|${s.lastName}|${s.grade}|${s.status}|${s.profileComplete}|${s.hasAllergies}|${s.birthday}`,
+          `${s.id}|${s.firstName}|${s.lastName}|${s.grade}|${s.status}|${s.profileComplete}|${s.hasAllergies}|${s.birthday}|${s.gender}`,
       )
       .join(ROW_SEPARATOR)
   );

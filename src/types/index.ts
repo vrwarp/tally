@@ -422,6 +422,8 @@ export interface Student
    * Planning Center holds no birthdate. Never the year — see `PcoRosterPerson`.
    */
   birthday: string | null;
+  /** What the people backend has on file, or null when it holds nothing. See `PcoRosterPerson`. */
+  gender: Gender | null;
 }
 
 /**
@@ -1544,7 +1546,20 @@ export interface PcoRosterPerson {
    * roster. Null means Planning Center has no birthdate on file.
    */
   birthday: string | null;
+  /**
+   * The gender the people backend holds — read through, never stored in a
+   * Tally document. Carried so the roster's spreadsheet exports can split a
+   * group the way a retreat's cabins and a small-group sheet are split.
+   *
+   * Null when the backend holds nothing, or something other than male or
+   * female (Attendees' `UNSPECIFIED`). Optional on the wire: a server, or a
+   * roster cache, from before this field reads as null.
+   */
+  gender?: Gender | null;
 }
+
+/** The two values both people backends can express. */
+export type Gender = 'male' | 'female';
 
 /**
  * Somebody Planning Center knows, offered as a candidate for the roster.

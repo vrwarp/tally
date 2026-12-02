@@ -75,6 +75,7 @@ const CHANGES: Record<ScalarField, Partial<Student>> = {
   profileComplete: { profileComplete: false },
   hasAllergies: { hasAllergies: true },
   birthday: { birthday: '12-14' },
+  gender: { gender: 'female' },
   createdBy: { createdBy: 'uid-miriam' },
   updatedBy: { updatedBy: 'uid-miriam' },
 };

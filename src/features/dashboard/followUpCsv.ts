@@ -73,6 +73,8 @@ function studentColumns<T>(
     { header: 'last_name', value: (row) => of(row).lastName },
     { header: 'grade', value: (row) => of(row).grade },
     { header: 'grade_label', value: (row) => gradeLabel(grades, of(row)) },
+    // `male`, `female`, or blank when the people backend holds neither.
+    { header: 'gender', value: (row) => of(row).gender ?? '' },
     {
       header: 'contact_on_file',
       value: (row) => {

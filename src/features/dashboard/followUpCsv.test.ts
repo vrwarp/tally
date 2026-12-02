@@ -86,6 +86,13 @@ describe('the three columns that stay empty', () => {
   it.each([
     ['mia', buildMiaCsv(grades, MIA, NO_EXPORT_CONTEXT)],
     ['new visitors', buildNewVisitorCsv(grades, VISITORS, NO_EXPORT_CONTEXT)],
+  ])('%s carries gender beside the grade', (_name, csv) => {
+    expect(headers(csv).indexOf('gender')).toBe(headers(csv).indexOf('grade_label') + 1);
+  });
+
+  it.each([
+    ['mia', buildMiaCsv(grades, MIA, NO_EXPORT_CONTEXT)],
+    ['new visitors', buildNewVisitorCsv(grades, VISITORS, NO_EXPORT_CONTEXT)],
   ])('%s holds no parent contact details', (_name, csv) => {
     // Even here, where the point is phoning families. The badge answer is on
     // the row; the numbers are not, and never leave the app in bulk.

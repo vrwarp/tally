@@ -68,6 +68,7 @@ const COMPARED = [
   'profileComplete',
   'hasAllergies',
   'birthday',
+  'gender',
   'createdBy',
   'updatedBy',
 ] as const satisfies readonly (keyof Student)[];

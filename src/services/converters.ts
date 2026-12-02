@@ -208,6 +208,8 @@ export function toStudent(snapshot: DocumentSnapshot<DocumentData>): Student {
     // Planning Center's, like the two above it. A quick-added visitor genuinely
     // has no birthday on file until their push lands and the roster answers.
     birthday: null,
+    // The backend's too, and never written to the document — see `PcoRosterPerson`.
+    gender: null,
     searchName: str(data.searchName) || buildSearchName(firstName, lastName),
     firstAttendedAt: toDateOrNull(data.firstAttendedAt),
     lastAttendedAt: toDateOrNull(data.lastAttendedAt),
@@ -546,6 +548,9 @@ export function fromRosterPerson(person: PcoRosterPerson, now: Date): Student {
     // build that predates this field comes back without it, and `undefined`
     // would reach the badge as "not missing" and quietly say nothing.
     birthday: person.birthday ?? null,
+    // The same `?? null`, for the same reason: an older server, or a parked
+    // roster, has no gender field at all.
+    gender: person.gender ?? null,
     searchName: person.searchName,
     firstAttendedAt: null,
     lastAttendedAt: null,

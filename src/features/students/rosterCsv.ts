@@ -59,6 +59,8 @@ function columns(grades: GradeStrings, context: RosterCsvContext): CsvColumn<Stu
     // …and the label beside it, because `gradeName` answers `K` for 0 and
     // `Pre-K` for -1, and a spreadsheet cannot sort those back into place.
     { header: 'grade_label', value: (student) => gradeLabel(grades, student) },
+    // `male`, `female`, or blank when the people backend holds neither.
+    { header: 'gender', value: (student) => student.gender ?? '' },
     { header: 'status', value: (student) => student.status },
     { header: 'is_visitor', value: (student) => student.isVisitor },
     { header: 'first_attended', value: (student) => isoDate(student.firstAttendedAt) },

@@ -114,6 +114,18 @@ describe('buildRegisterCsv — conditional columns', () => {
   it('never names its first column ID', () => {
     expect(registerCsvHeaders(grades, context())[0]).toBe('student_id');
   });
+
+  it('carries gender beside the grade, blank when the backend holds none', () => {
+    const headers = registerCsvHeaders(grades, context());
+    expect(headers.indexOf('gender')).toBe(headers.indexOf('grade_label') + 1);
+    const rows = [
+      { studentId: 'pco_1', student: { ...AMARA, gender: 'female' as const }, attendance: null, rsvp: null },
+      { studentId: 'a32_2', student: BEN, attendance: null, rsvp: null },
+    ];
+    const csv = buildRegisterCsv(grades, rows, context());
+    expect(cells(csv, 0).gender).toBe('female');
+    expect(cells(csv, 1).gender).toBe('');
+  });
 });
 
 describe('buildRegisterCsv — who recorded it', () => {

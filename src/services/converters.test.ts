@@ -330,6 +330,12 @@ describe('fromRosterPerson', () => {
 
     expect(fromRosterPerson(older as PcoRosterPerson, NOW).birthday).toBeNull();
   });
+
+  it('carries gender through, and reads a missing one as none', () => {
+    expect(fromRosterPerson(person({ gender: 'male' }), NOW).gender).toBe('male');
+    // An older server, or a roster parked before the field existed.
+    expect(fromRosterPerson(person(), NOW).gender).toBeNull();
+  });
 });
 
 /* -------------------------------------------------------------------------- */

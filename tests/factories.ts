@@ -52,6 +52,7 @@ export function makeStudent(overrides: Partial<Student> = {}): Student {
     profileComplete: pick(overrides, 'profileComplete', true),
     hasAllergies: pick(overrides, 'hasAllergies', false),
     birthday: pick(overrides, 'birthday', '03-14'),
+    gender: pick(overrides, 'gender', null),
     ...(overrides.upstreamBackend === undefined
       ? {}
       : { upstreamBackend: overrides.upstreamBackend }),
