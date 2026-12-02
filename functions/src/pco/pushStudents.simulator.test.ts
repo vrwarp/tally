@@ -120,6 +120,22 @@ describe('pushStudent against the simulator', () => {
       expect(stored.upstreamPushPending).toBe(false);
     });
 
+    it('sends a gender a leader set, as Planning Center\'s own letter', async () => {
+      h.db.seed('students/s1', tallyOnlyStudent({ gender: 'male' }));
+
+      const result = await push('s1', 'create');
+
+      expect(h.store.personById(result.pcoPersonId!)?.gender).toBe('M');
+    });
+
+    it('sends no gender when none was set', async () => {
+      h.db.seed('students/s1', tallyOnlyStudent());
+
+      const result = await push('s1', 'create');
+
+      expect(h.store.personById(result.pcoPersonId!)?.gender ?? null).toBeNull();
+    });
+
     it('sends allergies through as medical notes', async () => {
       h.db.seed('students/s1', tallyOnlyStudent({ allergies: 'Bee stings — carries an EpiPen' }));
 

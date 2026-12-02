@@ -87,6 +87,21 @@ describe('pushStudent', () => {
     expect(doc.pcoPersonId).toBeUndefined();
   });
 
+  it('creates the person with the gender a leader set, and UNSPECIFIED otherwise', async () => {
+    db.seed('students/visitor-g', {
+      firstName: 'Lani', lastName: 'Kahale', grade: 6, gender: 'female', status: 'active', upstreamPushPending: true,
+    });
+    db.seed('students/visitor-n', {
+      firstName: 'Ikaika', lastName: 'Kahale', grade: 4, status: 'active', upstreamPushPending: true,
+    });
+
+    const withGender = await pushStudent({ db, client, config, cache, studentId: 'visitor-g' });
+    const without = await pushStudent({ db, client, config, cache, studentId: 'visitor-n' });
+
+    expect(store.attendees.get(withGender.pcoPersonId!)!.gender).toBe('FEMALE');
+    expect(store.attendees.get(without.pcoPersonId!)!.gender).toBe('UNSPECIFIED');
+  });
+
   /**
    * A nursery child, who has no grade to type at quick-add.
    *
@@ -259,6 +274,21 @@ describe('pushStudent', () => {
 });
 
 describe('updateStudentProfile', () => {
+  it('writes a gender as Attendees names it', async () => {
+    const wei = idOf('Wei');
+    db.seed(`students/a32_${wei}`, { status: 'active' });
+    const wanted = store.attendees.get(wei)!.gender === 'MALE' ? 'female' : 'male';
+
+    const result = await updateStudentProfile({
+      db, client, config, cache, studentId: `a32_${wei}`, gender: wanted,
+    });
+
+    expect(result.status).toBe('updated');
+    expect(result.wrote).toEqual(['gender']);
+    expect(result.person?.gender).toBe(wanted);
+    expect(store.attendees.get(wei)!.gender).toBe(wanted.toUpperCase());
+  });
+
   it('saves the changed fields and answers with the finished roster row', async () => {
     const wei = idOf('Wei');
     db.seed(`students/a32_${wei}`, { status: 'active' });

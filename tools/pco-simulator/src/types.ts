@@ -19,6 +19,8 @@ export interface SimPerson {
   /** Free text in the real API: "Male", "F", "female", "" have all been seen. */
   birthdate: string | null;
   child: boolean;
+  /** "M" / "F" in the real API (older accounts: the whole word), or null. Optional so fixtures need not say. */
+  gender?: string | null;
   medical_notes: string | null;
   status: 'active' | 'inactive';
   inactivated_at: string | null;

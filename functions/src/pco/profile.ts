@@ -30,7 +30,7 @@
  */
 import { ABSOLUTE_MAX_GRADE, ABSOLUTE_MIN_GRADE, type PcoConfig } from '../config.js';
 import type { PcoClient } from './client.js';
-import { UNKNOWN_BIRTH_YEAR } from './mapping.js';
+import { genderOf, UNKNOWN_BIRTH_YEAR, type Gender } from './mapping.js';
 import { rosterPersonFrom, type RosterPerson } from './roster.js';
 import { readThroughMerges, resolveStudentPerson } from './studentPerson.js';
 import type { PcoPerson, PcoPersonAttributes } from './types.js';
@@ -120,6 +120,12 @@ export interface StudentProfilePatch {
   nickname?: string | null;
   lastName?: string;
   grade?: number;
+  /**
+   * `male` or `female`. No `null`, for the reason the grade has none: the
+   * editor only offers a blank for somebody with nothing on file, so a blank
+   * means "not part of this edit", never "clear it".
+   */
+  gender?: Gender;
   allergies?: string | null;
   /**
    * `MM-DD`, or `YYYY-MM-DD` when the year is being set too.
@@ -351,6 +357,10 @@ function changedAttributes(
   if (patch.grade !== undefined && patch.grade !== held.grade) {
     attributes.grade = patch.grade;
   }
+  if (patch.gender !== undefined && patch.gender !== genderOf(person)) {
+    // Planning Center's own single letter, which is what its UI writes.
+    attributes.gender = patch.gender === 'male' ? 'M' : 'F';
+  }
   if (patch.allergies !== undefined && trimmed(patch.allergies) !== trimmed(held.medical_notes)) {
     attributes.medical_notes = trimmed(patch.allergies) ?? '';
   }
@@ -364,6 +374,7 @@ const FIELD_LABELS: Record<string, string> = {
   last_name: 'last name',
   nickname: 'nickname',
   grade: 'grade',
+  gender: 'gender',
   medical_notes: 'allergies',
   birthdate: 'birthday',
 };
@@ -413,6 +424,9 @@ export async function updateStudentProfile(
       const floor = NAMED_GRADES[ABSOLUTE_MIN_GRADE] ?? String(ABSOLUTE_MIN_GRADE);
       return result('invalid', `Grade has to be between ${floor} and ${ABSOLUTE_MAX_GRADE}.`);
     }
+  }
+  if (options.gender !== undefined && options.gender !== 'male' && options.gender !== 'female') {
+    return result('invalid', 'Gender has to be male or female.');
   }
   /*
    * The shape of the date now; the year it resolves to only once the person has

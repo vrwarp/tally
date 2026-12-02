@@ -120,6 +120,8 @@ function columns(grades: GradeStrings, context: RegisterCsvContext): CsvColumn<R
     { header: 'last_name', value: (row) => row.student?.lastName ?? '' },
     { header: 'grade', value: (row) => row.student?.grade ?? null },
     { header: 'grade_label', value: (row) => (row.student ? gradeLabel(grades, row.student) : '') },
+    // `male`, `female`, or blank when the people backend holds neither.
+    { header: 'gender', value: (row) => row.student?.gender ?? '' },
     { header: 'event_id', value: () => event.id },
     { header: 'event_title', value: () => event.title },
     { header: 'event_date', value: () => isoDate(event.startAt) },

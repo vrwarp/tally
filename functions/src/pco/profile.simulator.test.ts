@@ -118,6 +118,26 @@ describe('updateStudentProfile against the simulator', () => {
       });
     });
 
+    it('sets a gender as Planning Center\'s own letter, and leaves a matching one alone', async () => {
+      h.db.seed(`students/pco_${FIXTURE_IDS.amara}`, annotation());
+
+      const first = await save(`pco_${FIXTURE_IDS.amara}`, { gender: 'female' });
+      expect(first.wrote).toEqual(['gender']);
+      expect(first.message).toMatch(/gender/);
+      expect(h.store.personById(FIXTURE_IDS.amara)?.gender).toBe('F');
+      expect(first.person?.gender).toBe('female');
+
+      const again = await save(`pco_${FIXTURE_IDS.amara}`, { gender: 'female' });
+      expect(again.status).toBe('unchanged');
+    });
+
+    it('refuses a gender it cannot name', async () => {
+      h.db.seed(`students/pco_${FIXTURE_IDS.amara}`, annotation());
+
+      const result = await save(`pco_${FIXTURE_IDS.amara}`, { gender: 'x' as never });
+      expect(result.status).toBe('invalid');
+    });
+
     it('moves a student up a grade', async () => {
       h.db.seed(`students/pco_${FIXTURE_IDS.amara}`, annotation());
 

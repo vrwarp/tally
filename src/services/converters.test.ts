@@ -71,6 +71,12 @@ describe('toDate / toDateOrNull', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('toStudent', () => {
+  it('reads a stored gender, and anything unrecognised as none', () => {
+    expect(toStudent(fakeSnapshot({ data: { gender: 'male' } })).gender).toBe('male');
+    expect(toStudent(fakeSnapshot({ data: { gender: 'X' } })).gender).toBeNull();
+    expect(toStudent(fakeSnapshot({ data: {} })).gender).toBeNull();
+  });
+
   it('never claims a profile is complete', () => {
     // Only Planning Center knows whether a parent can be reached, and a Tally
     // document is not Planning Center. A leftover `profileComplete: true` from
@@ -329,6 +335,12 @@ describe('fromRosterPerson', () => {
     const { birthday: _dropped, ...older } = person();
 
     expect(fromRosterPerson(older as PcoRosterPerson, NOW).birthday).toBeNull();
+  });
+
+  it('carries gender through, and reads a missing one as none', () => {
+    expect(fromRosterPerson(person({ gender: 'male' }), NOW).gender).toBe('male');
+    // An older server, or a roster parked before the field existed.
+    expect(fromRosterPerson(person(), NOW).gender).toBeNull();
   });
 });
 

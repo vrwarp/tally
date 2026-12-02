@@ -10196,6 +10196,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "SyncStrip.fieldGender": {
+    "source": "gender",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "SyncStrip.fieldAllergies": {
     "source": "allergies",
     "es-MX": "machine",
@@ -12106,6 +12112,36 @@
     "source": "{backend} holds no grade for them. Choosing one adds it there.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
+    "zh-Hant": "machine"
+  },
+  "StudentEditor.gender": {
+    "source": "Gender",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentEditor.genderMale": {
+    "source": "Male",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentEditor.genderFemale": {
+    "source": "Female",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentEditor.genderNotSet": {
+    "source": "Not set",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentEditor.genderAddsThere": {
+    "source": "{backend} holds no gender for them. Choosing one adds it there.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "StudentEditor.allergies": {

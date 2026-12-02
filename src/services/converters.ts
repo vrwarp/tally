@@ -30,6 +30,7 @@ import {
   type AttendanceRecord,
   type LaterEntry,
   type EventSeries,
+  type Gender,
   type Grade,
   type PcoRosterPerson,
   type RecurrenceFrequency,
@@ -121,6 +122,10 @@ function numOrNull(value: unknown): number | null {
  * the range Tally understands came back as a confident lie rather than an
  * absence.
  */
+function gender(value: unknown): Gender | null {
+  return value === 'male' || value === 'female' ? value : null;
+}
+
 function grade(value: unknown): Grade | null {
   return isGrade(value) ? value : null;
 }
@@ -161,6 +166,8 @@ export function toStudent(snapshot: DocumentSnapshot<DocumentData>): Student {
     // against somebody the backend has no grade for, which `updateStudent`
     // deliberately declines to invent one for.
     grade: grade(data.grade),
+    // Held only for a student Tally created — see `StudentDoc.gender`.
+    gender: gender(data.gender),
     notes: strOrNull(data.notes),
     status: data.status === 'inactive' ? 'inactive' : 'active',
     isVisitor: bool(data.isVisitor),
@@ -546,6 +553,9 @@ export function fromRosterPerson(person: PcoRosterPerson, now: Date): Student {
     // build that predates this field comes back without it, and `undefined`
     // would reach the badge as "not missing" and quietly say nothing.
     birthday: person.birthday ?? null,
+    // The same `?? null`, for the same reason: an older server, or a parked
+    // roster, has no gender field at all.
+    gender: person.gender ?? null,
     searchName: person.searchName,
     firstAttendedAt: null,
     lastAttendedAt: null,

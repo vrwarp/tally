@@ -159,6 +159,7 @@ function student(
     profileComplete: true,
     hasAllergies: false,
     birthday: null,
+    gender: null,
     searchName: buildSearchName(firstName, lastName),
     firstAttendedAt: new Date('2023-09-10T09:30:00'),
     lastAttendedAt,

@@ -19,7 +19,7 @@ import {
 import { withPinyin } from '../names/pinyin.js';
 import type { GradeScale } from './grades.js';
 import { studentIdFor } from '../generated/backendIds.js';
-import type { AdultContact } from '../pco/mapping.js';
+import type { AdultContact, Gender } from '../pco/mapping.js';
 import type { RosterPerson } from '../pco/roster.js';
 import {
   A32_FAMILY_CATEGORY,
@@ -126,6 +126,14 @@ export function allergiesOf(attendee: A32Attendee): string | null {
   return trimmed(attendee.infos?.fixed?.food_pref);
 }
 
+/** Attendees' `MALE` / `FEMALE`; its `UNSPECIFIED`, or anything else, is null. */
+export function genderOf(attendee: Pick<A32Attendee, 'gender'>): Gender | null {
+  const raw = trimmed(attendee.gender)?.toUpperCase();
+  if (raw === 'MALE') return 'male';
+  if (raw === 'FEMALE') return 'female';
+  return null;
+}
+
 /** A dead person is the one "inactive" Attendees can express. */
 export function statusOf(attendee: A32Attendee): 'active' | 'inactive' {
   return trimmed(attendee.deathday) !== null ? 'inactive' : 'active';
@@ -154,6 +162,7 @@ export function mapAttendeeToRosterPerson(attendee: A32Attendee, scale: GradeSca
     profileComplete: null,
     hasAllergies: allergiesOf(attendee) !== null,
     birthday: birthdayOf(attendee),
+    gender: genderOf(attendee),
   };
 }
 

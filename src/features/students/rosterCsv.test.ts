@@ -64,6 +64,18 @@ describe('buildRosterCsv — grade', () => {
   });
 });
 
+describe('buildRosterCsv — gender', () => {
+  it('carries what the backend holds, and a blank when it holds nothing', () => {
+    const csv = buildRosterCsv(
+      grades,
+      [makeStudent({ id: 'pco_1', gender: 'female' }), makeStudent({ id: 'pco_2', gender: null })],
+      NO_CONTEXT,
+    );
+    expect(cell(csv, 0, 'gender')).toBe('female');
+    expect(cell(csv, 1, 'gender')).toBe('');
+  });
+});
+
 describe('buildRosterCsv — the three-state contact column', () => {
   function contact(student: Student, reachable = new Map<string, boolean>()): string {
     return cell(buildRosterCsv(grades, [student], { ...NO_CONTEXT, reachable }), 0, 'contact_on_file');

@@ -529,6 +529,7 @@ export function formerStudent(
     profileComplete: null,
     hasAllergies: false,
     birthday: null,
+    gender: null,
     searchName: '',
     firstAttendedAt: null,
     lastAttendedAt: null,

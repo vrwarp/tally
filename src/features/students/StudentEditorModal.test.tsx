@@ -647,6 +647,84 @@ describe('parent contact', () => {
   });
 });
 
+describe('gender', () => {
+  const patchOf = () => (enqueueUpstreamEdit.mock.calls[0]?.[0] as { patch: Record<string, unknown>; baseline: Record<string, unknown> });
+
+  it('opens on nothing selected when nobody holds one', () => {
+    personDetails.current = details();
+    open(linked({ gender: null }));
+
+    expect(screen.getByLabelText(/Gender/)).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Not set' })).toBeInTheDocument();
+  });
+
+  it('carries no gender upstream when nobody picked one', async () => {
+    personDetails.current = details();
+    open(linked({ gender: null }));
+
+    await userEvent.selectOptions(screen.getByLabelText(/Grade/), '8');
+    await save();
+
+    await waitFor(() => expect(enqueueUpstreamEdit).toHaveBeenCalled());
+    expect(patchOf().patch).not.toHaveProperty('gender');
+  });
+
+  it('queues a gender a leader picks, under full write-back', async () => {
+    personDetails.current = details();
+    open(linked({ gender: null }));
+
+    await userEvent.selectOptions(screen.getByLabelText(/Gender/), 'female');
+    await save();
+
+    await waitFor(() => expect(enqueueUpstreamEdit).toHaveBeenCalled());
+    expect(patchOf().patch).toMatchObject({ gender: 'female' });
+    expect(patchOf().baseline).not.toHaveProperty('gender');
+  });
+
+  it('records what it replaced when correcting one on file, and offers no blank', async () => {
+    personDetails.current = details();
+    open(linked({ gender: 'male' }));
+
+    expect(screen.queryByRole('option', { name: 'Not set' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(/Gender/), 'female');
+    await save();
+
+    await waitFor(() => expect(enqueueUpstreamEdit).toHaveBeenCalled());
+    expect(patchOf().patch).toMatchObject({ gender: 'female' });
+    expect(patchOf().baseline).toMatchObject({ gender: 'male' });
+  });
+
+  it('is read-only for a linked student when write-back is off', () => {
+    personDetails.current = details({ profileWritable: false, contactWritable: false });
+    open(linked({ gender: 'male' }));
+
+    expect(screen.getByLabelText(/Gender/)).toBeDisabled();
+  });
+
+  it('is stored on the document for a visitor Tally holds alone', async () => {
+    open(makeStudent({ id: 'tally-1', pcoPersonId: null, firstName: 'Nia', lastName: 'Fontaine', gender: null }));
+
+    await userEvent.selectOptions(screen.getByLabelText(/Gender/), 'female');
+    await save();
+
+    await waitFor(() => expect(updateStudent).toHaveBeenCalled());
+    expect(enqueueUpstreamEdit).not.toHaveBeenCalled();
+    expect(updateStudent.mock.calls[0]?.[1]).toMatchObject({ gender: 'female' });
+  });
+
+  it('is sent with a new student', async () => {
+    open(null);
+
+    await userEvent.type(screen.getByLabelText(/First name/), 'Ada');
+    await userEvent.type(screen.getByLabelText(/Last name/), 'Okoro');
+    await userEvent.selectOptions(screen.getByLabelText(/Gender/), 'male');
+    await userEvent.click(screen.getByRole('button', { name: 'Add student' }));
+
+    await waitFor(() => expect(createStudent).toHaveBeenCalled());
+    expect(createStudent.mock.calls[0]?.[0]).toMatchObject({ gender: 'male' });
+  });
+});
+
 describe('a visitor Tally created', () => {
   it('is edited in Tally, because Planning Center has never heard of them', async () => {
     open(makeStudent({ id: 'tally-1', pcoPersonId: null, firstName: 'Nia', lastName: 'Fontaine' }));

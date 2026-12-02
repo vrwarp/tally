@@ -86,6 +86,8 @@ export type PcoPersonAttributes = {
   grade?: number | null;
   graduation_year?: number | null;
   birthdate?: string | null;
+  /** "M" / "F" (older accounts: "Male" / "Female"), or null. */
+  gender?: string | null;
   child?: boolean | null;
   medical_notes?: string | null;
   membership?: string | null;

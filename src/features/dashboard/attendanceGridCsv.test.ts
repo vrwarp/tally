@@ -143,6 +143,10 @@ describe('buildAttendanceGridCsv', () => {
     expect(rows[0]![0]).toBe('student_id');
   });
 
+  it('carries gender beside the grade', () => {
+    expect(rows[0]!.indexOf('gender')).toBe(rows[0]!.indexOf('grade_label') + 1);
+  });
+
   it('writes cells as bare numbers, so a column sums', () => {
     const dateIndex = rows[0]!.indexOf('2026-05-01');
     expect(rows[1]![dateIndex]).toBe('1');

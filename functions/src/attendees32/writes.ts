@@ -46,6 +46,7 @@ import {
   allPhonesOf,
   allergiesOf,
   birthdayPatch,
+  genderOf,
   contactsOf,
   displayFirstNameOf,
   freeContactSlot,
@@ -200,6 +201,8 @@ export async function pushStudent(
   const firstName = readString(data, 'firstName');
   const lastName = readString(data, 'lastName');
   const grade = readGrade(data);
+  // What a leader set on a student Tally holds alone; `UNSPECIFIED` otherwise.
+  const gender = data.gender === 'male' ? 'MALE' : data.gender === 'female' ? 'FEMALE' : 'UNSPECIFIED';
   if (!firstName || !lastName) {
     return { status: 'skipped', pcoPersonId: personId, message: 'Student is missing a name.' };
   }
@@ -350,7 +353,7 @@ export async function pushStudent(
     {
       first_name: splitFirstName(firstName).firstName,
       last_name: lastName,
-      gender: 'UNSPECIFIED',
+      gender,
       division: Number.parseInt(config.divisionId, 10),
       // Omitted rather than sent as a zero: a grade nobody supplied is a claim
       // about a real child, and it is the church's database that keeps it.
@@ -533,6 +536,9 @@ export async function updateStudentProfile(
   if (options.firstName !== undefined && !options.firstName.trim()) {
     return { status: 'invalid', wrote: [], message: 'A first name is required.', person: null, before: null };
   }
+  if (options.gender !== undefined && options.gender !== 'male' && options.gender !== 'female') {
+    return { status: 'invalid', wrote: [], message: 'Gender has to be male or female.', person: null, before: null };
+  }
   if (options.lastName !== undefined && !options.lastName.trim()) {
     return { status: 'invalid', wrote: [], message: 'A last name is required.', person: null, before: null };
   }
@@ -643,6 +649,10 @@ export async function updateStudentProfile(
     infos = { ...infos, fixed: { ...(infos.fixed ?? {}), grade: index } };
     infosChanged = true;
     wrote.push('grade');
+  }
+  if (options.gender !== undefined && genderOf(attendee) !== options.gender) {
+    patch.gender = options.gender === 'male' ? 'MALE' : 'FEMALE';
+    wrote.push('gender');
   }
   if (options.allergies !== undefined) {
     const wanted = trimmed(options.allergies);

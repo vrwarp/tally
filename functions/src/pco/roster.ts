@@ -33,6 +33,7 @@ import {
   pcoGrade,
   type IncludedIndex,
   type AdultContact,
+  type Gender,
 } from './mapping.js';
 import {
   PCO_TYPES,
@@ -107,6 +108,11 @@ export interface RosterPerson {
    * is a day of the year and not a date of birth.
    */
   birthday: string | null;
+  /**
+   * `male`, `female`, or null when the backend holds neither. Read through for
+   * the roster's spreadsheet exports; never written to a Tally document.
+   */
+  gender: Gender | null;
 }
 
 /** The sensitive fields, fetched only when a screen actually shows them. */
@@ -298,6 +304,7 @@ export function rosterPersonFrom(
     profileComplete: null,
     hasAllergies: mapped.allergies !== null && mapped.allergies.length > 0,
     birthday: mapped.birthday,
+    gender: mapped.gender,
   };
 }
 

@@ -125,6 +125,8 @@ export function mergeRoster(
          * to fall out of sync.
          */
         grade: target.grade ?? document.grade,
+        // The same rule: what was typed at Tally beats nothing upstream.
+        gender: target.gender ?? document.gender,
         // Everything the backend has no opinion about, exactly as in the
         // annotation merge below.
         notes: document.notes,

@@ -370,6 +370,7 @@ export class SimulatorStore {
       graduation_year: optionalNumber(attributes.graduation_year),
       birthdate: optionalString(attributes.birthdate),
       child: attributes.child === true,
+      gender: optionalString(attributes.gender),
       medical_notes: optionalString(attributes.medical_notes),
       status: attributes.status === 'inactive' ? 'inactive' : 'active',
       inactivated_at: attributes.status === 'inactive' ? now : null,
@@ -394,6 +395,7 @@ export class SimulatorStore {
     if ('last_name' in attributes) assign('last_name', String(attributes.last_name ?? ''));
     if ('nickname' in attributes) assign('nickname', optionalString(attributes.nickname));
     if ('grade' in attributes) assign('grade', optionalNumber(attributes.grade));
+    if ('gender' in attributes) assign('gender', optionalString(attributes.gender));
     if ('medical_notes' in attributes) {
       assign('medical_notes', optionalString(attributes.medical_notes));
     }
