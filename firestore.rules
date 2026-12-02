@@ -430,6 +430,8 @@ service cloud.firestore {
           // batch as the attendance record, so this rule refused the batch and
           // the child could not be checked in at all.
           && (!('grade' in d.keys()) || (d.grade is int && d.grade >= -1 && d.grade <= 12))
+          // Absent when nobody has said; never null. See `StudentDoc.gender`.
+          && (!('gender' in d.keys()) || d.gender in ['male', 'female'])
           && (!('status' in d.keys()) || d.status in ['active', 'inactive']);
       }
 
@@ -1729,7 +1731,7 @@ service cloud.firestore {
      */
     match /upstreamEdits/{editId} {
       function patchFields() {
-        return ['firstName', 'nickname', 'lastName', 'grade', 'allergies', 'birthday'];
+        return ['firstName', 'nickname', 'lastName', 'grade', 'gender', 'allergies', 'birthday'];
       }
 
       function validPatch(value) {
@@ -1743,6 +1745,8 @@ service cloud.firestore {
           && (!('nickname' in value) || value.nickname == null || value.nickname is string)
           && (!('allergies' in value) || value.allergies == null || value.allergies is string)
           && (!('birthday' in value) || value.birthday is string)
+          // No null: the editor never sends a cleared gender. See `UpstreamEditPatch`.
+          && (!('gender' in value) || value.gender in ['male', 'female'])
           // Pre-K is -1 and it is Planning Center's own number; null is a child
           // too young for one, and an adult on a hand-picked roster.
           && (!('grade' in value) || value.grade == null

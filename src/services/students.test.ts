@@ -155,6 +155,12 @@ describe('buildStudentPayload', () => {
     expect(buildStudentPayload({ ...draft, grade: 0 }, 'uid-miriam').grade).toBe(0);
   });
 
+  it('stores a gender when one was given, and omits it rather than writing null', () => {
+    expect(buildStudentPayload({ ...draft, gender: 'female' }, 'uid').gender).toBe('female');
+    expect(buildStudentPayload({ ...draft, gender: null }, 'uid')).not.toHaveProperty('gender');
+    expect(buildStudentPayload(draft, 'uid')).not.toHaveProperty('gender');
+  });
+
   it('stores no note rather than an empty one', () => {
     expect(buildStudentPayload({ ...draft, notes: '   ' }, 'uid-miriam').notes).toBeNull();
     expect(buildStudentPayload(draft, 'uid-miriam').notes).toBeNull();

@@ -223,6 +223,7 @@ function personResource(person: SimPerson, store: SimulatorStore): Resource {
       graduation_year: person.graduation_year,
       birthdate: person.birthdate,
       child: person.child,
+      gender: person.gender ?? null,
       medical_notes: person.medical_notes,
       status: person.status,
       inactivated_at: person.inactivated_at,

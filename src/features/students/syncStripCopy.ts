@@ -43,6 +43,7 @@ const FIELD_NAMES: Record<UpstreamEditField, string> = {
   nickname: 'fieldNickname',
   lastName: 'fieldLastName',
   grade: 'fieldGrade',
+  gender: 'fieldGender',
   allergies: 'fieldAllergies',
   birthday: 'fieldBirthday',
 };

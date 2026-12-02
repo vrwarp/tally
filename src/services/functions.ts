@@ -969,6 +969,7 @@ export const updateStudentProfile = httpsCallable<
     nickname?: string | null;
     lastName?: string;
     grade?: number;
+    gender?: 'male' | 'female';
     allergies?: string | null;
     /**
      * `MM-DD` to change the day and keep the year Planning Center holds, or

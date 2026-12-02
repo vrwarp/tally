@@ -49,6 +49,12 @@ describe('what a row shows while an edit of it is on its way', () => {
     expect(row?.pendingFields?.has('grade')).toBe(false);
   });
 
+  it('shows a typed gender too', () => {
+    const [row] = applyPendingEdits(roster({ gender: null }), [job({ patch: { gender: 'female' } })]);
+    expect(row?.gender).toBe('female');
+    expect(row?.pendingFields?.has('gender')).toBe(true);
+  });
+
   it('is found by the typed name, not only by the saved one', () => {
     // The search box matches `searchName`, and a row that reads Okonkwo while
     // only "chen" finds it contradicts itself. The server's tail past the name

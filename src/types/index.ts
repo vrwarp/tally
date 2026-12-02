@@ -284,6 +284,14 @@ export interface StudentDoc {
    * `!('grade' in d.keys()) || d.grade is int` — a stored null fails it.
    */
   grade?: Grade;
+  /**
+   * Held here only for a student who exists solely in Tally — a visitor whose
+   * push has not landed — and sent upstream with them when it does. For a
+   * linked student the backend owns it and this field is never written, the
+   * same split as the name and grade. Absent, never null, when nobody has said;
+   * see `grade` above for why.
+   */
+  gender?: Gender;
 
   /**
    * Notes a counselor typed, about the ministry rather than about the child.
@@ -391,7 +399,7 @@ export interface StudentDoc {
 export interface Student
   extends Omit<
     StudentDoc,
-    'firstAttendedAt' | 'lastAttendedAt' | 'createdAt' | 'updatedAt' | 'grade'
+    'firstAttendedAt' | 'lastAttendedAt' | 'createdAt' | 'updatedAt' | 'grade' | 'gender'
   > {
   id: string;
   /** Null when nobody holds a grade for them. See `StudentDoc.grade`. */
@@ -437,6 +445,7 @@ export const PCO_MANAGED_STUDENT_FIELDS = [
   'firstName',
   'lastName',
   'grade',
+  'gender',
   'status',
 ] as const satisfies readonly (keyof Student)[];
 
@@ -458,6 +467,8 @@ export interface UpstreamEditPatch {
   nickname?: string | null;
   lastName?: string;
   grade?: Grade | null;
+  /** No null: a blank on the form means "not part of this edit", as for the grade. */
+  gender?: Gender;
   allergies?: string | null;
   /** `MM-DD` keeps the year upstream; `YYYY-MM-DD` replaces it. See §4 of planning-center.md. */
   birthday?: string;
@@ -468,6 +479,7 @@ export const UPSTREAM_EDIT_FIELDS = [
   'nickname',
   'lastName',
   'grade',
+  'gender',
   'allergies',
   'birthday',
 ] as const satisfies readonly (keyof UpstreamEditPatch)[];

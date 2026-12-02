@@ -40,7 +40,7 @@ export interface PendingStudent extends Student {
    * Absent on the overwhelming majority of rows. Present only while a job that
    * names one of these fields is in flight.
    */
-  pendingFields?: ReadonlySet<'firstName' | 'lastName' | 'grade' | 'birthday'>;
+  pendingFields?: ReadonlySet<'firstName' | 'lastName' | 'grade' | 'gender' | 'birthday'>;
 }
 
 /** The most recent open job per student, which is the one a screen draws. */
@@ -82,7 +82,7 @@ export function applyPendingEdits(
     const edit = byStudent.get(student.id);
     if (!edit) return student;
 
-    const pending = new Set<'firstName' | 'lastName' | 'grade' | 'birthday'>();
+    const pending = new Set<'firstName' | 'lastName' | 'grade' | 'gender' | 'birthday'>();
     const row: PendingStudent = { ...student };
 
     /*
@@ -123,6 +123,10 @@ export function applyPendingEdits(
     if (edit.patch.grade !== undefined) {
       row.grade = edit.patch.grade;
       pending.add('grade');
+    }
+    if (edit.patch.gender !== undefined) {
+      row.gender = edit.patch.gender;
+      pending.add('gender');
     }
     /*
      * The roster carries `MM-DD` and never the year — the year is the

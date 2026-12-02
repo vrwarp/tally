@@ -20,6 +20,7 @@ import { followPersonLink, isPersonGoneError } from './personLink.js';
 import {
   compareIds,
   mapPersonToStudent,
+  type Gender,
   nameGradeKey,
   splitFirstName,
 } from '../pco/mapping.js';
@@ -87,6 +88,16 @@ const SEARCH_PAGE_SIZE = 25;
 function readString(data: Record<string, unknown>, key: string): string | null {
   const value = data[key];
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+/** The gender on a student document, or null when it holds none. */
+function readGender(data: Record<string, unknown>): Gender | null {
+  return data.gender === 'male' || data.gender === 'female' ? data.gender : null;
+}
+
+/** Planning Center's own single letter, which is what its UI writes. */
+function pcoGenderLetter(gender: Gender): 'M' | 'F' {
+  return gender === 'male' ? 'M' : 'F';
 }
 
 /**
@@ -256,6 +267,7 @@ export async function findStudentCandidates(options: {
 function createAttributes(data: Record<string, unknown>): Record<string, unknown> {
   const allergies = readString(data, 'allergies');
   const grade = readGrade(data);
+  const gender = readGender(data);
   // Tally holds Planning Center's *display* name, `Benson “蔡秉洲”`. Planning
   // Center holds the two halves separately and composes them itself, so they go
   // back the way they came.
@@ -271,6 +283,7 @@ function createAttributes(data: Record<string, unknown>): Record<string, unknown
     // Every student on the roster is a minor; the flag is what puts them in the
     // church's children/students views rather than the adult directory.
     child: true,
+    ...(gender === null ? {} : { gender: pcoGenderLetter(gender) }),
     ...(allergies ? { medical_notes: allergies } : {}),
   };
 }
@@ -360,6 +373,14 @@ function driftedAttributes(
    */
   const allergies = readString(data, 'allergies');
   if (allergies && allergies !== mapped.allergies) attributes.medical_notes = allergies;
+
+  /*
+   * Gender fills a blank and never overwrites: the same rule as allergies, for
+   * the same reason. Planning Center owns the field once a person exists, and a
+   * correction made there must not be undone by what a leader typed at a door.
+   */
+  const gender = readGender(data);
+  if (gender !== null && mapped.gender === null) attributes.gender = pcoGenderLetter(gender);
 
   return attributes;
 }

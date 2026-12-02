@@ -54,6 +54,7 @@ import {
   composeFirstName,
   splitFirstName,
   studentFullName,
+  type Gender,
   type Grade,
   type PcoPersonDetails,
   type Student,
@@ -93,6 +94,12 @@ interface FormState {
    * `updateStudentProfile` takes.
    */
   grade: Grade | null;
+  /**
+   * Null for nothing selected — for somebody nobody has given one, on either
+   * side. Exactly the grade's contract: null means "not part of this edit",
+   * never "clear it", and the blank option is only offered while it is true.
+   */
+  gender: Gender | null;
   /** Planning Center's `medical_notes`. Only ever editable on a linked student. */
   allergies: string;
   /**
@@ -110,6 +117,7 @@ const BLANK: FormState = {
   nickname: '',
   lastName: '',
   grade: 9,
+  gender: null,
   allergies: '',
   birthday: BLANK_BIRTHDAY_FIELD,
   notes: '',
@@ -124,6 +132,7 @@ function fromStudent(student: Student | null): FormState {
     nickname: name.nickname ?? '',
     lastName: student.lastName,
     grade: student.grade,
+    gender: student.gender,
     // Not on the student at all — it is read one person at a time and seeded
     // below, once the details land.
     allergies: '',
@@ -249,6 +258,16 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
         ? t('gradeAddsThere', { backend: label })
         : upstreamHint;
 
+  /** As `gradeUnknown`, but true on a Tally-only student too: a visitor may have none. */
+  const genderUnknown = !student || student.gender === null;
+  const genderHint = locked('gender')
+    ? managedHint
+    : !writable
+      ? undefined
+      : genderUnknown
+        ? t('genderAddsThere', { backend: label })
+        : upstreamHint;
+
   const update = <K extends keyof FormState>(field: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [field]: value }));
 
@@ -310,6 +329,10 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
     if (form.grade !== null && form.grade !== current.grade) {
       patch.grade = form.grade;
       baseline.grade = current.grade;
+    }
+    if (form.gender !== null && form.gender !== current.gender) {
+      patch.gender = form.gender;
+      if (current.gender !== null) baseline.gender = current.gender;
     }
     /*
      * Safe to compare as a value — including an empty one — only because
@@ -435,6 +458,8 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
           // student — and left out rather than defaulted if it somehow were,
           // because the one thing that must not be written is an invented one.
           if (form.grade !== null) patch.grade = form.grade;
+          // The same rule: a blank is never written, so nothing is invented.
+          if (form.gender !== null) patch.gender = form.gender;
           patch.status = form.status;
         }
         /*
@@ -498,6 +523,7 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
             firstName,
             lastName,
             grade: form.grade,
+            gender: form.gender,
             notes: form.notes,
             status: form.status,
           },
@@ -661,6 +687,26 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
               {gradeDescription(grades, value)}
             </option>
           ))}
+        </SelectField>
+
+        {/*
+          Gender, on the grade's terms: locked under `create` for a linked
+          student, carried upstream under `full`, and stored on the document
+          only for a student Tally holds alone. The blank is offered only while
+          nothing is on file, so a save can add a gender but never clear one.
+        */}
+        <SelectField
+          label={t('gender')}
+          value={form.gender ?? ''}
+          onChange={(changed) =>
+            update('gender', changed.target.value ? (changed.target.value as Gender) : null)
+          }
+          hint={genderHint}
+          disabled={locked('gender')}
+        >
+          {genderUnknown ? <option value="">{t('genderNotSet')}</option> : null}
+          <option value="male">{t('genderMale')}</option>
+          <option value="female">{t('genderFemale')}</option>
         </SelectField>
 
         {/*

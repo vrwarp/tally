@@ -29,13 +29,19 @@ import {
 import { db } from '@/lib/firebase';
 import { paths } from '@/lib/paths';
 import { toStudent } from '@/services/converters';
-import { buildSearchName, type Grade, type Student, type StudentStatus } from '@/types';
+import { buildSearchName, type Gender, type Grade, type Student, type StudentStatus } from '@/types';
 
 export interface StudentDraft {
   firstName: string;
   lastName: string;
   /** Null for a child too young to have one. Omitted from the document. */
   grade: Grade | null;
+  /**
+   * Null when nobody has said. Omitted from the document, never written as
+   * null — the rules refuse that, as they do for `grade`. Only ever set on a
+   * student Tally owns: a linked student's gender is the backend's.
+   */
+  gender?: Gender | null;
   notes?: string | null;
   status?: StudentStatus;
   /**
@@ -80,6 +86,7 @@ export function buildStudentPayload(draft: StudentDraft, uid: string) {
     // Omitted rather than written as a zero. The rules permit a student with no
     // grade, and a nursery child genuinely has none — see `StudentDoc.grade`.
     ...(draft.grade === null ? {} : { grade: draft.grade }),
+    ...(draft.gender ? { gender: draft.gender } : {}),
     notes: draft.notes?.trim() || null,
     status: draft.status ?? 'active',
     isVisitor: false,
@@ -128,6 +135,9 @@ export async function updateStudent(
   if (patch.firstName !== undefined) payload.firstName = patch.firstName.trim();
   if (patch.lastName !== undefined) payload.lastName = patch.lastName.trim();
   if (patch.grade !== undefined) payload.grade = patch.grade;
+  // Not backfilled from `current` the way the grade is: a linked student's
+  // annotation document has no business holding the backend's answer.
+  if (patch.gender) payload.gender = patch.gender;
   if (patch.notes !== undefined) payload.notes = patch.notes?.trim() || null;
   if (patch.status !== undefined) payload.status = patch.status;
   if (patch.isVisitor !== undefined) payload.isVisitor = patch.isVisitor;

@@ -136,9 +136,16 @@ distinction the badges draw on screen.
 
 Gender is in, as a `gender` column beside the grade in all four files, because the jobs these files
 exist for — cabins for the retreat, the small-group sheet — are split that way. It is read through
-from the people backend on the roster read, the same way the grade is, and never written to a
-Tally document. The column holds `male`, `female`, or a blank when the backend holds neither
-(Attendees' `UNSPECIFIED` reads as blank); Tally does not guess.
+from the people backend on the roster read, the same way the grade is. The column holds `male`,
+`female`, or a blank when nobody holds either (Attendees' `UNSPECIFIED` reads as blank); Tally does
+not guess.
+
+It is stored the way the grade is, too. For a linked student the backend owns it: Tally keeps no
+copy, and the core team can correct it from the student editor only under full write-back, through
+the same edit queue as a name or grade. For a student who exists only in Tally — a visitor whose
+push has not landed — `students/{id}.gender` holds what a leader chose in the editor, and goes
+upstream with the rest of their record when the push runs. The editor offers a blank only while
+nothing is on file, so a save can add a gender but never clear one.
 
 The birthday is out for a second reason on top of the first: Tally stores `MM-DD` precisely because
 the year is the identifying half, and a birthday column in a spreadsheet invites an age column

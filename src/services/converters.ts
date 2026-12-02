@@ -30,6 +30,7 @@ import {
   type AttendanceRecord,
   type LaterEntry,
   type EventSeries,
+  type Gender,
   type Grade,
   type PcoRosterPerson,
   type RecurrenceFrequency,
@@ -121,6 +122,10 @@ function numOrNull(value: unknown): number | null {
  * the range Tally understands came back as a confident lie rather than an
  * absence.
  */
+function gender(value: unknown): Gender | null {
+  return value === 'male' || value === 'female' ? value : null;
+}
+
 function grade(value: unknown): Grade | null {
   return isGrade(value) ? value : null;
 }
@@ -161,6 +166,8 @@ export function toStudent(snapshot: DocumentSnapshot<DocumentData>): Student {
     // against somebody the backend has no grade for, which `updateStudent`
     // deliberately declines to invent one for.
     grade: grade(data.grade),
+    // Held only for a student Tally created — see `StudentDoc.gender`.
+    gender: gender(data.gender),
     notes: strOrNull(data.notes),
     status: data.status === 'inactive' ? 'inactive' : 'active',
     isVisitor: bool(data.isVisitor),
@@ -208,8 +215,6 @@ export function toStudent(snapshot: DocumentSnapshot<DocumentData>): Student {
     // Planning Center's, like the two above it. A quick-added visitor genuinely
     // has no birthday on file until their push lands and the roster answers.
     birthday: null,
-    // The backend's too, and never written to the document — see `PcoRosterPerson`.
-    gender: null,
     searchName: str(data.searchName) || buildSearchName(firstName, lastName),
     firstAttendedAt: toDateOrNull(data.firstAttendedAt),
     lastAttendedAt: toDateOrNull(data.lastAttendedAt),

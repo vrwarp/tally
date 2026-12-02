@@ -635,6 +635,14 @@ describe('students', () => {
     await assertSucceeds(setDoc(doc(db, paths.student('student-g12')), studentDoc({ grade: 12 })));
   });
 
+  it('accepts male or female for gender, and nothing else — not even null', async () => {
+    const db = asUser(env, UID.counselor);
+    await assertSucceeds(setDoc(doc(db, paths.student('student-gm')), studentDoc({ gender: 'male' })));
+    await assertSucceeds(setDoc(doc(db, paths.student('student-gf')), studentDoc({ gender: 'female' })));
+    await assertFails(setDoc(doc(db, paths.student('student-gx')), { ...studentDoc(), gender: 'X' }));
+    await assertFails(setDoc(doc(db, paths.student('student-gn')), { ...studentDoc(), gender: null }));
+  });
+
   it('rejects an empty name', async () => {
     const db = asUser(env, UID.counselor);
     await assertFails(setDoc(doc(db, paths.student('student-blank')), studentDoc({ firstName: '' })));
@@ -2048,6 +2056,13 @@ describe('upstreamEdits', () => {
     await assertFails(setDoc(doc(db, editPath()), job({ patch: { grade: 13 } })));
     await assertFails(setDoc(doc(db, editPath()), job({ patch: { grade: -2 } })));
     await assertSucceeds(setDoc(doc(db, editPath('pre-k')), job({ patch: { grade: -1 } })));
+  });
+
+  it('carries gender, as male or female only', async () => {
+    const db = asUser(env, UID.core);
+    await assertSucceeds(setDoc(doc(db, editPath('gender')), job({ patch: { gender: 'female' } })));
+    await assertFails(setDoc(doc(db, editPath()), job({ patch: { gender: null } })));
+    await assertFails(setDoc(doc(db, editPath()), job({ patch: { gender: 'X' } })));
   });
 
   it('lets a leader cancel a job nothing has claimed', async () => {

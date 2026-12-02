@@ -2213,6 +2213,7 @@ export const updateStudentProfile = onCall<
       nickname: request.data?.nickname,
       lastName: request.data?.lastName,
       grade: request.data?.grade,
+      gender: request.data?.gender,
       allergies: request.data?.allergies,
       birthday: request.data?.birthday,
       logger,
