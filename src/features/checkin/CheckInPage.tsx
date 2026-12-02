@@ -42,6 +42,8 @@ import { EmptyState, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
+import { BreakdownBand, BreakdownSheet } from '@/features/checkin/Breakdown';
+import { readBandOpen, sumOf, writeBandOpen } from '@/features/checkin/breakdownCounts';
 import { EventHeader } from '@/features/checkin/EventHeader';
 import { FilterBar } from '@/features/checkin/FilterBar';
 import { ArchivedNight } from '@/features/checkin/ArchivedNight';
@@ -578,6 +580,37 @@ export function CheckInPage() {
     if (!roster) return NO_ENTRIES;
     return roster.expected.length > 0 ? [...roster.entries, ...roster.expected] : roster.entries;
   }, [roster]);
+
+  /*
+   * Who is here, by grade and gender.
+   *
+   * The count and the line under it open it: a sheet on a phone, and on a
+   * laptop a full-width table that stays open or shut per device. The table
+   * is never open by default, because a lobby laptop at the door is also a
+   * check-in screen and the table costs it a third of its rows. The summary
+   * follows the grade filter, so it always describes the same slice as the
+   * header's own count. See `Breakdown`.
+   */
+  const [breakdownSheet, setBreakdownSheet] = useState(false);
+  const [bandOpen, setBandOpen] = useState(readBandOpen);
+  const genderSum = useMemo(
+    () => (roster && event ? sumOf(roster.breakdown, event.requiresCheckOut, grades) : undefined),
+    [roster, event, grades],
+  );
+  const showBreakdown = useCallback(() => {
+    // `lg`, where the table has the width to sit above the roster.
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 64rem)').matches) {
+      setBandOpen(!bandOpen);
+      writeBandOpen(!bandOpen);
+    } else {
+      setBreakdownSheet(true);
+    }
+  }, [bandOpen]);
+  const hideBand = useCallback(() => {
+    setBandOpen(false);
+    writeBandOpen(false);
+  }, []);
+  const pickGrade = useCallback((grade: Grade) => setGrades([grade]), []);
   const allergyNotes = useAllergyNotes(onScreen);
 
   /* ---- Waiting for the prediction ---------------------------------------- */
@@ -1232,6 +1265,9 @@ export function CheckInPage() {
           tracksCheckOut={event.requiresCheckOut}
           accessSheet={accessSheet}
           onAccessSheetChange={setAccessSheet}
+          genderSum={genderSum}
+          breakdownOpen={breakdownSheet || bandOpen}
+          onShowBreakdown={showBreakdown}
         />
 
         {/* The third refused check-in, said once, above the roster rather than
@@ -1358,6 +1394,18 @@ export function CheckInPage() {
       {/* Nothing floats over the end of this list any more — quick-add rides
           the search band, see `SearchBar`. */}
       <div className={cn(BAND, 'pb-4 lg:pb-6')}>
+        {bandOpen ? (
+          <div className="hidden lg:block">
+            <BreakdownBand
+              rows={roster.breakdown}
+              tracksCheckOut={tracksCheckOut}
+              selected={grades}
+              onPickGrade={pickGrade}
+              onHide={hideBand}
+            />
+          </div>
+        ) : null}
+
         {attendanceError ? (
           <div className="pt-3">
             <ErrorBanner message={attendanceError} />
@@ -1580,6 +1628,18 @@ export function CheckInPage() {
             // arrives, which is the count `forgetCachedHistory` asks about.
             forgetCachedHistory(attendance.length);
           }}
+        />
+      ) : null}
+
+      {/* Rendered only while open, for the reason the quick-add sheet is. */}
+      {breakdownSheet ? (
+        <BreakdownSheet
+          open
+          onClose={() => setBreakdownSheet(false)}
+          rows={roster.breakdown}
+          tracksCheckOut={tracksCheckOut}
+          selected={grades}
+          onPickGrade={pickGrade}
         />
       ) : null}
 

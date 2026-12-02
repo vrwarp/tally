@@ -3646,6 +3646,162 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Breakdown.summary": {
+    "source": "{boys, plural, one {# boy} other {# boys}} · {girls, plural, one {# girl} other {# girls}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.summaryWithUnset": {
+    "source": "{boys, plural, one {# boy} other {# boys}} · {girls, plural, one {# girl} other {# girls}} · {unset} not set",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.showByGrade": {
+    "source": "Show by grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.titlePresent": {
+    "source": "Present by grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.titleInRoom": {
+    "source": "In room by grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.checkedOut": {
+    "source": "{count} checked out",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.firstTime": {
+    "source": "{count} first time",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colGrade": {
+    "source": "Grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colBoys": {
+    "source": "Boys",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colGirls": {
+    "source": "Girls",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colUnset": {
+    "source": "Not set",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colPresentUsual": {
+    "source": "Present / usual",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.colInRoomUsual": {
+    "source": "In room / usual",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.all": {
+    "source": "All",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.usual": {
+    "source": "{count} usual",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.rowAria": {
+    "source": "Show only {grade}: {boys, plural, one {# boy} other {# boys}}, {girls, plural, one {# girl} other {# girls}}, {here} here of {usual} usual",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.hintTouch": {
+    "source": "Tap a grade to list just those students.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.hintPointer": {
+    "source": "Click a grade to list just those students.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.rowPresent": {
+    "source": "Present",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.rowInRoom": {
+    "source": "In room",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.rowFirstTime": {
+    "source": "First time",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.rowUsual": {
+    "source": "Usual (regulars)",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.copy": {
+    "source": "Copy",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.copied": {
+    "source": "Copied the table",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.copyFailed": {
+    "source": "Couldn’t copy — select the table instead",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Breakdown.hide": {
+    "source": "Hide",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Theme.cardTitle": {
     "source": "Appearance",
     "es-MX": "machine",

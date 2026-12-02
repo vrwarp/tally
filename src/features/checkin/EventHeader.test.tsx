@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
-import { EventHeader } from '@/features/checkin/EventHeader';
+import { EventHeader, type EventHeaderProps } from '@/features/checkin/EventHeader';
 import type { EventAccess, TallyEvent, UserProfile } from '@/types';
 import { makeEvent, makeUser, NOW } from '../../../tests/factories';
 
@@ -115,7 +115,13 @@ function show({
   event = friday,
   access = new Map<string, EventAccess>(),
   locked = [] as string[],
-}: { event?: TallyEvent; access?: Map<string, EventAccess>; locked?: string[] } = {}) {
+  breakdown = {} as Partial<EventHeaderProps>,
+}: {
+  event?: TallyEvent;
+  access?: Map<string, EventAccess>;
+  locked?: string[];
+  breakdown?: Partial<EventHeaderProps>;
+} = {}) {
   const data = {
     access,
     events: [friday, sunday, wednesday],
@@ -141,6 +147,7 @@ function show({
                   now={NOW}
                   present={3}
                   eligible={12}
+                  {...breakdown}
                   {...sheet}
                 />
               )}
@@ -328,6 +335,23 @@ describe('the select', () => {
  * shape of the count — that it stops growing when nothing this component was
  * given has changed — rather than any particular number of calls per render.
  */
+describe('the breakdown', () => {
+  it('leaves the count as plain text when there is no breakdown to open', () => {
+    show();
+    expect(screen.queryByRole('button', { name: /Show by grade/ })).not.toBeInTheDocument();
+  });
+
+  it('makes the count, and the boys/girls line under it, open the breakdown', async () => {
+    const onShowBreakdown = vi.fn();
+    show({ breakdown: { onShowBreakdown, genderSum: { male: 1, female: 2, unset: 0 } } });
+    const count = screen.getByRole('button', { name: /3 of 12 .*Show by grade/ });
+    expect(count).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(count);
+    await userEvent.click(screen.getByRole('button', { name: '1 boy · 2 girls' }));
+    expect(onShowBreakdown).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the memo', () => {
   /*
    * The props are module constants and the context values are built once,
