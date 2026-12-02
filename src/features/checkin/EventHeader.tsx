@@ -37,6 +37,8 @@ import {
 import {
   startOfDay,
 } from '@/lib/time';
+import { GenderSummary } from '@/features/checkin/Breakdown';
+import type { GenderCounts } from '@/features/roster/predictiveRoster';
 import type { TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -64,6 +66,18 @@ export interface EventHeaderProps {
    */
   accessSheet: TallyEvent | null;
   onAccessSheetChange: (event: TallyEvent | null) => void;
+  /**
+   * Tonight's head count split by gender, in the header's own unit — drawn as
+   * the one line under the count. See `Breakdown`.
+   */
+  genderSum?: GenderCounts;
+  /** Whether the by-grade breakdown is showing, for `aria-expanded`. */
+  breakdownOpen?: boolean;
+  /**
+   * Opens (or, on a laptop, toggles) the by-grade breakdown. The count itself
+   * and the line under it both call it; without it the count is plain text.
+   */
+  onShowBreakdown?: () => void;
 }
 
 /**
@@ -92,7 +106,11 @@ export const EventHeader = memo(function EventHeader({
   tracksCheckOut = false,
   accessSheet,
   onAccessSheetChange,
+  genderSum,
+  breakdownOpen = false,
+  onShowBreakdown,
 }: EventHeaderProps) {
+  const tBreakdown = useTranslations('Breakdown');
   const time = useTimeFormats();
   const t = useTranslations('EventHeader');
   const navigate = useNavigate();
@@ -175,6 +193,28 @@ export const EventHeader = memo(function EventHeader({
   const own = options.filter((candidate) => candidate.id === event.id || canWork(candidate));
   const locked = options.filter((candidate) => candidate.id !== event.id && !canWork(candidate));
 
+  const count = (
+    <>
+      <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400">
+        {tracksCheckOut ? inRoom : present}
+        <span className="text-base text-ink-500">
+          /{tracksCheckOut ? present : eligible}
+        </span>
+      </span>
+      {/* Both numbers, always: the room count is what the volunteer is
+          working from, and the head count is what the evening will be
+          remembered as. A screen reader user needs the same pair. */}
+      <span className="sr-only">
+        {tracksCheckOut
+          ? t('spokenInRoom', { inRoom, present, eligible })
+          : t('spokenPresent', { present, eligible })}
+      </span>
+      <span className="mt-1 block text-[11px] uppercase tracking-wide text-ink-500">
+        {tracksCheckOut ? t('unitInRoom') : t('unitPresent')}
+      </span>
+    </>
+  );
+
   return (
     <div>
       {/* The gutter is the page's, not this component's — see `BAND` in
@@ -202,26 +242,27 @@ export const EventHeader = memo(function EventHeader({
           </p>
         </div>
 
-        <p className="shrink-0 text-right leading-none">
-          <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400">
-            {tracksCheckOut ? inRoom : present}
-            <span className="text-base text-ink-500">
-              /{tracksCheckOut ? present : eligible}
-            </span>
-          </span>
-          {/* Both numbers, always: the room count is what the volunteer is
-              working from, and the head count is what the evening will be
-              remembered as. A screen reader user needs the same pair. */}
-          <span className="sr-only">
-            {tracksCheckOut
-              ? t('spokenInRoom', { inRoom, present, eligible })
-              : t('spokenPresent', { present, eligible })}
-          </span>
-          <span className="mt-1 block text-[11px] uppercase tracking-wide text-ink-500">
-            {tracksCheckOut ? t('unitInRoom') : t('unitPresent')}
-          </span>
-        </p>
+        {/* The count opens the breakdown by grade. A button only when there
+            is one to open, so a caller that passes nothing keeps plain text. */}
+        {onShowBreakdown ? (
+          <button
+            type="button"
+            onClick={onShowBreakdown}
+            aria-haspopup="dialog"
+            aria-expanded={breakdownOpen}
+            className="-m-1.5 shrink-0 rounded-xl p-1.5 text-right leading-none hover:bg-ink-900 active:bg-ink-900"
+          >
+            {count}
+            <span className="sr-only">{tBreakdown('showByGrade')}</span>
+          </button>
+        ) : (
+          <p className="shrink-0 text-right leading-none">{count}</p>
+        )}
       </div>
+
+      {genderSum && onShowBreakdown ? (
+        <GenderSummary sum={genderSum} expanded={breakdownOpen} onPress={onShowBreakdown} />
+      ) : null}
 
       {/*
         A status, then the two ways to a different gathering, grouped as such.

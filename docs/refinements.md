@@ -726,3 +726,43 @@ Not taken: cutting the language names from the staff row (two consultants
 asked for them by name), restyling rather than cutting the preview, and the
 pairing screen's own three-rows-of-chips composition, which predates this
 change and deserves its own round.
+
+## Who is here, by grade and gender — 4 rounds
+
+The check-in header said one thing, `9/34 present`, and the grade filter beside
+it had no counts. Six journeys needed more than that: a leader splitting small
+groups by grade (and guys/girls in youth), a coordinator deciding whether the
+girls' room needs another female leader, a grade's small-group leader asking who
+of their usual three is missing, a teacher in a check-out room counting who is
+*in the room*, the core team recording the night, and — the one that vetoes the
+rest — the counselor at the door, whose first name must stay above the fold.
+
+Round 1 put four directions in front of the critics: the count opens a sheet; an
+always-on strip of grade tiles; the grade filter's dropdown carries the counts;
+a "Tonight's mix" card of dots. **The count opening a sheet** was the only one
+that answered the small-group split without costing the door, so it became the
+spine, and each of the others gave one thing:
+
+- **The split lives under the count, always.** "4 boys · 5 girls" answers the
+  ratio question with no tap, on the one line the header already had room for.
+- **A grade row narrows the roster.** From the filter direction, and it is how
+  "who's missing" reaches names: two taps. Grade is the only filter. **Gender is
+  never one** — a girls-only list is a list of named minors labelled by it — and
+  it is never drawn on a row.
+- **On a laptop, a full-width table.** The strip's desktop form, transposed, in
+  place of a popover or a side panel: both of those narrowed the roster columns,
+  and a narrower row is a truncated allergy line ("Peanuts and tree nuts —
+  EpiPen in …"). Closed by default, because a lobby laptop is a door too.
+
+Three more that were real: **amber is the allergy colour**, so "below usual"
+lost it and became ink distance; a count that a quick-added visitor cannot fill
+is a third bucket, **Not set**, shown only when non-zero; and the table follows
+**the header's unit** — in room on a gathering that hands children back — so
+the two can never disagree, verified against the pickup fixture with five
+children already gone. Round 4 adopted `Student.gender` when it landed, and the
+display words became boys and girls on this screen only; the editor and the
+exports keep the record's own.
+
+It lives in `src/features/checkin/Breakdown.tsx`, counted in `buildRoster`'s one
+pass (`GradeBreakdown`) before the grade filter, so the sheet keeps every grade
+while the list is narrowed to one.

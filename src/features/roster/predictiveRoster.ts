@@ -96,6 +96,40 @@ export interface RosterFilters {
   focus?: RosterFocus;
 }
 
+/**
+ * How many people, split by the gender the people backend holds.
+ *
+ * `unset` is a student with no gender on file (`Student.gender === null`) — a
+ * visitor quick-added at the door, a backend that holds neither value, or a
+ * register entry whose student has left the roster. It is a real bucket, never
+ * folded into the other two, so the three always add up to the head count.
+ */
+export interface GenderCounts {
+  male: number;
+  female: number;
+  unset: number;
+}
+
+/**
+ * One grade's line in the check-in breakdown.
+ *
+ * Counted over everybody eligible tonight, *before* the grade filter, so the
+ * sheet keeps offering every grade while the list is narrowed to one — the
+ * same reason `gradesPresent` is collected there.
+ */
+export interface GradeBreakdown {
+  /** Null for everybody with no grade: the nursery, adults, former students. */
+  grade: Grade | null;
+  /** Checked in. Attendance — check-out does not touch it. */
+  present: GenderCounts;
+  /** Checked in and not checked out. Equal to `present` where nobody checks out. */
+  inRoom: GenderCounts;
+  /** Students the prediction expects in this grade — the regulars. */
+  usual: number;
+  /** Checked in tonight for the first time anywhere. */
+  firstTime: number;
+}
+
 export interface RosterView {
   /** The one roster list, A–Z, already narrowed by `focus` and the query. */
   entries: RosterEntry[];
@@ -129,6 +163,12 @@ export interface RosterView {
    * narrowing to one grade does not collapse the list of grades on offer.
    */
   gradesPresent: readonly Grade[];
+  /**
+   * Tonight by grade and gender, ascending by grade with "no grade" last.
+   * Includes a row for every grade in `gradesPresent`, plus one for no grade
+   * when anybody eligible has none. See `GradeBreakdown`.
+   */
+  breakdown: readonly GradeBreakdown[];
   /** What `counts.participated` counted, so the screen can say which it means. */
   participationSource: ParticipationSource;
   counts: {
@@ -542,6 +582,41 @@ export function formerStudent(
   };
 }
 
+const noGender = (): GenderCounts => ({ male: 0, female: 0, unset: 0 });
+
+function bump(counts: GenderCounts, student: Student): void {
+  if (student.gender === 'male') counts.male += 1;
+  else if (student.gender === 'female') counts.female += 1;
+  else counts.unset += 1;
+}
+
+/** Adds one eligible person to their grade's line of the breakdown. */
+function tally(
+  byGrade: Map<Grade | null, GradeBreakdown>,
+  student: Student,
+  record: AttendanceRecord | null,
+  isRecent: boolean,
+): void {
+  let row = byGrade.get(student.grade);
+  if (!row) {
+    row = { grade: student.grade, present: noGender(), inRoom: noGender(), usual: 0, firstTime: 0 };
+    byGrade.set(student.grade, row);
+  }
+  if (isRecent) row.usual += 1;
+  if (!record) return;
+  bump(row.present, student);
+  if (!record.checkedOutAt) bump(row.inRoom, student);
+  if (record.isFirstEver) row.firstTime += 1;
+}
+
+/** Ascending by grade, with "no grade" after every grade. */
+function byGradeOrder(a: GradeBreakdown, b: GradeBreakdown): number {
+  if (a.grade === b.grade) return 0;
+  if (a.grade === null) return 1;
+  if (b.grade === null) return -1;
+  return a.grade - b.grade;
+}
+
 export function buildRoster(input: BuildRosterInput): RosterView {
   const { event, students, attendance, rsvps, settings } = input;
   const filters = input.filters ?? {};
@@ -580,6 +655,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   let checkedOutTotal = 0;
   let recentTotal = 0;
   let participatedTotal = 0;
+  const byGrade = new Map<Grade | null, GradeBreakdown>();
 
   /**
    * One pass over one person — a student on the roster, or the placeholder
@@ -599,6 +675,15 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     // offering 6th alone, with no way back to the others.
     if (student.grade !== null) gradesSeen.add(student.grade);
 
+    // Asked before the grade filter, because the breakdown below needs it for
+    // every grade — whether somebody is a regular is a fact about the past and
+    // does not depend on which slice is on screen.
+    const recentHits = countRecentHits(student.id, history);
+    const isRecent = recentHits >= threshold;
+
+    // The breakdown, on the same terms and before the same filter.
+    tally(byGrade, student, record, isRecent);
+
     // Scope filters narrow *who is on this counselor's roster*; they apply
     // before search so the counts below describe the slice being taken, not
     // the whole ministry.
@@ -608,9 +693,6 @@ export function buildRoster(input: BuildRosterInput): RosterView {
       return;
     }
     if (filters.incompleteOnly && student.profileComplete !== false) return;
-
-    const recentHits = countRecentHits(student.id, history);
-    const isRecent = recentHits >= threshold;
 
     /*
      * Being here counts as having been here.
@@ -737,6 +819,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     focus,
     isFiltered,
     gradesPresent: [...gradesSeen].sort((a, b) => a - b),
+    breakdown: [...byGrade.values()].sort(byGradeOrder),
     participationSource: source,
     counts: {
       present: presentTotal,

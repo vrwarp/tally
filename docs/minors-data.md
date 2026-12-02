@@ -147,6 +147,12 @@ push has not landed — `students/{id}.gender` holds what a leader chose in the 
 upstream with the rest of their record when the push runs. The editor offers a blank only while
 nothing is on file, so a save can add a gender but never clear one.
 
+The check-in screen shows it to counselors, as **counts only**: a "4 boys · 5 girls" line under the
+head count, and a by-grade table behind it, because splitting a room into small groups and deciding
+where a leader stands are jobs done at the door. It is never drawn on a child's row, never offered as
+a filter — a list narrowed to one gender is a list of named minors labelled by it — and never printed
+on a label. Somebody with nothing on file is counted as "Not set" rather than guessed.
+
 The birthday is out for a second reason on top of the first: Tally stores `MM-DD` precisely because
 the year is the identifying half, and a birthday column in a spreadsheet invites an age column
 beside it.

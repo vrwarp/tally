@@ -37,6 +37,13 @@ whole roster as you type and stands the Recent filter down while it runs.
 regulars, because they are different crowds. A counselor who wants a slice of the roster narrows it
 by grade, on the same one list.
 
+**Journey 2b — splitting the room.** Under the head count sits who is here by gender — "4 boys · 5
+girls" — and tapping either opens the same count by grade, against how many usually come. A grade's
+row narrows the list to that grade, which is how "2nd usually has three and has one" becomes two
+names. On a gathering that hands children back it counts the room, as the header does; on a laptop it
+is a table above the roster that can be copied into the night's report. Gender is a count here and
+nowhere else on the screen.
+
 **Journey 3 — a visitor nobody has met.** Quick-add takes a first name, a last name and a grade,
 creates the student and checks them in as a single atomic write. They are flagged as an incomplete
 profile so the core team can chase a contact later, and queued for a push into Planning

@@ -27,6 +27,7 @@ import type {
   AppSettings,
   AttendanceRecord,
   EventAttendanceSnapshot,
+  Gender,
   Grade,
   Student,
   TallyEvent,
@@ -95,6 +96,7 @@ function student(
   lastName: string,
   grade: Grade,
   hasAllergies = false,
+  gender: Gender | null = null,
 ): Student {
   const id = `pco_${6100 + index}`;
   return {
@@ -102,6 +104,7 @@ function student(
     firstName,
     lastName,
     grade,
+    gender,
     notes: null,
     status: 'active',
     isVisitor: false,
@@ -159,8 +162,17 @@ const PEOPLE: [string, string, Grade, boolean?][] = [
   ['Silas', 'Novak', 5],
 ];
 
+/**
+ * As the people backend would answer: everybody male or female except Rowan,
+ * who has nothing on file — the "Not set" a quick-added visitor also lands in.
+ */
+const FEMALE = new Set(['Maya', 'Ava', 'Isla', 'Zara', 'Chloe', 'Ruby', 'Amara', 'Hazel', 'Lucia', 'Ivy',
+  'Nora', 'Priya', 'Sofia', 'Aaliyah', 'Penelope', 'Elena', 'Layla']);
+const genderOf = (first: string): Gender | null =>
+  first === 'Rowan' ? null : FEMALE.has(first) ? 'female' : 'male';
+
 export const STUDENTS: Student[] = PEOPLE.map(([first, last, grade, allergy], index) =>
-  student(index, first, last, grade, allergy ?? false),
+  student(index, first, last, grade, allergy ?? false, genderOf(first)),
 );
 const S = (index: number) => STUDENTS[index]!.id;
 
