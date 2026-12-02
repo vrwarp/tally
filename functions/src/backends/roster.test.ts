@@ -22,6 +22,7 @@ function person(overrides: Partial<RosterPerson> & { id: string; searchName: str
     profileComplete: null,
     hasAllergies: false,
     birthday: null,
+    gender: null,
     ...overrides,
   };
 }
