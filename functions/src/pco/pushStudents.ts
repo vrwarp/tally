@@ -23,7 +23,9 @@ import {
   type Gender,
   nameGradeKey,
   splitFirstName,
+  UNKNOWN_BIRTH_YEAR,
 } from '../pco/mapping.js';
+import { DROP_STAGED_BIRTHDAY, stagedBirthday, stagedGender } from '../backends/stagedFields.js';
 import type { PcoPerson } from '../pco/types.js';
 import { HELD_FOR_REVIEW_MESSAGE, isHeldForReview } from '../backends/pendingReview.js';
 import {
@@ -90,9 +92,20 @@ function readString(data: Record<string, unknown>, key: string): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
-/** The gender on a student document, or null when it holds none. */
-function readGender(data: Record<string, unknown>): Gender | null {
-  return data.gender === 'male' || data.gender === 'female' ? data.gender : null;
+const readGender = stagedGender;
+
+/**
+ * The birthdate to create somebody with, in Planning Center's shape: the whole
+ * date when the year was typed, else the day under the 1885 it keeps for "no
+ * year". 29 February without a year has no such date and is left out — the
+ * form refuses it, so this is the server declining to invent a year.
+ */
+function createBirthdate(data: Record<string, unknown>): string | null {
+  const birthday = stagedBirthday(data);
+  if (birthday === null) return null;
+  if (birthday.length === 10) return birthday;
+  if (birthday === '02-29') return null;
+  return `${UNKNOWN_BIRTH_YEAR}-${birthday}`;
 }
 
 /** Planning Center's own single letter, which is what its UI writes. */
@@ -268,6 +281,7 @@ function createAttributes(data: Record<string, unknown>): Record<string, unknown
   const allergies = readString(data, 'allergies');
   const grade = readGrade(data);
   const gender = readGender(data);
+  const birthdate = createBirthdate(data);
   // Tally holds Planning Center's *display* name, `Benson “蔡秉洲”`. Planning
   // Center holds the two halves separately and composes them itself, so they go
   // back the way they came.
@@ -284,6 +298,7 @@ function createAttributes(data: Record<string, unknown>): Record<string, unknown
     // church's children/students views rather than the adult directory.
     child: true,
     ...(gender === null ? {} : { gender: pcoGenderLetter(gender) }),
+    ...(birthdate === null ? {} : { birthdate }),
     ...(allergies ? { medical_notes: allergies } : {}),
   };
 }
@@ -545,6 +560,7 @@ export async function pushStudent(options: PushStudentOptions): Promise<PushStud
       upstreamPushPending: false,
       pcoSyncedAt: nowTs,
       updatedAt: nowTs,
+      ...DROP_STAGED_BIRTHDAY,
     });
     logger.info('Linked student to an existing Planning Center person', {
       studentId,
@@ -575,6 +591,7 @@ export async function pushStudent(options: PushStudentOptions): Promise<PushStud
     upstreamPushPending: false,
     pcoSyncedAt: nowTs,
     updatedAt: nowTs,
+    ...DROP_STAGED_BIRTHDAY,
   });
   return { status: 'created', pcoPersonId: createdId, message: 'Created the person in Planning Center.' };
 }

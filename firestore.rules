@@ -432,6 +432,9 @@ service cloud.firestore {
           && (!('grade' in d.keys()) || (d.grade is int && d.grade >= -1 && d.grade <= 12))
           // Absent when nobody has said; never null. See `StudentDoc.gender`.
           && (!('gender' in d.keys()) || d.gender in ['male', 'female'])
+          // Staged at quick-add until the push removes it; see `StudentDoc.birthday`.
+          && (!('birthday' in d.keys())
+              || (d.birthday is string && d.birthday.matches('^([0-9]{4}-)?[0-9]{2}-[0-9]{2}$')))
           && (!('status' in d.keys()) || d.status in ['active', 'inactive']);
       }
 

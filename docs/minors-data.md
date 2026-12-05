@@ -14,6 +14,14 @@ card numbers, no fees, no record of who has paid. Waivers and payments are not T
 those live on a clipboard and in a cash box, and a stale second copy in an app is worse than none.
 Nothing is stored that would not already be on a church check-in card.
 
+The one exception to "no birthdates" is in transit. The quick-add sheet on the check-in screen
+optionally takes a birthday for a visitor nobody has seen before — the day, and the year if the
+adult knows it — and it has to be written somewhere until the people backend has the child. It is
+written to `students/{id}.birthday` and nowhere else, and the push that creates or links the child
+upstream removes it in the same write that records the link. If the push finds the child was
+already there, the backend's own answer stands and the typed one is dropped. While write-back is
+off, nothing is pushed, so a staged birthday waits on the document until it is turned on.
+
 One contact can now be taken at a door as well as at the kiosk — quick-add asks for it,
 optionally, when the adult who brought the child is standing there. It is held exactly where the
 kiosk's is: on a TTL'd registration record no client can read, until a core-team member attaches it
@@ -143,8 +151,8 @@ not guess.
 It is stored the way the grade is, too. For a linked student the backend owns it: Tally keeps no
 copy, and the core team can correct it from the student editor only under full write-back, through
 the same edit queue as a name or grade. For a student who exists only in Tally — a visitor whose
-push has not landed — `students/{id}.gender` holds what a leader chose in the editor, and goes
-upstream with the rest of their record when the push runs. The editor offers a blank only while
+push has not landed — `students/{id}.gender` holds what a leader chose in the editor or at
+quick-add, and goes upstream with the rest of their record when the push runs. The editor offers a blank only while
 nothing is on file, so a save can add a gender but never clear one.
 
 The check-in screen shows it to counselors, as **counts only**: a "4 boys · 5 girls" line under the

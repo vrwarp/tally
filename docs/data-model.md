@@ -241,6 +241,7 @@ before they exist anywhere upstream.
 | `firstName`, `lastName` | string | Owned by the linked backend once linked; read live off the roster, and kept here only for a student no backend holds. |
 | `grade` | -1–12, or absent | Owned by the linked backend; `-1` is Pre-K and `0` is kindergarten — Planning Center's own numbering, which Attendees carries too. **Absent is a real state**, and the honest one: a child below Pre-K has no grade, and neither does an adult on a hand-picked roster. It used to be a required number paired with a `gradeOnFile` boolean — a nullable field spelled as a sentinel plus a flag, which every reader had to remember to consult and which the sync set from whether the upstream value was *blank* rather than whether it had been clamped. A real 3rd grader therefore arrived asserting they were in 6th. Absent rather than `null` because `validStudent` reads `!('grade' in d.keys()) || d.grade is int`. Which grades a deployment actually *reads* is `minGrade`/`maxGrade`, still 6–12 by default. |
 | `gender` | `male` \| `female`, or absent | Like `grade`, written only on a student Tally holds alone and sent upstream by the push; a linked student's comes from the backend and is never copied here. Absent, never `null`: `validStudent` reads `!('gender' in d.keys()) \|\| d.gender in ['male', 'female']`. |
+| `birthday` | `MM-DD` \| `YYYY-MM-DD`, or absent | **Staged, not stored.** Typed at quick-add for a visitor no backend holds yet, sent upstream by the push (Planning Center gets 1885 for a missing year, Attendees `estimated_birthday` under 1800), and deleted from the document by the same write that records the link. While it waits, the roster shows only its `MM-DD`. See [Handling minors' data](minors-data.md). |
 | `notes` | string \| null | Tally's own, free text. |
 | `status` | `'active' \| 'inactive'` | Inactive students leave the roster but keep their history. |
 | `isVisitor` | boolean | Set by quick-add. Cleared automatically once a contact exists. |
@@ -1195,7 +1196,7 @@ the ones who should be making it.
 
 ## What is *not* stored
 
-No birthdates, addresses, photographs, student phone numbers or emails, medical information beyond a
+No birthdates (beyond one typed at quick-add, held only until the push sends it upstream), addresses, photographs, student phone numbers or emails, medical information beyond a
 single allergy line, and nothing financial whatsoever — not a card number, not a fee, not a record of
 who has paid. See [Handling minors' data](minors-data.md).
 

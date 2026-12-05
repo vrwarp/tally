@@ -643,6 +643,14 @@ describe('students', () => {
     await assertFails(setDoc(doc(db, paths.student('student-gn')), { ...studentDoc(), gender: null }));
   });
 
+  it('accepts a staged birthday with or without a year, in those two shapes only', async () => {
+    const db = asUser(env, UID.counselor);
+    await assertSucceeds(setDoc(doc(db, paths.student('student-b1')), { ...studentDoc(), birthday: '03-14' }));
+    await assertSucceeds(setDoc(doc(db, paths.student('student-b2')), { ...studentDoc(), birthday: '2015-03-14' }));
+    await assertFails(setDoc(doc(db, paths.student('student-b3')), { ...studentDoc(), birthday: 'March 14' }));
+    await assertFails(setDoc(doc(db, paths.student('student-b4')), { ...studentDoc(), birthday: null }));
+  });
+
   it('rejects an empty name', async () => {
     const db = asUser(env, UID.counselor);
     await assertFails(setDoc(doc(db, paths.student('student-blank')), studentDoc({ firstName: '' })));

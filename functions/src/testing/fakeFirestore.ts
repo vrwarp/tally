@@ -12,6 +12,7 @@
  *
  * Excluded from the build in tsconfig.json; it never ships.
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import type {
   CollectionRefLike,
   DocumentRefLike,
@@ -90,6 +91,11 @@ export class FakeFirestore implements FirestoreLike {
   ): Record<string, unknown> {
     const next = { ...held };
     for (const [key, incoming] of Object.entries(value)) {
+      // `FieldValue.delete()` removes the key, as the real SDK does.
+      if (incoming instanceof FieldValue && incoming.isEqual(FieldValue.delete())) {
+        delete next[key];
+        continue;
+      }
       const existing = next[key];
       next[key] =
         isPlainObject(existing) && isPlainObject(incoming)

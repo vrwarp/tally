@@ -292,6 +292,13 @@ export interface StudentDoc {
    * see `grade` above for why.
    */
   gender?: Gender;
+  /**
+   * A birthday typed at quick-add — `MM-DD`, or `YYYY-MM-DD` when the year was
+   * known — held only until the push hands it to the backend, which then
+   * removes it from here. The one date of birth Tally ever writes down, and
+   * only in transit: see docs/minors-data.md. Absent, never null.
+   */
+  birthday?: string;
 
   /**
    * Notes a counselor typed, about the ministry rather than about the child.
@@ -399,7 +406,7 @@ export interface StudentDoc {
 export interface Student
   extends Omit<
     StudentDoc,
-    'firstAttendedAt' | 'lastAttendedAt' | 'createdAt' | 'updatedAt' | 'grade' | 'gender'
+    'firstAttendedAt' | 'lastAttendedAt' | 'createdAt' | 'updatedAt' | 'grade' | 'gender' | 'birthday'
   > {
   id: string;
   /** Null when nobody holds a grade for them. See `StudentDoc.grade`. */

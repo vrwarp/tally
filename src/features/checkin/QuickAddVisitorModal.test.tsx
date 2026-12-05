@@ -70,6 +70,62 @@ describe('the door form', () => {
   });
 });
 
+describe('gender and birthday', () => {
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: /save & check in/i }));
+
+  it('opens on both blank, and sends neither when left alone', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(screen.getByLabelText(/gender/i)).toHaveValue('');
+    expect(screen.getByLabelText(/birthday/i)).toHaveValue('');
+
+    await typeVisitor(user);
+    await save(user);
+
+    await waitFor(() => expect(quickAddAndCheckIn).toHaveBeenCalledTimes(1));
+    expect(quickAddAndCheckIn.mock.calls[0]![0]).toMatchObject({
+      draft: { gender: null, birthday: null },
+    });
+  });
+
+  it('sends a gender and a whole birthday when given', async () => {
+    const user = userEvent.setup();
+    open();
+    await typeVisitor(user);
+    await user.selectOptions(screen.getByLabelText(/gender/i), 'female');
+    await user.type(screen.getByLabelText(/birthday/i), '03142015');
+    await save(user);
+
+    await waitFor(() => expect(quickAddAndCheckIn).toHaveBeenCalledTimes(1));
+    expect(quickAddAndCheckIn.mock.calls[0]![0]).toMatchObject({
+      draft: { gender: 'female', birthday: '2015-03-14' },
+    });
+  });
+
+  it('takes a birthday without a year', async () => {
+    const user = userEvent.setup();
+    open();
+    await typeVisitor(user);
+    await user.type(screen.getByLabelText(/birthday/i), '0314');
+    await save(user);
+
+    await waitFor(() => expect(quickAddAndCheckIn).toHaveBeenCalledTimes(1));
+    expect(quickAddAndCheckIn.mock.calls[0]![0]).toMatchObject({ draft: { birthday: '03-14' } });
+  });
+
+  it('refuses half a date rather than guessing, and keeps the sheet open', async () => {
+    const user = userEvent.setup();
+    open();
+    await typeVisitor(user);
+    await user.type(screen.getByLabelText(/birthday/i), '03');
+    await save(user);
+
+    expect(await screen.findByText(/half a date/i)).toBeInTheDocument();
+    expect(quickAddAndCheckIn).not.toHaveBeenCalled();
+  });
+});
+
 describe('the contact', () => {
   it('opens with the surname already carried across', async () => {
     const user = userEvent.setup();

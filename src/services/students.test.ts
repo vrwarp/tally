@@ -161,6 +161,11 @@ describe('buildStudentPayload', () => {
     expect(buildStudentPayload(draft, 'uid')).not.toHaveProperty('gender');
   });
 
+  it('stages a birthday when one was given, and omits it otherwise', () => {
+    expect(buildStudentPayload({ ...draft, birthday: '2015-03-14' }, 'uid').birthday).toBe('2015-03-14');
+    expect(buildStudentPayload({ ...draft, birthday: null }, 'uid')).not.toHaveProperty('birthday');
+  });
+
   it('stores no note rather than an empty one', () => {
     expect(buildStudentPayload({ ...draft, notes: '   ' }, 'uid-miriam').notes).toBeNull();
     expect(buildStudentPayload(draft, 'uid-miriam').notes).toBeNull();
