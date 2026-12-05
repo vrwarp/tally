@@ -122,6 +122,13 @@ function numOrNull(value: unknown): number | null {
  * the range Tally understands came back as a confident lie rather than an
  * absence.
  */
+/** `MM-DD` out of a staged `MM-DD` or `YYYY-MM-DD`. See `StudentDoc.birthday`. */
+function stagedDay(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(?:\d{4}-)?(\d{2}-\d{2})$/.exec(value);
+  return match ? match[1]! : null;
+}
+
 function gender(value: unknown): Gender | null {
   return value === 'male' || value === 'female' ? value : null;
 }
@@ -212,9 +219,10 @@ export function toStudent(snapshot: DocumentSnapshot<DocumentData>): Student {
      */
     profileComplete: linked ? null : false,
     hasAllergies: false,
-    // Planning Center's, like the two above it. A quick-added visitor genuinely
-    // has no birthday on file until their push lands and the roster answers.
-    birthday: null,
+    // The day of a birthday typed at quick-add, while it waits for the push —
+    // never the year, which a roster row does not carry. Null otherwise: for
+    // anybody linked, the roster answers.
+    birthday: stagedDay(data.birthday),
     searchName: str(data.searchName) || buildSearchName(firstName, lastName),
     firstAttendedAt: toDateOrNull(data.firstAttendedAt),
     lastAttendedAt: toDateOrNull(data.lastAttendedAt),

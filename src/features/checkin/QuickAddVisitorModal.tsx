@@ -25,8 +25,19 @@
  * Everything else about this person — allergies, an email, a second adult — is
  * still the core team's problem later, and the incomplete profile is still the
  * handoff signal.
+ *
+ * ## Gender and birthday
+ *
+ * Both optional, both on one row under the grade, and both left blank by
+ * default: a counselor who does not know skips them and nothing is invented.
+ * Gender is stored on the visitor's document like the grade. The birthday is
+ * only staged there — the push hands it to the backend and removes it, because
+ * Tally keeps no dates of birth (docs/minors-data.md).
  */
 import { useId, useState, type FormEvent } from 'react';
+import { BirthdayField } from '@/features/students/BirthdayField';
+import { useBirthdayStrings } from '@/hooks/useBirthdayStrings';
+import { BLANK_BIRTHDAY_FIELD, readBirthdayField } from '@/lib/birthdayField';
 import { Button, Modal, PhoneField, SelectField, TextField } from '@/components/ui';
 import { useToast } from '@/context/toastContext';
 import { haptic } from '@/lib/utils';
@@ -34,7 +45,7 @@ import { gradeDescription } from '@/lib/grades';
 import type { PastChange } from '@/features/checkin/PastChangeDialog';
 import { quickAddAndCheckIn } from '@/services/attendance';
 import { recordVisitorParent } from '@/services/functions';
-import { GRADES, type Grade, type TallyEvent } from '@/types';
+import { GRADES, type Gender, type Grade, type TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 
@@ -111,6 +122,9 @@ export function QuickAddVisitorModal({
   const grades = useGrades();
   const t = useTranslations('QuickAdd');
   const tCommon = useTranslations('Common');
+  // The editor's labels, so the two forms cannot name the same choice twice.
+  const tEditor = useTranslations('StudentEditor');
+  const birthdayStrings = useBirthdayStrings();
   const { show } = useToast();
   const formId = useId();
 
@@ -125,6 +139,8 @@ export function QuickAddVisitorModal({
   const [firstName, setFirstName] = useState(() => seedName(initialName).first);
   const [lastName, setLastName] = useState(() => seedName(initialName).last);
   const [grade, setGrade] = useState<Grade | null>(() => defaultGrade(event));
+  const [gender, setGender] = useState<Gender | null>(null);
+  const [birthday, setBirthday] = useState(BLANK_BIRTHDAY_FIELD);
   /** Whether the adult questions exist on screen at all. Never open by default. */
   const [askingAdult, setAskingAdult] = useState(false);
   const [adultFirst, setAdultFirst] = useState('');
@@ -133,6 +149,7 @@ export function QuickAddVisitorModal({
   const [errors, setErrors] = useState<{
     firstName?: string;
     lastName?: string;
+    birthday?: string;
     adultFirst?: string;
     adultLast?: string;
     adultPhone?: string;
@@ -164,10 +181,13 @@ export function QuickAddVisitorModal({
     const adultFirstName = adultFirst.trim();
     const adultLastName = adultLast.trim();
     const digits = phoneDigits(adultPhone);
+    // Nothing on file to keep or compare with: a visitor has no birthday yet.
+    const birthdayRead = readBirthdayField(birthdayStrings, birthday, { onFile: null });
 
     const found = {
       firstName: first ? undefined : tCommon('required'),
       lastName: last ? undefined : tCommon('required'),
+      birthday: birthdayRead.ok ? undefined : birthdayRead.error,
       adultFirst: !adultAnswered || adultFirstName ? undefined : tCommon('required'),
       adultLast: !adultAnswered || adultLastName ? undefined : tCommon('required'),
       /*
@@ -205,7 +225,13 @@ export function QuickAddVisitorModal({
       let studentId: string;
       try {
         studentId = await quickAddAndCheckIn({
-          draft: { firstName: first, lastName: last, grade },
+          draft: {
+            firstName: first,
+            lastName: last,
+            grade,
+            gender,
+            birthday: birthdayRead.ok ? (birthdayRead.value ?? null) : null,
+          },
           event,
           uid,
         });
@@ -295,6 +321,33 @@ export function QuickAddVisitorModal({
             </option>
           ))}
         </SelectField>
+
+        {/*
+          Optional, and side by side so the fast path grows by one row rather
+          than two. Blank means "nobody said", for both.
+        */}
+        <div className="grid grid-cols-2 items-start gap-3">
+          <SelectField
+            label={tEditor('gender')}
+            value={gender ?? ''}
+            onChange={(changed) =>
+              setGender(changed.target.value === '' ? null : (changed.target.value as Gender))
+            }
+          >
+            <option value="">{tEditor('genderNotSet')}</option>
+            <option value="male">{tEditor('genderMale')}</option>
+            <option value="female">{tEditor('genderFemale')}</option>
+          </SelectField>
+          <BirthdayField
+            value={birthday}
+            onChange={(changed) => {
+              setBirthday(changed);
+              setErrors((held) => ({ ...held, birthday: undefined }));
+            }}
+            onFile={null}
+            error={errors.birthday ?? null}
+          />
+        </div>
 
         {/*
           Below the button, always. The three fields above are the job; this is

@@ -77,6 +77,13 @@ describe('toStudent', () => {
     expect(toStudent(fakeSnapshot({ data: {} })).gender).toBeNull();
   });
 
+  it('shows the day of a staged birthday, never its year', () => {
+    expect(toStudent(fakeSnapshot({ data: { birthday: '2015-03-14' } })).birthday).toBe('03-14');
+    expect(toStudent(fakeSnapshot({ data: { birthday: '03-14' } })).birthday).toBe('03-14');
+    expect(toStudent(fakeSnapshot({ data: { birthday: 'March 14' } })).birthday).toBeNull();
+    expect(toStudent(fakeSnapshot({ data: {} })).birthday).toBeNull();
+  });
+
   it('never claims a profile is complete', () => {
     // Only Planning Center knows whether a parent can be reached, and a Tally
     // document is not Planning Center. A leftover `profileComplete: true` from

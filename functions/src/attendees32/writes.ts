@@ -66,6 +66,7 @@ import {
 } from './types.js';
 import { loadGradeScale, type GradeScale } from './grades.js';
 import { loadRelations, relationIdsOf } from './relations.js';
+import { DROP_STAGED_BIRTHDAY, stagedBirthday, stagedGender } from '../backends/stagedFields.js';
 
 /**
  * How many family members one adult's folks may be named from.
@@ -202,7 +203,14 @@ export async function pushStudent(
   const lastName = readString(data, 'lastName');
   const grade = readGrade(data);
   // What a leader set on a student Tally holds alone; `UNSPECIFIED` otherwise.
-  const gender = data.gender === 'male' ? 'MALE' : data.gender === 'female' ? 'FEMALE' : 'UNSPECIFIED';
+  const staged = stagedGender(data);
+  const gender = staged === 'male' ? 'MALE' : staged === 'female' ? 'FEMALE' : 'UNSPECIFIED';
+  // `actual_birthday` with a year, `estimated_birthday` under 1800 without.
+  const typedBirthday = stagedBirthday(data);
+  const birthdayFields =
+    typedBirthday === null
+      ? {}
+      : (birthdayPatch(typedBirthday, { actual_birthday: null, estimated_birthday: null }) ?? {});
   if (!firstName || !lastName) {
     return { status: 'skipped', pcoPersonId: personId, message: 'Student is missing a name.' };
   }
@@ -333,6 +341,7 @@ export async function pushStudent(
       upstreamPushPending: false,
       pcoSyncedAt: nowTs,
       updatedAt: nowTs,
+      ...DROP_STAGED_BIRTHDAY,
     });
     logger.info('Linked student to an existing Attendees attendee', {
       studentId,
@@ -354,6 +363,7 @@ export async function pushStudent(
       first_name: splitFirstName(firstName).firstName,
       last_name: lastName,
       gender,
+      ...birthdayFields,
       division: Number.parseInt(config.divisionId, 10),
       // Omitted rather than sent as a zero: a grade nobody supplied is a claim
       // about a real child, and it is the church's database that keeps it.
@@ -378,6 +388,7 @@ export async function pushStudent(
     upstreamPushPending: false,
     pcoSyncedAt: nowTs,
     updatedAt: nowTs,
+    ...DROP_STAGED_BIRTHDAY,
   });
   return { status: 'created', pcoPersonId: createdId, message: 'Created the person in Attendees.' };
 }

@@ -42,6 +42,11 @@ export interface StudentDraft {
    * student Tally owns: a linked student's gender is the backend's.
    */
   gender?: Gender | null;
+  /**
+   * `MM-DD` or `YYYY-MM-DD`, from `readBirthdayField`. Staged on the document
+   * only until the push — see `StudentDoc.birthday`.
+   */
+  birthday?: string | null;
   notes?: string | null;
   status?: StudentStatus;
   /**
@@ -87,6 +92,7 @@ export function buildStudentPayload(draft: StudentDraft, uid: string) {
     // grade, and a nursery child genuinely has none — see `StudentDoc.grade`.
     ...(draft.grade === null ? {} : { grade: draft.grade }),
     ...(draft.gender ? { gender: draft.gender } : {}),
+    ...(draft.birthday ? { birthday: draft.birthday } : {}),
     notes: draft.notes?.trim() || null,
     status: draft.status ?? 'active',
     isVisitor: false,

@@ -127,6 +127,9 @@ export function mergeRoster(
         grade: target.grade ?? document.grade,
         // The same rule: what was typed at Tally beats nothing upstream.
         gender: target.gender ?? document.gender,
+        // And a birthday typed at the door, in the moment before the push has
+        // removed it from the document and the roster has the backend's.
+        birthday: target.birthday ?? document.birthday,
         // Everything the backend has no opinion about, exactly as in the
         // annotation merge below.
         notes: document.notes,

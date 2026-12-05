@@ -136,6 +136,37 @@ describe('pushStudent against the simulator', () => {
       expect(h.store.personById(result.pcoPersonId!)?.gender ?? null).toBeNull();
     });
 
+    it('sends a whole birthday as typed, and takes it off the document once sent', async () => {
+      h.db.seed('students/s1', tallyOnlyStudent({ birthday: '2015-03-14' }));
+
+      const result = await push('s1', 'create');
+
+      expect(h.store.personById(result.pcoPersonId!)?.birthdate).toBe('2015-03-14');
+      expect(h.db.get('students/s1')).not.toHaveProperty('birthday');
+    });
+
+    it('sends a day without a year under the year Planning Center keeps for none', async () => {
+      h.db.seed('students/s1', tallyOnlyStudent({ birthday: '03-14' }));
+
+      const result = await push('s1', 'create');
+
+      expect(h.store.personById(result.pcoPersonId!)?.birthdate).toBe('1885-03-14');
+    });
+
+    it('drops a staged birthday when it links to somebody already there', async () => {
+      h.db.seed('students/s1', tallyOnlyStudent({ birthday: '03-14' }));
+      const before = h.store.people.length;
+
+      // A second Nia Fontaine in 9th: the first push created her, this one links.
+      await push('s1', 'create');
+      h.db.seed('students/s2', tallyOnlyStudent({ birthday: '04-01' }));
+      const linked = await push('s2', 'create');
+
+      expect(linked.status).toBe('updated');
+      expect(h.store.people).toHaveLength(before + 1);
+      expect(h.db.get('students/s2')).not.toHaveProperty('birthday');
+    });
+
     it('sends allergies through as medical notes', async () => {
       h.db.seed('students/s1', tallyOnlyStudent({ allergies: 'Bee stings — carries an EpiPen' }));
 

@@ -102,6 +102,23 @@ describe('pushStudent', () => {
     expect(store.attendees.get(without.pcoPersonId!)!.gender).toBe('UNSPECIFIED');
   });
 
+  it('sends a staged birthday, and takes it off the document once sent', async () => {
+    db.seed('students/visitor-b', {
+      firstName: 'Noelani', lastName: 'Akana', grade: 5, birthday: '2015-03-14', status: 'active', upstreamPushPending: true,
+    });
+    db.seed('students/visitor-d', {
+      firstName: 'Makoa', lastName: 'Akana', grade: 3, birthday: '07-04', status: 'active', upstreamPushPending: true,
+    });
+
+    const whole = await pushStudent({ db, client, config, cache, studentId: 'visitor-b' });
+    const dayOnly = await pushStudent({ db, client, config, cache, studentId: 'visitor-d' });
+
+    expect(store.attendees.get(whole.pcoPersonId!)!.actualBirthday).toBe('2015-03-14');
+    expect(store.attendees.get(dayOnly.pcoPersonId!)!.estimatedBirthday).toBe('1800-07-04');
+    expect(db.get('students/visitor-b')).not.toHaveProperty('birthday');
+    expect(db.get('students/visitor-d')).not.toHaveProperty('birthday');
+  });
+
   /**
    * A nursery child, who has no grade to type at quick-add.
    *
