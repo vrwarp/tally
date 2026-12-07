@@ -156,7 +156,7 @@ export function KioskPage() {
                 href="/setup"
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-brand-300 hover:text-brand-200"
+                className="text-brand-300 underline-offset-2 hover:text-brand-200 hover:underline"
               >
                 {chunks}
               </a>
@@ -572,6 +572,7 @@ function describeCheck(
 /** The deployment's own answer, and the errand it hands over when it is no. */
 function SigningSection({ status, checkedAt, checking, check }: SigningState) {
   const t = useTranslations('KioskPair');
+  const tErrors = useTranslations('Errors');
   const timeStrings = useTimeStrings();
   const [copied, setCopied] = useState<CopyState>('idle');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -620,9 +621,22 @@ function SigningSection({ status, checkedAt, checking, check }: SigningState) {
         ? { line: t('cannotSign'), tone: 'text-danger-400' }
         : { line: t('signingUnverified'), tone: 'text-warn-400' };
 
+  const gcpDetails = (
+    <dl className="flex flex-col gap-2 text-xs lg:flex-row lg:gap-8">
+      <div className="flex flex-col gap-0.5">
+        <dt className="text-ink-500">{t('project')}</dt>
+        <dd className="font-mono text-ink-200">{status.project ?? t('unknown')}</dd>
+      </div>
+      <div className="flex flex-col gap-0.5">
+        <dt className="text-ink-500">{t('serviceAccount')}</dt>
+        <dd className="break-all font-mono text-ink-200">{status.serviceAccount ?? t('unknown')}</dd>
+      </div>
+    </dl>
+  );
+
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">{t('deploymentHeading')}</h2>
+      <h2 className="text-sm font-semibold text-ink-200">{t('deploymentHeading')}</h2>
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <p className={cn('text-sm font-semibold', verdict.tone)}>{verdict.line}</p>
@@ -688,16 +702,16 @@ function SigningSection({ status, checkedAt, checking, check }: SigningState) {
           </pre>
         ) : null}
 
-        <dl className="flex flex-col gap-2 text-xs lg:flex-row lg:gap-8">
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-ink-500">{t('project')}</dt>
-            <dd className="font-mono text-ink-200">{status.project ?? t('unknown')}</dd>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-ink-500">{t('serviceAccount')}</dt>
-            <dd className="break-all font-mono text-ink-200">{status.serviceAccount ?? t('unknown')}</dd>
-          </div>
-        </dl>
+        {status.state === 'ok' ? (
+          <details className="text-xs text-ink-400">
+            <summary className="cursor-pointer select-none hover:text-ink-200">
+              {tErrors('technicalDetails')}
+            </summary>
+            <div className="mt-2">{gcpDetails}</div>
+          </details>
+        ) : (
+          gcpDetails
+        )}
       </div>
     </section>
   );
@@ -719,7 +733,7 @@ function StuckKioskSection({ granted, className }: { granted: boolean; className
   const t = useTranslations('KioskPair');
   return (
     <section className={cn('flex flex-col gap-2', className)}>
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+      <h2 className="text-sm font-semibold text-ink-200">
         {t('stuckHeading')}
       </h2>
       {/* Sequenced behind the grant rather than withheld: after it propagates,
@@ -777,7 +791,7 @@ function PhoneSearchSection() {
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">{t('phoneSearchHeading')}</h2>
+      <h2 className="text-sm font-semibold text-ink-200">{t('phoneSearchHeading')}</h2>
       <p className="max-w-prose text-xs leading-relaxed text-ink-400">
         {t('phoneSearchNote')}
       </p>

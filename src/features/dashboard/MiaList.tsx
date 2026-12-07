@@ -326,10 +326,7 @@ function ReleasedRow({
           label: small caps, no fill, no ring, and quieter than the name it
           describes.
         */}
-        <span
-          aria-hidden="true"
-          className="shrink-0 text-center text-[10px] uppercase tracking-wide text-ink-500"
-        >
+        <span aria-hidden="true" className="shrink-0 text-center text-[11px] text-ink-500">
           resolved
         </span>
       </div>
@@ -580,7 +577,7 @@ function MiaRow({
           >
             {consecutiveMisses}
           </span>
-          <span aria-hidden="true" className="block text-[10px] uppercase tracking-wide text-ink-400">
+          <span aria-hidden="true" className="block text-[11px] text-ink-400">
             {/* Nobody expected them anywhere, so "missed" is the wrong word for
                 the number: it counts the nights that have gone by without them. */}
             {item.gatheringTitle ? 'missed' : 'unseen'}

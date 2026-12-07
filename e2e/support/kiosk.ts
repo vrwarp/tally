@@ -245,7 +245,7 @@ export async function pairKiosk(
   await staff.getByRole('button', { name: /approve this kiosk/i }).click();
   // The verdict replaces the standing hint under the button rather than
   // arriving beneath it, so this is the same element either way.
-  await expect(staff.getByText(/the kiosk signs itself in/i)).toBeVisible();
+  await expect(staff.getByText(/the kiosk will open in a few seconds/i)).toBeVisible();
 
   // The kiosk polls every couple of seconds, then signs in with the minted
   // token before the chooser appears.

@@ -9,6 +9,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Button, Modal, Spinner } from '@/components/ui';
+import { CallIcon, ChatIcon, MailIcon } from '@/components/ui/icons';
 import { useReadOnly } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { usePersonDetails } from '@/hooks/usePersonDetails';
@@ -33,7 +34,7 @@ function ActionLink({
 }: {
   href: string;
   label: string;
-  icon: string;
+  icon: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -42,7 +43,9 @@ function ActionLink({
       aria-label={label}
       className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-ink-800 px-3 text-sm font-semibold text-ink-100 ring-1 ring-ink-700 hover:bg-ink-700"
     >
-      <span aria-hidden="true">{icon}</span>
+      <span aria-hidden="true" className="inline-flex items-center">
+        {icon}
+      </span>
       {children}
     </a>
   );
@@ -205,14 +208,14 @@ function ContactAdultButton({
                   <ActionLink
                     href={`tel:${dialable(phone)}`}
                     label={t('callAria', { contact: inSentence, name, phone: formatPhone(phone) })}
-                    icon="📞"
+                    icon={<CallIcon />}
                   >
                     {tCommon('call')}
                   </ActionLink>
                   <ActionLink
                     href={`sms:${dialable(phone)}`}
                     label={t('textAria', { contact: inSentence, name, phone: formatPhone(phone) })}
-                    icon="💬"
+                    icon={<ChatIcon />}
                   >
                     {tCommon('text')}
                   </ActionLink>
@@ -226,7 +229,7 @@ function ContactAdultButton({
                 <ActionLink
                   href={`mailto:${email}`}
                   label={t('emailAria', { contact: inSentence, name, email })}
-                  icon="✉"
+                  icon={<MailIcon />}
                 >
                   {tCommon('email')}
                 </ActionLink>

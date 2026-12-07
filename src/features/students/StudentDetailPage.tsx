@@ -20,7 +20,7 @@
  * the skipped-nights registry, rather than reading a year of registers to
  * derive both.
  */
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
@@ -33,6 +33,7 @@ import {
   SkeletonRows,
   StatTile,
 } from '@/components/ui';
+import { CallIcon, ChatIcon, ChevronLeftIcon, MailIcon } from '@/components/ui/icons';
 import { PageFrame } from '@/components/PageFrame';
 import { RosterErrorBanner } from '@/components/RosterErrorBanner';
 import { useAuth, useReadOnly } from '@/context/authContext';
@@ -650,7 +651,7 @@ export function StudentDetailPage() {
         state={back.state}
         className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-ink-400 hover:text-ink-100"
       >
-        <span aria-hidden="true">‹</span>{' '}
+        <ChevronLeftIcon />{' '}
         {back.label === 'students' ? t('allStudents') : tNav(back.label)}
       </Link>
 
@@ -723,11 +724,6 @@ export function StudentDetailPage() {
           >
             {student.status === 'active' ? t('removeFromRoster') : t('addBackToRoster')}
           </Button>
-          <span className="text-xs text-ink-500">
-            {backend !== null
-              ? t('removeHintUpstream', { backend: backendName })
-              : t('removeHint')}
-          </span>
         </div>
       )}
 
@@ -749,7 +745,7 @@ export function StudentDetailPage() {
           <div className="flex flex-col gap-4 px-4 py-3">
             {readOnly ? null : (
               <div>
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-400">
+                <h3 className="text-xs font-medium text-ink-400">
                   {t('contactHeading')}
                 </h3>
                 {recordGone ? (
@@ -798,14 +794,14 @@ export function StudentDetailPage() {
                           <ContactLink
                             href={`tel:${dialable(phone)}`}
                             label={t('callAria', { contact: contactLabel, phone: formatPhone(phone) })}
-                            icon="📞"
+                            icon={<CallIcon />}
                           >
                             {tCommon('call')}
                           </ContactLink>
                           <ContactLink
                             href={`sms:${dialable(phone)}`}
                             label={t('textAria', { contact: contactLabel, phone: formatPhone(phone) })}
-                            icon="💬"
+                            icon={<ChatIcon />}
                           >
                             {tCommon('text')}
                           </ContactLink>
@@ -815,7 +811,7 @@ export function StudentDetailPage() {
                         <ContactLink
                           href={`mailto:${email}`}
                           label={t('emailAria', { contact: contactLabel, email })}
-                          icon="✉"
+                          icon={<MailIcon />}
                         >
                           {tCommon('email')}
                         </ContactLink>
@@ -843,7 +839,7 @@ export function StudentDetailPage() {
 
             {student.hasAllergies ? (
               <div className="rounded-xl bg-warn-500/10 px-3 py-2 ring-1 ring-warn-500/25">
-                <p className="text-xs font-semibold uppercase tracking-wide text-warn-400">
+                <p className="text-xs font-semibold text-warn-400">
                   {t('allergiesLabel')}
                 </p>
                 <p className="mt-0.5 text-sm text-ink-100">
@@ -900,7 +896,7 @@ export function StudentDetailPage() {
 
             {student.notes ? (
               <div>
-                <h3 className="text-xs font-medium uppercase tracking-wide text-ink-400">
+                <h3 className="text-xs font-medium text-ink-400">
                   {tEditor('notes')}
                 </h3>
                 <p className="mt-1 whitespace-pre-line text-sm text-ink-200">{student.notes}</p>
@@ -908,7 +904,7 @@ export function StudentDetailPage() {
             ) : null}
 
             <div className="border-t border-ink-800 pt-3">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-400">
+              <h3 className="text-xs font-medium text-ink-400">
                 {backendName}
               </h3>
               {recordGone ? (
@@ -1020,8 +1016,9 @@ export function StudentDetailPage() {
             description={t('attendanceDescription', { count: recentEvents.length })}
           />
 
-          <div className="grid grid-cols-2 gap-2 px-4 py-3">
+          <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800">
             <StatTile
+              variant="cell"
               label={t('missedInARow')}
               value={streak}
               hint={
@@ -1039,6 +1036,7 @@ export function StudentDetailPage() {
               tone={streakTone}
             />
             <StatTile
+              variant="cell"
               label={t('lastSeen')}
               value={
                 seen.lastSeenAt
@@ -1423,7 +1421,7 @@ function BirthdaySection({
 
   return (
     <div>
-      <h3 className="text-xs font-medium uppercase tracking-wide text-ink-400">
+      <h3 className="text-xs font-medium text-ink-400">
         {tCommon('birthday')}
       </h3>
 
@@ -1521,7 +1519,7 @@ function BirthdaySection({
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs font-medium uppercase tracking-wide text-ink-400">{label}</dt>
+      <dt className="text-xs font-medium text-ink-400">{label}</dt>
       <dd className="mt-0.5 text-sm text-ink-100">{value}</dd>
     </div>
   );
@@ -1535,7 +1533,7 @@ function ContactLink({
 }: {
   href: string;
   label: string;
-  icon: string;
+  icon: ReactNode;
   children: string;
 }) {
   return (
@@ -1544,7 +1542,9 @@ function ContactLink({
       aria-label={label}
       className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-ink-800 px-3 text-sm font-semibold text-ink-100 ring-1 ring-ink-700 hover:bg-ink-700"
     >
-      <span aria-hidden="true">{icon}</span>
+      <span aria-hidden="true" className="inline-flex items-center">
+        {icon}
+      </span>
       {children}
     </a>
   );

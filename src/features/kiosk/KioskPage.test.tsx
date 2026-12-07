@@ -123,13 +123,13 @@ describe('who the kiosk screen is for', () => {
     // spend a round trip to be told no, and log a permission error per visit.
     await waitFor(() => expect(getKioskStatus).not.toHaveBeenCalled());
     expect(screen.queryByText('Ready to pair')).not.toBeInTheDocument();
-    expect(screen.queryByText('Rebuild phone search index')).not.toBeInTheDocument();
+    expect(screen.queryByText('Refresh phone lookup')).not.toBeInTheDocument();
   });
 
   it('gives the core team the maintenance surfaces too', async () => {
     renderAs('core', OK);
     expect(await screen.findByText('Ready to pair')).toBeInTheDocument();
-    expect(screen.getByText('Rebuild phone search index')).toBeInTheDocument();
+    expect(screen.getByText('Refresh phone lookup')).toBeInTheDocument();
   });
 });
 
@@ -140,7 +140,7 @@ describe('the way out to the staging page', () => {
     // that never mentioned it. Counselor rank on purpose: the person holding
     // the tablet on a Friday evening is usually not core team.
     renderAs('counselor', OK);
-    const link = screen.getByRole('link', { name: '/setup' });
+    const link = screen.getByRole('link', { name: 'tablet setup guide' });
     expect(link).toHaveAttribute('href', '/setup');
     // A new tab, because the reader is mid-pairing — and `/setup` is its own
     // entry, so following it in place would drop the app.
@@ -422,6 +422,6 @@ describe('the signing status', () => {
     expect(screen.queryByText('Signing unverified')).not.toBeInTheDocument();
     // The rest of the screen still works — pairing is not gated on it.
     expect(screen.getByLabelText('Pairing code')).toBeInTheDocument();
-    expect(screen.getByText('Rebuild phone search index')).toBeInTheDocument();
+    expect(screen.getByText('Refresh phone lookup')).toBeInTheDocument();
   });
 });

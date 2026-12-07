@@ -89,19 +89,24 @@
         word-break: break-all;
         color: var(--ink);
       }
+      .rows {
+        margin-top: 1.25rem;
+      }
       .row {
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 14px 16px;
-        margin-bottom: 14px;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        padding: 18px 0;
+        margin-bottom: 0;
       }
       .row.required {
-        border-color: var(--required);
-        border-width: 2px;
+        border-left: 3px solid var(--required);
+        padding-left: 16px;
       }
       .row.careful {
-        border-color: var(--careful);
+        border-left: 3px solid var(--careful);
+        padding-left: 16px;
       }
       .head {
         display: flex;
@@ -226,11 +231,11 @@
     <main>
       <h1>Staging a tablet for Tally</h1>
       <p class="lede">
-        Everything below is generated for this deployment. Copy it into the tablet's Chrome managed
-        configuration — do not retype it.
+        These settings are pre-filled for your church. Copy and paste each one into the tablet’s
+        Chrome managed configuration — do not retype them.
       </p>
 
-      <p>This kiosk's origin, which is what the printer rule grants to:</p>
+      <p>This church’s Tally address (granted USB printer access below):</p>
       <p class="origin">…</p>
 
       <h2>1. Make Test DPC the device owner</h2>
@@ -241,11 +246,10 @@
       </p>
       <p class="adb">…</p>
       <p class="note">
-        If the command is refused, an account is still on the device. That is almost always what it
-        means.
+        If the command is refused, an account is still on the device.
       </p>
 
-      <h3>Or scan this, and type nothing</h3>
+      <h3>Or scan this QR code</h3>
       <p>
         Factory reset, tap the welcome screen six times, and point the tablet at this code. Android
         fetches Test DPC and hands it the device — same end state as <code>afw#testdpc</code>, no
@@ -254,10 +258,8 @@
       <div class="provision">
         <div class="qr">…</div>
         <p class="note">
-          <strong>For the next tablet, not this one.</strong> Whatever is showing this page is past
-          its setup wizard already, so the code has to be read off another screen or off paper. It
-          is the same code on every deployment — print it once and keep it with the tablets, and a
-          dead tablet on a Sunday is a reset and a scan.
+          <strong>Scan from a factory-reset tablet (not this one).</strong> Same code for every
+          church — print it once and keep it with the tablets.
         </p>
       </div>
       <details>

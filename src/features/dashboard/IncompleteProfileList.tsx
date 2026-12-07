@@ -127,11 +127,7 @@ export function IncompleteProfileList({
                 ? t('emptyTitleScoped', { gathering: gatheringTitle })
                 : t('emptyTitle')
             }
-            description={
-              gatheringTitle
-                ? t('emptyBodyScoped')
-                : t('emptyBody')
-            }
+            description={gatheringTitle ? t('emptyBodyScoped') : undefined}
           />
         )
       ) : (
