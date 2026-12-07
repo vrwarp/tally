@@ -329,10 +329,6 @@ export function ReviewPage() {
               />
             ))}
           </div>
-          {/* The one thing the queue never said: that this is all of it. */}
-          <p className="text-center text-sm text-ink-500">
-            {t('thatIsAll', { count: rows.length })}
-          </p>
         </>
       )}
     </PageFrame>
@@ -418,10 +414,10 @@ function refusalOf(t: ReviewTranslator, error: unknown): string {
  * either writes somewhere with no undo or forgets a phone number — so the
  * sentence is what must survive.
  */
-function Decision({ caption, children }: { caption: ReactNode; children: ReactNode }) {
+function Decision({ caption, children }: { caption?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
-      <p className={CAPTION}>{caption}</p>
+      {caption ? <p className={CAPTION}>{caption}</p> : null}
       {children}
     </div>
   );
@@ -1727,35 +1723,21 @@ function RegistrationCard({
                   unsettled.length > 0
                     ? t('waitingCaption', { unsettled: names(unsettled), names: names(held) })
                     : guardianRefused
-                      ? /*
-                          An honest caption on the one card where the blue
-                          button is the wrong answer. Every other card's
-                          primary is the right move; here it reattempts the
-                          refusal that put the card in this state, so it says
-                          so — and it stops being the primary, because the
-                          instrument that ends the job is below it.
-                        */
-                        t('retryCaption', { name: row.guardian?.firstName ?? t('theAdult') })
+                      ? t('retryCaption', { name: row.guardian?.firstName ?? t('theAdult') })
                       : adultOnly
-                        ? /*
-                            The narrow card's sentence. Nothing here is about the
-                            child — they are on the roster either way — so the
-                            promise is about the adult, and it still names the
-                            household the press is about to build.
-                          */
-                          t('adultOnlyCaption', { sentence: adultSentence })
-                      : t(
-                          sameFamily.length > 0 ? 'approveCaptionWithFamily' : 'approveCaption',
-                          {
-                            names: names(held),
-                            withAdult: guardianClause
-                              ? t('withAdultClause', {
+                        ? t('adultOnlyCaption', { sentence: adultSentence })
+                        : guardianClause
+                          ? t(
+                              sameFamily.length > 0 ? 'approveCaptionWithFamily' : 'approveCaption',
+                              {
+                                names: names(held),
+                                withAdult: t('withAdultClause', {
                                   name: row.guardian!.firstName,
                                   clause: guardianClause,
-                                })
-                              : '',
-                          },
-                        )
+                                }),
+                              },
+                            )
+                          : undefined
                 }
               >
                 <Button
@@ -1819,20 +1801,11 @@ function RegistrationCard({
                 <Decision
                   caption={
                     adultOnly
-                      ? // The one card where "Not ours" cannot mean "take them
-                        // off the roster": the discard leaves an unheld student
-                        // alone, deliberately, and a leader who wants that child
-                        // gone does it on the Students screen looking at them.
-                        t('discardAdultCaption', {
+                      ? t('discardAdultCaption', {
                           number: formatPhone(row.guardian!.phone),
                           names: named,
                         })
-                      : row.guardian
-                        ? t('discardWithPhoneCaption', {
-                            names: names(held),
-                            number: formatPhone(row.guardian.phone),
-                          })
-                        : t('discardNoPhoneCaption', { names: names(held) })
+                      : undefined
                   }
                 >
                   <Button
@@ -1963,7 +1936,7 @@ function ChildRow({
   }
 
   return (
-    <li className="rounded-xl bg-ink-950 px-3 py-2.5 ring-1 ring-ink-800">
+    <li className="border-t border-ink-800 py-2.5">
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"

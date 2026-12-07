@@ -95,12 +95,10 @@ describe('EarlierAttendance', () => {
     expect(fetchStudentHistory).toHaveBeenLastCalledWith('pco_140203716', { id: 'cursor' });
   });
 
-  it('says it only shows gatherings they were present at', () => {
+  it('names the card for gatherings they came to without redundant filler', () => {
     render(<EarlierAttendance studentId="pco_140203716" />);
 
-    // A sparse list must not read as a patchy attender. An absence is a fact
-    // about the gathering's calendar, and this list has not established one.
-    expect(screen.getByText(/Complete check-in history for this student/i)).toBeInTheDocument();
+    expect(screen.getByText('Every gathering they came to')).toBeInTheDocument();
   });
 
   /*

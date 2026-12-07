@@ -109,6 +109,7 @@ export function StatTile({
   hint,
   tone = 'neutral',
   emphasis = false,
+  variant = 'card',
 }: {
   label: string;
   value: string | number;
@@ -116,18 +117,24 @@ export function StatTile({
   tone?: 'neutral' | 'warn' | 'danger' | 'success';
   /** Wash the whole tile in `tone`. At most one tile in a row. */
   emphasis?: boolean;
+  /** `'cell'` drops the outer rounded card box for use inside a unified divided strip. */
+  variant?: 'card' | 'cell';
 }) {
   return (
     <div
       className={cn(
-        'rounded-2xl px-4 py-3 ring-1',
-        (!emphasis || tone === 'neutral') && 'bg-ink-900 ring-ink-800',
-        emphasis && tone === 'success' && 'bg-present-500/10 ring-present-500/25',
-        emphasis && tone === 'warn' && 'bg-warn-500/10 ring-warn-500/25',
-        emphasis && tone === 'danger' && 'bg-danger-500/10 ring-danger-500/25',
+        'px-4 py-3',
+        variant === 'card' && 'rounded-2xl ring-1',
+        variant === 'card' && (!emphasis || tone === 'neutral') && 'bg-ink-900 ring-ink-800',
+        variant === 'card' && emphasis && tone === 'success' && 'bg-present-500/10 ring-present-500/25',
+        variant === 'card' && emphasis && tone === 'warn' && 'bg-warn-500/10 ring-warn-500/25',
+        variant === 'card' && emphasis && tone === 'danger' && 'bg-danger-500/10 ring-danger-500/25',
+        variant === 'cell' && emphasis && tone === 'success' && 'bg-present-500/10',
+        variant === 'cell' && emphasis && tone === 'warn' && 'bg-warn-500/10',
+        variant === 'cell' && emphasis && tone === 'danger' && 'bg-danger-500/10',
       )}
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-xs font-medium text-ink-400">{label}</p>
       <p
         className={cn(
           'mt-1 text-2xl font-bold tabular-nums',

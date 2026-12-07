@@ -608,12 +608,14 @@ export function DashboardPage() {
   const tiles = [
     <StatTile
       key="last"
+      variant="cell"
       label={t('Dashboard.tileLastGathering')}
       value={summary.lastEventCount}
       hint={deltaHint}
     />,
     <StatTile
       key="mia"
+      variant="cell"
       label={t('Dashboard.tileMia')}
       value={pending(summary.miaCount)}
       hint={t('Dashboard.tileMiaHint', { threshold: settings.miaConsecutiveMisses })}
@@ -624,6 +626,7 @@ export function DashboardPage() {
     />,
     <StatTile
       key="new"
+      variant="cell"
       label={t('Dashboard.tileNewFaces')}
       value={pending(summary.newVisitorCount)}
       hint={t('Dashboard.tileNewFacesHint', { days: settings.newVisitorWindowDays })}
@@ -631,6 +634,7 @@ export function DashboardPage() {
     />,
     <StatTile
       key="incomplete"
+      variant="cell"
       label={t('Dashboard.tileIncomplete')}
       value={awaitingContacts ? '—' : pending(summary.incompleteCount)}
       hint={t('Dashboard.tileIncompleteHint')}
@@ -645,6 +649,7 @@ export function DashboardPage() {
       ? [
           <StatTile
             key="checkout"
+            variant="cell"
             label={t('Dashboard.tileCheckedOut')}
             value={`${summary.checkOutRate}%`}
             hint={t('Dashboard.tileCheckedOutHint')}
@@ -753,7 +758,14 @@ export function DashboardPage() {
         card.
       */}
       {recentEvents.length > 0 ? (
-        <div className={cn('grid gap-2 lg:gap-6', tileTemplate)}>{tiles}</div>
+        <div
+          className={cn(
+            'grid overflow-hidden rounded-2xl bg-ink-900 ring-1 ring-ink-800 divide-y divide-ink-800 sm:divide-y-0 sm:divide-x',
+            tileTemplate,
+          )}
+        >
+          {tiles}
+        </div>
       ) : null}
 
       {/*

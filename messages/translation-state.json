@@ -2565,7 +2565,7 @@
     "zh-Hant": "machine"
   },
   "Trend.description": {
-    "source": "Head count per day, oldest to newest. Every gathering that met, added up.",
+    "source": "Head count per day across all gatherings.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5902,21 +5902,21 @@
     "zh-Hant": "reviewed"
   },
   "KioskPair.setupPage": {
-    "source": "Everything a managed tablet needs — the printer rule for its Chrome, the QR that provisions it, and what each one is for — is at <link>/setup</link>.",
+    "source": "Setting up a dedicated church tablet and label printer? Follow the <link>tablet setup guide</link>.",
     "context": "Small print at the foot of the kiosk pairing screen, pointing at the separate staging page a managed tablet is set up from. A \"managed tablet\" is one the church enrolled and configures centrally, not a tablet somebody brought. The <link> chunk is a URL path and stays exactly as it is.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.retire": {
-    "source": "The core team retires kiosks on the Team page. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
+    "source": "The core team retires kiosks on the Team page. Don’t reset a tablet or clear its browser data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
     "context": "Footnote on the Kiosk page for a member who is not on the core team. Retiring a kiosk is done in Tally, never by wiping the tablet: the tablet may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.retireCore": {
-    "source": "Retire a kiosk from the list above. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
+    "source": "Retire a kiosk from the list above. Don’t reset a tablet or clear its browser data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
     "context": "Footnote on the Kiosk page for the core team, under the list of kiosks, each of which has its own Retire button (Team.retireKiosk). Never retire by wiping the tablet: it may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -5967,7 +5967,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.outcomeApproved": {
-    "source": "Approved — the kiosk signs itself in on its next poll. What it records is the kiosk’s own, not under your name.",
+    "source": "Approved — the kiosk will open in a few seconds. What it records is the kiosk’s own, not under your name.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5991,7 +5991,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.deploymentHeading": {
-    "source": "This deployment",
+    "source": "Kiosk sign-in status",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6015,7 +6015,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.signingOk": {
-    "source": "Tally can hand a kiosk a session. It says nothing about the screen in the lobby.",
+    "source": "Tally is ready to pair new kiosks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6099,13 +6099,13 @@
     "zh-Hant": "machine"
   },
   "KioskPair.stuckHomeScreen": {
-    "source": "A kiosk installed to the device's home screen keeps its own storage, so it asks to be paired a second time.",
+    "source": "If you added the kiosk to the home screen after pairing in Safari, open the home-screen app and pair it once more.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.stuckDeactivated": {
-    "source": "A kiosk that was retired, or one paired before kiosks got sign-ins of their own, goes back to its pairing screen by itself. Read the new code off it and approve it again.",
+    "source": "A retired kiosk returns to its pairing screen automatically. Enter its new code above to reconnect it.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -6117,13 +6117,13 @@
     "zh-Hant": "machine"
   },
   "KioskPair.phoneSearchNote": {
-    "source": "Only the last four digits of a household's numbers are ever stored in Tally. The index rebuilds nightly on its own; use this when a family's number changed today.",
+    "source": "Only the last four digits of a household's numbers are ever stored in Tally. Phone lookup updates automatically each night. Refresh it now if a family changed their number today.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.rebuildIndex": {
-    "source": "Rebuild phone search index",
+    "source": "Refresh phone lookup",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -11208,18 +11208,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "StudentDetail.removeHint": {
-    "source": "Keeps every gathering they attended; they just stop appearing at the door.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "StudentDetail.removeHintUpstream": {
-    "source": "Removing them here leaves them alone in {backend}, and keeps every gathering they attended.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "StudentDetail.theContactOnFile": {
     "source": "the contact on file",
     "es-MX": "machine",
@@ -12325,7 +12313,7 @@
     "zh-Hant": "machine"
   },
   "StudentEditor.notesHint": {
-    "source": "Visible to the core team. Keep it to what a leader needs to know.",
+    "source": "Visible to the core team.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -12720,13 +12708,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "machine"
   },
-  "EarlierAttendance.sourceNote": {
-    "source": "Complete check-in history for this student, showing every gathering they attended.",
-    "context": "Explains where this longer history comes from and what it does not claim.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "EarlierAttendance.unknownGathering": {
     "source": "A gathering no longer on record",
     "es-MX": "machine",
@@ -12831,12 +12812,6 @@
   },
   "Review.emptyBody": {
     "source": "A family who registers at the lobby kiosk, or an adult’s details a counselor takes at a door, waits here until somebody approves them.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.thatIsAll": {
-    "source": "That is all {count}. Nothing else is waiting to be reviewed.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -13439,18 +13414,6 @@
     "source": "Forgets {number} for good. {names} stays on the roster.",
     "es-MX": "reviewed",
     "zh-Hans": "reviewed",
-    "zh-Hant": "machine"
-  },
-  "Review.discardWithPhoneCaption": {
-    "source": "Takes {names} off the roster and forgets {number} for good.",
-    "es-MX": "reviewed",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "machine"
-  },
-  "Review.discardNoPhoneCaption": {
-    "source": "Takes {names} off the roster. No number was given, so nothing else is lost.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Review.forgetTheNumber": {
@@ -14698,12 +14661,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Chooser.pickAGathering": {
-    "source": "Pick a gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Chooser.notYours": {
     "source": "Not yours",
     "es-MX": "machine",
@@ -14735,7 +14692,7 @@
     "zh-Hant": "machine"
   },
   "Chooser.noPrinterPlugOneIn": {
-    "source": "No printer on this kiosk — plug one in, switch it on, then connect it.",
+    "source": "No printer connected — plug one in and switch it on.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

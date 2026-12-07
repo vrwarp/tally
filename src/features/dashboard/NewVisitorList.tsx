@@ -124,7 +124,6 @@ export function NewVisitorList({
           title={
             gatheringTitle ? t('emptyTitleScoped', { gathering: gatheringTitle }) : t('emptyTitle')
           }
-          description={t('emptyBody')}
         />
       ) : (
         <ul className="divide-y divide-ink-800">
@@ -208,8 +207,7 @@ function NewVisitorRow({
         ) : null}
 
         {unreachable ? (
-          <Badge tone="warn" title={t('badgeIncompleteTitle')}>
-            <span aria-hidden="true">⚠</span>
+          <Badge tone="neutral" title={t('badgeIncompleteTitle')}>
             {t('badgeIncomplete')}
           </Badge>
         ) : null}

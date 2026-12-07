@@ -22,6 +22,8 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui';
+import { ChevronRightIcon } from '@/components/ui/icons';
+import { cn } from '@/lib/cn';
 import { TRANSITION_REASON_LABEL, type Transition } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -68,9 +70,9 @@ export function TransitionLedger({ rows, showGathering, onUndo, undoBusyId }: Tr
         aria-expanded={open}
         className="flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-sm text-ink-400 hover:text-ink-200"
       >
-        <span aria-hidden="true" className="w-3 text-xs">
-          {open ? '▾' : '▸'}
-        </span>
+        <ChevronRightIcon
+          className={cn('transition-transform', open && 'rotate-90')}
+        />
         <span className="min-w-0 flex-1 truncate">
           {showGathering
             ? t('summary', { count: rows.length, date: time.shortDate(latest) })

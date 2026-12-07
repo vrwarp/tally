@@ -9,6 +9,13 @@ import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
 import { cn } from '@/lib/cn';
 import { pageFrameWidth } from '@/components/pageFrameWidth';
 import { Button, ErrorBanner } from '@/components/ui';
+import {
+  CheckNavIcon,
+  EventsNavIcon,
+  InsightsNavIcon,
+  ReviewNavIcon,
+  StudentsNavIcon,
+} from '@/components/ui/icons';
 
 /**
  * The bar's own measure, in the shape that has no rail.
@@ -44,7 +51,7 @@ interface NavItem {
    * it is drawn instead.
    */
   labelKey: 'checkIn' | 'insights' | 'events' | 'students' | 'review';
-  icon: string;
+  icon: ReactNode;
   /** Core-team only. */
   core?: boolean;
   /** …and open to a viewer as well, because the screen only reads for one. */
@@ -101,10 +108,10 @@ function NavCountWords({ count }: { count: number }) {
 }
 
 const NAV: NavItem[] = [
-  { to: '/', labelKey: 'checkIn', icon: '✓' },
-  { to: '/dashboard', labelKey: 'insights', icon: '◎', core: true, viewers: true },
-  { to: '/events', labelKey: 'events', icon: '▤', core: true, viewers: true },
-  { to: '/students', labelKey: 'students', icon: '☰', core: true, viewers: true },
+  { to: '/', labelKey: 'checkIn', icon: <CheckNavIcon /> },
+  { to: '/dashboard', labelKey: 'insights', icon: <InsightsNavIcon />, core: true, viewers: true },
+  { to: '/events', labelKey: 'events', icon: <EventsNavIcon />, core: true, viewers: true },
+  { to: '/students', labelKey: 'students', icon: <StudentsNavIcon />, core: true, viewers: true },
   /*
    * Review used to live only inside the account menu, on the argument that the
    * thumb bar is for the four things somebody does at a door. That argument
@@ -114,7 +121,7 @@ const NAV: NavItem[] = [
    * since a registration nobody looks at loses the family's phone number after
    * thirty days whether or not anyone knew it was waiting.
    */
-  { to: '/review', labelKey: 'review', icon: '▣', core: true },
+  { to: '/review', labelKey: 'review', icon: <ReviewNavIcon />, core: true },
 ];
 
 /**
@@ -428,7 +435,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           ref={header}
           className={cn(
-            'sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
+            'sticky top-0 z-30 border-b border-ink-800 bg-ink-950 px-4 py-2 pt-safe pl-window-controls',
             showNav ? 'flex items-center justify-between gap-3 lg:hidden' : 'px-0',
           )}
         >
@@ -478,7 +485,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Phone: bottom tabs, within thumb reach. */}
         {showNav ? (
-          <nav className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden">
+          <nav className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950 pb-safe lg:hidden">
             <ul className="mx-auto flex max-w-lg">
               {items.map((item) => (
                 <li key={item.to} className="flex-1">

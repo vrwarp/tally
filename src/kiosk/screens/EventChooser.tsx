@@ -1059,11 +1059,7 @@ export function EventChooser({
               )}
             </span>
           )}
-          {binding
-            ? t("settingUp")
-            : selected !== null
-              ? t("setKiosk")
-              : t("pickAGathering")}
+          {binding ? t("settingUp") : t("setKiosk")}
         </button>
       </div>
     </div>

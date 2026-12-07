@@ -51,47 +51,47 @@ export function policyRows(origin: string): PolicyRow[] {
       note:
         'Lets the kiosk reach the label printer without a chooser nobody is there to answer. ' +
         'Brother, Zebra and Dymo are pre-authorised by vendor, so a replacement printer needs ' +
-        'no change here. This is the row the rest of the page is packaging.',
+        'no change here. This is the essential setting for automatic USB label printing.',
     },
     {
       key: 'LocalNetworkAccessAllowedForUrls',
       value: JSON.stringify([origin]),
       weight: 'recommended',
       note:
-        'Only matters with a print server (docs/wifi-printing.md). Chrome 142 and later ask before ' +
+        'Only needed with a Wi-Fi print server. Chrome 142 and later ask before ' +
         'a page first reaches a device on the local network, and a kiosk has nobody there to tap ' +
-        'Allow; this row answers for it. The value is this origin — the page doing the reaching — ' +
+        'Allow; this row answers for it. Use your church’s Tally address above — ' +
         'not the print server’s address. Harmless on a kiosk that prints over USB.',
     },
     {
       key: 'BrowserSignin',
       value: '0',
       weight: 'recommended',
-      note: 'Nobody signs a Google account into a tablet that sits in a lobby.',
+      note: 'Disables Chrome sign-in prompts.',
     },
     {
       key: 'PasswordManagerEnabled',
       value: 'false',
       weight: 'recommended',
-      note: "The kiosk takes parents' names and numbers. Nothing on that shelf should remember them.",
+      note: 'Stops Chrome from saving parents’ details.',
     },
     {
       key: 'AutofillAddressEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'As above — and an autofill dropdown over the registration form is its own problem.',
+      note: 'Prevents autofill dropdowns over the registration form.',
     },
     {
       key: 'AutofillCreditCardEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'Tally never asks for payment. Nothing on this tablet should offer to.',
+      note: 'Disables credit card autofill.',
     },
     {
       key: 'SearchSuggestEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'No search box, no reason to send anything typed here to a search engine.',
+      note: 'Disables search suggestions.',
     },
     {
       key: 'TranslateEnabled',
@@ -99,29 +99,29 @@ export function policyRows(origin: string): PolicyRow[] {
       weight: 'recommended',
       note:
         'The kiosk offers its own languages, chosen per tablet. Chrome offering to translate it ' +
-        'puts a banner over the queue.',
+        'puts a banner over the check-in screen.',
     },
     {
       key: 'DefaultPopupsSetting',
       value: '2',
       weight: 'recommended',
-      note: 'Block. Nothing the kiosk does opens a window.',
+      note: 'Blocks pop-up windows.',
     },
     {
       key: 'DefaultNotificationsSetting',
       value: '2',
       weight: 'recommended',
-      note: 'Block. A notification prompt in front of a parent is noise nobody can act on.',
+      note: 'Blocks browser notification prompts.',
     },
     {
       key: 'URLAllowlist',
       value: JSON.stringify([origin]),
       weight: 'careful',
       note:
-        'Only with URLBlocklist below, and only if you want the tablet locked to Tally. This ' +
-        'list must also carry every host Tally talks to — your Firebase project and its Google ' +
-        'endpoints — or the kiosk loads a blank screen with no error on it. Add them before you ' +
-        'add the blocklist, and check the kiosk still works before you leave.',
+        'Only with URLBlocklist below, and only if you want the tablet locked to Tally. If you ' +
+        'lock the tablet down, also allow Tally’s sign-in and database hosts before adding the ' +
+        'blocklist, or the kiosk will load a blank screen. Check that the kiosk still works ' +
+        'before you leave.',
     },
     {
       key: 'URLBlocklist',
