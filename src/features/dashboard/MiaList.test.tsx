@@ -39,11 +39,17 @@ function mia(first: string, last: string, id: string): MiaStudent {
   };
 }
 
-function mount(items: MiaStudent[]) {
+function mount(items: MiaStudent[], onResolve?: (item: MiaStudent) => void) {
   return render(
     <MemoryRouter>
       <ParentContactHost>
-        <MiaList items={items} threshold={3} gatheringTitle="Friday Fellowship" />
+        <MiaList
+          items={items}
+          threshold={3}
+          gatheringTitle="Friday Fellowship"
+          gatheringKey="friday"
+          onResolve={onResolve}
+        />
       </ParentContactHost>
     </MemoryRouter>,
   );
@@ -52,14 +58,14 @@ function mount(items: MiaStudent[]) {
 describe('a row released this session', () => {
   const zoe = mia('Zoe', 'Park', 'zoe');
   const releases = new Map([['friday:zoe', { item: zoe, reason: 'moved-on' as const }]]);
-  const show = (gatheringKey: string | null) =>
+  const show = (gatheringKey: string) =>
     render(
       <MemoryRouter>
         <ParentContactHost>
           <MiaList
             items={[]}
             threshold={3}
-            gatheringTitle={gatheringKey === null ? null : 'Sunday School'}
+            gatheringTitle="Sunday School"
             gatheringKey={gatheringKey}
             sessionReleases={releases}
           />
@@ -67,19 +73,14 @@ describe('a row released this session', () => {
       </MemoryRouter>,
     );
 
-  it('greys in place under All, where every gathering is in the list', () => {
-    show(null);
-    expect(screen.getByText('Zoe Park')).toBeInTheDocument();
-  });
-
-  it('does not follow the reader onto another gathering’s tab', () => {
-    // A Friday release read on the Sunday tab is somebody else's resolution,
+  it('does not follow the reader onto another gathering’s page', () => {
+    // A Friday release read on the Sunday page is somebody else's resolution,
     // and its Undo would undo the Friday one.
     show('sunday');
     expect(screen.queryByText('Zoe Park')).not.toBeInTheDocument();
   });
 
-  it('stays on the tab it was made on', () => {
+  it('stays on the page it was made on', () => {
     show('friday');
     expect(screen.getByText('Zoe Park')).toBeInTheDocument();
   });
@@ -117,47 +118,39 @@ describe('MiaList', () => {
     expect(writeText.mock.calls[0]![0]).toContain('Follow-up — 2 students we have not seen:');
   });
 
-  /*
-   * The density decision, pinned because it is a number rather than a taste:
-   * the row folds onto one line where the column can hold it, and the contact
-   * block is what gives way there rather than the student's name. At 1280 the
-   * left column is 584px and the block's natural 378 would leave the name 38.
-   *
-   * Sized rather than capped, and 68px rather than the 48 one pill line comes
-   * to, because folded the block is the row's second column: inside 18rem the
-   * phone number wraps onto a second line, and a block that finds that out
-   * when Planning Center answers grows the row 12px and widens it 91 under
-   * whoever is reading the list. Both dimensions are the settled ones from the
-   * first frame, and both come off again at `2xl`. See `e2e/layout-shift`.
-   */
-  it('folds the row where a laptop column can hold it, without spending the name', () => {
-    /*
-     * The reservation is sized against what the block holds, and it is held to
-     * that in both directions — as a floor so a row does not widen when its own
-     * lookup lands, and as a ceiling so the width does not come out of the
-     * student's name. It was 18rem when the block was two pills and a wrapped
-     * number, and 13 when it was a button with the digits captioned under it.
-     * It is the button, so it is 10, and each of those 128px went back to the
-     * meta line a leader reads.
-     */
-    const { container } = mount([mia('Bree', 'Sandoval', 'pco:1')]);
+  it('says in one line how long, and where else they have been', () => {
+    const seen = { title: 'Sunday School', at: new Date('2026-01-25T10:00:00') };
+    mount([
+      mia('Ann', 'Ames', 'a'),
+      { ...mia('Bea', 'Boyd', 'b'), seenElsewhere: seen },
+      { ...mia('Cal', 'Cole', 'c'), notSeenAnywhereSince: new Date('2026-01-09T19:30:00') },
+    ]);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Missed 3, last here Jan 9');
+    expect(rows[1]).toHaveTextContent('Missed 3, seen at Sunday School on Jan 25');
+    expect(rows[2]).toHaveTextContent('Missed 3, not seen anywhere since Jan 9');
+  });
 
-    const row = container.querySelector('li');
-    expect(row).toHaveClass('xl:flex');
-    expect(screen.getByRole('group', { name: /Contact for Bree Sandoval/ })).toHaveClass(
-      'xl:w-40',
-    );
-    /*
-     * And nothing taller than the pill it holds. A `min-h` above `min-h-12`
-     * here is a reservation for something stacked under the button, and a
-     * stack is what lifted the button 10px off the line the avatar, the badge
-     * and Resolve all sit on — on every row of the list.
-     */
-    expect(screen.getByRole('group', { name: /Contact for Bree Sandoval/ })).not.toHaveClass(
-      'xl:min-h-14',
-    );
-    // The row's own floor is what keeps a released row exactly as tall as the
-    // live one it replaces; see `ReleasedRow`.
-    expect(row).toHaveClass('xl:min-h-18');
+  /*
+   * One button a row. Ending the last question anybody was asking about a child
+   * is a step further in than phoning their family.
+   */
+  it('offers to stop expecting somebody only once it is asked to', async () => {
+    const onResolve = vi.fn();
+    const bree = mia('Bree', 'Sandoval', 'pco:1');
+    mount([bree], onResolve);
+    expect(screen.queryByRole('button', { name: /No longer expected/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop expecting someone' }));
+    await userEvent.click(screen.getByRole('button', { name: 'No longer expected — Bree Sandoval' }));
+    expect(onResolve).toHaveBeenCalledWith(bree);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('button', { name: /No longer expected/ })).toBeNull();
+  });
+
+  it('offers it to nobody who may not release', () => {
+    mount([mia('Bree', 'Sandoval', 'pco:1')]);
+    expect(screen.queryByRole('button', { name: 'Stop expecting someone' })).toBeNull();
   });
 });
