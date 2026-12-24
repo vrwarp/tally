@@ -278,7 +278,7 @@ export const RosterList = memo(function RosterList({
       {showTitle ? (
       <h2
         style={{ top: 'calc(var(--app-header-h, 0px) + var(--checkin-search-h, 0px))' }}
-        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 pt-3 pb-2 text-xs font-bold uppercase tracking-wider backdrop-blur"
+        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 pt-3 pb-2 text-xs font-bold uppercase tracking-wider backdrop-blur lg:pb-3"
       >
         {/* The title and its count never give way — the hint beside them does.
             Left to share the line, a two-digit count was enough to break
@@ -308,7 +308,16 @@ export const RosterList = memo(function RosterList({
       ) : (
         <>
           <h2 className="sr-only">{title}</h2>
-          {description ? <p className="pt-2.5 pb-1.5 text-xs text-ink-400 first-letter:uppercase">{description}</p> : null}
+          {description ? (
+            <p
+              className={cn(
+                'text-ink-400 first-letter:uppercase',
+                wide ? 'pt-4 pb-3 text-sm' : 'pt-2.5 pb-1.5 text-xs',
+              )}
+            >
+              {description}
+            </p>
+          ) : null}
         </>
       )}
 

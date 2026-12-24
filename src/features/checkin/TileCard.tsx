@@ -149,7 +149,9 @@ export function TileCard({
         tabIndex={-1}
         className="fixed flex max-h-[calc(100dvh-1.5rem)] flex-col gap-2 overflow-y-auto rounded-2xl bg-ink-900 p-4 shadow-2xl shadow-black/60 ring-1 ring-ink-700 outline-none"
       >
-        <p className="px-0.5 pb-1.5 text-sm text-ink-400 tabular-nums">
+        {/* The tile beside this cuts a name that needs a third line. */}
+        <p className="px-0.5 text-base leading-5 font-semibold break-words text-ink-50">{name}</p>
+        <p className="-mt-1 px-0.5 pb-1.5 text-sm text-ink-400 tabular-nums">
           {t('cardCheckedIn', { time: inClock })}
           {outClock ? ` · ${t('checkedOutAt', { time: outClock })}` : null}
         </p>
@@ -203,7 +205,7 @@ export function TileCard({
           </ProfileLink>
         ) : null}
         {/* Reached by Tab and by a screen reader; a finger just taps outside. */}
-        <button type="button" onClick={onClose} className={cn(ACTION, 'sr-only focus:not-sr-only', QUIET)}>
+        <button type="button" onClick={onClose} className="sr-only focus:not-sr-only focus:min-h-12 focus:rounded-xl focus:bg-ink-800 focus:text-[15px] focus:font-semibold">
           {tCommon('close')}
         </button>
       </div>
