@@ -33,6 +33,37 @@ const ACTION =
   'transition-colors disabled:opacity-60';
 const QUIET = 'bg-ink-800 text-ink-100 hover:bg-ink-700 active:bg-ink-700';
 
+/** How far apart the two halves of a double tap can land. */
+const DOUBLE_TAP_PX = 24;
+
+interface Press {
+  x: number;
+  y: number;
+  at: number;
+}
+
+/**
+ * Takes the rest of a double tap that has just closed the card.
+ *
+ * With the card gone it would land on whoever's tile the card was standing over,
+ * and check them in. Only the same spot, and only for as long as a second tap
+ * can still be the first one's: a counselor who has closed the card and gone
+ * straight for the next name is somewhere else on the screen.
+ */
+function swallowSecondTap(press: Press | null): void {
+  const left = press ? DOUBLE_TAP_MS - (Date.now() - press.at) : 0;
+  if (!press || left <= 0) return;
+  const onClick = (event: MouseEvent) => {
+    if (event.detail === 0) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > DOUBLE_TAP_PX) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // Capture, on the window: ahead of React's own listener.
+  window.addEventListener('click', onClick, true);
+  window.setTimeout(() => window.removeEventListener('click', onClick, true), left);
+}
+
 export interface TileCardProps {
   anchor: RefObject<HTMLElement | null>;
   entry: RosterEntry;
@@ -71,6 +102,7 @@ export function TileCard({
   const light = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const openedAt = useRef(0);
+  const lastPress = useRef<Press | null>(null);
 
   /** Written straight to the elements: the page may be scrolling under them. */
   const place = useCallback(() => {
@@ -108,6 +140,7 @@ export function TileCard({
       window.removeEventListener('scroll', place);
       window.removeEventListener('resize', place);
       if (element.open) element.close();
+      swallowSecondTap(lastPress.current);
     };
   }, [place]);
 
@@ -130,10 +163,25 @@ export function TileCard({
       ref={dialog}
       aria-label={name}
       className="fixed inset-0 m-0 h-full max-h-full w-full max-w-full overflow-hidden bg-transparent p-0 text-ink-100 backdrop:bg-transparent"
+      onClickCapture={(event) => {
+        // A key has no place on the screen for a second tap to land on.
+        lastPress.current =
+          event.detail === 0 ? null : { x: event.clientX, y: event.clientY, at: Date.now() };
+      }}
       onClick={(event) => {
         if (event.target !== dialog.current) return;
-        // The second half of a double tap on the tile.
-        if (Date.now() - openedAt.current < DOUBLE_TAP_MS) return;
+        // The second half of a double tap on the tile, which is still lit.
+        const tile = anchor.current?.getBoundingClientRect();
+        if (
+          tile &&
+          Date.now() - openedAt.current < DOUBLE_TAP_MS &&
+          event.clientX >= tile.left &&
+          event.clientX <= tile.right &&
+          event.clientY >= tile.top &&
+          event.clientY <= tile.bottom
+        ) {
+          return;
+        }
         onClose();
       }}
     >

@@ -1131,6 +1131,15 @@ export function CheckInPage() {
     searchInput.current?.focus();
   }, []);
 
+  /*
+   * Said again on a wide screen, once the card the button was on has gone. While
+   * it is open nothing behind it can take the caret, so the line above asked too
+   * early.
+   */
+  useEffect(() => {
+    if (swapForId && wide) searchInput.current?.focus();
+  }, [swapForId, wide]);
+
   const cancelSwap = useCallback(() => {
     setSwapForId(null);
     setQuery("");

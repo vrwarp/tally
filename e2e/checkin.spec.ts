@@ -376,8 +376,8 @@ test.describe('check-in', () => {
 
     // Two of the grades on offer, whichever this roster has: the panel holds the
     // ones on tonight's list and no others.
-    const offered = await page
-      .getByRole('group', { name: 'Grades' })
+    const panel = page.getByRole('group', { name: 'Grades' });
+    const offered = await panel
       .getByRole('checkbox')
       .evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label') ?? ''));
     const [first, second] = offered.filter((label) => /^\d+(st|nd|rd|th) grade$/.test(label));
@@ -385,7 +385,7 @@ test.describe('check-in', () => {
     const short = (label: string) => label.replace(' grade', '');
 
     // `click` and not `check`: the box itself is off screen inside its button.
-    const pick = (label: string) => page.getByText(short(label), { exact: true }).last().click();
+    const pick = (label: string) => panel.getByText(short(label), { exact: true }).click();
     await pick(first!);
     await pick(second!);
     await expect(page.getByRole('checkbox', { name: first! })).toBeChecked();
@@ -568,6 +568,8 @@ test.describe('check-in', () => {
     // The screen says what a tap means now, and keeps saying it while the
     // counselor hunts.
     await expect(page.getByText('Who should this be?')).toBeVisible();
+    // The next thing anybody does is type.
+    await expect(page.getByLabel(/search students by name/i)).toBeFocused();
 
     const candidate = page.getByRole('button', { name: /^Move the check-in to / }).first();
     // The grade clause is absent for anybody Planning Center holds no grade

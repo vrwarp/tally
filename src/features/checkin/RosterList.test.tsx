@@ -152,31 +152,4 @@ describe('RosterList', () => {
     fireEvent.keyDown(list, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(rows[2]);
   });
-
-  it('gives nothing to a quick second tap on a card that has just closed', () => {
-    const onPress = vi.fn();
-    const here = entryFor(ROSTER[0].student, makeAttendance({ studentId: 'ada' }));
-    const props = { title: 'Recent', wide: true, onPress, flashing: new Set<string>(), busy: new Set<string>() };
-    const list = (expandedId: string | null) => (
-      <MemoryRouter>
-        <RosterList {...props} entries={[here, ROSTER[1]]} expandedId={expandedId} />
-      </MemoryRouter>
-    );
-    vi.useFakeTimers();
-    try {
-      const view = render(list('ada'));
-      view.rerender(list(null));
-      const bea = view.getByRole('button', { name: /Bea/ });
-      fireEvent.click(bea, { detail: 2 });
-      expect(onPress).not.toHaveBeenCalled();
-      // A key is somebody meaning it.
-      fireEvent.click(bea, { detail: 0 });
-      expect(onPress).toHaveBeenCalledTimes(1);
-      vi.advanceTimersByTime(400);
-      fireEvent.click(bea, { detail: 1 });
-      expect(onPress).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });

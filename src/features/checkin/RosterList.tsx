@@ -21,14 +21,10 @@
 import {
   memo,
   useCallback,
-  useLayoutEffect,
-  useRef,
   type CSSProperties,
   type KeyboardEvent,
-  type MouseEvent,
   type RefObject,
 } from 'react';
-import { DOUBLE_TAP_MS } from '@/features/checkin/placeCard';
 import type { StudentRowMode } from '@/features/checkin/rowState';
 import { StudentRow } from '@/features/checkin/StudentRow';
 import { StudentTile } from '@/features/checkin/StudentTile';
@@ -250,25 +246,6 @@ export const RosterList = memo(function RosterList({
     [onLeave, wide],
   );
 
-  /*
-   * A quick second tap on the card's Undo lands on whoever's tile the card was
-   * covering. It belongs to the tap before it, so for a moment after a card goes
-   * away the wall under it does nothing.
-   */
-  const cardClosedAt = useRef(0);
-  const wasOpen = useRef(false);
-  useLayoutEffect(() => {
-    if (wasOpen.current && expandedId === null) cardClosedAt.current = Date.now();
-    wasOpen.current = expandedId !== null;
-  }, [expandedId]);
-  const onClickCapture = useCallback((event: MouseEvent<HTMLUListElement>) => {
-    // `detail` is zero for a key, and nobody presses Enter twice by accident
-    // with the focus moving in between.
-    if (event.detail === 0 || Date.now() - cardClosedAt.current >= DOUBLE_TAP_MS) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }, []);
-
   const Item = wide ? StudentTile : StudentRow;
 
   return (
@@ -341,7 +318,6 @@ export const RosterList = memo(function RosterList({
         <ul
           ref={listRef}
           onKeyDown={onKeyDown}
-          onClickCapture={wide ? onClickCapture : undefined}
           style={
             wide && downward
               ? ({

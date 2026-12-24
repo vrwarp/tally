@@ -128,6 +128,49 @@ describe('StudentTile', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('gives nothing to the rest of a double tap that closed it', () => {
+    vi.useFakeTimers();
+    const next = vi.fn();
+    const wall = (open: boolean) => (
+      <MemoryRouter>
+        <ul>
+          <StudentTile
+            entry={entry('here')}
+            onPress={vi.fn()}
+            onClose={vi.fn()}
+            onUndo={vi.fn()}
+            expanded={open}
+          />
+        </ul>
+        <button type="button" onClick={next}>
+          Whoever was under the card
+        </button>
+      </MemoryRouter>
+    );
+    const closeWithUndo = () => {
+      const view = render(wall(true));
+      const undo = within(card()).getByRole('button', { name: /^Undo/ });
+      fireEvent.click(undo, { detail: 1, clientX: 300, clientY: 400 });
+      view.rerender(wall(false));
+      return view;
+    };
+    const press = (init: MouseEventInit) =>
+      fireEvent.click(screen.getByText('Whoever was under the card'), init);
+
+    const first = closeWithUndo();
+    press({ detail: 2, clientX: 303, clientY: 398 });
+    expect(next).not.toHaveBeenCalled();
+    // Somewhere else on the screen is somebody on their way to the next name.
+    press({ detail: 1, clientX: 700, clientY: 398 });
+    expect(next).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    closeWithUndo();
+    vi.advanceTimersByTime(400);
+    press({ detail: 1, clientX: 303, clientY: 398 });
+    expect(next).toHaveBeenCalledTimes(2);
+  });
+
   it('gives a viewer something to read and nothing to press', () => {
     const { rerender } = show({ readOnly: true });
     expect(screen.getByRole('button')).toBeDisabled();
