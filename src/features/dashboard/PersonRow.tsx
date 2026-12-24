@@ -34,9 +34,9 @@ const DISC: Record<ListTone, string> = {
 /**
  * The rows, with a hairline between one person and the next.
  *
- * The line starts under the name rather than under the initials, so the discs
- * stay a column of their own. None after the last row, in either column: the
- * foot of the list is a gap, not another person.
+ * The line runs the width of the row, with the same margin at both ends. None
+ * after the last row, in either column: the foot of the list is a gap, not
+ * another person.
  */
 export function PersonList({
   columns = 1,
@@ -58,8 +58,8 @@ export function PersonList({
   );
 }
 
-/** Everything in a row but the initials, and the line under it. */
-const ROW_BODY = 'flex min-h-18 min-w-0 flex-1 items-center gap-3 border-b border-ink-800 py-2';
+/** A row, and the line under it. The margins are the list item's. */
+const ROW = 'flex min-h-18 items-center gap-3 border-b border-ink-800 py-2';
 
 export function PersonRow({
   student,
@@ -82,17 +82,17 @@ export function PersonRow({
   children?: ReactNode;
 }) {
   return (
-    <li className="flex items-center gap-3 px-5 lg:px-6">
-      <span
-        aria-hidden="true"
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold',
-          DISC[settled ? 'plain' : tone],
-        )}
-      >
-        {initials(student.firstName, student.lastName)}
-      </span>
-      <div className={ROW_BODY}>
+    <li className="min-w-0 px-5 lg:px-6">
+      <div className={ROW}>
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold',
+            DISC[settled ? 'plain' : tone],
+          )}
+        >
+          {initials(student.firstName, student.lastName)}
+        </span>
         <ProfileLink
           to={`/students/${student.id}`}
           className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
@@ -146,9 +146,9 @@ export function PersonRowsLoading({ rows }: { rows: number }) {
   return (
     <ul aria-hidden="true" className="[&>li:last-child>div]:border-transparent">
       {Array.from({ length: rows }, (_, index) => (
-        <li key={index} className="flex items-center gap-3 px-5 lg:px-6">
-          <span className="size-10 shrink-0 animate-pulse rounded-full bg-ink-800/60" />
-          <div className={ROW_BODY}>
+        <li key={index} className="px-5 lg:px-6">
+          <div className={ROW}>
+            <span className="size-10 shrink-0 animate-pulse rounded-full bg-ink-800/60" />
             <span className="flex min-w-0 flex-1 flex-col gap-2">
               <span className="h-3.5 w-36 max-w-full animate-pulse rounded bg-ink-800/60" />
               <span className="h-2.5 w-52 max-w-full animate-pulse rounded bg-ink-800/60" />

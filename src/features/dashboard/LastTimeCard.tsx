@@ -26,7 +26,7 @@ import { useTranslations } from 'use-intl';
 
 /** Tallest bar, in px. Fixed pixels rather than percentages so the bar heights
  *  do not depend on a flex container resolving its own height first. */
-const MAX_BAR_PX = 88;
+const MAX_BAR_PX = 120;
 const MIN_BAR_PX = 4;
 
 /**
@@ -35,7 +35,7 @@ const MIN_BAR_PX = 4;
  * One of them is `MAX_BAR_PX` because the tallest real bar always is, so the
  * placeholder is exactly as tall as the chart it stands in for.
  */
-const PLACEHOLDER_BARS = [40, 62, 30, MAX_BAR_PX, 52, 36, 68, 44] as const;
+const PLACEHOLDER_BARS = [72, 92, 60, MAX_BAR_PX, 84, 64, 100, 76] as const;
 
 export interface LastTimeCardProps {
   gatheringKey: string;
@@ -81,9 +81,11 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
 
       <div className="mt-6 min-w-0 flex-1 lg:mt-0">
         {gathering ? (
-          <ul className="flex items-end gap-2 lg:gap-3">
+          /* Newest at the right whatever number there are, and a widest a bar can
+             be, so a program's first two nights are two bars and not two walls. */
+          <ul className="flex items-end justify-end gap-2">
             {nights.map((night, index) => (
-              <li key={night.id} className="min-w-0 flex-1">
+              <li key={night.id} className="min-w-0 max-w-24 flex-1">
                 <Link
                   to={`/events/${night.eventIds[0]!}`}
                   aria-label={
@@ -108,7 +110,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
                     aria-hidden="true"
                     style={{ height: `${height(night.count)}px` }}
                     className={cn(
-                      'mt-1.5 block w-full max-w-10 rounded-md',
+                      'mt-1.5 block w-full rounded-md',
                       // An extra date is outlined rather than filled: it
                       // happened, and it is not one of the usual nights.
                       night.extra
@@ -118,7 +120,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
                           : 'bg-ink-700 group-hover:bg-ink-600',
                     )}
                   />
-                  <span className="mt-2 w-full truncate text-center text-[11px] text-ink-500">
+                  <span className="mt-2 w-full truncate text-center text-[11px] text-ink-500 lg:text-xs">
                     {time.shortDate(night.date)}
                   </span>
                 </Link>
@@ -128,15 +130,15 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
         ) : (
           /* The chart's own boxes with the ink taken out, so the registers
              landing paint bars rather than moving what is under this card. */
-          <div aria-hidden="true" className="flex items-end gap-2 lg:gap-3">
+          <div aria-hidden="true" className="flex items-end justify-end gap-2">
             {PLACEHOLDER_BARS.map((bar, index) => (
-              <div key={index} className="flex min-w-0 flex-1 flex-col items-center">
+              <div key={index} className="flex min-w-0 max-w-24 flex-1 flex-col items-center">
                 <span className="text-sm">{'\u00a0'}</span>
                 <div
                   style={{ height: `${bar}px` }}
-                  className="mt-1.5 w-full max-w-10 animate-pulse rounded-md bg-ink-800/60"
+                  className="mt-1.5 w-full animate-pulse rounded-md bg-ink-800/60"
                 />
-                <span className="mt-2 text-[11px]">{'\u00a0'}</span>
+                <span className="mt-2 text-[11px] lg:text-xs">{'\u00a0'}</span>
               </div>
             ))}
           </div>
