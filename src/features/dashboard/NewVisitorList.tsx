@@ -18,9 +18,9 @@
  * are threaded in now, and both kinds of unreachable student get somewhere to
  * go.
  */
-import { ProfileLink } from '@/components/ProfileLink';
+import { useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
-import { Badge, Card, CardHeader, EmptyState } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { AddParentContactButton } from '@/features/dashboard/AddParentContactButton';
 import { FollowUpActions } from '@/features/dashboard/FollowUpActions';
 import {
@@ -29,15 +29,21 @@ import {
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import { hasNoAdultContact, NEW_FACES_WEEKS, reachableFor } from '@/features/dashboard/insights';
-import { CallListLoadingRows } from '@/features/dashboard/LoadingRows';
+import {
+  ListFoot,
+  ListHeader,
+  PersonRow,
+  PersonRowsLoading,
+} from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';
-import { initials } from '@/lib/utils';
-import { gradeLabel } from '@/lib/grades';
-import { studentFullName, type NewVisitor } from '@/types';
+import { gradeSentence } from '@/lib/grades';
+import { type NewVisitor } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
-import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+/** A gathering's second month can have thirty; the newest are the ones to meet. */
+const FIRST_ROWS = 8;
 
 export interface NewVisitorListProps {
   items: readonly NewVisitor[];
@@ -88,51 +94,28 @@ export function NewVisitorList({
   const t = useTranslations('NewVisitors');
   const tList = useTranslations('FollowUpList');
   const grades = useGrades();
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, FIRST_ROWS);
+
   return (
-    <Card className="@container">
-      <CardHeader
-        byCard
+    <Card>
+      <ListHeader
         title={t('title')}
         count={loading ? undefined : items.length}
         description={
-          gatheringTitle
-            ? t('descriptionScoped', { gathering: gatheringTitle, weeks: NEW_FACES_WEEKS })
+          !loading && items.length === 0
+            ? justOpened
+              ? t('emptyOpened')
+              : t('empty', { weeks: NEW_FACES_WEEKS })
             : t('description', { weeks: NEW_FACES_WEEKS })
-        }
-        action={
-          // The real control, disabled at zero, so a loading header is the
-          // settled header greyed rather than a placeholder of a guessed width.
-          // See the note in `MiaList`.
-          loading || items.length > 0 ? (
-            <ExportCsvButton
-              build={() => ({
-                filename: exportFilename({
-                  kind: 'follow-up',
-                  scope: gatheringTitle ? t('exportScopeScoped', { gathering: gatheringTitle }) : t('exportScope'),
-                  at: new Date(),
-                }),
-                contents: buildNewVisitorCsv(grades, items, exportContext),
-              })}
-              count={items.length}
-              noun="students"
-              label={tList('export')}
-            />
-          ) : undefined
         }
       />
 
       {loading ? (
-        <CallListLoadingRows rows={2} />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title={
-            gatheringTitle ? t('emptyTitleScoped', { gathering: gatheringTitle }) : t('emptyTitle')
-          }
-          description={justOpened ? t('emptyOpened') : t('emptyBody')}
-        />
+        <PersonRowsLoading rows={3} />
       ) : (
-        <ul className="divide-y divide-ink-800">
-          {items.map((visitor) => (
+        <ul>
+          {shown.map((visitor) => (
             <NewVisitorRow
               key={visitor.student.id}
               visitor={visitor}
@@ -142,6 +125,31 @@ export function NewVisitorList({
             />
           ))}
         </ul>
+      )}
+
+      {items.length > 0 ? (
+        <ListFoot>
+          {items.length > shown.length ? (
+            <Button variant="ghost" size="md" onClick={() => setAll(true)}>
+              {tList('showAll', { count: items.length })}
+            </Button>
+          ) : null}
+          <ExportCsvButton
+            build={() => ({
+              filename: exportFilename({
+                kind: 'follow-up',
+                scope: gatheringTitle ? t('exportScopeScoped', { gathering: gatheringTitle }) : t('exportScope'),
+                at: new Date(),
+              }),
+              contents: buildNewVisitorCsv(grades, items, exportContext),
+            })}
+            count={items.length}
+            noun="students"
+            label={tList('export')}
+          />
+        </ListFoot>
+      ) : (
+        <div className="h-3" />
       )}
     </Card>
   );
@@ -161,87 +169,35 @@ function NewVisitorRow({
   onContactAdded?: () => void;
 }) {
   const time = useTimeFormats();
-  const now = useNow(60_000);
   const grades = useGrades();
   const t = useTranslations('NewVisitors');
   const { student, firstEventTitle, firstAttendedAt } = visitor;
 
   /*
-   * The same resolution `computeIncompleteProfiles` uses, and it has to stay the
-   * same one: this list and the "incomplete profiles" list below it sit on one
-   * screen, and a student can only be missing a contact on both or on
-   * neither. Tally's own flag wins where it has one — a visitor who exists
-   * nowhere else cannot be looked up — and `null` on either side means unasked.
+   * The same resolution `computeIncompleteProfiles` uses. Tally's own flag wins
+   * where it has one, since a visitor who exists nowhere else cannot be looked
+   * up, and `null` on either side means unasked. The row says it by what it
+   * offers: a way to reach them, or a way to add one.
    */
   const unreachable = hasNoAdultContact(student.profileComplete, reachable);
+  const parts = [
+    gradeSentence(grades, student),
+    gatheringTitle !== null && firstEventTitle === gatheringTitle
+      ? null
+      : (firstEventTitle ?? t('unknownEvent')),
+    time.shortDate(firstAttendedAt),
+  ].filter(Boolean);
 
   return (
-    <li className="px-3 py-2">
-      <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-sm font-bold text-brand-300"
-        >
-          {initials(student.firstName, student.lastName)}
-        </span>
-
-        <ProfileLink
-          to={`/students/${student.id}`}
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-        >
-          <span className="flex items-baseline gap-2">
-            <span className="truncate text-base font-semibold text-ink-50">
-              {studentFullName(student)}
-            </span>
-            <span className="shrink-0 text-xs text-ink-500">
-              {gradeLabel(grades, student) ?? grades('none')}
-            </span>
-          </span>
-          <span className="truncate text-xs text-ink-500">
-            {/* A first visit is dated to the gathering's start, and a child
-                tapped in during the hour before it is on this list already —
-                "in 14 minutes" is not when anybody met them. */}
-            {gatheringTitle !== null && firstEventTitle === gatheringTitle
-              ? null
-              : `${firstEventTitle ?? t('unknownEvent')} · `}
-            {time.shortDate(firstAttendedAt)}
-            {firstAttendedAt > now ? null : `, ${time.relative(firstAttendedAt)}`}
-          </span>
-        </ProfileLink>
-
-        {/* Somebody met on a retreat is a different follow-up from somebody who
-            walked into a Friday: there is no next instance of a bus trip for
-            them to come back to, so the invitation has to name a gathering. */}
-        {visitor.viaOneOff ? (
-          <Badge tone="neutral" title={t('badgeOneOffTitle')}>
-            {t('badgeOneOff')}
-          </Badge>
-        ) : null}
-
-        {unreachable ? (
-          <Badge tone="warn" title={t('badgeIncompleteTitle')}>
-            <span aria-hidden="true">⚠</span>
-            {t('badgeIncomplete')}
-          </Badge>
-        ) : null}
-      </div>
-
-      {/* A student nobody has established anything about yet still goes through
-          `FollowUpActions`, which looks the contact up itself and names whichever
-          state it lands in. `unreachable` is only ever true on an answer. */}
+    <PersonRow student={student} detail={parts.join(', ')}>
+      {/* A student nobody has asked about yet goes through `FollowUpActions`,
+          which looks the contact up itself and names whichever state it lands
+          in. `unreachable` is only ever true on an answer. */}
       {unreachable ? (
-        <AddParentContactButton
-          student={student}
-          onAdded={onContactAdded}
-          className="mt-1 mb-1 ml-14"
-        />
+        <AddParentContactButton quiet student={student} onAdded={onContactAdded} />
       ) : (
-        <FollowUpActions
-          student={student}
-          onContactAdded={onContactAdded}
-          className="mt-1 pb-1 pl-14"
-        />
+        <FollowUpActions quiet student={student} onContactAdded={onContactAdded} />
       )}
-    </li>
+    </PersonRow>
   );
 }

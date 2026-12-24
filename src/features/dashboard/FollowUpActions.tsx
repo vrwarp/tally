@@ -80,8 +80,10 @@ function ActionLink({
 function ContactAdultButton({
   student,
   details,
+  quiet,
 }: {
   student: Student;
+  quiet: boolean;
   details: { contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null };
 }) {
   const t = useTranslations('FollowUp');
@@ -124,7 +126,8 @@ function ContactAdultButton({
   return (
     <>
       <Button
-        variant="secondary"
+        variant={quiet ? 'ghost' : 'secondary'}
+        className={quiet ? 'px-3 text-brand-300 hover:text-brand-300' : undefined}
         /*
          * `md`, not `sm`. This is one of the two things a leader taps on this
          * screen, ten rows deep, and `sm` is `min-h-9` — 36px, below the 44 the
@@ -241,6 +244,11 @@ function ContactAdultButton({
 
 export interface FollowUpActionsProps {
   student: Student;
+  /**
+   * Text rather than a pill, for a list where the names are what is read and
+   * this is the only thing on the row to press.
+   */
+  quiet?: boolean;
   className?: string;
   /**
    * Called when this row has just put a contact into Planning Center, so
@@ -292,7 +300,12 @@ export interface FollowUpActionsProps {
  * is already the child's. Repeating either there would be the same words twice
  * in a sheet four lines tall.
  */
-export function FollowUpActions({ student, className, onContactAdded }: FollowUpActionsProps) {
+export function FollowUpActions({
+  student,
+  className,
+  onContactAdded,
+  quiet = false,
+}: FollowUpActionsProps) {
   const t = useTranslations('FollowUp');
   const tErrors = useTranslations('Errors');
   /*
@@ -381,6 +394,7 @@ export function FollowUpActions({ student, className, onContactAdded }: FollowUp
      */
     body = (
       <AddParentContactButton
+        quiet={quiet}
         student={student}
         onAdded={() => {
           // The row is looking at an answer its own write just made wrong.
@@ -411,7 +425,7 @@ export function FollowUpActions({ student, className, onContactAdded }: FollowUp
      * where the old layout charged every row on the screen for the two people
      * a leader eventually rang.
      */
-    body = <ContactAdultButton student={student} details={details} />;
+    body = <ContactAdultButton student={student} details={details} quiet={quiet} />;
   }
 
   /*

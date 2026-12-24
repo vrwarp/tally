@@ -427,7 +427,7 @@
     "zh-Hant": "machine"
   },
   "Insights.intro": {
-    "source": "How many came each time, and who is new with the day they first came. Tap one for its calls and the export.",
+    "source": "The last time, the weeks before it, and who is new.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -468,14 +468,8 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.nightsHint": {
-    "source": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Insights.checkedOutRate": {
-    "source": "check-out recorded for {rate}%",
+    "source": "Check-out recorded for {rate}%",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -499,7 +493,7 @@
     "zh-Hant": "machine"
   },
   "Insights.restingEnded": {
-    "source": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Not at any gathering” on Insights.",
+    "source": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Everything else” on Insights.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -510,62 +504,38 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.faces": {
-    "source": "{count} new",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.facesMore": {
-    "source": "and {count} more",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.facesNone": {
-    "source": "Nobody new in {weeks} weeks",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.facesOpened": {
-    "source": "Just started, so everybody was new",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Insights.others": {
-    "source": "Not at any gathering",
+    "source": "Everything else",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.othersUnseen": {
-    "source": "{count} not coming to anything",
+  "Insights.new": {
+    "source": "New",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.othersEarlier": {
-    "source": "{count, plural, one {# person who left long ago} other {# people who left long ago}}",
+  "Insights.newNames": {
+    "source": "{names} and {count} more",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.othersOneOff": {
-    "source": "{count} met once at a one-off event",
+  "Insights.weeksBefore": {
+    "source": "Before that, newest first: {counts}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.othersNew": {
+    "source": "{count} new at other events",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "MissedLast.title": {
-    "source": "Usually here, missed last time",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.description": {
-    "source": "Regulars who weren’t at the last one.",
+    "source": "{count, plural, =0 {Every regular came last time} one {# regular missed the last one} other {# regulars missed the last one}}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -578,18 +548,6 @@
   },
   "MissedLast.exportScope": {
     "source": "{gathering} missed-last",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.emptyTitle": {
-    "source": "Every regular was there.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.emptyBody": {
-    "source": "Anyone who usually comes and misses one shows up here.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2144,14 +2102,8 @@
     "zh-Hans": "todo",
     "zh-Hant": "todo"
   },
-  "Mia.descriptionScoped": {
-    "source": "Came to {gathering} regularly, then missed {threshold} or more in a row.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Mia.description": {
-    "source": "Was a regular at one gathering, then missed {threshold} or more in a row.",
+    "source": "Came regularly, then missed {threshold} or more in a row.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2162,32 +2114,8 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Mia.exportScope": {
-    "source": "stopped-coming",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Mia.emptyTitle": {
-    "source": "Nobody has missed {threshold} in a row — nice.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.emptyBodyScoped": {
-    "source": "Every {gathering} regular has been to one of the recent ones.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.emptyBody": {
-    "source": "Every regular has turned up at one of the recent gatherings.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.noLongerExpectedAt": {
-    "source": "No longer expected at {gathering} — {reason}",
+    "source": "Nobody has missed {threshold} in a row.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2199,25 +2127,19 @@
     "zh-Hant": "machine"
   },
   "Mia.lastSeen": {
-    "source": "Last seen {date}, {relative}",
+    "source": "Last seen {date}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Mia.lastSeenAtEvent": {
-    "source": "Last seen {date}, {relative} at {event}",
+    "source": "Last seen {date} at {event}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Mia.neverCheckedIn": {
     "source": "Never checked in",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.missingFrom": {
-    "source": "Missing from {gathering}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2230,42 +2152,6 @@
   },
   "Mia.movedOn": {
     "source": "Moved on <nowrap>{date} — not seen since</nowrap>",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.notSeenAnyGathering": {
-    "source": "Not seen at any gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.alsoMissing": {
-    "source": " · and {count, plural, one {# other gathering} other {# other gatherings}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.andNowhereSince": {
-    "source": " · and nowhere since",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.notSeenAnywhereSince": {
-    "source": "Not seen anywhere since {date}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.missedInARow": {
-    "source": "Missed {count} {gathering} gatherings in a row.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Mia.notSeenAtLast": {
-    "source": "Not seen at any of the last {count} gatherings.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2288,8 +2174,26 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Mia.seenElsewhere": {
-    "source": "Seen since at {gathering}, {date}",
+  "Mia.rowMissed": {
+    "source": "Missed {count}, last here {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Mia.rowNowhere": {
+    "source": "Missed {count}, not seen anywhere since {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Mia.rowElsewhere": {
+    "source": "Missed {count}, seen at {gathering} on {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Mia.resolveMode": {
+    "source": "Stop expecting someone",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2456,18 +2360,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "OneOff.metAtWithGrade": {
-    "source": "{grade} · met at {event} · {date}, {relative}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.metAt": {
-    "source": "met at {event} · {date}, {relative}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "OneOff.missedSinceAria": {
     "source": "{count, plural, one {# regular gathering since, none of them with this student in it.} other {# regular gatherings since, none of them with this student in it.}}",
     "es-MX": "machine",
@@ -2480,14 +2372,8 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "NewVisitors.descriptionScoped": {
-    "source": "First visit ever was to {gathering}, in the last {weeks} weeks. Newest first.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "NewVisitors.description": {
-    "source": "First time ever, in the last {weeks} weeks. Newest first.",
+    "source": "First visit ever in the last {weeks} weeks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2504,48 +2390,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "NewVisitors.emptyTitleScoped": {
-    "source": "Nobody new at {gathering} lately.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.emptyTitle": {
-    "source": "Nobody new lately.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.emptyBody": {
-    "source": "Anyone checked in for the first time ever shows up here for eight weeks.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.badgeOneOffTitle": {
-    "source": "Met at a one-off event, not at a regular gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.badgeOneOff": {
-    "source": "One-off",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.badgeIncompleteTitle": {
-    "source": "No contact on file",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "NewVisitors.badgeIncomplete": {
-    "source": "Incomplete",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "NewVisitors.unknownEvent": {
     "source": "Unknown event",
     "es-MX": "machine",
@@ -2553,7 +2397,13 @@
     "zh-Hant": "machine"
   },
   "NewVisitors.emptyOpened": {
-    "source": "It has only just started, so its first night is left out: everybody was new.",
+    "source": "It has only just started, so its first night is not counted here.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "NewVisitors.empty": {
+    "source": "Nobody new in the last {weeks} weeks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

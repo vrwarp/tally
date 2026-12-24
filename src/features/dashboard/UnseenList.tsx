@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { ProfileLink } from '@/components/ProfileLink';
-import { Button, Card, CardHeader } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
 import {
   buildMiaCsv,
@@ -21,12 +21,11 @@ import {
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import { ReleasedRow } from '@/features/dashboard/MiaList';
+import { ListFoot, ListHeader, PersonRow } from '@/features/dashboard/PersonRow';
 import { sessionReleaseKey, type SessionRelease } from '@/features/dashboard/sessionRelease';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { exportFilename } from '@/lib/csv';
-import { gradeSentence } from '@/lib/grades';
-import { initials } from '@/lib/utils';
 import { studentFullName, type MiaStudent } from '@/types';
 import { useTranslations } from 'use-intl';
 
@@ -74,32 +73,11 @@ export function UnseenList({
 
   return (
     <Card>
-      <CardHeader
+      <ListHeader
         title={t('title')}
         count={recent.length}
-        description={t('description')}
-        action={
-          recent.length > 0 ? (
-            <>
-              <CopyContactsButton
-                students={recent.map((item) => item.student)}
-                title={tMia('copyTitle', { count: recent.length })}
-              />
-              <ExportCsvButton
-                build={() => ({
-                  filename: exportFilename({
-                    kind: 'follow-up',
-                    scope: t('exportScope'),
-                    at: new Date(),
-                  }),
-                  contents: buildMiaCsv(grades, recent, exportContext),
-                })}
-                count={recent.length}
-                noun="students"
-                label={tList('export')}
-              />
-            </>
-          ) : undefined
+        description={
+          recent.length + released.length > 0 ? t('description') : t('nobodyRecent')
         }
       />
 
@@ -117,22 +95,38 @@ export function UnseenList({
             <ReleasedRow
               key={key}
               release={release}
-              showGathering
               onUndo={onUndoSessionRelease}
               busy={undoBusyKey === key}
             />
           ))}
         </ul>
-      ) : (
-        <p className="px-4 py-3 text-sm text-ink-400">{t('nobodyRecent')}</p>
-      )}
+      ) : null}
 
-      {recent.length > shown.length ? (
-        <div className="px-3 py-2">
-          <Button variant="ghost" size="md" onClick={() => setAll(true)}>
-            {tList('showAll', { count: recent.length })}
-          </Button>
-        </div>
+      {recent.length > 0 ? (
+        <ListFoot>
+          {recent.length > shown.length ? (
+            <Button variant="ghost" size="md" onClick={() => setAll(true)}>
+              {tList('showAll', { count: recent.length })}
+            </Button>
+          ) : null}
+          <CopyContactsButton
+            students={recent.map((item) => item.student)}
+            title={tMia('copyTitle', { count: recent.length })}
+          />
+          <ExportCsvButton
+            build={() => ({
+              filename: exportFilename({
+                kind: 'follow-up',
+                scope: t('exportScope'),
+                at: new Date(),
+              }),
+              contents: buildMiaCsv(grades, recent, exportContext),
+            })}
+            count={recent.length}
+            noun="students"
+            label={tList('export')}
+          />
+        </ListFoot>
       ) : null}
 
       {earlier.length > 0 ? <Earlier items={earlier} exportContext={exportContext} /> : null}
@@ -150,72 +144,47 @@ function UnseenRow({
   onResolve?: (item: MiaStudent) => void;
 }) {
   const time = useTimeFormats();
-  const grades = useGrades();
   const t = useTranslations('Mia');
   const { student, lastAttendedAt, lastAttendedEventTitle, release } = item;
-  const name = studentFullName(student);
-  const grade = gradeSentence(grades, student);
 
   return (
-    <li className="border-b border-ink-800 px-4 py-2 sm:flex sm:items-center sm:gap-3">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink-800 text-sm font-bold text-ink-300"
+    <PersonRow
+      student={student}
+      detail={
+        release
+          ? t.rich(release.fromTitle ? 'movedOnFrom' : 'movedOn', {
+              gathering: release.fromTitle ?? '',
+              date: time.shortDate(release.at),
+              nowrap: (chunks) => (
+                <span key="since" className="whitespace-nowrap">
+                  {chunks}
+                </span>
+              ),
+            })
+          : lastAttendedAt
+            ? t(lastAttendedEventTitle ? 'lastSeenAtEvent' : 'lastSeen', {
+                date: time.shortDate(lastAttendedAt),
+                event: lastAttendedEventTitle ?? '',
+              })
+            : t('neverCheckedIn')
+      }
+    >
+      {/* Only a row a release produced can be answered with another one; the
+          remedy for the rest is a call, or their own page. */}
+      {onResolve && release ? (
+        <Button
+          variant="ghost"
+          size="md"
+          className="px-3 text-ink-400"
+          onClick={() => onResolve(item)}
+          aria-label={t('resolveAria', { name: studentFullName(student) })}
         >
-          {initials(student.firstName, student.lastName)}
-        </span>
-        <ProfileLink
-          to={`/students/${student.id}`}
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-        >
-          <span className="flex items-baseline gap-2">
-            <span className="truncate text-base font-semibold text-ink-50">{name}</span>
-            {grade ? <span className="shrink-0 text-xs text-ink-500">{grade}</span> : null}
-          </span>
-          <span className="text-xs text-ink-500">
-            {lastAttendedAt
-              ? t(lastAttendedEventTitle ? 'lastSeenAtEvent' : 'lastSeen', {
-                  date: time.shortDate(lastAttendedAt),
-                  relative: time.relative(lastAttendedAt),
-                  event: lastAttendedEventTitle ?? '',
-                })
-              : t('neverCheckedIn')}
-          </span>
-          {release ? (
-            <span className="text-xs text-ink-500">
-              {t.rich(release.fromTitle ? 'movedOnFrom' : 'movedOn', {
-                gathering: release.fromTitle ?? '',
-                date: time.shortDate(release.at),
-                nowrap: (chunks) => (
-                  <span key="since" className="whitespace-nowrap">
-                    {chunks}
-                  </span>
-                ),
-              })}
-            </span>
-          ) : null}
-        </ProfileLink>
-      </div>
-      {/* A width, because the answers in it are not all buttons: a sentence
-          sized by its own length took the row from the name beside it. */}
-      <div className="flex flex-wrap items-center gap-2 pl-14 sm:w-40 sm:shrink-0 sm:justify-end sm:pl-0">
-        <FollowUpActions student={student} onContactAdded={onContactAdded} />
-        {/* Only a row a release produced can be answered with another one; the
-            remedy for the rest is a call, or their own page. */}
-        {onResolve && release ? (
-          <Button
-            variant="ghost"
-            size="md"
-            className="shrink-0 text-ink-400 ring-1 ring-ink-700 hover:text-ink-100"
-            onClick={() => onResolve(item)}
-            aria-label={t('resolveAria', { name })}
-          >
-            {t('resolve')}
-          </Button>
-        ) : null}
-      </div>
-    </li>
+          {t('resolve')}
+        </Button>
+      ) : (
+        <FollowUpActions quiet student={student} onContactAdded={onContactAdded} />
+      )}
+    </PersonRow>
   );
 }
 
@@ -240,7 +209,7 @@ function Earlier({
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-2 rounded-b-2xl px-4 py-2 text-left text-sm text-ink-400 hover:text-ink-200"
+        className="flex min-h-11 w-full items-center gap-2 rounded-b-2xl px-5 pb-3 pt-1 text-left text-sm text-ink-400 hover:text-ink-200"
       >
         <span aria-hidden="true" className="w-3 text-xs">
           {open ? '▾' : '▸'}
@@ -249,7 +218,7 @@ function Earlier({
       </button>
 
       {open ? (
-        <div className="border-t border-ink-800 px-4 py-3">
+        <div className="px-5 pb-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <p className="text-sm text-ink-500">{t('earlierHint')}</p>
             <div className="shrink-0">

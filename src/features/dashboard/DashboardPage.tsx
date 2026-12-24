@@ -40,7 +40,7 @@ import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useAdultContact } from '@/hooks/useAdultContact';
 import { useTransitions } from '@/hooks/useTransitions';
-import { GatheringRows, type GatheringRow, type NewFace } from '@/features/dashboard/GatheringRows';
+import { GatheringRows, RestingList, type GatheringRow } from '@/features/dashboard/GatheringRows';
 import { LastTimeCard } from '@/features/dashboard/LastTimeCard';
 import { MiaList } from '@/features/dashboard/MiaList';
 import { MissedLastList } from '@/features/dashboard/MissedLastList';
@@ -73,11 +73,7 @@ import { studentFullName, type MiaStudent, type NewVisitor, type TallyEvent, typ
 /** The page of the people no gathering can claim. */
 const OTHERS_PATH = '/dashboard?show=others';
 
-const toFace = (row: NewVisitor): NewFace => ({
-  id: row.student.id,
-  name: studentFullName(row.student),
-  at: row.firstAttendedAt,
-});
+const nameOf = (row: NewVisitor) => studentFullName(row.student);
 
 export function DashboardPage() {
   const t = useTranslations();
@@ -551,8 +547,7 @@ export function DashboardPage() {
             : gathering
               ? computeAttendanceTrend(gathering.snapshots)
               : [],
-          faces: awaiting ? null : fresh.filter((row) => !row.atOpening).map(toFace),
-          opened: fresh.some((row) => row.atOpening),
+          faces: awaiting ? null : fresh.filter((row) => !row.atOpening).map(nameOf),
         };
       }),
     [offered, resting, gatherings, awaiting, awaitingHistory, visitorRows],
@@ -572,19 +567,6 @@ export function DashboardPage() {
     const fresh = new Set(newVisitors.map((row) => row.student.id));
     return computeOneOffOnly(students, snapshots).filter((row) => !fresh.has(row.student.id));
   }, [students, snapshots, newVisitors]);
-
-  const outside = awaiting
-    ? ''
-    : [
-        unseen.recent.length > 0
-          ? t('Insights.othersUnseen', { count: unseen.recent.length })
-          : unseen.earlier.length > 0
-            ? t('Insights.othersEarlier', { count: unseen.earlier.length })
-            : null,
-        oneOffOnly.length > 0 ? t('Insights.othersOneOff', { count: oneOffOnly.length }) : null,
-      ]
-        .filter((part) => part !== null)
-        .join(' · ');
 
   if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
 
@@ -697,38 +679,13 @@ export function DashboardPage() {
          * The waiting shape is drawn by the cards themselves, so an answer
          * landing swaps rows inside a card that stays put.
          */
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <LastTimeCard
-              key={active.key}
-              gatheringKey={active.key}
-              gathering={awaitingHistory ? null : activeGathering}
-            />
-            <MiaList
-              items={mia}
-              threshold={settings.miaConsecutiveMisses}
-              loading={awaiting}
-              gatheringTitle={active.title}
-              gatheringKey={active.key}
-              onContactAdded={adultContact.refresh}
-              exportContext={exportContext}
-              onResolve={readOnly ? undefined : handleResolve}
-              sessionReleases={sessionReleases}
-              onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
-              undoBusyKey={undoBusyKey}
-            />
-            {/* Rendered whenever there is anything to say, including over an
-                empty list: "nobody to call" must never be the only record of
-                what was released from it. */}
-            <TransitionLedger
-              rows={ledgerRows}
-              showGathering={false}
-              onUndo={readOnly ? undefined : handleLedgerUndo}
-              undoBusyId={ledgerUndoBusyId}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-4 lg:gap-6">
+          <LastTimeCard
+            key={active.key}
+            gatheringKey={active.key}
+            gathering={awaitingHistory ? null : activeGathering}
+          />
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
             <NewVisitorList
               items={newVisitors}
               justOpened={justOpened}
@@ -738,17 +695,39 @@ export function DashboardPage() {
               onContactAdded={adultContact.refresh}
               exportContext={exportContext}
             />
-            <MissedLastList
-              items={missedLast}
-              gatheringTitle={active.title}
-              loading={awaiting}
-              onContactAdded={adultContact.refresh}
-              exportContext={exportContext}
-            />
+            <div className="flex min-w-0 flex-col gap-4">
+              <MiaList
+                items={mia}
+                threshold={settings.miaConsecutiveMisses}
+                loading={awaiting}
+                gatheringTitle={active.title}
+                gatheringKey={active.key}
+                onContactAdded={adultContact.refresh}
+                exportContext={exportContext}
+                onResolve={readOnly ? undefined : handleResolve}
+                sessionReleases={sessionReleases}
+                onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
+                undoBusyKey={undoBusyKey}
+              />
+              <MissedLastList
+                items={missedLast}
+                gatheringTitle={active.title}
+                loading={awaiting}
+                onContactAdded={adultContact.refresh}
+                exportContext={exportContext}
+              />
+              {/* Rendered whenever there is anything to say, including over an
+                  empty list: "nobody to call" must never be the only record of
+                  what was released from it. */}
+              <TransitionLedger
+                rows={ledgerRows}
+                showGathering={false}
+                onUndo={readOnly ? undefined : handleLedgerUndo}
+                undoBusyId={ledgerUndoBusyId}
+              />
+            </div>
           </div>
-          {offered.length === 1 && unclaimed ? (
-            <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">{unclaimed}</div>
-          ) : null}
+          {offered.length === 1 ? unclaimed : null}
         </div>
       ) : showOthers ? (
         <>
@@ -760,6 +739,7 @@ export function DashboardPage() {
               exportContext={exportContext}
             />
           ) : null}
+          <RestingList rows={restingRows} />
           {unclaimed}
           <TransitionLedger
             rows={ledgerRows}
@@ -769,21 +749,29 @@ export function DashboardPage() {
           />
         </>
       ) : (
-        <GatheringRows
-          rows={rows}
-          resting={restingRows}
-          others={
-            !awaiting && (newVisitors.length > 0 || outside)
-              ? { path: OTHERS_PATH, faces: newVisitors.map(toFace), summary: outside }
-              : null
-          }
-        />
+        <>
+          <GatheringRows rows={rows} />
+          {/* With nothing meeting, the ones that used to are the screen. */}
+          {rows.length === 0 ? <RestingList rows={restingRows} /> : null}
+          <Link
+            to={OTHERS_PATH}
+            className="inline-flex min-h-11 flex-wrap items-center gap-x-3 self-start text-sm text-ink-400 hover:text-ink-200"
+          >
+            {t('Insights.others')}
+            {!awaiting && newVisitors.length > 0 ? (
+              <span className="text-ink-500">
+                {t('Insights.othersNew', { count: newVisitors.length })}
+              </span>
+            ) : null}
+            <span aria-hidden="true">›</span>
+          </Link>
+        </>
       )}
 
       {/* A count and a way to the list, not a second copy of it. Held until
           both reads are in: a number that says 5 and becomes 12 a second later
           has already been read and believed. */}
-      {!showOthers && (!active || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
+      {(showOthers || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
         <Link
           to="/students"
           state={{ quick: 'incomplete' }}

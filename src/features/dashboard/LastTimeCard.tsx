@@ -13,7 +13,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, CardHeader } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import {
   checkOutRate,
   computeAttendanceTrend,
@@ -59,22 +59,31 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
     peak > 0 ? Math.max(MIN_BAR_PX, Math.round((count / peak) * MAX_BAR_PX)) : MIN_BAR_PX;
 
   return (
-    <Card>
-      <CardHeader
-        title={last ? t('came', { count: last.presentStudentIds.size }) : '—'}
-        description={last ? time.weekdayDate(last.event.startAt) : t('reading')}
-        action={
-          <Button variant="secondary" size="md" onClick={() => setExporting(true)}>
-            {t('exportAttendance')}
-          </Button>
-        }
-      />
+    <Card className="p-5 lg:flex lg:items-end lg:gap-12 lg:p-6">
+      <div className="flex items-start justify-between gap-4 lg:min-h-36 lg:w-52 lg:shrink-0 lg:flex-col">
+        <div>
+          <h2 className="text-4xl font-bold leading-none tabular-nums text-ink-50">
+            {last ? t('came', { count: last.presentStudentIds.size }) : '\u00a0'}
+          </h2>
+          <p className="mt-2 text-sm text-ink-500">
+            {last ? time.weekdayDate(last.event.startAt) : t('reading')}
+          </p>
+          {/* A record of what got written down, not a score: attendance never
+              depends on it. */}
+          {rate === null ? null : (
+            <p className="text-sm text-ink-500">{t('checkedOutRate', { rate })}</p>
+          )}
+        </div>
+        <Button variant="secondary" size="md" onClick={() => setExporting(true)}>
+          {t('exportAttendance')}
+        </Button>
+      </div>
 
-      <div className="px-3 pb-3 pt-3">
+      <div className="mt-6 min-w-0 flex-1 lg:mt-0">
         {gathering ? (
-          <ul className="flex items-end gap-1.5">
+          <ul className="flex items-end gap-2 lg:gap-3">
             {nights.map((night, index) => (
-              <li key={night.id} className="min-w-0 flex-1">
+              <li key={night.id} className="min-w-0 max-w-24 flex-1">
                 <Link
                   to={`/events/${night.eventIds[0]!}`}
                   aria-label={
@@ -85,26 +94,31 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
                         })
                       : t('nightLabel', { date: time.weekdayDate(night.date), count: night.count })
                   }
-                  className="group flex flex-col items-center justify-end gap-1 rounded-md"
+                  className="group flex flex-col items-center justify-end rounded-md"
                 >
-                  <span className="text-[10px] font-semibold tabular-nums text-ink-400">
+                  <span
+                    className={cn(
+                      'text-sm font-semibold tabular-nums',
+                      index === nights.length - 1 ? 'text-ink-50' : 'text-ink-400',
+                    )}
+                  >
                     {night.count}
                   </span>
                   <span
                     aria-hidden="true"
                     style={{ height: `${height(night.count)}px` }}
                     className={cn(
-                      'block w-full rounded-t-md',
+                      'mt-1.5 block w-full rounded-md',
                       // An extra date is outlined rather than filled: it
                       // happened, and it is not one of the usual nights.
                       night.extra
-                        ? 'border border-dashed border-brand-400 bg-brand-500/10'
+                        ? 'border border-dashed border-ink-500'
                         : index === nights.length - 1
                           ? 'bg-brand-400'
-                          : 'bg-brand-500/35 group-hover:bg-brand-500/60',
+                          : 'bg-ink-700 group-hover:bg-ink-600',
                     )}
                   />
-                  <span className="w-full truncate text-center text-[10px] text-ink-500">
+                  <span className="mt-2 w-full truncate text-center text-[11px] text-ink-500">
                     {time.shortDate(night.date)}
                   </span>
                 </Link>
@@ -114,26 +128,19 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
         ) : (
           /* The chart's own boxes with the ink taken out, so the registers
              landing paint bars rather than moving what is under this card. */
-          <div aria-hidden="true" className="flex items-end gap-1.5">
+          <div aria-hidden="true" className="flex items-end gap-2 lg:gap-3">
             {PLACEHOLDER_BARS.map((bar, index) => (
-              <div key={index} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <span className="text-[10px] font-semibold text-transparent">0</span>
+              <div key={index} className="flex min-w-0 max-w-24 flex-1 flex-col items-center">
+                <span className="text-sm">{'\u00a0'}</span>
                 <div
                   style={{ height: `${bar}px` }}
-                  className="w-full animate-pulse rounded-t-md bg-ink-800/60"
+                  className="mt-1.5 w-full animate-pulse rounded-md bg-ink-800/60"
                 />
-                <span className="text-[10px] text-transparent">0</span>
+                <span className="mt-2 text-[11px]">{'\u00a0'}</span>
               </div>
             ))}
           </div>
         )}
-
-        <p className="mt-3 border-t border-ink-800 pt-2 text-xs text-ink-500">
-          {gathering ? t('nightsHint', { count: nights.length }) : t('reading')}
-          {/* A record of what got written down, not a score: attendance never
-              depends on it. */}
-          {rate === null ? null : <> · {t('checkedOutRate', { rate })}</>}
-        </p>
       </div>
 
       {exporting ? (
