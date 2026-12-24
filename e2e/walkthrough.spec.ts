@@ -165,23 +165,23 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     journey: 'Journey 5 — pastoral follow-up',
     title: 'Insights, not a data table',
     caption:
-      'Monday evening. The PRD asks for actionable insight rather than raw numbers, so every row leads somewhere: tap-to-call, tap-to-text, or through to the student. “Stopped coming” is students who missed three or more gatherings in a row.',
+      'Monday evening. One line for each gathering: how many came last time against how many usually do, how many have stopped coming, and how many are new.',
   });
 
-  await page.mouse.wheel(0, 700);
+  await page.getByRole('main').getByRole('link', { name: /^Friday Fellowship/ }).click();
   await capture(page, {
     journey: 'Journey 5 — pastoral follow-up',
-    title: 'New faces and incomplete profiles',
+    title: 'One gathering, and who to call',
     caption:
-      'First-timers from the past week, and the profiles with no way to reach a parent — the visitors quick-added at the door, before anyone in the church office has met them. “Copy list” puts names and numbers on the clipboard for a group chat, which is what actually happens.',
+      'Last Friday against the Fridays before it. Each bar opens that night, and Export attendance is beside the number it exports. “Stopped coming” is students who missed three or more in a row, and every row leads to the family.',
   });
 
   await page.mouse.wheel(0, 900);
   await capture(page, {
     journey: 'Journey 5 — pastoral follow-up',
-    title: 'Attendance trend',
+    title: 'Missed last time, and new faces',
     caption:
-      'Head count per gathering, per series. Eight bars, no gridlines, no chart library — enough to see a slide starting, which is all this needs to do.',
+      'Regulars who were not at the last one, a week or two before they would reach the call list, and first-timers from the past week. “Copy list” puts names on the clipboard for a group chat, which is what actually happens.',
   });
 
   /* ---- Journey 4: the field trip --------------------------------------- */

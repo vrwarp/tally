@@ -13,8 +13,9 @@ import {
   computeMiaByGathering,
   computeNewVisitors,
   computeOneOffOnly,
-  computeOneOffRecaps,
-  computeSummary,
+  computeMissedLast,
+  checkOutRate,
+  usualCount,
   computeUnseen,
   gatheringsOnCalendar,
   groupByGathering,
@@ -1650,189 +1651,129 @@ describe('computeAttendanceTrend', () => {
 });
 
 /* -------------------------------------------------------------------------- */
-/* computeSummary                                                              */
+/* Last time                                                                   */
 /* -------------------------------------------------------------------------- */
 
-describe('computeSummary', () => {
-  const events = fridays(3);
+describe('usualCount', () => {
+  const nights = (counts: number[]) => {
+    const events = fridays(counts.length);
+    const [gathering] = groupByGathering(
+      counts.map((count, index) =>
+        makeSnapshot(events[index]!, Array.from({ length: count }, (_, id) => `s${id}`)),
+      ),
+    );
+    return gathering!;
+  };
 
-  it('compares the last head-count against the one before it', () => {
-    const summary = computeSummary({
-      snapshots: [
-        makeSnapshot(events[0]!, ['a', 'b', 'c', 'd']),
-        makeSnapshot(events[1]!, ['a', 'b', 'c']),
-        makeSnapshot(events[2]!, ['a', 'b']),
-      ],
-      mia: [],
-      newVisitors: [],
-      incomplete: [],
-    });
-
-    expect(summary.lastEventCount).toBe(2);
-    expect(summary.previousEventCount).toBe(3);
+  it('is the middle of the nights before the last one', () => {
+    expect(usualCount(nights([14, 16, 15, 30]))).toBe(15);
+    expect(usualCount(nights([14, 17, 30]))).toBe(16);
   });
 
-  it('counts distinct students across the whole loaded window', () => {
-    const summary = computeSummary({
-      snapshots: [
-        makeSnapshot(events[0]!, ['a', 'b']),
-        makeSnapshot(events[1]!, ['b', 'c']),
-        makeSnapshot(events[2]!, ['c', 'd']),
-      ],
-      mia: [],
-      newVisitors: [],
-      incomplete: [],
-    });
-
-    expect(summary.uniqueStudents).toBe(4);
+  it('is not dragged down by one snowed-out night', () => {
+    expect(usualCount(nights([15, 16, 4, 15, 17]))).toBe(15);
   });
 
-  it('ignores one-off and cancelled gatherings in both head-counts and the unique tally', () => {
-    const summary = computeSummary({
-      snapshots: [
-        makeSnapshot(events[2]!, ['a', 'b']),
-        makeSnapshot(makeOneOff({ id: 'retreat', startAt: new Date(2026, 1, 12, 9, 0) }), [
-          'x',
-          'y',
-          'z',
-        ]),
-        makeSnapshot(makeEvent({ ...events[1]!, status: 'cancelled' }), ['q']),
-      ],
-      mia: [],
-      newVisitors: [],
-      incomplete: [],
-    });
-
-    expect(summary.lastEventCount).toBe(2);
-    expect(summary.previousEventCount).toBe(0);
-    expect(summary.uniqueStudents).toBe(2);
+  it('has nothing to say about a first night', () => {
+    expect(usualCount(nights([24]))).toBeNull();
   });
 
-  it('reads both head counts from the gatherings that happened', () => {
-    const summary = computeSummary({
-      snapshots: [
-        makeSnapshot(events[0]!, ['a', 'b']),
-        makeSnapshot(events[1]!, ['a', 'b', 'c']),
-        // The most recent gathering on the calendar, which nobody came to.
-        makeSnapshot(events[2]!, []),
-      ],
-      mia: [],
-      newVisitors: [],
-      incomplete: [],
+  it('leaves the party out', () => {
+    const [before, last] = fridays(2);
+    const party = makeEvent({
+      id: 'party',
+      seriesId: FRIDAY,
+      extra: true,
+      startAt: new Date(before!.startAt.getTime() + 86_400_000),
+      endAt: new Date(before!.endAt.getTime() + 86_400_000),
     });
+    const [gathering] = groupByGathering([
+      makeSnapshot(before!, ['a', 'b']),
+      makeSnapshot(party, ['a', 'b', 'c', 'd', 'e', 'f']),
+      makeSnapshot(last!, ['a']),
+    ]);
+    expect(usualCount(gathering!)).toBe(2);
+  });
+});
 
-    // "Last gathering 0, down 3" reports a cancelled night as a catastrophe.
-    expect(summary.lastEventCount).toBe(3);
-    expect(summary.previousEventCount).toBe(2);
+describe('computeMissedLast', () => {
+  const settings = makeSettings({
+    miaConsecutiveMisses: 3,
+    predictiveOfLastN: 3,
+    predictiveMinAttended: 2,
+  });
+  const ada = makeStudent({ id: 'ada', createdAt: LONG_AGO });
+  /** Six Fridays; `came` says which of them Ada was at, oldest first. */
+  const missed = (came: boolean[], transitions = [] as ReturnType<typeof makeTransition>[]) => {
+    const events = fridays(came.length);
+    const [gathering] = groupByGathering(
+      came.map((here, index) => held(events[index]!, here ? ['ada'] : [])),
+    );
+    return computeMissedLast(gathering!, [ada], settings, transitions);
+  };
+
+  it('names a regular who was not there, and how many they came to first', () => {
+    const rows = missed([true, true, true, true, true, false]);
+    expect(studentIds(rows)).toEqual(['ada']);
+    expect(rows[0]).toMatchObject({ consecutiveMisses: 1, cameBefore: 5 });
   });
 
-  it('reads the check-out rate from the nights handed to it for that, not the head-count ones', () => {
-    // Under "All" the head counts come from whichever gathering met last — two
-    // crowds compared is a collapse every week — but the rate is a record
-    // across every gathering that asked for check-out. Reading it from the
-    // head-count nights made the tile vanish whenever a gathering that never
-    // used the feature was the last to meet.
-    const nursery = makeWeeklyEvents({
-      count: 1,
-      seriesId: SUNDAY,
-      title: 'Sunday Kids',
-      requiresCheckOut: true,
-    });
-    const sunday = makeSnapshot(nursery[0]!, ['a', 'b'], true, ['a']);
-    const friday = makeSnapshot(events[2]!, ['c']);
-
-    const summary = computeSummary({
-      snapshots: [friday],
-      checkOut: [sunday, friday],
-      mia: [],
-      newVisitors: [],
-      incomplete: [],
-    });
-
-    expect(summary.lastEventCount).toBe(1);
-    expect(summary.checkOutRate).toBe(50);
+  it('counts a second miss, and only the run before it', () => {
+    const rows = missed([true, false, true, true, false, false]);
+    expect(rows[0]).toMatchObject({ consecutiveMisses: 2, cameBefore: 2 });
   });
 
-  it('passes the list lengths straight through', () => {
-    const student = makeStudent({ id: 'someone' });
-    const summary = computeSummary({
-      snapshots: [],
-      mia: [
-        {
-          student,
-          consecutiveMisses: 3,
-          lastAttendedAt: null,
-          lastAttendedEventTitle: null,
-          gatheringKey: FRIDAY,
-          gatheringTitle: 'Friday Fellowship',
-          alsoMissingCount: 0,
-        },
-      ],
-      newVisitors: [
-        {
-          student,
-          firstEventId: 'e1',
-          firstEventTitle: 'Friday Fellowship',
-          firstAttendedAt: NOW,
-          gatheringKey: FRIDAY,
-          viaOneOff: false,
-        },
-      ],
-      incomplete: [student, student],
-    });
+  it('hands them to the call list once they have missed enough', () => {
+    expect(missed([true, true, true, false, false, false])).toEqual([]);
+  });
 
-    expect(summary).toMatchObject({
-      lastEventCount: 0,
-      previousEventCount: 0,
-      uniqueStudents: 0,
-      miaCount: 1,
-      newVisitorCount: 1,
-      incompleteCount: 2,
+  it('says nothing about somebody who was there', () => {
+    expect(missed([true, true, true, true, false, true])).toEqual([]);
+  });
+
+  it('says nothing about somebody nobody was expecting', () => {
+    expect(missed([false, false, false, false, true, false])).toEqual([]);
+  });
+
+  it('says nothing about somebody who has moved on from here', () => {
+    const release = makeTransition({ chainKey: FRIDAY, studentId: 'ada', releasedAt: NOW });
+    expect(missed([true, true, true, true, true, false], [release])).toEqual([]);
+  });
+
+  it('is not about a party they stayed home from', () => {
+    const [before, last] = fridays(2);
+    const party = makeEvent({
+      id: 'party',
+      seriesId: FRIDAY,
+      extra: true,
+      startAt: new Date(last!.startAt.getTime() + 86_400_000),
+      endAt: new Date(last!.endAt.getTime() + 86_400_000),
     });
+    const [gathering] = groupByGathering([
+      held(before!, ['ada']),
+      held(last!, ['ada']),
+      held(party),
+    ]);
+    expect(computeMissedLast(gathering!, [ada], settings)).toEqual([]);
+  });
+
+  it('puts two in a row above one', () => {
+    const events = fridays(5);
+    const bo = makeStudent({ id: 'bo', lastName: 'Aaa', createdAt: LONG_AGO });
+    const [gathering] = groupByGathering([
+      held(events[0]!, ['ada', 'bo']),
+      held(events[1]!, ['ada', 'bo']),
+      held(events[2]!, ['ada', 'bo']),
+      held(events[3]!, ['bo']),
+      held(events[4]!),
+    ]);
+    expect(studentIds(computeMissedLast(gathering!, [bo, ada], settings))).toEqual(['ada', 'bo']);
   });
 });
 
 /* -------------------------------------------------------------------------- */
 /* One-off events                                                              */
 /* -------------------------------------------------------------------------- */
-
-describe('computeOneOffRecaps', () => {
-  const retreat = makeOneOff({
-    id: 'retreat',
-    title: 'Winter Retreat',
-    startAt: new Date(2026, 0, 26, 9, 0),
-  });
-  const busTrip = makeOneOff({
-    id: 'bus-trip',
-    title: 'Six Flags',
-    startAt: new Date(2026, 1, 7, 8, 0),
-  });
-
-  it('recaps the head count of each one-off, newest first', () => {
-    const recaps = computeOneOffRecaps([
-      makeSnapshot(retreat, ['a', 'b']),
-      makeSnapshot(busTrip, ['a', 'b', 'c']),
-      held(fridays(1)[0]!),
-    ]);
-
-    expect(recaps.map((recap) => [recap.event.id, recap.count])).toEqual([
-      ['bus-trip', 3],
-      ['retreat', 2],
-    ]);
-  });
-
-  it('leaves out a trip nobody was checked into', () => {
-    expect(computeOneOffRecaps([makeSnapshot(retreat, [])])).toEqual([]);
-  });
-
-  it('keeps the most recent `limit` of them', () => {
-    const trips = [retreat, busTrip].map((event) => makeSnapshot(event, ['a']));
-
-    expect(computeOneOffRecaps(trips, { limit: 1 }).map((recap) => recap.event.id)).toEqual([
-      'bus-trip',
-    ]);
-  });
-});
 
 describe('computeOneOffOnly', () => {
   // Fridays fall on Jan 23, Jan 30 and Feb 6 relative to the fixed NOW.
@@ -1951,8 +1892,7 @@ describe('check-out never touches attendance', () => {
   it('still reads a gathering as held when nobody was checked out', () => {
     const snapshots = [night(events[0]!, ['ada', 'bo'])];
     expect(snapshots[0]!.held).toBe(true);
-    expect(computeSummary({ snapshots, mia: [], newVisitors: [], incomplete: [] }).lastEventCount)
-      .toBe(2);
+    expect(groupByGathering(snapshots)[0]!.snapshots[0]!.presentStudentIds.size).toBe(2);
   });
 
   it('does not turn a student with no pickup into a miss', () => {
@@ -1966,17 +1906,15 @@ describe('check-out never touches attendance', () => {
   it('reports the share of check-ins that ended in a recorded pickup', () => {
     const snapshots = [night(events[0]!, ['ada', 'bo'], ['ada']), night(events[1]!, ['ada'], ['ada'])];
 
-    expect(computeSummary({ snapshots, mia: [], newVisitors: [], incomplete: [] }).checkOutRate)
-      .toBe(67);
+    expect(checkOutRate(snapshots)).toBe(67);
   });
 
-  /** A tile reading 0% about a gathering that never used the feature. */
+  /** A line reading 0% about a gathering that never used the feature. */
   it('says nothing at all when no gathering tracks check-out', () => {
     const ordinary = makeWeeklyEvents({ count: 1, seriesId: FRIDAY });
     const snapshots = [makeSnapshot(ordinary[0]!, ['ada'])];
 
-    expect(computeSummary({ snapshots, mia: [], newVisitors: [], incomplete: [] }).checkOutRate)
-      .toBeNull();
+    expect(checkOutRate(snapshots)).toBeNull();
   });
 });
 
@@ -2274,6 +2212,7 @@ describe('the pre-marked exception on gathering rows', () => {
     const rows = computeMiaByGathering([student], snapshots, settings);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.notSeenAnywhereSince).toEqual(events[0]!.startAt);
+    expect(rows[0]!.seenElsewhere).toBeUndefined();
   });
 
   it('leaves the row unmarked when another gathering has seen them since', () => {
@@ -2292,6 +2231,12 @@ describe('the pre-marked exception on gathering rows', () => {
     const fridayRow = rows.find((row) => row.gatheringKey === FRIDAY);
     expect(fridayRow).toBeDefined();
     expect(fridayRow!.notSeenAnywhereSince).toBeUndefined();
+    // And it says where, because "stopped Fridays, still comes on Sundays" is a
+    // different phone call.
+    expect(fridayRow!.seenElsewhere).toEqual({
+      title: 'Sunday School',
+      at: sunday[0]!.startAt,
+    });
   });
 });
 
@@ -2378,7 +2323,6 @@ describe('extra dates', () => {
     const snapshots = [held(events[4]!), held(extraAfter(events[4]!))];
 
     expect(groupByGathering(snapshots).map((gathering) => gathering.key)).toEqual([FRIDAY]);
-    expect(computeOneOffRecaps(snapshots)).toEqual([]);
   });
 });
 

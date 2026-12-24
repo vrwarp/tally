@@ -77,7 +77,6 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
    * The tile and the list it opens, same as the three rows above it — added
    * once the copy audit retired "MIA" and both landed on the same plain words.
    */
-  ['Dashboard.tileMia', 'Mia.title'],
 
   /*
    * The kiosk's own prompt, and the preview of it a leader sees while choosing a
@@ -134,8 +133,7 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
   ['Warnings.incompleteLabel', 'NewVisitors.badgeIncompleteTitle', 'StudentDetail.noContactOnFile'],
   ['CheckIn.formerStudent', 'Rsvp.formerStudent', 'EventDetail.formerStudent'],
   ['EventDetail.badgeCheckInOpen', 'EventHero.checkInOpen', 'Chooser.checkInOpen'],
-  ['Dashboard.noGatherings', 'Dashboard.emptyTitle', 'StudentDetail.noGatheringsTitle'],
-  ['Incomplete.title', 'Students.incompleteProfiles'],
+  ['Dashboard.emptyTitle', 'StudentDetail.noGatheringsTitle'],
   /* Row badge and detail badge for the same fact about the same student. */
   ['StudentDetail.visitorBadge', 'Students.badgeVisitor'],
   ['RowBadge.queuedBadge', 'Students.badgeQueued'],
@@ -160,8 +158,7 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
  *
  * **Coincidence.** `Recurrence.monthlyOn` is a summary sentence and
  * `monthlyOnWeekdayOption` is a `<select>` option; Chinese and Spanish may
- * both reasonably want a shorter form inside a dropdown. Likewise `Incomplete.metaWithGrade` /
- * `OneOff.metaWithGrade`, `DangerZone.consequenceCheckIns` /
+ * both reasonably want a shorter form inside a dropdown. Likewise `DangerZone.consequenceCheckIns` /
  * `Import.checkInCount`, `Staff.nameCount` / `Search.matchCount`,
  * `LabelTemplate.sampleEvent` / `KioskTheme.previewTitle` (both sample data),
  * `Staff.statusWaiting` / `Staff.checkInsWaiting` (name tags against records),
@@ -172,7 +169,6 @@ export const DELIBERATELY_UNPINNED = [
   ['Auth.errorTitle', 'Register.titleError'],
   ['Confirm.anotherChild', 'Register.titleAnotherChild'],
   ['Recurrence.monthlyOn', 'Recurrence.monthlyOnWeekdayOption'],
-  ['Incomplete.metaWithGrade', 'OneOff.metaWithGrade'],
   ['DangerZone.consequenceCheckIns', 'Import.checkInCount'],
   ['Staff.nameCount', 'Search.matchCount'],
   ['LabelTemplate.sampleEvent', 'KioskTheme.previewTitle'],

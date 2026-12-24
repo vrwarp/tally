@@ -267,7 +267,7 @@ panel was 0.0116.
 
 **A list arriving pushes what is under it.** Insights' MIA list goes from four
 placeholder rows to however many names there are — thirteen in the seeded
-ministry — and the trend chart below it moves down 1125px. No placeholder can
+ministry — and whatever is below it on that gathering's page moves down by as many rows. No placeholder can
 know that number in advance, and one that guessed high would leave a hole under
 every shorter list. The report names it in full; the score ignores it, which is
 right, because it happens entirely below the fold. The rider is the whole of

@@ -2132,6 +2132,12 @@ export interface MiaStudent {
    */
   notSeenAnywhereSince?: Date;
   /**
+   * The other gathering that has seen them most recently since their last visit
+   * here, if one has: they stopped coming to *this*, and not to everything.
+   * Never set together with `notSeenAnywhereSince`.
+   */
+  seenElsewhere?: { title: string; at: Date };
+  /**
    * Set on an unseen row that exists because a moved-on release said the
    * ministry still expects this student somewhere and nowhere has seen them
    * since: the chain they were released from, its title (null when that chain

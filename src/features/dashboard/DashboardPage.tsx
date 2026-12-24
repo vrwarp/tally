@@ -1,39 +1,34 @@
 /**
- * The core team's Tuesday-morning screen (Journey 5).
+ * The core team's Monday screen (Journey 5): how did the last one go, who was
+ * missing, and who is new.
  *
- * Everything above the fold is a call list: who has drifted, who just arrived,
- * whose profile is still a name and a grade. Raw numbers only appear as the
- * four tiles that decide whether any of it needs attention today, and the trend
- * strip sits last inside its block because it is context rather than an action.
+ * It opens on every gathering, one line each, and a line opens that gathering's
+ * own page. Friday Fellowship and Sunday School are different crowds led by
+ * different people, and the check-in roster has always predicted them
+ * separately; a single screen of all of them made one call list out of five and
+ * left a leader to work out which rows were theirs. A ministry with one
+ * gathering has nothing to choose between, so it gets that page straight away.
  *
- * The screen is split by gathering. Friday Fellowship and Sunday School are
- * different crowds — the check-in roster has always predicted them separately —
- * and pooling them here meant a Sunday regular who has never been to a Friday
- * read as "missed three in a row". The tabs pick one chain of repeats and every
- * scoped list below answers for that chain alone; "All" merges them, one row per
- * student, worst streak winning.
+ * Under the lines sit the people no gathering can claim: seen at nothing
+ * lately, met once on a retreat, new at a one-off. They are not on any
+ * gathering's page, so this is the only place that can say so.
  *
- * That includes the profiles missing a contact, which is the one list
- * here that is not about attendance at all — but "who do we see on a Friday and
- * cannot reach" is a real question, and a card that ignored the tabs read as
- * though picking a gathering had done nothing.
- *
- * Below it sits the one section no gathering owns: one-off events, which are
- * not instances of anything and so cannot be missed, trended or streaked.
+ * What is not here is on the screen that owns it. Profiles with nobody to ring
+ * are a filter on Students, which this page links to with the count, and what a
+ * one-off event drew is on Events.
  *
  * Attendance history is fetched once for a fixed window per gathering (see
  * `useEventSnapshots`) — a Friday from six weeks ago will not change while a
  * leader reads this.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import {
   Card,
   EmptyState,
   ErrorBanner,
   LoadingScreen,
-  StatTile,
-  TabBar,
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
 import { useAuth, useReadOnly } from '@/context/authContext';
@@ -43,41 +38,34 @@ import { useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { useNow } from '@/hooks/useNow';
 import { useAdultContact } from '@/hooks/useAdultContact';
 import { useTransitions } from '@/hooks/useTransitions';
-import { AttendanceTrend } from '@/features/dashboard/AttendanceTrend';
-import { IncompleteProfileList } from '@/features/dashboard/IncompleteProfileList';
+import { GatheringRows, type GatheringRow } from '@/features/dashboard/GatheringRows';
+import { LastTimeCard } from '@/features/dashboard/LastTimeCard';
 import { MiaList } from '@/features/dashboard/MiaList';
+import { MissedLastList } from '@/features/dashboard/MissedLastList';
 import { sessionReleaseKey, type SessionRelease } from '@/features/dashboard/sessionRelease';
 import { NewVisitorList } from '@/features/dashboard/NewVisitorList';
-import { OneOffOnlyList, OneOffRecapList } from '@/features/dashboard/OneOffInsights';
+import { OneOffOnlyList } from '@/features/dashboard/OneOffInsights';
 import { ReleaseDialog, type ReleaseTarget } from '@/features/dashboard/ReleaseDialog';
 import { TransitionLedger, type LedgerRow } from '@/features/dashboard/TransitionLedger';
 import {
-  INSIGHTS_WINDOW,
   computeIncompleteProfiles,
   computeMiaByGathering,
+  computeMissedLast,
   computeNewVisitors,
   computeOneOffOnly,
-  computeOneOffRecaps,
-  computeSummary,
   gatheringsOnCalendar,
   groupByGathering,
   isInertRelease,
-  mergeMia,
-  seenAt,
   selectInsightsWindow,
+  usualCount,
 } from '@/features/dashboard/insights';
 import { chainKey } from '@/lib/materialize';
 import { presumedCancelled } from '@/lib/sessionHistory';
 import { sameItems } from '@/lib/utils';
-import { cn } from '@/lib/cn';
 import { releaseStudent, undoRelease } from '@/services/transitions';
 import { studentFullName, type MiaStudent, type TallyEvent, type Transition, type TransitionReason } from '@/types';
-import { useTimeFormats } from '@/hooks/useTimeFormats';
-
-const ALL = 'all';
 
 export function DashboardPage() {
-  const time = useTimeFormats();
   const t = useTranslations();
   const {
     students,
@@ -91,7 +79,10 @@ export function DashboardPage() {
     canWork,
   } = useData();
   const now = useNow(60_000);
-  const [selected, setSelected] = useState<string>(ALL);
+  // In the address rather than in state, so Back leaves a gathering for the list
+  // of them, and a leader can send somebody the page they are looking at.
+  const [searchParams] = useSearchParams();
+  const selected = searchParams.get('gathering');
   const { user, profile } = useAuth();
   // A viewer reads every list here and releases, undoes and adds nothing.
   const readOnly = useReadOnly();
@@ -204,7 +195,7 @@ export function DashboardPage() {
   const gatherings = useMemo(() => groupByGathering(snapshots, series), [snapshots, series]);
 
   /**
-   * What the tabs offer: the gatherings that were held, or — until the
+   * What the screen lists: the gatherings that were held, or — until the
    * registers say which those are — the ones the calendar shows ran.
    *
    * The row sits above everything else on this screen, so drawing it only once
@@ -238,18 +229,16 @@ export function DashboardPage() {
    * has and every one of them is as empty as the screen says.
    */
   const planned = useMemo(() => gatheringsOnCalendar(workable, series), [workable, series]);
-  const tabs = gatherings.length > 0 ? gatherings : planned;
+  const offered = gatherings.length > 0 ? gatherings : planned;
 
-  // A tab can vanish when the window scrolls past a dormant gathering; fall back
-  // rather than render lists for a chain that is no longer offered.
-  const active = tabs.some((gathering) => gathering.key === selected) ? selected : ALL;
-  const activeGathering = gatherings.find((gathering) => gathering.key === active) ?? null;
-
-  /** The nights the header counts: one gathering's, or every gathering's. */
-  const held = useMemo(
-    () => (activeGathering ? activeGathering.snapshots : gatherings.flatMap((g) => g.snapshots)),
-    [activeGathering, gatherings],
-  );
+  // A gathering can leave the window while its page is open, and a link can name
+  // one this reader is not on; both land on the list rather than on a page about
+  // nothing.
+  const active =
+    offered.find((gathering) => gathering.key === selected) ??
+    (offered.length === 1 ? offered[0]! : null);
+  const activeKey = active?.key ?? null;
+  const activeGathering = gatherings.find((gathering) => gathering.key === activeKey) ?? null;
 
   // Said out loud rather than left implicit: "last 8 gatherings" when the
   // calendar shows ten scheduled reads as a bug in the numbers, and a leader
@@ -260,9 +249,9 @@ export function DashboardPage() {
       presumedCancelled(snapshots).filter(
         (snapshot) =>
           snapshot.event.mode === 'recurring' &&
-          (active === ALL || chainKey(snapshot.event) === active),
+          chainKey(snapshot.event) === activeKey,
       ).length,
-    [snapshots, active],
+    [snapshots, activeKey],
   );
 
   /*
@@ -275,12 +264,27 @@ export function DashboardPage() {
     () => computeMiaByGathering(students, snapshots, settings, series, transitions),
     [students, snapshots, settings, series, transitions],
   );
+  // Rows for one gathering, or the ones no gathering can claim.
   const mia = useMemo(
+    () => miaRows.filter((row) => row.gatheringKey === activeKey),
+    [miaRows, activeKey],
+  );
+  const missedLast = useMemo(
     () =>
-      activeGathering
-        ? miaRows.filter((row) => row.gatheringKey === activeGathering.key)
-        : mergeMia(miaRows),
-    [miaRows, activeGathering],
+      activeGathering ? computeMissedLast(activeGathering, students, settings, transitions) : [],
+    [activeGathering, students, settings, transitions],
+  );
+  /**
+   * People seen at nothing lately, wherever they used to go.
+   *
+   * Under the list of gatherings, and also on the page of a ministry's only
+   * one, which is the only page that ministry has.
+   */
+  const unseen = useMemo(() => miaRows.filter((row) => row.gatheringKey === null), [miaRows]);
+  const unseenReleases = useMemo(
+    () =>
+      new Map([...sessionReleases].filter(([, release]) => release.item.gatheringKey === null)),
+    [sessionReleases],
   );
 
   /*
@@ -365,8 +369,8 @@ export function DashboardPage() {
    * stood down rather than dropped.
    */
   const ledgerRows = useMemo<LedgerRow[]>(() => {
-    const scoped = activeGathering
-      ? transitions.filter((transition) => transition.chainKey === activeGathering.key)
+    const scoped = activeKey
+      ? transitions.filter((transition) => transition.chainKey === activeKey)
       : transitions;
     if (scoped.length === 0) return [];
 
@@ -391,7 +395,7 @@ export function DashboardPage() {
         ),
       };
     });
-  }, [transitions, activeGathering, planned, gatherings, students, t]);
+  }, [transitions, activeKey, planned, gatherings, students, t]);
 
   const handleLedgerUndo = useCallback(
     async (transition: Transition) => {
@@ -423,12 +427,18 @@ export function DashboardPage() {
     () => computeNewVisitors(students, snapshots, settings, now, events),
     [students, snapshots, settings, now, events],
   );
+  /**
+   * One gathering's first-timers, or the ones no line on the list accounts for:
+   * met at a one-off, or at a gathering still on its first night.
+   */
   const newVisitors = useMemo(
     () =>
-      activeGathering
-        ? visitorRows.filter((row) => row.gatheringKey === activeGathering.key)
-        : visitorRows,
-    [visitorRows, activeGathering],
+      activeKey
+        ? visitorRows.filter((row) => row.gatheringKey === activeKey)
+        : visitorRows.filter(
+            (row) => !offered.some((gathering) => gathering.key === row.gatheringKey),
+          ),
+    [visitorRows, activeKey, offered],
   );
 
   /*
@@ -438,8 +448,8 @@ export function DashboardPage() {
    * Asked here, by the one screen that lists the students nobody can reach.
    */
   const adultContact = useAdultContact();
-  const incompleteRows = useMemo(
-    () => computeIncompleteProfiles(students, adultContact.reachable),
+  const incomplete = useMemo(
+    () => computeIncompleteProfiles(students, adultContact.reachable).length,
     [students, adultContact.reachable],
   );
 
@@ -452,55 +462,6 @@ export function DashboardPage() {
     () => ({ reachable: adultContact.reachable, backends: rosterBackends }),
     [adultContact.reachable, rosterBackends],
   );
-  /*
-   * Narrowed to the gathering the tabs are showing, like every other list here.
-   *
-   * An unfinished profile is a fact about the roster rather than about a night,
-   * so this card used to ignore the tabs entirely — and read as though picking
-   * Friday had done nothing. "Who do we see on a Friday and cannot reach" is
-   * the question a leader is actually asking, and `seenAt` is what answers it.
-   * Students no loaded gathering has seen keep their place under "All", which
-   * is where the MIA list already leaves the people no gathering can claim.
-   */
-  const incomplete = useMemo(
-    () => (activeGathering ? seenAt(activeGathering, incompleteRows) : incompleteRows),
-    [incompleteRows, activeGathering],
-  );
-
-  /*
-   * Head counts always come from one gathering, even under "All".
-   *
-   * "17, down 5 from 22 before" was Sunday School measured against Friday
-   * Fellowship — two different crowds, and a number that read as a collapse
-   * every time the two took turns. The most recent gathering answers for the
-   * tile, and the tile says which one it was.
-   */
-  const headCount = activeGathering ?? gatherings[0] ?? null;
-  const summary = useMemo(
-    () =>
-      computeSummary({
-        snapshots: headCount?.snapshots ?? [],
-        // Not the head-count nights: the rate is a record across every
-        // gathering that asked for check-out, one-offs included, so under
-        // "All" it reads the whole loaded window. Read from one chain, the
-        // tile vanished whenever a gathering that never used the feature was
-        // the last to meet, and came back a week later showing Sunday's alone.
-        checkOut: activeGathering ? activeGathering.snapshots : snapshots,
-        mia,
-        newVisitors,
-        incomplete,
-      }),
-    [headCount, activeGathering, snapshots, mia, newVisitors, incomplete],
-  );
-
-  const oneOffRecaps = useMemo(
-    () => computeOneOffRecaps(snapshots, { limit: INSIGHTS_WINDOW.oneOffs }),
-    [snapshots],
-  );
-  const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);
-
-  if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
-
   /*
    * The roster arrives separately from the streams — it is read from Planning
    * Center — and every list on this screen is a statement about who is on it.
@@ -519,182 +480,98 @@ export function DashboardPage() {
    * Only until the first read settles, though. `rosterLoading` is equally true
    * of every re-read after it, including the one fired on coming back to the
    * tab, and waiting on that meant a counselor returning from their texts
-   * watched every tile blank to a dash and every list vanish — the screen they
+   * watched every number blank to a dash and every list vanish — the screen they
    * had already read, taken away and handed back a second later. Once a roster
    * has landed once, these numbers are computed from a real one, and a
    * revalidation has nothing to correct until it comes back different.
    */
   const awaitingRoster = rosterLoading && !rosterSettled;
-  /*
-   * The same rule, for the same reason, about the other read this screen makes:
-   * who has a contact is a separate question put to Planning Center, and
-   * until it answers the only unreachable students Tally can name are its own
-   * quick-adds. A tile that says "5" and becomes "12" a second later has already
-   * been read and believed.
-   */
-  const awaitingContacts = adultContact.loading && !adultContact.loaded;
   const awaiting = awaitingHistory || awaitingRoster;
-  /** The dash a tile shows rather than a zero it would have to take back. */
-  const pending = (value: number) => (awaitingRoster ? '—' : value);
-  // The most recent night there is evidence for, not merely the most recent one
-  // on the calendar — "Through Friday Fellowship" must not name a night nobody
-  // came to.
-  const lastGathering = held[0]?.event ?? null;
 
-  const previous = summary.previousEventCount;
-  const delta = summary.lastEventCount - previous;
-  const change =
-    previous === 0
-      ? t('Dashboard.changeFirst')
-      : delta === 0
-        ? t('Dashboard.changeSame', { count: previous })
-        : t('Dashboard.changeDelta', { delta: `${delta > 0 ? '+' : ''}${delta}`, previous });
-  /*
-   * Named under "All", where the tile would otherwise be a number about a
-   * gathering the reader has not been told about — and said at all only when
-   * there is a gathering behind it. With nothing on record the tile read "0 ·
-   * first one in this window": a delta about a gathering that does not exist,
-   * printed directly above a card saying there are none.
-   */
-  const deltaHint = !headCount
-    ? undefined
-    : activeGathering
-      ? change
-      : t('Dashboard.deltaWithGathering', { gathering: headCount.title, change });
+  const rows: GatheringRow[] = useMemo(
+    () =>
+      offered.map(({ key, title }) => {
+        const gathering = gatherings.find((candidate) => candidate.key === key) ?? null;
+        // Not from half the registers: with one of a gathering's nights in and
+        // seven still being read, that night looks like its first.
+        const last = awaitingHistory ? null : (gathering?.snapshots[0] ?? null);
+        return {
+          key,
+          title,
+          last:
+            gathering && last
+              ? {
+                  at: last.event.startAt,
+                  count: last.presentStudentIds.size,
+                  usual: usualCount(gathering),
+                }
+              : null,
+          followUp: awaiting
+            ? null
+            : {
+                calls: miaRows.filter((row) => row.gatheringKey === key).length,
+                fresh: visitorRows.filter((row) => row.gatheringKey === key).length,
+              },
+        };
+      }),
+    [offered, gatherings, awaiting, awaitingHistory, miaRows, visitorRows],
+  );
 
-  /*
-   * The tiles, as the row that is actually going to be rendered.
-   *
-   * Assembled first and measured second, because the template has to answer
-   * their number rather than assert one: four is the usual answer, but the
-   * check-out tile is non-null for any ministry that checks children out, and a
-   * fifth tile in a four-wide template wrapped into an implicit second row —
-   * an orphan on a laptop, a half-width one under a 2+2 on a phone, for
-   * exactly the ministries the feature exists for.
-   */
-  const tiles = [
-    <StatTile
-      key="last"
-      label={t('Dashboard.tileLastGathering')}
-      value={summary.lastEventCount}
-      hint={deltaHint}
-    />,
-    <StatTile
-      key="mia"
-      label={t('Dashboard.tileMia')}
-      value={pending(summary.miaCount)}
-      hint={t('Dashboard.tileMiaHint', { threshold: settings.miaConsecutiveMisses })}
-      tone={!awaitingRoster && summary.miaCount > 0 ? 'danger' : 'neutral'}
-      // The one tile in the row that is a call to action, and so the one
-      // that gets the tinted field.
-      emphasis
-    />,
-    <StatTile
-      key="new"
-      label={t('Dashboard.tileNewFaces')}
-      value={pending(summary.newVisitorCount)}
-      hint={t('Dashboard.tileNewFacesHint', { days: settings.newVisitorWindowDays })}
-      tone={!awaitingRoster && summary.newVisitorCount > 0 ? 'success' : 'neutral'}
-    />,
-    <StatTile
-      key="incomplete"
-      label={t('Dashboard.tileIncomplete')}
-      value={awaitingContacts ? '—' : pending(summary.incompleteCount)}
-      hint={t('Dashboard.tileIncompleteHint')}
-      tone={
-        !awaitingRoster && !awaitingContacts && summary.incompleteCount > 0 ? 'warn' : 'neutral'
-      }
-    />,
-    /* Only for a ministry that actually checks children out — see
-       `checkOutRate`. Neutral whatever it says: this is a record of what got
-       written down, not a score. */
-    ...(summary.checkOutRate !== null
-      ? [
-          <StatTile
-            key="checkout"
-            label={t('Dashboard.tileCheckedOut')}
-            value={`${summary.checkOutRate}%`}
-            hint={t('Dashboard.tileCheckedOutHint')}
-            tone="neutral"
-          />,
-        ]
-      : []),
-  ];
+  const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);
 
-  /*
-   * Enumerated rather than computed, because Tailwind reads these as literals.
-   *
-   * Four tiles keep the row they were designed for: three over the left column,
-   * one over the right, so the row shares the body's seam and its gutter
-   * instead of running its own — which means it follows that seam when the
-   * body's right column narrows at `xl`. Five cannot share a seam that is not
-   * there, so they take a five-wide row of their own, and while the grid is
-   * still two and three wide the odd tile out spans the pair below it rather
-   * than sitting half-width beside a hole.
-   */
-  const tileTemplate =
-    tiles.length === 5
-      ? 'grid-cols-2 [&>*:last-child]:col-span-2 sm:grid-cols-3 lg:grid-cols-5 lg:[&>*:last-child]:col-span-1'
-      : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-[repeat(3,minmax(0,1fr))_28rem] xl:grid-cols-[repeat(3,minmax(0,1fr))_24rem]';
+  if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
 
-  const scopeLabel = activeGathering
-    ? t('Dashboard.scopeOfGathering', { gathering: activeGathering.title })
-    // The noun lives here rather than before it: scoped, the gathering's own
-    // name is the noun ("last 8 of Sunday School"), and repeating it would read
-    // as "last 8 gatherings of Sunday School".
-    : t('Dashboard.scopeAcrossAll', { count: held.length });
+  /** The people no gathering's page can speak for. */
+  const unclaimed = awaiting ? null : (
+    <>
+      {unseen.length > 0 || unseenReleases.size > 0 ? (
+        <MiaList
+          items={unseen}
+          unseen
+          threshold={settings.miaConsecutiveMisses}
+          onContactAdded={adultContact.refresh}
+          exportContext={exportContext}
+          onResolve={readOnly ? undefined : handleResolve}
+          sessionReleases={unseenReleases}
+          onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
+          undoBusyKey={undoBusyKey}
+        />
+      ) : null}
+      <OneOffOnlyList items={oneOffOnly} exportContext={exportContext} />
+    </>
+  );
 
   return (
     <PageFrame width="lg">
       <header>
-        <h1 className="text-xl font-bold text-ink-50">{t('Dashboard.title')}</h1>
-        {/*
-          Two lines' room on a phone, one where the sentence fits on one.
-
-          What this line will say — which gathering, which night, how many of
-          them — is the last thing on the screen to be known, and it sits above
-          everything else on it. "Reading the recent attendance…" is one line at
-          any width; the sentence that replaces it is two on a phone, so the
-          whole screen dropped 20px the moment the registers answered. The
-          reservation costs a phone a line of air under the heading while the
-          read is out, and costs a laptop nothing.
-        */}
-        <p className="mt-0.5 min-h-10 text-sm text-ink-500 sm:min-h-5">
-          {awaitingHistory
-            ? t('Dashboard.readingAttendance')
-            : lastGathering
-              ? t('Dashboard.through', {
-                  gathering: lastGathering.title,
-                  date: time.shortDate(lastGathering.startAt),
-                  count: held.length,
-                  scope: scopeLabel,
-                })
-              : recentEvents.length > 0
-                ? t('Dashboard.nobodyCheckedIn')
-                : t('Dashboard.noGatherings')}
+        {active && offered.length > 1 ? (
+          <Link
+            to="/dashboard"
+            className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-300"
+          >
+            {t('Insights.back')}
+          </Link>
+        ) : null}
+        <h1 className="text-xl font-bold text-ink-50">{active?.title ?? t('Dashboard.title')}</h1>
+        {/* A line the answer has to fit in, reserved because this sits above
+            everything else on the screen. */}
+        <p className="mt-0.5 min-h-5 text-sm text-ink-500">
+          {active
+            ? offered.length > 1
+              ? null
+              : t('Dashboard.title')
+            : offered.length > 0
+              ? t('Insights.intro')
+              : null}
         </p>
-        {skipped > 0 ? (
+        {active && skipped > 0 ? (
           <p className="mt-1 text-xs text-ink-600">
             {t('Dashboard.skippedGatherings', { count: skipped })}
           </p>
         ) : null}
       </header>
 
-      {/* Only worth offering when there is more than one gathering to tell
-          apart. A ministry with a single Friday sees the screen it always saw. */}
-      {tabs.length > 1 ? (
-        <TabBar
-          label={t('Dashboard.tabsLabel')}
-          options={[
-            { id: ALL, label: t('Dashboard.tabAll') },
-            ...tabs.map((gathering) => ({ id: gathering.key, label: gathering.title })),
-          ]}
-          selected={active}
-          onSelect={setSelected}
-        />
-      ) : null}
-
-      {excluded.length > 0 ? (
+      {excluded.length > 0 && (!active || offered.length === 1) ? (
         <p className="text-xs text-ink-500">
           {excluded.length === 1
             ? t('Dashboard.excludedOne', { name: excluded[0]! })
@@ -707,96 +584,42 @@ export function DashboardPage() {
 
       {error ? <ErrorBanner message={t('Dashboard.historyError', { error })} /> : null}
 
-      {/*
-        No tiles at all until something has been recorded.
-
-        With no history the row answered with four confident zeros — "MIA 0 ·
-        3+ missed in a row", "New faces 0 · last 7 days" — facts derived from
-        nothing, sitting above a card saying there are no gatherings on record.
-        It read as "your ministry has nobody" rather than "nothing has been
-        recorded yet", which is the opposite of true for a ministry setting
-        Tally up. The empty state below says the one thing there is to say, and
-        the profiles nobody can reach still carry their own count on their own
-        card.
-      */}
-      {recentEvents.length > 0 ? (
-        <div className={cn('grid gap-2 lg:gap-6', tileTemplate)}>{tiles}</div>
-      ) : null}
-
-      {/*
-        Two columns where there is a pointer, one where there is a thumb.
-
-        The three questions this screen answers — who drifted, who is new, who
-        nobody can reach — used to be stacked in single file behind each other,
-        so a leader on a laptop saw three and a half MIA names and had to scroll
-        past a two-month chart to reach a two-name list. Side by side, all three
-        are on one screen. The long list gets the fluid column because it is the
-        one that grows; the short lists get a fixed 28rem, which is the width at
-        which a name like "Bree Sandoval" stops truncating.
-
-        At `xl` the short lists give 4rem of that back, and it is the single
-        biggest density win on the screen. 1280 is the commonest laptop width;
-        there the body is 992px, so a 28rem right column leaves 520 on the left
-        and every MIA row rendered four lines tall with Call and Text stacked
-        underneath — exactly as on a phone, on the screen whose whole job is
-        "who do I phone this week". At 24rem the left column is 584 and the
-        contact block folds up beside the name instead of under it: four names
-        above the fold instead of three, and every name still whole — see
-        `MiaList`, which had to give the phone number a line of its own to keep
-        that promise at this width. 384px is what the short lists actually need —
-        "Bree Sandoval" and its grade take 154 of the 214 a row leaves for a
-        name there, and 384 is still wider than the 358 the same cards get on a
-        phone.
-      */}
-      {/*
-        Said once for the whole screen: three cards are waiting on the same two
-        reads, and three interleaved "loading" announcements name no more than
-        one does.
-      */}
+      {/* Said once for the whole screen: every list waits on the same two
+          reads, and three interleaved announcements name no more than one. */}
       {awaiting ? (
         <span role="status" className="sr-only">
           {awaitingRoster ? t('Common.loadingRoster') : t('Common.loadingHistory')}
         </span>
       ) : null}
 
-      <div className="contents lg:grid lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-          {/*
-            While the roster or the history is still in flight, the waiting
-            shape is the settled shape: the same cards, in the same order, with
-            the same headers, holding pulse rows where the names will land —
-            drawn *by the cards themselves*, so the swap happens inside a DOM
-            node that stays put.
-
-            It used to be one anonymous skeleton card standing in for the whole
-            column, with the right-hand column simply absent — so when a slow
-            Planning Center answer finally came back, the entire screen below
-            the tiles recomposed under a leader who had started reading it.
-            What the cards will be called and roughly what a row costs are both
-            known before any answer is; only the names are not, so only the
-            names arrive late.
-          */}
-          {/*
-            Whether the calendar holds anything is known before this screen
-            paints at all — `loading` above holds it behind a spinner until the
-            streams are in — so the ministry with no gatherings yet gets its
-            empty state immediately, rather than a loading card that becomes
-            one a second later.
-          */}
-          {recentEvents.length === 0 ? (
-            <Card>
-              <EmptyState
-                title={t('Dashboard.emptyTitle')}
-                description={t('Dashboard.emptyBody')}
-              />
-            </Card>
-          ) : (
+      {offered.length === 0 ? (
+        <Card>
+          <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
+        </Card>
+      ) : active ? (
+        /*
+         * One column where there is a thumb, in the order the questions come:
+         * how it went, who has stopped, who missed this one, who is new. Two
+         * where there is a pointer, and the call list keeps the fluid one,
+         * because its rows are the wide ones. See `MiaList` for what 28rem and
+         * 24rem are measured against.
+         *
+         * The waiting shape is drawn by the cards themselves, so an answer
+         * landing swaps rows inside a card that stays put.
+         */
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <LastTimeCard
+              key={active.key}
+              gatheringKey={active.key}
+              gathering={awaitingHistory ? null : activeGathering}
+            />
             <MiaList
               items={mia}
               threshold={settings.miaConsecutiveMisses}
               loading={awaiting}
-              gatheringTitle={activeGathering?.title ?? null}
-              gatheringKey={activeGathering?.key ?? null}
+              gatheringTitle={active.title}
+              gatheringKey={active.key}
               onContactAdded={adultContact.refresh}
               exportContext={exportContext}
               onResolve={readOnly ? undefined : handleResolve}
@@ -804,103 +627,75 @@ export function DashboardPage() {
               onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
               undoBusyKey={undoBusyKey}
             />
-          )}
-          {/*
-            The ledger renders whenever there is anything to say — including
-            when the list above is empty, because months on, "the tab is
-            clean" must never be the only record of what was released from it.
-          */}
-          {recentEvents.length === 0 ? null : (
+            {/* Rendered whenever there is anything to say, including over an
+                empty list: "nobody to call" must never be the only record of
+                what was released from it. */}
             <TransitionLedger
               rows={ledgerRows}
-              showGathering={activeGathering === null}
+              showGathering={false}
               onUndo={readOnly ? undefined : handleLedgerUndo}
               undoBusyId={ledgerUndoBusyId}
             />
-          )}
-          {/*
-            Ordered by question on a phone, by column on a laptop.
+          </div>
 
-            The two column wrappers above are `display: contents` below
-            `lg`, so all six sections are flex children of the page again —
-            which means the desktop split cannot decide the phone's reading
-            order as a side effect. It did once: the chart ended up gating
-            "who is new", so a leader passed a block with no names in it to
-            reach a two-name list they could act on. The chart is the one
-            section here nobody phones anybody about, so it sorts after the
-            three that are call lists.
-
-            Gated on the history alone, unlike the lists beside it: every bar
-            is a head count from the registers, which stream from Firestore,
-            so the chart has its answer while the roster is still being read.
-          */}
-          {recentEvents.length === 0 ? null : (
-            <AttendanceTrend
-              snapshots={snapshots}
-              loading={awaitingHistory}
-              gatheringKey={activeGathering?.key ?? null}
-              gatheringTitle={activeGathering?.title ?? null}
-              className="order-5 lg:order-none"
+          <div className="flex min-w-0 flex-col gap-4">
+            <MissedLastList
+              items={missedLast}
+              gatheringTitle={active.title}
+              loading={awaiting}
+              onContactAdded={adultContact.refresh}
+              exportContext={exportContext}
             />
-          )}
-        </div>
-
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-          {recentEvents.length > 0 ? (
             <NewVisitorList
               items={newVisitors}
               windowDays={settings.newVisitorWindowDays}
               loading={awaiting}
-              gatheringTitle={activeGathering?.title ?? null}
+              gatheringTitle={active.title}
               reachable={adultContact.reachable}
               onContactAdded={adultContact.refresh}
               exportContext={exportContext}
             />
-          ) : null}
-
-          {/* Scoped by the tabs like everything above it, but rendered outside
-              that block on purpose: a ministry that has not run a gathering yet
-              still has quick-added visitors nobody can reach, and this is the
-              only list that can say so without any attendance history behind
-              it. There are no tabs in that state, so it shows the whole roster
-              — which is what "All" means. It still waits for the roster it is a
-              statement about.
-
-              Every one of the three lists on this screen is a view of the same
-              answer — who the ministry can reach — so a contact added in any of
-              them asks Planning Center again for all of them. */}
-          <IncompleteProfileList
-            students={incomplete}
-            now={now}
-            loading={awaitingRoster}
-            checking={awaitingContacts}
-            error={adultContact.error}
-            gatheringTitle={activeGathering?.title ?? null}
-            onContactAdded={adultContact.refresh}
-            exportContext={exportContext}
-          />
-
-          {/* Outside the tabs on purpose: a one-off belongs to no chain of
-              repeats, so it neither filters by one nor answers the questions
-              they do.
-
-              Not gated on the roster, unlike the call lists above: a recap is
-              a head count, and head counts come from the registers. Holding
-              both cards back until the slowest read of the screen returned
-              meant the one card that already had its answer arrived with the
-              rest — landing at the foot of a column somebody was reading. */}
-          {oneOffRecaps.length > 0 || oneOffOnly.length > 0 ? (
-            <>
-              <OneOffRecapList items={oneOffRecaps} className="order-6 lg:order-none" />
-              <OneOffOnlyList
-                items={oneOffOnly}
-                className="order-4 lg:order-none"
-                exportContext={exportContext}
-              />
-            </>
-          ) : null}
+            {offered.length === 1 ? unclaimed : null}
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <GatheringRows rows={rows} loading={awaitingHistory} />
+          {awaiting ? null : (
+            <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+              {newVisitors.length > 0 ? (
+                <NewVisitorList
+                  items={newVisitors}
+                  windowDays={settings.newVisitorWindowDays}
+                  reachable={adultContact.reachable}
+                  onContactAdded={adultContact.refresh}
+                  exportContext={exportContext}
+                />
+              ) : null}
+              {unclaimed}
+              <TransitionLedger
+                rows={ledgerRows}
+                showGathering
+                onUndo={readOnly ? undefined : handleLedgerUndo}
+                undoBusyId={ledgerUndoBusyId}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {/* A count and a way to the list, not a second copy of it. Held until
+          both reads are in: a number that says 5 and becomes 12 a second later
+          has already been read and believed. */}
+      {(!active || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
+        <Link
+          to="/students"
+          state={{ quick: 'incomplete' }}
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-300"
+        >
+          {t('Insights.noContact', { count: incomplete })}
+        </Link>
+      ) : null}
 
       <ReleaseDialog
         target={pendingRelease?.target ?? null}

@@ -354,57 +354,9 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Dashboard.readingAttendance": {
-    "source": "Reading the recent attendance…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.through": {
-    "source": "Through {gathering}, {date} · last {count} {scope}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.scopeOfGathering": {
-    "source": "of {gathering}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.scopeAcrossAll": {
-    "source": "{count, plural, one {gathering} other {gatherings}}, across every one",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.nobodyCheckedIn": {
-    "source": "Nobody has been checked into any of the recent gatherings.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.noGatherings": {
-    "source": "No gatherings on record yet.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Dashboard.skippedGatherings": {
     "source": "{count, plural, one {One scheduled gathering had nobody checked in, so it counts as cancelled here.} other {{count} scheduled gatherings had nobody checked in, so they count as cancelled here.}}",
     "es-MX": "reviewed",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tabsLabel": {
-    "source": "Show insights for",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tabAll": {
-    "source": "All",
-    "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -428,93 +380,15 @@
   },
   "Dashboard.emptyTitle": {
     "source": "No gatherings on record yet.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
+    "es-MX": "todo",
+    "zh-Hans": "todo",
+    "zh-Hant": "todo"
   },
   "Dashboard.emptyBody": {
     "source": "Attendance insights will appear here once students are checked in.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
-  },
-  "Dashboard.tileLastGathering": {
-    "source": "Last gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileMia": {
-    "source": "Stopped coming",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileMiaHint": {
-    "source": "{threshold}+ missed in a row",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileNewFaces": {
-    "source": "New faces",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileNewFacesHint": {
-    "source": "last {days} days",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileIncomplete": {
-    "source": "Incomplete",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileIncompleteHint": {
-    "source": "no contact on file",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileCheckedOut": {
-    "source": "Checked out",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.tileCheckedOutHint": {
-    "source": "of check-ins on check-out gatherings",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.changeFirst": {
-    "source": "first one in this window",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.changeSame": {
-    "source": "same as the {count} before",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.changeDelta": {
-    "source": "{delta} vs {previous} before",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Dashboard.deltaWithGathering": {
-    "source": "{gathering} · {change}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
   },
   "Dashboard.releaseFailed": {
     "source": "Could not save that. They are still expected — try again in a moment.",
@@ -542,6 +416,162 @@
   },
   "Dashboard.somebody": {
     "source": "Somebody",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.back": {
+    "source": "‹ Insights",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.intro": {
+    "source": "How the last one of each went. Tap one for who was missing and who is new.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowFollowUp": {
+    "source": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowNobody": {
+    "source": "nobody checked in yet",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.first": {
+    "source": "first one",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.usually": {
+    "source": "usually {count}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.came": {
+    "source": "{count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.lastFirst": {
+    "source": "{date}. The first one on record.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.lastUsually": {
+    "source": "{date}. Usually {count}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.reading": {
+    "source": "Reading who came…",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.exportAttendance": {
+    "source": "Export attendance",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightLabel": {
+    "source": "Open {date}: {count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightExtraLabel": {
+    "source": "Open {date}, an extra date: {count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightsHint": {
+    "source": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.checkedOutRate": {
+    "source": "check-out recorded for {rate}%",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.noContact": {
+    "source": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.title": {
+    "source": "Usually here, missed last time",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.description": {
+    "source": "Regulars who weren’t at the last one.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.copyTitle": {
+    "source": "{count, plural, one {Missed {gathering} — # student:} other {Missed {gathering} — # students:}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.exportScope": {
+    "source": "{gathering} missed-last",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.emptyTitle": {
+    "source": "Every regular was there.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.emptyBody": {
+    "source": "Anyone who usually comes and misses one shows up here.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.missedSome": {
+    "source": "Missed {count} in a row, last here {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.cameBefore": {
+    "source": "Came to the {count} before it",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.lastHere": {
+    "source": "Last here {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "FollowUpList.export": {
+    "source": "Export list",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2062,9 +2092,9 @@
   },
   "Mia.title": {
     "source": "Stopped coming",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
+    "es-MX": "todo",
+    "zh-Hans": "todo",
+    "zh-Hant": "todo"
   },
   "Mia.descriptionScoped": {
     "source": "Came to {gathering} regularly, then missed {threshold} or more in a row.",
@@ -2210,98 +2240,20 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Incomplete.title": {
-    "source": "Incomplete profiles",
+  "Mia.unseenTitle": {
+    "source": "Not coming to anything",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Incomplete.descriptionScoped": {
-    "source": "Seen at {gathering}, with no phone or email on file for an adult.",
+  "Mia.unseenDescription": {
+    "source": "Used to come, and no gathering has seen them lately.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Incomplete.description": {
-    "source": "Active students with no phone or email on file for an adult.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.exportScopeScoped": {
-    "source": "{gathering} incomplete",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.exportScope": {
-    "source": "incomplete",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.checking": {
-    "source": "Checking who has a contact…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.emptyTitleScoped": {
-    "source": "Everyone at {gathering} has a contact.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.emptyTitle": {
-    "source": "Every profile has a contact.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.emptyBodyScoped": {
-    "source": "Somebody the ministry cannot reach may still be on another tab — this one only counts the people at this gathering.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.emptyBody": {
-    "source": "Quick-added visitors and students with nobody on file land here — right now nobody is waiting.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.badgeNobodyOnFile": {
-    "source": "Nobody on file",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.badgeAddedToday": {
-    "source": "Added today",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.badgeWaiting": {
-    "source": "Waiting {count, plural, one {# day} other {# days}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.metaWithGrade": {
-    "source": "{grade} · {detail}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.metaNoContact": {
-    "source": "no contact in Planning Center",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Incomplete.metaAdded": {
-    "source": "added {date}",
+  "Mia.seenElsewhere": {
+    "source": "Seen since at {gathering}, {date}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2390,42 +2342,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "OneOff.recapTitle": {
-    "source": "One-off events",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.recapDescription": {
-    "source": "Attendance count for retreats and special events.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "OneOff.recapEmptyTitle": {
-    "source": "No one-off events recently.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.recapEmptyBody": {
-    "source": "A retreat or a trip shows up here once somebody has been checked into it.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.checkedInSpoken": {
-    "source": "{count, plural, one {# student checked in.} other {# students checked in.}}",
-    "es-MX": "reviewed",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.checkedInUnit": {
-    "source": "checked in",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "OneOff.onlyTitle": {
     "source": "Met once, never since",
     "es-MX": "machine",
@@ -2440,12 +2356,6 @@
   },
   "OneOff.onlyExportTitle": {
     "source": "Invite — {count} we met once:",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.metaWithGrade": {
-    "source": "{grade} · {detail}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2548,111 +2458,6 @@
   },
   "NewVisitors.unknownEvent": {
     "source": "Unknown event",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.title": {
-    "source": "Attendance trend",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.descriptionScoped": {
-    "source": "{gathering} — head count per gathering, oldest to newest.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.description": {
-    "source": "Head count per day, oldest to newest. Every gathering that met, added up.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.loading": {
-    "source": "counting the recent gatherings",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.emptyTitle": {
-    "source": "No gatherings to chart yet.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.emptyBody": {
-    "source": "Once a couple of gatherings have been checked in, the trend fills in here.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.tableCaption": {
-    "source": "Head count per day, oldest first.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.summary": {
-    "source": "{days, plural, one {# day} other {# days}} · peak {peak} · average {average}",
-    "context": "Footer under the attendance trend bar chart: how many days the chart covers, the highest head count among them, and the average head count.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.barTitle": {
-    "source": "{title} · {date}: {count}",
-    "context": "Hover text on one bar of the attendance trend: the gathering's name, the date, and how many were checked in.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.barTitleAcross": {
-    "source": "{title} · {date}: {count} across {gatherings, plural, one {# gathering} other {# gatherings}}",
-    "context": "Hover text on one bar of the attendance trend when several gatherings met that day and the bar adds them up: the first gathering's name, the date, the combined head count, and how many gatherings it covers.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.columnGathering": {
-    "source": "Gathering",
-    "context": "Column heading in the screen-reader table behind the attendance trend chart.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.columnDate": {
-    "source": "Date",
-    "context": "Column heading in the screen-reader table behind the attendance trend chart.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.columnPresent": {
-    "source": "Present",
-    "context": "Column heading in the screen-reader table behind the attendance trend chart: how many were checked in.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.barTitleExtra": {
-    "source": "{title} · {date}: {count} (extra date)",
-    "context": "Tooltip of a bar in the attendance chart for an extra date.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.summaryWithExtras": {
-    "source": "{days, plural, one {# day} other {# days}} · peak {peak} · average {average}, not counting {extras, plural, one {# extra date} other {# extra dates}}",
-    "context": "Summary under the attendance chart when some bars are extra dates, which are left out of the average.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Trend.rowTitleExtra": {
-    "source": "{title} (extra date)",
-    "context": "Screen-reader table row label for an extra date in the attendance chart.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -10218,7 +10023,7 @@
     "zh-Hant": "machine"
   },
   "Grid.title": {
-    "source": "Attendance grid",
+    "source": "Export attendance",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -11546,9 +11351,9 @@
   },
   "StudentDetail.noGatheringsTitle": {
     "source": "No gatherings on record yet.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
+    "es-MX": "todo",
+    "zh-Hans": "todo",
+    "zh-Hant": "todo"
   },
   "StudentDetail.noGatheringsBody": {
     "source": "Attendance appears here as soon as this student has been checked into something.",

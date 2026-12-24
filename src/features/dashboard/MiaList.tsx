@@ -70,6 +70,11 @@ export interface MiaListProps {
   onUndoSessionRelease?: (release: SessionRelease) => void;
   /** The session-release key an undo is in flight for. */
   undoBusyKey?: string | null;
+  /**
+   * The list of people no gathering has seen, which is the same rows and the
+   * same acts under a different sentence. See `computeUnseen`.
+   */
+  unseen?: boolean;
 }
 
 export function MiaList({
@@ -84,8 +89,10 @@ export function MiaList({
   sessionReleases,
   onUndoSessionRelease,
   undoBusyKey = null,
+  unseen = false,
 }: MiaListProps) {
   const t = useTranslations('Mia');
+  const tList = useTranslations('FollowUpList');
   const grades = useGrades();
   const students = items.map((item) => item.student);
 
@@ -117,12 +124,14 @@ export function MiaList({
   return (
     <Card>
       <CardHeader
-        title={t('title')}
+        title={unseen ? t('unseenTitle') : t('title')}
         count={loading ? undefined : items.length}
         description={
-          gatheringTitle
-            ? t('descriptionScoped', { gathering: gatheringTitle, threshold })
-            : t('description', { threshold })
+          unseen
+            ? t('unseenDescription')
+            : gatheringTitle
+              ? t('descriptionScoped', { gathering: gatheringTitle, threshold })
+              : t('description', { threshold })
         }
         action={
           /*
@@ -160,6 +169,7 @@ export function MiaList({
                 })}
                 count={items.length}
                 noun="students"
+                label={tList('export')}
               />
             </>
           ) : undefined
@@ -483,7 +493,7 @@ function MiaRow({
             gathering's tab the card header has already said which one, and
             repeating it here spends the line that the warning below needs.
           */}
-          {showGathering || item.notSeenAnywhereSince ? (
+          {showGathering || item.notSeenAnywhereSince || item.seenElsewhere ? (
             /*
               Wraps where every other line truncates.
 
@@ -544,6 +554,12 @@ function MiaRow({
                 contact block takes 18rem of the row, it truncated away entirely
                 on the screen a leader actually works this list on.
               */}
+              {!showGathering && item.seenElsewhere
+                ? t('seenElsewhere', {
+                    gathering: item.seenElsewhere.title,
+                    date: time.shortDate(item.seenElsewhere.at),
+                  })
+                : null}
               {item.notSeenAnywhereSince ? (
                 /*
                   The accent breaks as a unit or not at all.

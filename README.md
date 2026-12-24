@@ -35,8 +35,8 @@ door who sees an empty screen concludes the app is broken.
   checks their children in, and prints a label. A family nobody has met registers right there — a
   short wizard, one question at a time — and lands on a review queue rather than in the church's
   database.
-- **A dashboard that is a call list**, not a report: who has missed three in a row, who is new this
-  week, whose profile has no way to reach a parent, and how the head count is trending.
+- **A dashboard that is a call list**, not a report: for each gathering, how the last one went against
+  how they usually go, who missed it, who has stopped coming, and who is new.
 - **A calendar** that pages back through every gathering already held, and can cancel a night, delete
   one recorded by mistake, or end a whole recurring gathering.
 - **Per-gathering access**, so a ministry running five things a week gives each team the one screen

@@ -8,7 +8,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  buildIncompleteProfileCsv,
   buildMiaCsv,
   buildNewVisitorCsv,
   NO_EXPORT_CONTEXT,
@@ -71,10 +70,6 @@ describe('the three columns that stay empty', () => {
   it.each([
     ['mia', buildMiaCsv(grades, MIA, NO_EXPORT_CONTEXT)],
     ['new visitors', buildNewVisitorCsv(grades, VISITORS, NO_EXPORT_CONTEXT)],
-    [
-      'incomplete profiles',
-      buildIncompleteProfileCsv(grades, [AMARA], NO_EXPORT_CONTEXT, new Date(2026, 4, 20)),
-    ],
   ])('%s carries assigned_to, contacted_on and outcome, all blank', (_name, csv) => {
     expect(headers(csv).slice(-3)).toEqual(['assigned_to', 'contacted_on', 'outcome']);
     const row = cells(csv);
@@ -136,40 +131,16 @@ describe('buildNewVisitorCsv', () => {
   });
 });
 
-describe('buildIncompleteProfileCsv', () => {
-  it('ages a row from when it was added, not from the clock inside the module', () => {
-    const student = makeStudent({ id: 'pco_1', createdAt: new Date(2026, 4, 1) });
-    const row = cells(buildIncompleteProfileCsv(grades, [student], NO_EXPORT_CONTEXT, new Date(2026, 4, 20)));
-    expect(row.added_on).toBe('2026-05-01');
-    expect(row.days_waiting).toBe('19');
-  });
-
-  it('leaves the age blank for a roster student, who was not added on any day Tally knows', () => {
-    // Planning Center students carry the epoch as `createdAt`, and the list
-    // already says "nobody on file" for them rather than "waiting 20,000 days".
-    const student = makeStudent({ id: 'pco_1', createdAt: new Date(0) });
-    const row = cells(buildIncompleteProfileCsv(grades, [student], NO_EXPORT_CONTEXT, new Date(2026, 4, 20)));
-    expect(row.added_on).toBe('');
-    expect(row.days_waiting).toBe('');
-  });
-
-  it('never reports a negative wait for a row added in the future', () => {
-    const student = makeStudent({ id: 'pco_1', createdAt: new Date(2026, 5, 1) });
-    const row = cells(buildIncompleteProfileCsv(grades, [student], NO_EXPORT_CONTEXT, new Date(2026, 4, 20)));
-    expect(row.days_waiting).toBe('0');
-  });
-});
-
 describe('contact_on_file', () => {
   it('is blank when nobody has looked, in every one of the three', () => {
     const student = makeStudent({ id: 'pco_1', profileComplete: null });
-    const csv = buildIncompleteProfileCsv(grades, [student], NO_EXPORT_CONTEXT, new Date());
+    const csv = buildMiaCsv(grades, [{ ...MIA[0]!, student }], NO_EXPORT_CONTEXT);
     expect(cells(csv).contact_on_file).toBe('');
   });
 
   it('is no once the backend has been asked and holds nobody', () => {
     const student = makeStudent({ id: 'pco_1', profileComplete: false });
-    const csv = buildIncompleteProfileCsv(grades, [student], NO_EXPORT_CONTEXT, new Date());
+    const csv = buildMiaCsv(grades, [{ ...MIA[0]!, student }], NO_EXPORT_CONTEXT);
     expect(cells(csv).contact_on_file).toBe('no');
   });
 
