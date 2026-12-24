@@ -1082,7 +1082,44 @@ function sightingAtStart(
 }
 
 /**
- * First-time attendees inside the recent window.
+ * How far back a first visit is still a new face: the eight weeks the counts
+ * beside the names cover for a weekly gathering.
+ *
+ * It was a setting, seven days out of the box, which for something that meets
+ * once a week is its last meeting and nothing else. Every gathering said
+ * "nobody new" nearly every week, however many had joined since the summer.
+ */
+export const NEW_FACES_WEEKS = 8;
+
+/**
+ * The first nights ever of the gatherings that have just begun, by event id.
+ *
+ * The night a new Sunday school opens, everybody in the room is somebody Tally
+ * has not seen before, and thirty names is a register rather than news. Read
+ * from the calendar, because the loaded history only ever starts somewhere. A
+ * night that was cancelled, or that nobody was checked in to, did not begin
+ * anything.
+ */
+function openingNights(
+  snapshots: readonly EventAttendanceSnapshot[],
+  calendar: readonly TallyEvent[],
+): Set<string> {
+  const present = new Map(
+    snapshots.map(({ event, presentStudentIds }) => [event.id, presentStudentIds.size]),
+  );
+  const first = new Map<string, TallyEvent>();
+  for (const event of [...calendar, ...snapshots.map((snapshot) => snapshot.event)]) {
+    if (event.mode !== 'recurring' || event.status === 'cancelled') continue;
+    if (present.get(event.id) === 0) continue;
+    const key = chainKey(event);
+    const earliest = first.get(key);
+    if (!earliest || event.startAt < earliest.startAt) first.set(key, event);
+  }
+  return new Set([...first.values()].map((event) => event.id));
+}
+
+/**
+ * First-time attendees of the last `NEW_FACES_WEEKS`.
  *
  * `firstAttendedAt` is written exactly once, on a student's first ever
  * check-in, which makes it a reliable marker even when the loaded snapshot
@@ -1135,12 +1172,15 @@ function sightingAtStart(
 export function computeNewVisitors(
   students: readonly Student[],
   snapshots: readonly EventAttendanceSnapshot[],
-  settings: AppSettings,
   now: Date,
   calendar: readonly TallyEvent[] = [],
 ): NewVisitor[] {
-  const windowStart = new Date(now.getTime() - settings.newVisitorWindowDays * 86_400_000);
+  const windowStart = new Date(now.getTime() - NEW_FACES_WEEKS * 7 * 86_400_000);
   const byStart = calendarByStart(calendar);
+  const opening = openingNights(snapshots, calendar);
+  const presentAt = new Map(
+    snapshots.map(({ event, presentStudentIds }) => [event.id, presentStudentIds.size]),
+  );
 
   const results: NewVisitor[] = [];
 
@@ -1176,7 +1216,21 @@ export function computeNewVisitors(
       // first-timer who walked into a Friday, and the row says so.
       gatheringKey: firstEvent?.mode === 'recurring' ? chainKey(firstEvent) : null,
       viaOneOff: firstEvent?.mode === 'oneoff',
+      atOpening: false,
     });
+  }
+
+  /*
+   * Most of the room, or it is not a beginning: a Friday whose series was
+   * remade for the new year opens on people who have come for years, and the
+   * two who had not are exactly who this list is for.
+   */
+  for (const eventId of opening) {
+    const arrivals = results.filter((row) => row.firstEventId === eventId);
+    const room = presentAt.get(eventId);
+    if (room === undefined || arrivals.length * 2 > room) {
+      for (const row of arrivals) row.atOpening = true;
+    }
   }
 
   // Most recent arrival first — follow up while the visit is still fresh.
@@ -1314,28 +1368,6 @@ export function seenAt(gathering: Gathering, students: readonly Student[]): Stud
 /* -------------------------------------------------------------------------- */
 /* Last time                                                                   */
 /* -------------------------------------------------------------------------- */
-
-/**
- * What an ordinary night of this gathering draws, to read the last one against.
- *
- * The middle of the nights before it, not their average: one snowed-out Friday
- * with four people at it should not make the next ordinary week look like
- * growth. The last night itself is left out, or it would be measured partly
- * against itself, and so are extra dates — an eighty-person Christmas party is
- * not what usually happens. Null when there is nothing before it to call usual.
- */
-export function usualCount(gathering: Gathering): number | null {
-  const counts = gathering.snapshots
-    .slice(1)
-    .filter((snapshot) => !snapshot.event.extra)
-    .map((snapshot) => snapshot.presentStudentIds.size)
-    .sort((a, b) => a - b);
-  if (counts.length === 0) return null;
-  const middle = counts.length >> 1;
-  return counts.length % 2 === 1
-    ? counts[middle]!
-    : Math.round((counts[middle - 1]! + counts[middle]!) / 2);
-}
 
 /** A regular who was not at the last one, and is not yet on the call list. */
 export interface MissedLast extends MiaStudent {

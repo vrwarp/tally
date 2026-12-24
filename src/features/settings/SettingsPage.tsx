@@ -99,7 +99,6 @@ export function SettingsPage() {
           ? t('errWindowTooSmall')
           : null,
     miaConsecutiveMisses: form.miaConsecutiveMisses < 1 ? t('errAtLeastOne') : null,
-    newVisitorWindowDays: form.newVisitorWindowDays < 1 ? t('errAtLeastOne') : null,
   };
   const valid = Object.values(errors).every((error) => error === null);
   const dirty = (Object.keys(form) as (keyof ThresholdForm)[]).some(
@@ -230,17 +229,6 @@ export function SettingsPage() {
                     error={errors.miaConsecutiveMisses}
                     hint={t('miaAfterMissesHint', {
                       count: Math.max(1, form.miaConsecutiveMisses),
-                    })}
-                  />
-                  <NumberStepperField
-                    label={t('newVisitorWindow')}
-                    min={1}
-                    max={365}
-                    value={form.newVisitorWindowDays}
-                    onValueChange={setNumber('newVisitorWindowDays')}
-                    error={errors.newVisitorWindowDays}
-                    hint={t('newFacesHint', {
-                      days: Math.max(1, form.newVisitorWindowDays),
                     })}
                   />
                 </div>

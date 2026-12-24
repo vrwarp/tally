@@ -427,7 +427,7 @@
     "zh-Hant": "machine"
   },
   "Insights.intro": {
-    "source": "How the last one of each went. Tap one for who was missing and who is new.",
+    "source": "How many came to each lately, and who is new. Tap one for its calls and the export.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -438,32 +438,8 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.first": {
-    "source": "first one",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.usually": {
-    "source": "usually {count}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Insights.came": {
     "source": "{count} came",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.lastFirst": {
-    "source": "{date}. The first one on record.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.lastUsually": {
-    "source": "{date}. Usually {count}.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -510,36 +486,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.rowCalls": {
-    "source": "{count} to call",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowNames": {
-    "source": ": {names}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowNobodyToCall": {
-    "source": "Nobody to call",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowFresh": {
-    "source": "{count, plural, other {# new}} ·",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowMoreNames": {
-    "source": " and {count} more",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Insights.resting": {
     "source": "Not meeting now",
     "es-MX": "machine",
@@ -553,13 +499,67 @@
     "zh-Hant": "machine"
   },
   "Insights.restingEnded": {
-    "source": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Not coming to anything” on Insights.",
+    "source": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Not at any gathering” on Insights.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Insights.restingBreak": {
     "source": "Has not met since {date}. The next one is {next}, and calls start again once it is meeting.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.faces": {
+    "source": "{count} new",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.facesMore": {
+    "source": "and {count} more",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.facesNone": {
+    "source": "Nobody new in {weeks} weeks",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.facesOpened": {
+    "source": "Just started, so everybody was new",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.elsewhere": {
+    "source": "New at other events",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.others": {
+    "source": "Not at any gathering",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.othersUnseen": {
+    "source": "{count} not coming to anything",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.othersEarlier": {
+    "source": "{count, plural, one {# person who left long ago} other {# people who left long ago}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.othersOneOff": {
+    "source": "{count} met once at a one-off event",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2487,13 +2487,13 @@
     "zh-Hant": "machine"
   },
   "NewVisitors.descriptionScoped": {
-    "source": "First seen at {gathering} in the last {days} days.",
+    "source": "First time ever was at {gathering}, in the last {weeks} weeks. Newest first.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "NewVisitors.description": {
-    "source": "First time in the last {days} days.",
+    "source": "First time ever, in the last {weeks} weeks. Newest first.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2511,19 +2511,19 @@
     "zh-Hant": "machine"
   },
   "NewVisitors.emptyTitleScoped": {
-    "source": "No first-timers at {gathering}.",
+    "source": "Nobody new at {gathering} lately.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "NewVisitors.emptyTitle": {
-    "source": "No first-timers this week.",
+    "source": "Nobody new lately.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "NewVisitors.emptyBody": {
-    "source": "Anyone checked in for the first time shows up here while the visit is still fresh.",
+    "source": "Anyone checked in for the first time ever shows up here for eight weeks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2554,6 +2554,12 @@
   },
   "NewVisitors.unknownEvent": {
     "source": "Unknown event",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "NewVisitors.emptyOpened": {
+    "source": "It has only just started, so its first night is left out: everybody was new.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3836,12 +3842,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Settings.newVisitorWindow": {
-    "source": "Days on the “New faces” list",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Settings.rule": {
     "source": "Show students who came to at least <n>{min}</n> of the last <n>{window}</n> {cadence}.",
     "es-MX": "machine",
@@ -4012,12 +4012,6 @@
   },
   "Settings.intro": {
     "source": "Thresholds and connections apply to every counselor's phone immediately. Appearance is yours alone. Who may sign in lives on <team>Team</team>, and the lobby screen on <kiosk>Kiosk</kiosk>.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Settings.newFacesHint": {
-    "source": "A first-timer stays on the “New faces” list for {days} days.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

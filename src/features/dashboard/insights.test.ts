@@ -15,7 +15,6 @@ import {
   computeOneOffOnly,
   computeMissedLast,
   checkOutRate,
-  usualCount,
   computeUnseen,
   countToCall,
   gatheringsOnCalendar,
@@ -906,7 +905,6 @@ describe('computeUnseen', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('computeNewVisitors', () => {
-  const settings = makeSettings({ newVisitorWindowDays: 7 });
   const events = fridays(3); // -3, -2, -1 weeks
 
   it('includes a first visit inside the window and excludes one outside it', () => {
@@ -918,17 +916,17 @@ describe('computeNewVisitors', () => {
     const stale = makeStudent({
       id: 'stale',
       lastName: 'Brook',
-      firstAttendedAt: new Date(NOW.getTime() - 20 * 86_400_000),
+      firstAttendedAt: new Date(NOW.getTime() - 60 * 86_400_000),
     });
 
-    const visitors = computeNewVisitors([fresh, stale], [], settings, NOW);
+    const visitors = computeNewVisitors([fresh, stale], [], NOW);
 
     expect(studentIds(visitors)).toEqual([fresh.id]);
   });
 
   it('excludes a student who has never attended', () => {
     const student = makeStudent({ id: 'no-shows', firstAttendedAt: null });
-    expect(computeNewVisitors([student], [], settings, NOW)).toEqual([]);
+    expect(computeNewVisitors([student], [], NOW)).toEqual([]);
   });
 
   it('excludes inactive students, who have already been followed up on', () => {
@@ -943,20 +941,20 @@ describe('computeNewVisitors', () => {
       firstAttendedAt: new Date(NOW.getTime() - 2 * 86_400_000),
     });
 
-    expect(computeNewVisitors([folded], [], settings, NOW)).toEqual([]);
+    expect(computeNewVisitors([folded], [], NOW)).toEqual([]);
   });
 
   it('includes a visit exactly on the window boundary', () => {
     const onEdge = makeStudent({
       id: 'edge',
-      firstAttendedAt: new Date(NOW.getTime() - 7 * 86_400_000),
+      firstAttendedAt: new Date(NOW.getTime() - 56 * 86_400_000),
     });
     const justOutside = makeStudent({
       id: 'just-outside',
-      firstAttendedAt: new Date(NOW.getTime() - 7 * 86_400_000 - 1),
+      firstAttendedAt: new Date(NOW.getTime() - 56 * 86_400_000 - 1),
     });
 
-    expect(studentIds(computeNewVisitors([onEdge, justOutside], [], settings, NOW))).toEqual([
+    expect(studentIds(computeNewVisitors([onEdge, justOutside], [], NOW))).toEqual([
       onEdge.id,
     ]);
   });
@@ -973,7 +971,7 @@ describe('computeNewVisitors', () => {
       firstAttendedAt: new Date(NOW.getTime() - 6 * 86_400_000),
     });
 
-    expect(studentIds(computeNewVisitors([lastWeek, yesterday], [], settings, NOW))).toEqual([
+    expect(studentIds(computeNewVisitors([lastWeek, yesterday], [], NOW))).toEqual([
       yesterday.id,
       lastWeek.id,
     ]);
@@ -997,7 +995,7 @@ describe('computeNewVisitors', () => {
       makeSnapshot(events[0]!, []),
     ];
 
-    const [visitor] = computeNewVisitors([student], snapshots, settings, NOW);
+    const [visitor] = computeNewVisitors([student], snapshots, NOW);
 
     expect(visitor!.firstEventId).toBe(firstNight.id);
     expect(visitor!.firstEventTitle).toBe('Friday Fellowship: Pizza Night');
@@ -1027,7 +1025,6 @@ describe('computeNewVisitors', () => {
         ...events.map((event) => makeSnapshot(event, [student.id])),
         makeSnapshot(arrival, [student.id]),
       ],
-      settings,
       NOW,
     );
 
@@ -1052,7 +1049,6 @@ describe('computeNewVisitors', () => {
         makeSnapshot(friday, [student.id]),
         ...sundays.map((event) => makeSnapshot(event, ['someone-else'])),
       ],
-      settings,
       NOW,
     );
 
@@ -1076,7 +1072,7 @@ describe('computeNewVisitors', () => {
       startAt: new Date(NOW.getTime() - 3 * 86_400_000),
     });
 
-    const [visitor] = computeNewVisitors([student], [makeSnapshot(retreat, [student.id])], settings, NOW);
+    const [visitor] = computeNewVisitors([student], [makeSnapshot(retreat, [student.id])], NOW);
 
     expect(visitor!.viaOneOff).toBe(true);
     expect(visitor!.gatheringKey).toBeNull();
@@ -1089,7 +1085,7 @@ describe('computeNewVisitors', () => {
       firstAttendedAt: new Date(NOW.getTime() - 86_400_000),
     });
 
-    const [visitor] = computeNewVisitors([student], [makeSnapshot(events[0]!, [])], settings, NOW);
+    const [visitor] = computeNewVisitors([student], [makeSnapshot(events[0]!, [])], NOW);
 
     expect(visitor!.firstEventId).toBe('');
     expect(visitor!.firstEventTitle).toBeNull();
@@ -1115,7 +1111,6 @@ describe('computeNewVisitors', () => {
       [student],
       // Every finished night, and they are in none of them.
       events.map((event) => held(event)),
-      settings,
       NOW,
       [...events, tonight],
     );
@@ -1148,7 +1143,6 @@ describe('computeNewVisitors', () => {
     const [visitor] = computeNewVisitors(
       [student],
       [makeSnapshot(lastNight, ['tally-9f2c'])],
-      settings,
       NOW,
       [lastNight],
     );
@@ -1176,7 +1170,6 @@ describe('computeNewVisitors', () => {
     const [visitor] = computeNewVisitors(
       [student],
       [makeSnapshot(retreat, [student.id])],
-      settings,
       NOW,
       [coincidence],
     );
@@ -1184,6 +1177,72 @@ describe('computeNewVisitors', () => {
     expect(visitor!.firstEventTitle).toBe('Winter Retreat');
     expect(visitor!.viaOneOff).toBe(true);
     expect(visitor!.gatheringKey).toBeNull();
+  });
+
+  /** One night of a gathering, `weeks` ago, with these people at it. */
+  const sunday = (weeks: number, extra: Partial<TallyEvent> = {}) =>
+    makeEvent({
+      id: `${SUNDAY}-${weeks}`,
+      seriesId: SUNDAY,
+      title: 'Sunday School',
+      startAt: new Date(NOW.getTime() - (weeks * 7 - 1) * 86_400_000),
+      ...extra,
+    });
+  const firstSeenAt = (id: string, event: TallyEvent) =>
+    makeStudent({ id, firstAttendedAt: event.startAt });
+
+  it('knows the first night of a gathering from people joining one', () => {
+    const [opening, next] = [sunday(3), sunday(2)];
+    const students = [
+      ...['a', 'b', 'c'].map((id) => firstSeenAt(id, opening)),
+      firstSeenAt('joined', next),
+    ];
+    const snapshots = [
+      makeSnapshot(next, ['a', 'b', 'joined']),
+      makeSnapshot(opening, ['a', 'b', 'c', 'knew-them-already']),
+    ];
+
+    const rows = computeNewVisitors(students, snapshots, NOW, [opening, next]);
+    expect(rows.filter((row) => !row.atOpening).map((row) => row.student.id)).toEqual(['joined']);
+    expect(rows).toHaveLength(4);
+  });
+
+  it('does not take the oldest night it has loaded for the first there was', () => {
+    const [older, loaded] = [sunday(9), sunday(3)];
+    const students = ['a', 'b'].map((id) => firstSeenAt(id, loaded));
+    const [row] = computeNewVisitors(students, [makeSnapshot(loaded, ['a', 'b'])], NOW, [
+      older,
+      loaded,
+    ]);
+    expect(row!.atOpening).toBe(false);
+  });
+
+  it('is not thrown by nights before it that were cancelled or that nobody came to', () => {
+    const [cancelled, empty, opening] = [sunday(5, { status: 'cancelled' }), sunday(4), sunday(3)];
+    const [row] = computeNewVisitors(
+      [firstSeenAt('a', opening)],
+      [makeSnapshot(opening, ['a']), makeSnapshot(empty, [])],
+      NOW,
+      [cancelled, empty, opening],
+    );
+    expect(row!.atOpening).toBe(true);
+  });
+
+  it('still names the two who are new when a series is remade for people who are not', () => {
+    const opening = sunday(1);
+    const [row] = computeNewVisitors(
+      [firstSeenAt('a', opening)],
+      [makeSnapshot(opening, ['a', 'long', 'time', 'here'])],
+      NOW,
+      [opening],
+    );
+    expect(row!.atOpening).toBe(false);
+  });
+
+  it('counts a gathering that is on its first night right now as beginning', () => {
+    const tonight = makeEvent({ id: `${SUNDAY}-tonight`, seriesId: SUNDAY });
+    const [row] = computeNewVisitors([firstSeenAt('a', tonight)], [], NOW, [tonight]);
+    expect(row!.atOpening).toBe(true);
   });
 
   // Naming the wrong gathering is worse than naming none: the row is a
@@ -1198,7 +1257,7 @@ describe('computeNewVisitors', () => {
     });
     const student = makeStudent({ id: 'ambiguous', firstAttendedAt: tonight.startAt });
 
-    const [visitor] = computeNewVisitors([student], [], settings, NOW, [tonight, alsoTonight]);
+    const [visitor] = computeNewVisitors([student], [], NOW, [tonight, alsoTonight]);
 
     expect(visitor!.firstEventId).toBe('');
     expect(visitor!.firstEventTitle).toBeNull();
@@ -1220,7 +1279,6 @@ describe('computeNewVisitors', () => {
     const [visitor] = computeNewVisitors(
       [student],
       [makeSnapshot(friday, [student.id]), makeSnapshot(alsoTonight, [student.id])],
-      settings,
       NOW,
     );
 
@@ -1656,48 +1714,6 @@ describe('computeAttendanceTrend', () => {
 /* -------------------------------------------------------------------------- */
 /* Last time                                                                   */
 /* -------------------------------------------------------------------------- */
-
-describe('usualCount', () => {
-  const nights = (counts: number[]) => {
-    const events = fridays(counts.length);
-    const [gathering] = groupByGathering(
-      counts.map((count, index) =>
-        makeSnapshot(events[index]!, Array.from({ length: count }, (_, id) => `s${id}`)),
-      ),
-    );
-    return gathering!;
-  };
-
-  it('is the middle of the nights before the last one', () => {
-    expect(usualCount(nights([14, 16, 15, 30]))).toBe(15);
-    expect(usualCount(nights([14, 17, 30]))).toBe(16);
-  });
-
-  it('is not dragged down by one snowed-out night', () => {
-    expect(usualCount(nights([15, 16, 4, 15, 17]))).toBe(15);
-  });
-
-  it('has nothing to say about a first night', () => {
-    expect(usualCount(nights([24]))).toBeNull();
-  });
-
-  it('leaves the party out', () => {
-    const [before, last] = fridays(2);
-    const party = makeEvent({
-      id: 'party',
-      seriesId: FRIDAY,
-      extra: true,
-      startAt: new Date(before!.startAt.getTime() + 86_400_000),
-      endAt: new Date(before!.endAt.getTime() + 86_400_000),
-    });
-    const [gathering] = groupByGathering([
-      makeSnapshot(before!, ['a', 'b']),
-      makeSnapshot(party, ['a', 'b', 'c', 'd', 'e', 'f']),
-      makeSnapshot(last!, ['a']),
-    ]);
-    expect(usualCount(gathering!)).toBe(2);
-  });
-});
 
 describe('computeMissedLast', () => {
   const settings = makeSettings({

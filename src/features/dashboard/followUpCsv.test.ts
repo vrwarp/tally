@@ -63,6 +63,7 @@ const VISITORS: NewVisitor[] = [
     firstAttendedAt: new Date(2026, 6, 4, 9, 0),
     gatheringKey: null,
     viaOneOff: true,
+  atOpening: false,
   },
 ];
 

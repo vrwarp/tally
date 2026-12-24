@@ -1,9 +1,10 @@
 /**
  * First-timers inside the new-visitor window (Journey 5).
  *
- * A visitor's second visit is decided in the week after their first, so this
- * list is deliberately short-lived: it shows who arrived, which gathering they
- * arrived at, and the fastest way to say "great to meet you". Most of these
+ * Newest first, because a visitor's second visit is decided in the week after
+ * their first, and eight weeks of them, because a leader who looks once a month
+ * still has names to learn. It shows who arrived, which gathering they arrived
+ * at, and the fastest way to say "great to meet you". Most of these
  * students were quick-added at the door and still have no contact, so
  * the row's action is either "reach them" or "finish their profile" — never
  * both, and never nothing.
@@ -27,7 +28,7 @@ import {
   NO_EXPORT_CONTEXT,
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
-import { hasNoAdultContact, reachableFor } from '@/features/dashboard/insights';
+import { hasNoAdultContact, NEW_FACES_WEEKS, reachableFor } from '@/features/dashboard/insights';
 import { CallListLoadingRows } from '@/features/dashboard/LoadingRows';
 import { exportFilename } from '@/lib/csv';
 import { initials } from '@/lib/utils';
@@ -40,8 +41,8 @@ import { useTimeFormats } from '@/hooks/useTimeFormats';
 
 export interface NewVisitorListProps {
   items: readonly NewVisitor[];
-  /** `settings.newVisitorWindowDays`. */
-  windowDays: number;
+  /** The gathering's first night ever is inside these weeks, and is left out. */
+  justOpened?: boolean;
   /**
    * True while the roster or the history is still being read — `items` is not
    * yet an answer. The card keeps its header over pulse rows, in place, so the
@@ -77,7 +78,7 @@ export interface NewVisitorListProps {
 
 export function NewVisitorList({
   items,
-  windowDays,
+  justOpened = false,
   loading = false,
   gatheringTitle = null,
   reachable,
@@ -95,8 +96,8 @@ export function NewVisitorList({
         count={loading ? undefined : items.length}
         description={
           gatheringTitle
-            ? t('descriptionScoped', { gathering: gatheringTitle, days: windowDays })
-            : t('description', { days: windowDays })
+            ? t('descriptionScoped', { gathering: gatheringTitle, weeks: NEW_FACES_WEEKS })
+            : t('description', { weeks: NEW_FACES_WEEKS })
         }
         action={
           // The real control, disabled at zero, so a loading header is the
@@ -127,7 +128,7 @@ export function NewVisitorList({
           title={
             gatheringTitle ? t('emptyTitleScoped', { gathering: gatheringTitle }) : t('emptyTitle')
           }
-          description={t('emptyBody')}
+          description={justOpened ? t('emptyOpened') : t('emptyBody')}
         />
       ) : (
         <ul className="divide-y divide-ink-800">

@@ -1,13 +1,15 @@
 /**
- * How the last one went, against how they usually go.
+ * How the last one went, and the ones before it.
  *
- * The head count, the ordinary one to read it against, and the nights before it
- * as bars, each of which opens that night's own page. The attendance export
+ * The head count, and the nights before it as bars, each of which opens that
+ * night's own page. No "usually", and nothing said about which way it is going:
+ * at twenty-five people three away with a cold would read as a trend, and the
+ * counts are right here for somebody who knows why. The attendance export
  * sits here too, because this is where somebody who has just read the number
  * goes looking for the spreadsheet of it.
  *
  * Drawn by hand: no chart library is installed and none is warranted for eight
- * bars that answer "are we growing or shrinking?".
+ * bars.
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -15,7 +17,6 @@ import { Button, Card, CardHeader } from '@/components/ui';
 import {
   checkOutRate,
   computeAttendanceTrend,
-  usualCount,
   type Gathering,
 } from '@/features/dashboard/insights';
 import { AttendanceGridModal } from '@/features/events/AttendanceGridModal';
@@ -52,7 +53,6 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
     [gathering],
   );
   const last = gathering?.snapshots[0] ?? null;
-  const usual = gathering ? usualCount(gathering) : null;
   const rate = gathering ? checkOutRate(gathering.snapshots) : null;
   const peak = nights.reduce((max, night) => Math.max(max, night.count), 0);
   const height = (count: number) =>
@@ -62,13 +62,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
     <Card>
       <CardHeader
         title={last ? t('came', { count: last.presentStudentIds.size }) : '—'}
-        description={
-          last
-            ? usual === null
-              ? t('lastFirst', { date: time.weekdayDate(last.event.startAt) })
-              : t('lastUsually', { date: time.weekdayDate(last.event.startAt), count: usual })
-            : t('reading')
-        }
+        description={last ? time.weekdayDate(last.event.startAt) : t('reading')}
         action={
           <Button variant="secondary" size="md" onClick={() => setExporting(true)}>
             {t('exportAttendance')}

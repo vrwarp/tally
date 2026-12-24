@@ -37,6 +37,7 @@ function visitor(student: Student): NewVisitor {
     firstAttendedAt: FIRST_SEEN,
     gatheringKey: 'friday',
     viaOneOff: false,
+    atOpening: false,
   };
 }
 
@@ -69,7 +70,7 @@ function show(students: Student[], reachable?: ReadonlyMap<string, boolean>) {
       {/* The form these rows open is hosted above the list on purpose — see
           `ParentContactHost`, and the test at the bottom of this file. */}
       <ParentContactHost>
-        <NewVisitorList items={students.map(visitor)} windowDays={7} reachable={map} />
+        <NewVisitorList items={students.map(visitor)} reachable={map} />
       </ParentContactHost>
     </MemoryRouter>
   );
@@ -278,7 +279,6 @@ describe('when the first visit is dated ahead of the clock', () => {
         <ParentContactHost>
           <NewVisitorList
             items={[{ ...visitor(quickAdded()), firstAttendedAt: soon }]}
-            windowDays={7}
           />
         </ParentContactHost>
       </MemoryRouter>,

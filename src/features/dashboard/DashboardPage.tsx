@@ -1,17 +1,18 @@
 /**
- * The core team's Monday screen (Journey 5): how did the last one go, who was
- * missing, and who is new.
+ * The core team's Monday screen (Journey 5): how many have been coming, and who
+ * is new.
  *
- * It opens on every gathering, one line each, and a line opens that gathering's
- * own page. Friday Fellowship and Sunday School are different crowds led by
+ * It opens on every gathering, one row each, and a row opens that gathering's
+ * own page, which is where the calls are. Friday Fellowship and Sunday School are different crowds led by
  * different people, and the check-in roster has always predicted them
  * separately; a single screen of all of them made one call list out of five and
  * left a leader to work out which rows were theirs. A ministry with one
  * gathering has nothing to choose between, so it gets that page straight away.
  *
- * Under the lines sit the people no gathering can claim: seen at nothing
- * lately, met once on a retreat, new at a one-off. They are not on any
- * gathering's page, so this is the only place that can say so.
+ * The people no gathering can claim have a page of their own behind the last
+ * row: seen at nothing lately, met once on a retreat, new at a one-off. No
+ * gathering's page can hold them, and two hundred of them are not what somebody
+ * opens this screen to read.
  *
  * What is not here is on the screen that owns it. Profiles with nobody to ring
  * are a filter on Students, which this page links to with the count, and what a
@@ -39,7 +40,7 @@ import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useAdultContact } from '@/hooks/useAdultContact';
 import { useTransitions } from '@/hooks/useTransitions';
-import { GatheringRows, type GatheringRow } from '@/features/dashboard/GatheringRows';
+import { GatheringRows, type GatheringRow, type NewFace } from '@/features/dashboard/GatheringRows';
 import { LastTimeCard } from '@/features/dashboard/LastTimeCard';
 import { MiaList } from '@/features/dashboard/MiaList';
 import { MissedLastList } from '@/features/dashboard/MissedLastList';
@@ -50,6 +51,7 @@ import { ReleaseDialog, type ReleaseTarget } from '@/features/dashboard/ReleaseD
 import { TransitionLedger, type LedgerRow } from '@/features/dashboard/TransitionLedger';
 import { UnseenList } from '@/features/dashboard/UnseenList';
 import {
+  computeAttendanceTrend,
   computeIncompleteProfiles,
   computeMiaByGathering,
   computeMissedLast,
@@ -61,13 +63,21 @@ import {
   restingGatherings,
   selectInsightsWindow,
   splitUnseen,
-  usualCount,
 } from '@/features/dashboard/insights';
 import { chainKey } from '@/lib/materialize';
 import { presumedCancelled } from '@/lib/sessionHistory';
 import { sameItems } from '@/lib/utils';
 import { releaseStudent, undoRelease } from '@/services/transitions';
-import { studentFullName, type MiaStudent, type TallyEvent, type Transition, type TransitionReason } from '@/types';
+import { studentFullName, type MiaStudent, type NewVisitor, type TallyEvent, type Transition, type TransitionReason } from '@/types';
+
+/** The page of the people no gathering can claim. */
+const OTHERS_PATH = '/dashboard?show=others';
+
+const toFace = (row: NewVisitor): NewFace => ({
+  id: row.student.id,
+  name: studentFullName(row.student),
+  at: row.firstAttendedAt,
+});
 
 export function DashboardPage() {
   const t = useTranslations();
@@ -243,6 +253,7 @@ export function DashboardPage() {
     offered.find((gathering) => gathering.key === selected) ??
     (offered.length === 1 ? offered[0]! : null);
   const activeKey = active?.key ?? null;
+  const showOthers = !active && offered.length > 0 && searchParams.get('show') === 'others';
   const activeGathering = gatherings.find((gathering) => gathering.key === activeKey) ?? null;
 
   // Said out loud rather than left implicit: "last 8 gatherings" when the
@@ -457,22 +468,25 @@ export function DashboardPage() {
    * unfiltered is what lets it.
    */
   const visitorRows = useMemo(
-    () => computeNewVisitors(students, snapshots, settings, now, events),
-    [students, snapshots, settings, now, events],
+    () => computeNewVisitors(students, snapshots, now, events),
+    [students, snapshots, now, events],
   );
   /**
-   * One gathering's first-timers, or the ones no line on the list accounts for:
+   * One gathering's first-timers, or the ones no row on the list accounts for:
    * met at a one-off, or at a gathering still on its first night.
    */
   const newVisitors = useMemo(
     () =>
       activeKey
-        ? visitorRows.filter((row) => row.gatheringKey === activeKey)
+        ? visitorRows.filter((row) => row.gatheringKey === activeKey && !row.atOpening)
         : visitorRows.filter(
             (row) => !offered.some((gathering) => gathering.key === row.gatheringKey),
           ),
     [visitorRows, activeKey, offered],
   );
+
+  /** Its first night ever was inside these weeks, and is not in the list. */
+  const justOpened = visitorRows.some((row) => row.gatheringKey === activeKey && row.atOpening);
 
   /*
    * Who has a contact on file is Planning Center's answer, not the roster's: a
@@ -525,31 +539,22 @@ export function DashboardPage() {
     () =>
       offered.filter(({ key }) => !resting.has(key)).map(({ key, title }) => {
         const gathering = gatherings.find((candidate) => candidate.key === key) ?? null;
-        // Not from half the registers: with one of a gathering's nights in and
-        // seven still being read, that night looks like its first.
-        const last = awaitingHistory ? null : (gathering?.snapshots[0] ?? null);
+        const fresh = visitorRows.filter((row) => row.gatheringKey === key);
         return {
           key,
           title,
-          last:
-            gathering && last
-              ? {
-                  at: last.event.startAt,
-                  count: last.presentStudentIds.size,
-                  usual: usualCount(gathering),
-                }
-              : null,
-          followUp: awaiting
+          // Not from half the registers: a night still being read would be a
+          // gap in the counts, and a gap reads as a week nobody met.
+          nights: awaitingHistory
             ? null
-            : {
-                calls: miaRows
-                  .filter((row) => row.gatheringKey === key)
-                  .map((row) => studentFullName(row.student)),
-                fresh: visitorRows.filter((row) => row.gatheringKey === key).length,
-              },
+            : gathering
+              ? computeAttendanceTrend(gathering.snapshots)
+              : [],
+          faces: awaiting ? null : fresh.filter((row) => !row.atOpening).map(toFace),
+          opened: fresh.some((row) => row.atOpening),
         };
       }),
-    [offered, resting, gatherings, awaiting, awaitingHistory, miaRows, visitorRows],
+    [offered, resting, gatherings, awaiting, awaitingHistory, visitorRows],
   );
   const restingRows = useMemo(
     () =>
@@ -561,6 +566,19 @@ export function DashboardPage() {
   );
 
   const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);
+
+  const outside = awaiting
+    ? ''
+    : [
+        unseen.recent.length > 0
+          ? t('Insights.othersUnseen', { count: unseen.recent.length })
+          : unseen.earlier.length > 0
+            ? t('Insights.othersEarlier', { count: unseen.earlier.length })
+            : null,
+        oneOffOnly.length > 0 ? t('Insights.othersOneOff', { count: oneOffOnly.length }) : null,
+      ]
+        .filter((part) => part !== null)
+        .join(' · ');
 
   if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
 
@@ -584,7 +602,7 @@ export function DashboardPage() {
   return (
     <PageFrame width="lg">
       <header>
-        {active && offered.length > 1 ? (
+        {showOthers || (active && offered.length > 1) ? (
           <Link
             to="/dashboard"
             className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-300"
@@ -592,7 +610,9 @@ export function DashboardPage() {
             {t('Insights.back')}
           </Link>
         ) : null}
-        <h1 className="text-xl font-bold text-ink-50">{active?.title ?? t('Dashboard.title')}</h1>
+        <h1 className="text-xl font-bold text-ink-50">
+          {active?.title ?? (showOthers ? t('Insights.others') : t('Dashboard.title'))}
+        </h1>
         {restingHere ? (
           <p className="mt-0.5 max-w-prose text-sm text-ink-400">
             {t(restingHere.nextAt ? 'Insights.restingBreak' : 'Insights.restingEnded', {
@@ -600,7 +620,7 @@ export function DashboardPage() {
               next: restingHere.nextAt ? time.weekdayDate(restingHere.nextAt) : '',
             })}
           </p>
-        ) : active && offered.length > 1 ? null : (
+        ) : showOthers || (active && offered.length > 1) ? null : (
           /* A line the answer has to fit in, reserved because this sits above
              everything else on the screen. */
           <p className="mt-0.5 min-h-5 text-sm text-ink-500">
@@ -618,7 +638,7 @@ export function DashboardPage() {
         ) : null}
       </header>
 
-      {excluded.length > 0 && (!active || offered.length === 1) ? (
+      {excluded.length > 0 && !showOthers && (!active || offered.length === 1) ? (
         <p className="text-xs text-ink-500">
           {excluded.length === 1
             ? t('Dashboard.excludedOne', { name: excluded[0]! })
@@ -712,7 +732,7 @@ export function DashboardPage() {
             />
             <NewVisitorList
               items={newVisitors}
-              windowDays={settings.newVisitorWindowDays}
+              justOpened={justOpened}
               loading={awaiting}
               gatheringTitle={active.title}
               reachable={adultContact.reachable}
@@ -724,36 +744,37 @@ export function DashboardPage() {
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">{unclaimed}</div>
           ) : null}
         </div>
-      ) : (
+      ) : showOthers ? (
         <>
-          <GatheringRows rows={rows} resting={restingRows} loading={awaitingHistory} />
-          {awaiting ? null : (
-            <>
-              {newVisitors.length > 0 ? (
-                <NewVisitorList
-                  items={newVisitors}
-                  windowDays={settings.newVisitorWindowDays}
-                  reachable={adultContact.reachable}
-                  onContactAdded={adultContact.refresh}
-                  exportContext={exportContext}
-                />
-              ) : null}
-              {unclaimed}
-              <TransitionLedger
-                rows={ledgerRows}
-                showGathering
-                onUndo={readOnly ? undefined : handleLedgerUndo}
-                undoBusyId={ledgerUndoBusyId}
-              />
-            </>
-          )}
+          {newVisitors.length > 0 ? (
+            <NewVisitorList
+              items={newVisitors}
+              reachable={adultContact.reachable}
+              onContactAdded={adultContact.refresh}
+              exportContext={exportContext}
+            />
+          ) : null}
+          {unclaimed}
+          <TransitionLedger
+            rows={ledgerRows}
+            showGathering
+            onUndo={readOnly ? undefined : handleLedgerUndo}
+            undoBusyId={ledgerUndoBusyId}
+          />
         </>
+      ) : (
+        <GatheringRows
+          rows={rows}
+          resting={restingRows}
+          elsewhere={awaiting ? [] : newVisitors.map(toFace)}
+          others={{ path: OTHERS_PATH, summary: outside }}
+        />
       )}
 
       {/* A count and a way to the list, not a second copy of it. Held until
           both reads are in: a number that says 5 and becomes 12 a second later
           has already been read and believed. */}
-      {(!active || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
+      {!showOthers && (!active || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
         <Link
           to="/students"
           state={{ quick: 'incomplete' }}

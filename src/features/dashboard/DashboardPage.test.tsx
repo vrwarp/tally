@@ -310,18 +310,45 @@ describe('DashboardPage', () => {
     ]);
   }
 
-  it('gives each gathering a line with its last night and who it left to call', () => {
-    twoCrowds();
+  it('gives each gathering a row with its counts and who is new', () => {
+    // Bo's first time was six weeks into the counts, not last week: still new.
+    twoCrowds({ students: [ADA, { ...BO, firstAttendedAt: FRIDAYS[0]!.startAt }, CAL] });
     mount();
 
     const friday = screen.getByRole('link', { name: /^Friday Fellowship/ });
-    expect(friday).toHaveTextContent('1 to call: Bo Reed');
-    expect(friday).toHaveTextContent('usually 2');
-    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent(
-      'Nobody to call',
+    // Four nights, oldest first, each with its date and nothing said of them.
+    const dates = FRIDAYS.map((event) =>
+      event.startAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
     );
-    // One line each. The lists live on the gathering's own page.
+    expect(friday).toHaveTextContent(
+      [3, 2, 2, 1].map((count, index) => `${count}${dates[index]}`).join(''),
+    );
+    expect(friday).toHaveTextContent(`1 newBo Reed ${dates[0]}`);
+    expect(friday).not.toHaveTextContent(/usually|%|to call/);
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent(
+      'Nobody new in 8 weeks',
+    );
+    // Calls live on the gathering's own page.
     expect(screen.queryByText('Stopped coming')).not.toBeInTheDocument();
+  });
+
+  it('does not list a room full of names for a gathering that has just begun', () => {
+    const starters = ['x', 'y', 'z'].map((id) =>
+      person(id, id.toUpperCase(), { firstAttendedAt: SUNDAYS[0]!.startAt }),
+    );
+    const later = person('later', 'Lou', { firstAttendedAt: SUNDAYS[1]!.startAt });
+    twoCrowds({ students: [ADA, BO, CAL, ...starters, later] });
+    registers([
+      ...FRIDAYS.map((event) => makeSnapshot(event, ['ada', 'bo', 'cal'])),
+      ...SUNDAYS.map((event, index) =>
+        makeSnapshot(event, index === 0 ? ['x', 'y', 'z'] : ['x', 'y', 'z', 'later']),
+      ),
+    ]);
+    mount();
+
+    const sunday = screen.getByRole('link', { name: /^Sunday School/ });
+    expect(sunday).toHaveTextContent('1 newLou Reed');
+    expect(sunday).not.toHaveTextContent('X Reed');
   });
 
   it('opens a gathering on who came, who stopped and who missed the last one', async () => {
@@ -383,7 +410,7 @@ describe('DashboardPage', () => {
    * They are on no gathering's page, so the list is the only place that can say
    * so. Splitting the screen must not be how somebody is lost.
    */
-  it('keeps the people no gathering can claim under the list', () => {
+  it('keeps the people no gathering can claim on a page of their own', async () => {
     const gone = person('gone', 'Dee', { lastAttendedAt: new Date('2025-11-01T19:00:00') });
     const friend = person('friend', 'Eli', {
       firstAttendedAt: new Date(FRIDAYS[0]!.startAt.getTime() + 86_400_000),
@@ -406,8 +433,18 @@ describe('DashboardPage', () => {
     ]);
     mount();
 
+    expect(screen.getByRole('link', { name: /^New at other events/ })).toHaveTextContent('Eli Reed');
+    expect(screen.queryByRole('heading', { name: /^Not coming to anything/ })).toBeNull();
+    const others = screen.getByRole('link', { name: /^Not at any gathering/ });
+    expect(others).toHaveTextContent('1 met once at a one-off event');
+    await userEvent.setup().click(others);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Not at any gathering');
+    expect(card('New faces')).toHaveTextContent('Eli Reed');
     expect(card('Not coming to anything')).toHaveTextContent('Dee Reed');
     expect(card('Met once, never since')).toHaveTextContent('Eli Reed');
+    await userEvent.setup().click(screen.getByRole('link', { name: '‹ Insights' }));
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
   });
 
   /* ---- Years of records behind it ---------------------------------------- */
@@ -425,6 +462,9 @@ describe('DashboardPage', () => {
   it('keeps hundreds of people who left years ago out of the call list, and in reach', async () => {
     twoCrowds({ students: [ADA, BO, CAL, ...lapsed(300, 200, 'Old'), ...lapsed(14, 60, 'New')] });
     mount();
+    expect(document.body).not.toHaveTextContent('New0');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: /14 not coming to anything/ }));
 
     const list = card('Not coming to anything');
     expect(screen.getByRole('heading', { name: /^Not coming to anything/ })).toHaveTextContent('14');
@@ -435,7 +475,6 @@ describe('DashboardPage', () => {
     expect(names()[0]).toBe('/students/New-0');
     expect(list).not.toHaveTextContent('Old0');
 
-    const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Show all 14' }));
     expect(names()).toHaveLength(14);
 
@@ -450,7 +489,7 @@ describe('DashboardPage', () => {
 
   it('says so when everybody on it left long ago', () => {
     twoCrowds({ students: [ADA, BO, CAL, ...lapsed(3, 400, 'Old')] });
-    mount();
+    mount('/dashboard?show=others');
     expect(card('Not coming to anything')).toHaveTextContent(
       'Nobody has slipped away in the last six months.',
     );
@@ -479,14 +518,16 @@ describe('DashboardPage', () => {
 
     const sunday = screen.getByRole('link', { name: /^Sunday School/ });
     expect(sunday).toHaveTextContent(/last met/);
-    expect(sunday).not.toHaveTextContent(/to call|usually/);
+    const user = userEvent.setup();
     // Bo went with it and landed nowhere; Cal comes on Fridays.
+    await user.click(screen.getByRole('link', { name: /1 not coming to anything/ }));
     expect(card('Not coming to anything')).toHaveTextContent('Bo Reed');
     expect(card('Not coming to anything')).toHaveTextContent(/at Sunday School/);
     expect(card('Not coming to anything')).not.toHaveTextContent('Cal Reed');
 
     // Its history is a tap away, with nothing asked about it.
-    await userEvent.setup().click(sunday);
+    await user.click(screen.getByRole('link', { name: '‹ Insights' }));
+    await user.click(screen.getByRole('link', { name: /^Sunday School/ }));
     expect(screen.getByText(/^Has not met since/)).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /^Open / })).toHaveLength(4);
     expect(screen.queryByRole('heading', { name: /Stopped coming/ })).not.toBeInTheDocument();
