@@ -10,7 +10,7 @@
  * only that flag, while the very same screen already held Planning Center's
  * answer for them.
  */
-import { render, screen, within } from '@/test/rtl';
+import { render, screen } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,7 @@ function visitor(student: Student): NewVisitor {
     firstAttendedAt: FIRST_SEEN,
     gatheringKey: 'friday',
     viaOneOff: false,
+    atOpening: false,
   };
 }
 
@@ -69,7 +70,7 @@ function show(students: Student[], reachable?: ReadonlyMap<string, boolean>) {
       {/* The form these rows open is hosted above the list on purpose — see
           `ParentContactHost`, and the test at the bottom of this file. */}
       <ParentContactHost>
-        <NewVisitorList items={students.map(visitor)} windowDays={7} reachable={map} />
+        <NewVisitorList items={students.map(visitor)} reachable={map} />
       </ParentContactHost>
     </MemoryRouter>
   );
@@ -89,13 +90,15 @@ describe('NewVisitorList', () => {
     getPersonDetails.mockResolvedValue({ data: null });
   });
 
-  it('offers a Planning Center student the same action as a quick-added one', async () => {
+  it('says how many have no contact, and gives each a way to add one', async () => {
     show([quickAdded(), fromRoster()], new Map([['pco_4200014', false]]));
 
-    // The quick-add has no upstream record to write onto, so their profile —
-    // where the push lives — is still the destination. The roster student's
-    // contact can be typed in from here.
-    expect(screen.getByRole('link', { name: 'Add a contact for Kylie Novak' })).toHaveAttribute(
+    // Counted once for the list, rather than said on every row of it.
+    expect(screen.getByText(/2 have no contact yet/)).toBeInTheDocument();
+    // The quick-add has no upstream record to write onto, so their profile,
+    // where the push lives, is the destination and the name already goes there.
+    // The roster student's contact can be typed in from here.
+    expect(screen.getByRole('link', { name: /^Kylie Novak/ })).toHaveAttribute(
       'href',
       '/students/tally-1',
     );
@@ -133,13 +136,6 @@ describe('NewVisitorList', () => {
     expect(screen.getByRole('button', { name: 'Save to Planning Center' })).toBeInTheDocument();
   });
 
-  it('badges a roster student the screen already knows nobody can reach', () => {
-    show([fromRoster()], new Map([['pco_4200014', false]]));
-
-    const row = screen.getByRole('listitem');
-    expect(within(row).getByText('Incomplete')).toBeInTheDocument();
-  });
-
   it('leaves a reachable student their way of contacting the adult', async () => {
     getPersonDetails.mockResolvedValue({
       data: {
@@ -156,7 +152,7 @@ describe('NewVisitorList', () => {
     show([fromRoster()], new Map([['pco_4200014', true]]));
 
     expect(await screen.findByRole('button', { name: /Contact the adult/ })).toBeInTheDocument();
-    expect(screen.queryByText('Incomplete')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add a contact/ })).not.toBeInTheDocument();
   });
 
   it('does not accuse a student nobody has asked about', async () => {
@@ -168,7 +164,7 @@ describe('NewVisitorList', () => {
      */
     show([fromRoster()], new Map());
 
-    expect(screen.queryByText('Incomplete')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add a contact/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Add a contact for Janet Lee' }),
     ).not.toBeInTheDocument();
@@ -205,7 +201,7 @@ describe('NewVisitorList', () => {
     );
 
     expect(await screen.findByRole('button', { name: /Contact the adult/ })).toBeInTheDocument();
-    expect(screen.queryByText('Incomplete')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add a contact/ })).not.toBeInTheDocument();
   });
 
   it('trusts Tally over Planning Center for a student Tally created', () => {
@@ -216,10 +212,7 @@ describe('NewVisitorList', () => {
      */
     show([quickAdded()], new Map([['tally-1', true]]));
 
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Add a contact for Kylie Novak' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/1 has no contact yet/)).toBeInTheDocument();
   });
 
   it('keeps a half-typed form open when the contact read lands underneath it', async () => {
@@ -261,7 +254,7 @@ describe('NewVisitorList', () => {
     // swaps branches.
     answer(new Map([['pco_4200014', false]]));
 
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
+    expect(screen.getByText(/1 has no contact yet/)).toBeInTheDocument();
     expect(screen.getByLabelText('Adult’s email')).toHaveValue('wen@example.com');
     expect(screen.getByRole('button', { name: 'Save to Planning Center' })).toBeInTheDocument();
   });
@@ -278,13 +271,12 @@ describe('when the first visit is dated ahead of the clock', () => {
         <ParentContactHost>
           <NewVisitorList
             items={[{ ...visitor(quickAdded()), firstAttendedAt: soon }]}
-            windowDays={7}
           />
         </ParentContactHost>
       </MemoryRouter>,
     );
 
     expect(screen.queryByText(/in \d+ minutes/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Friday Night ·/)).toBeInTheDocument();
+    expect(screen.getByText(/Friday Night/)).toBeInTheDocument();
   });
 });

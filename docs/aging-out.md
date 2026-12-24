@@ -189,7 +189,8 @@ which way each choice falls.
      count, never by re-parameterising `standingIn` — that function is documented as the
      single implementation of the streak rule precisely so the MIA list and the student page
      cannot drift.
-3. **The ledger.** On release the MIA row greys **in place** with one-tap session Undo;
+3. **The ledger.** The act is a mode of the list: “Stop expecting someone” under it swaps each row's
+   one button for the release, and Done swaps them back. On release the MIA row greys **in place** with one-tap session Undo;
    after reload, a collapsed counted strip under that chain's MIA list — *"9 no longer
    expected · latest Sep 7"* — opening to rows with reason, note, author, date, and per-row
    undo. The strip renders **even when the tab is empty** (months on, the cohort fragments:
@@ -256,8 +257,8 @@ fallback for the row the release would have created is the row it would have cle
 - A released (moved-on) student with no sighting since surfaces on the unseen list after
   `miaConsecutiveMisses` held instances of some gathering — including a student whose only
   window sighting is a pre-release **one-off** (the retreat case).
-- The unseen row for a released student sorts by the release-anchored count, not lifetime
-  nights.
+- The unseen row for a released student counts from the release, not over lifetime nights,
+  and takes its place in the list by the release date: whoever slipped away last is first.
 - A no-longer-with-us release never surfaces on the unseen list while standing.
 - Attendance at/after `at` makes the release inert with no write; a re-release after a
   return is not born inert.

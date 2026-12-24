@@ -7,7 +7,7 @@
  * it had never counted, and a leader arriving mid-read got names computed from
  * half the registers.
  */
-import { render, screen } from '@/test/rtl';
+import { render, screen, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,9 @@ const useEventSnapshots = vi.hoisted(() => vi.fn());
 const useAdultContact = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/dataContext', () => ({ useData }));
+// The night the factories are set on, once it is over. On the real clock every
+// gathering here stopped meeting long ago, which is a different screen.
+vi.mock('@/hooks/useNow', () => ({ useNow: () => LATER_THAT_NIGHT }));
 vi.mock('@/hooks/useEventSnapshots', () => ({ useEventSnapshots }));
 vi.mock('@/hooks/useAdultContact', () => ({ useAdultContact }));
 vi.mock('@/context/toastContext', () => ({ useToast: () => ({ show: vi.fn() }) }));
@@ -52,6 +55,8 @@ vi.mock('@/services/transitions', () => ({
   releaseStudent: vi.fn(),
   undoRelease: vi.fn(),
 }));
+
+const LATER_THAT_NIGHT = new Date(NOW.getTime() + 3 * 60 * 60_000);
 
 /** A ministry with nothing on record: no calendar, no history, a settled roster. */
 function emptyMinistry(overrides: Record<string, unknown> = {}) {
@@ -305,18 +310,39 @@ describe('DashboardPage', () => {
     ]);
   }
 
-  it('gives each gathering a line with its last night and who it left to call', () => {
-    twoCrowds();
+  it('gives each gathering its last count and who is new', () => {
+    // Bo's first time was four weeks ago, not last week: still new.
+    twoCrowds({ students: [ADA, { ...BO, firstAttendedAt: FRIDAYS[0]!.startAt }, CAL] });
     mount();
 
     const friday = screen.getByRole('link', { name: /^Friday Fellowship/ });
-    expect(friday).toHaveTextContent('1 to call, nobody new');
-    expect(friday).toHaveTextContent('usually 2');
-    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent(
-      'nobody to call, nobody new',
-    );
-    // One line each. The lists live on the gathering's own page.
+    expect(within(friday).getByText('1')).toBeInTheDocument();
+    // The chart is a drawing, so its numbers are said once, in order.
+    expect(friday).toHaveTextContent('Before that, newest first: 2, 2, 3.');
+    expect(friday).toHaveTextContent('New Bo Reed');
+    expect(friday).not.toHaveTextContent(/usually|%|to call/);
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent('Nobody new');
+    // Calls live on the gathering's own page.
     expect(screen.queryByText('Stopped coming')).not.toBeInTheDocument();
+  });
+
+  it('does not list a room full of names for a gathering that has just begun', () => {
+    const starters = ['x', 'y', 'z'].map((id) =>
+      person(id, id.toUpperCase(), { firstAttendedAt: SUNDAYS[0]!.startAt }),
+    );
+    const later = person('later', 'Lou', { firstAttendedAt: SUNDAYS[1]!.startAt });
+    twoCrowds({ students: [ADA, BO, CAL, ...starters, later] });
+    registers([
+      ...FRIDAYS.map((event) => makeSnapshot(event, ['ada', 'bo', 'cal'])),
+      ...SUNDAYS.map((event, index) =>
+        makeSnapshot(event, index === 0 ? ['x', 'y', 'z'] : ['x', 'y', 'z', 'later']),
+      ),
+    ]);
+    mount();
+
+    const sunday = screen.getByRole('link', { name: /^Sunday School/ });
+    expect(sunday).toHaveTextContent('New Lou Reed');
+    expect(sunday).not.toHaveTextContent('X Reed');
   });
 
   it('opens a gathering on who came, who stopped and who missed the last one', async () => {
@@ -329,10 +355,15 @@ describe('DashboardPage', () => {
 
     const stopped = card('Stopped coming');
     expect(stopped).toHaveTextContent('Bo Reed');
-    expect(stopped).toHaveTextContent(/Seen since at Sunday School/);
+    expect(stopped).toHaveTextContent(/seen at Sunday School on/);
     expect(stopped).not.toHaveTextContent('Ada Reed');
 
-    const missed = card('Usually here, missed last time');
+    // One line until it is asked for.
+    expect(screen.queryByText('Ada Reed')).not.toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: /1 regular missed the last one/ }));
+    const missed = card('1 regular missed the last one');
     expect(missed).toHaveTextContent('Ada Reed');
     expect(missed).toHaveTextContent('Came to the 3 before it');
     expect(missed).not.toHaveTextContent('Bo Reed');
@@ -378,7 +409,7 @@ describe('DashboardPage', () => {
    * They are on no gathering's page, so the list is the only place that can say
    * so. Splitting the screen must not be how somebody is lost.
    */
-  it('keeps the people no gathering can claim under the list', () => {
+  it('keeps the people no gathering can claim on a page of their own', async () => {
     const gone = person('gone', 'Dee', { lastAttendedAt: new Date('2025-11-01T19:00:00') });
     const friend = person('friend', 'Eli', {
       firstAttendedAt: new Date(FRIDAYS[0]!.startAt.getTime() + 86_400_000),
@@ -401,8 +432,104 @@ describe('DashboardPage', () => {
     ]);
     mount();
 
+    expect(screen.queryByRole('heading', { name: /^Not coming to anything/ })).toBeNull();
+    const others = screen.getByRole('link', { name: /^Everything else/ });
+    expect(others).toHaveTextContent('1 new at other events');
+    await userEvent.setup().click(others);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Everything else');
+    expect(card('New faces')).toHaveTextContent('Eli Reed');
     expect(card('Not coming to anything')).toHaveTextContent('Dee Reed');
-    expect(card('Met once, never since')).toHaveTextContent('Eli Reed');
+    // Met once as well, and already named above.
+    expect(screen.queryByText('Met once, never since')).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('link', { name: '‹ Insights' }));
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
+  });
+
+  /* ---- Years of records behind it ---------------------------------------- */
+
+  const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+  /** Seen at nothing in the window, and last seen `days` ago. */
+  const lapsed = (count: number, days: number, prefix: string) =>
+    Array.from({ length: count }, (_, index) =>
+      person(`${prefix}-${index}`, `${prefix}${index}`, {
+        createdAt: new Date('2020-01-01T12:00:00'),
+        lastAttendedAt: daysAgo(days + index),
+      }),
+    );
+
+  it('keeps hundreds of people who left years ago out of the call list, and in reach', async () => {
+    twoCrowds({ students: [ADA, BO, CAL, ...lapsed(300, 200, 'Old'), ...lapsed(14, 60, 'New')] });
+    mount();
+    expect(document.body).not.toHaveTextContent('New0');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: /^Everything else/ }));
+
+    const list = card('Not coming to anything');
+    expect(screen.getByRole('heading', { name: /^Not coming to anything/ })).toHaveTextContent('14');
+    // The newest first, a handful of them, and nobody from years ago.
+    const names = () =>
+      [...list.querySelectorAll('a[href^="/students/"]')].map((link) => link.getAttribute('href'));
+    expect(names()).toHaveLength(10);
+    expect(names()[0]).toBe('/students/New-0');
+    expect(list).not.toHaveTextContent('Old0');
+
+    await user.click(screen.getByRole('button', { name: 'Show all 14' }));
+    expect(names()).toHaveLength(14);
+
+    await user.click(
+      screen.getByRole('button', { name: /300 people last came more than six months ago/ }),
+    );
+    expect(names()).toHaveLength(14 + 60);
+    expect(list).toHaveTextContent('Old0');
+    await user.click(screen.getByRole('button', { name: 'Show 60 more' }));
+    expect(names()).toHaveLength(14 + 120);
+  });
+
+  it('says so when everybody on it left long ago', () => {
+    twoCrowds({ students: [ADA, BO, CAL, ...lapsed(3, 400, 'Old')] });
+    mount('/dashboard?show=others');
+    expect(card('Not coming to anything')).toHaveTextContent(
+      'Nobody has slipped away in the last six months.',
+    );
+  });
+
+  /** Sunday School stopped four months ago; Bo and Cal were its regulars. */
+  function sundaysStopped(overrides: Record<string, unknown> = {}) {
+    const old = makeWeeklyEvents({
+      count: 4,
+      seriesId: 'sunday-school',
+      title: 'Sunday School',
+      endingBefore: daysAgo(120),
+    });
+    twoCrowds({ events: [...FRIDAYS, ...old], ...overrides });
+    registers([
+      ...FRIDAYS.map((event) => makeSnapshot(event, ['ada', 'cal'])),
+      makeSnapshot(old[0]!, ['cal']),
+      ...old.slice(1).map((event) => makeSnapshot(event, ['bo', 'cal'])),
+    ]);
+    return old;
+  }
+
+  it('asks for no calls about a gathering that has stopped meeting', async () => {
+    sundaysStopped();
+    mount();
+
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
+    expect(screen.queryByText('Sunday School')).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: /^Everything else/ }));
+    expect(card('Not meeting now')).toHaveTextContent(/Sunday Schoollast met/);
+    // Bo went with it and landed nowhere; Cal comes on Fridays.
+    expect(card('Not coming to anything')).toHaveTextContent('Bo Reed');
+    expect(card('Not coming to anything')).toHaveTextContent(/at Sunday School/);
+    expect(card('Not coming to anything')).not.toHaveTextContent('Cal Reed');
+
+    // Its history is a tap away, with nothing asked about it.
+    await user.click(screen.getByRole('link', { name: /^Sunday School/ }));
+    expect(screen.getByText(/^Has not met since/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^Open / })).toHaveLength(4);
+    expect(screen.queryByRole('heading', { name: /Stopped coming/ })).not.toBeInTheDocument();
   });
 
   it('links to the profiles with nobody to ring instead of listing them', () => {
@@ -420,7 +547,7 @@ describe('DashboardPage', () => {
       error: null,
       refresh: vi.fn(),
     });
-    mount();
+    mount('/dashboard?show=others');
 
     expect(screen.getByRole('link', { name: '2 students have no contact on file' })).toHaveAttribute(
       'href',
@@ -442,10 +569,10 @@ describe('DashboardPage', () => {
     ]);
 
     const { unmount } = mount('/dashboard?gathering=nursery');
-    expect(screen.getByText(/check-out recorded for 50%/)).toBeInTheDocument();
+    expect(screen.getByText(/check-out recorded for 50%/i)).toBeInTheDocument();
     unmount();
 
     mount('/dashboard?gathering=friday-fellowship');
-    expect(screen.queryByText(/check-out recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/check-out recorded/i)).not.toBeInTheDocument();
   });
 });

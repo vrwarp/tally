@@ -92,7 +92,7 @@ console.log(
 );
 
 const mia = computeMia(students, snapshots, settings);
-const visitors = computeNewVisitors(students, snapshots, settings, now);
+const visitors = computeNewVisitors(students, snapshots, now);
 const incomplete = computeIncompleteProfiles(students);
 
 console.log('\nDashboard\n');

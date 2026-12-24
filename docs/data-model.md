@@ -1079,7 +1079,7 @@ A single document holding the four thresholds the core team can tune:
 | `predictiveMinAttended` | 2 | A student is "Recent" when they attended at least this many… |
 | `predictiveOfLastN` | 3 | …of the last this-many instances of the *same* series — meaning the same repeat chain: a shared `seriesId` when there is one, a shared `recurrenceRootId` otherwise. Friday history never predicts Sunday either way. |
 | `miaConsecutiveMisses` | 3 | Consecutive missed nights *of one gathering* before a student lands on the MIA list. Counted per repeat chain, like the Recent filter, and only for students that gathering could expect: `wasRegular` asks the two fields above as of the student's last visit to it, so a Friday regular is not missing from Sunday School and somebody who dropped in once is missing from nothing. A student the window has seen nowhere is listed under no gathering, provided Tally has checked them in at some point and one gathering has met that many times since they joined — a directory entry who has never come to youth group is not missing. |
-| `newVisitorWindowDays` | 7 | How far back "New Visitors" looks. |
+| `newVisitorWindowDays` | 7 | No longer read. Insights looks back eight weeks (`NEW_FACES_WEEKS`); the rules still want the field. |
 
 **Who writes:** core and up, and the rules validate the relationship — `predictiveOfLastN` must be at
 least `predictiveMinAttended`, or the Recent filter could never be satisfied and would silently render

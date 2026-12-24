@@ -32,8 +32,14 @@ const PILL =
   'inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-warn-500/10 px-3 text-sm font-semibold ' +
   'text-warn-400 ring-1 ring-warn-500/25 hover:bg-warn-500/15';
 
+/** The same press in a list that is read for its names. */
+const QUIET =
+  'inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-ink-400 ' +
+  'hover:bg-ink-800 hover:text-ink-100';
+
 export interface AddParentContactButtonProps {
   student: Student;
+  quiet?: boolean;
   /**
    * Called once a contact lands, for the list holding a "who can we reach"
    * answer that has just stopped being true. Everything Tally itself caches is
@@ -47,6 +53,7 @@ export function AddParentContactButton({
   student,
   onAdded,
   className,
+  quiet = false,
 }: AddParentContactButtonProps) {
   const t = useTranslations('FollowUp');
   const host = useParentContactHost();
@@ -70,9 +77,9 @@ export function AddParentContactButton({
       <ProfileLink
         to={`/students/${student.id}`}
         aria-label={t('addContactAria', { name })}
-        className={cn(PILL, className)}
+        className={cn(quiet ? QUIET : PILL, className)}
       >
-        <span aria-hidden="true">＋</span>
+        {quiet ? null : <span aria-hidden="true">＋</span>}
         {t('addContact')}
       </ProfileLink>
     );
@@ -83,9 +90,9 @@ export function AddParentContactButton({
       type="button"
       onClick={() => host.open(student, onAdded)}
       aria-label={t('addContactAria', { name })}
-      className={cn(PILL, className)}
+      className={cn(quiet ? QUIET : PILL, className)}
     >
-      <span aria-hidden="true">＋</span>
+      {quiet ? null : <span aria-hidden="true">＋</span>}
       {t('addContact')}
     </button>
   );

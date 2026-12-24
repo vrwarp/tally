@@ -34,14 +34,14 @@ test.describe('dashboard', () => {
     const friday = page.getByRole('main').getByRole('link', { name: /^Friday Fellowship/ });
     await expect(page.getByRole('main').getByRole('link', { name: /^Sunday School/ })).toBeVisible();
 
-    // Not "the line rendered" but "the line has its answer": a head count, the
-    // ordinary one beside it, and somebody to call. The seed always has some.
-    await expect(friday).toContainText(/usually \d+/, { timeout: 20_000 });
-    await expect(friday).toContainText(/[1-9]\d* to call/, { timeout: 20_000 });
+    // Not "the card rendered" but "the card has its answer": the last count,
+    // and the ones before it. Calls are on the page behind.
+    await expect(friday).toContainText(/Before that, newest first: \d+/, { timeout: 20_000 });
+    await expect(friday).not.toContainText(/to call|usually/);
 
     await friday.click();
     await expect(page.getByRole('heading', { name: /^\d+ came$/ })).toBeVisible();
-    for (const heading of [/stopped coming/i, /missed last time/i, /new faces/i]) {
+    for (const heading of [/stopped coming/i, /missed the last one|every regular came/i, /new faces/i]) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     }
 
@@ -67,7 +67,7 @@ test.describe('dashboard', () => {
    */
   test('links to the students nobody can reach, with the count', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/dashboard');
+    await gotoReady(page, '/dashboard?show=others');
 
     const link = page.getByRole('link', { name: /[1-9]\d* students? ha(s|ve) no contact on file/ });
     await expect(link).toBeVisible({ timeout: 20_000 });
@@ -180,33 +180,30 @@ test.describe('dashboard', () => {
     await gotoReady(page, '/dashboard');
 
     /*
-     * "Actionable" used to stop at *stating* the problem: a student with no
-     * parent on file got a sentence saying nobody could follow up, on a list
-     * where a quick-added visitor in exactly the same position got a button.
-     * Both lead to the same form now, on this screen rather than in a Planning
-     * Center tab. What the form then offers is the server's decision, so this
-     * asserts the promise: a row with nobody to ring offers the way to fix it,
-     * and pressing it lands somewhere that names the family.
+     * Somebody quick-added at the door with no adult on file is the commonest
+     * new face there is. The list says how many of them there are, once, and
+     * each name opens the page where their record and their contact are added.
      *
-     * The seed puts unreachable first-timers in the visitor window on purpose,
-     * and which gathering they walked into moves with the clock, so this looks
-     * in the list wherever it is: under the gatherings, or on one's own page.
+     * The seed puts unreachable first-timers in the window on purpose, and
+     * which gathering they walked into moves with the clock, so this opens
+     * whichever card names somebody new, the page for no gathering included.
      */
-    const rows = page.getByRole('main').getByRole('link', { name: /usually|first one/ });
-    await expect(rows.first()).toContainText(/new/, { timeout: 20_000 });
-    const withNew = rows.filter({ hasText: /[1-9]\d* new/ });
-    if ((await withNew.count()) > 0) await withNew.first().click();
+    const withNew = page
+      .getByRole('main')
+      .getByRole('link', { name: /New [A-Z]|[1-9]\d* new at other events/ });
+    await expect(withNew.first()).toBeVisible({ timeout: 20_000 });
+    await withNew.first().click();
 
-    // Each of these rows is one Planning Center read, so looking before they
-    // land finds nothing, which is a pass-shaped failure. Wait for the first.
-    const prompt = page.getByRole('button', { name: /^Add a contact for / }).first();
-    await expect(prompt).toBeVisible({ timeout: 20_000 });
-
-    await prompt.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(
-      page.getByRole('dialog').getByText(/Planning Center|adult/i).first(),
-    ).toBeVisible({ timeout: 20_000 });
+    const faces = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: /new faces/i }) })
+      .first();
+    await expect(faces.getByText(/[1-9]\d* ha(s|ve) no contact yet/)).toBeVisible({
+      timeout: 20_000,
+    });
+    await faces.locator('a[href^="/students/"]').first().click();
+    await expect(page).toHaveURL(/\/students\//);
+    await expect(page.getByText(/Planning Center/).first()).toBeVisible({ timeout: 20_000 });
   });
 
   test('a counselor cannot reach it', async ({ page, signedInAs }) => {
@@ -247,27 +244,37 @@ test.describe('dashboard', () => {
     await openGathering(page, 'Friday Fellowship');
 
     await expect(
-      page.getByText(/came to friday fellowship regularly, then missed \d+ or more in a row/i),
+      page.getByText(/came regularly, then missed \d+ or more in a row/i),
     ).toBeVisible();
-    await expect(page.getByText(/first seen at friday fellowship/i)).toBeVisible();
+    await expect(page.getByText(/first visit ever in the last \d+ weeks|nobody new in the last/i)).toBeVisible();
     await expect(page.getByText(/missing from sunday school/i)).toHaveCount(0);
   });
 
   /*
    * A retreat is an instance of nothing: nobody can miss it, and the students
    * met on it are on no gathering's page. The seed runs a lock-in three weeks
-   * back with two guests who came to that and to nothing since.
+   * back with two guests who came to that and to nothing since, so they are
+   * new faces that no row can name but the last one.
    */
-  test('keeps the people met once at a one-off under the gatherings', async ({
+  test('names the people met at a one-off, and keeps them on a page of their own', async ({
     page,
     signedInAs,
   }) => {
     await signedInAs('core');
     await gotoReady(page, '/dashboard');
 
-    const metOnce = page.getByRole('heading', { name: /met once, never since/i });
-    await expect(metOnce).toBeVisible({ timeout: 20_000 });
-    expect(Number(/(\d+)/.exec(await metOnce.innerText())?.[1] ?? 0)).toBeGreaterThan(0);
+    const others = page.getByRole('main').getByRole('link', { name: /^Everything else/ });
+    await expect(others).toContainText(/[1-9]\d* new at other events/, { timeout: 20_000 });
+    await others.click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Everything else' })).toBeVisible();
+    const faces = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: /new faces/i }) })
+      .first();
+    await expect(faces.locator('a[href^="/students/"]').first()).toBeVisible();
+    await page.getByRole('link', { name: '‹ Insights' }).click();
+    await expect(others).toBeVisible();
   });
 
   /*

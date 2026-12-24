@@ -130,7 +130,7 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
   ['Search.opensWhen', 'Chooser.opensAt'],
   ['FollowUp.theContactOnFile', 'StudentDetail.theContactOnFile'],
   ['Mia.noLongerExpectedHere', 'StudentDetail.noLongerExpectedHere'],
-  ['Warnings.incompleteLabel', 'NewVisitors.badgeIncompleteTitle', 'StudentDetail.noContactOnFile'],
+  ['Warnings.incompleteLabel', 'StudentDetail.noContactOnFile'],
   ['CheckIn.formerStudent', 'Rsvp.formerStudent', 'EventDetail.formerStudent'],
   ['EventDetail.badgeCheckInOpen', 'EventHero.checkInOpen', 'Chooser.checkInOpen'],
   ['Dashboard.emptyTitle', 'StudentDetail.noGatheringsTitle'],

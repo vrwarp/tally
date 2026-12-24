@@ -9,8 +9,8 @@
  * The one thing a one-off can answer that no other screen does is who we met
  * there and have not seen since. What each one drew is on Events, beside it.
  */
-import { ProfileLink } from '@/components/ProfileLink';
-import { Card, CardHeader } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Card } from '@/components/ui';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
 import {
@@ -18,14 +18,16 @@ import {
   NO_EXPORT_CONTEXT,
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
+import { ListFoot, ListHeader, PersonList, PersonRow } from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';
 import type { OneOffOnlyStudent } from '@/features/dashboard/insights';
-import { initials } from '@/lib/utils';
 import { gradeSentence } from '@/lib/grades';
-import { studentFullName } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+/** A camp can leave a hundred of these, and each row reads a family's contact. */
+const FIRST_ROWS = 10;
 
 export interface OneOffOnlyListProps {
   items: readonly OneOffOnlyStudent[];
@@ -49,118 +51,51 @@ export function OneOffOnlyList({
   const grades = useGrades();
   const t = useTranslations('OneOff');
   const tList = useTranslations('FollowUpList');
+  const [all, setAll] = useState(false);
   if (items.length === 0) return null;
-
-  const students = items.map((item) => item.student);
 
   return (
     <Card className={className}>
-      <CardHeader
-        title={t('onlyTitle')}
-        count={items.length}
-        description={t('onlyDescription')}
-        action={
-          // The same pair as every other list card. Presence and absence in
-          // this slot look like a decision, so it has to be one: any list of
-          // students a leader might want in a spreadsheet gets the same two
-          // controls, in the same order, at the same weight.
-          <>
-            <CopyContactsButton
-              students={students}
-              title={t('onlyExportTitle', { count: items.length })}
-            />
-            <ExportCsvButton
-              build={() => ({
-                filename: exportFilename({ kind: 'follow-up', scope: 'met-once', at: new Date() }),
-                contents: buildOneOffOnlyCsv(grades, items, exportContext),
-              })}
-              count={items.length}
-              noun="students"
-              label={tList('export')}
-            />
-          </>
-        }
-      />
+      <ListHeader title={t('onlyTitle')} count={items.length} description={t('onlyDescription')} />
 
-      <ul className="divide-y divide-ink-800">
-        {items.map((item) => {
-          const grade = gradeSentence(grades, item.student);
+      <PersonList columns={2}>
+        {(all ? items : items.slice(0, FIRST_ROWS)).map((item) => (
+          <PersonRow
+            key={item.student.id}
+            student={item.student}
+            detail={[
+              gradeSentence(grades, item.student),
+              item.events[0]?.title,
+              time.shortDate(item.metAt),
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          >
+            <FollowUpActions quiet student={item.student} />
+          </PersonRow>
+        ))}
+      </PersonList>
 
-          return (
-            <li key={item.student.id} className="px-3 py-2">
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink-800 text-sm font-bold text-ink-300"
-                >
-                  {initials(item.student.firstName, item.student.lastName)}
-                </span>
-
-                <ProfileLink
-                  to={`/students/${item.student.id}`}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-                >
-                  <span className="truncate text-base font-semibold text-ink-50">
-                    {studentFullName(item.student)}
-                  </span>
-                  <span className="truncate text-xs text-ink-500">
-                    {/* Dropped, not replaced, when Planning Center holds no grade
-                        for them: where and when they were met is the line. */}
-                    {grade
-                      ? t('metAtWithGrade', {
-                          grade,
-                          event: item.events[0]?.title ?? '',
-                          date: time.shortDate(item.metAt),
-                          relative: time.relative(item.metAt),
-                        })
-                      : t('metAt', {
-                          event: item.events[0]?.title ?? '',
-                          date: time.shortDate(item.metAt),
-                          relative: time.relative(item.metAt),
-                        })}
-                  </span>
-                </ProfileLink>
-
-                <span className="shrink-0 rounded-xl bg-warn-500/10 px-2.5 py-1 text-center ring-1 ring-warn-500/25">
-                  <span className="sr-only">
-                    {t('missedSinceAria', { count: item.missedSince })}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="block text-lg font-bold leading-tight tabular-nums text-warn-400"
-                  >
-                    {item.missedSince}
-                  </span>
-                  {/*
-                    The unit belongs on the visible caption, not only in the
-                    sentence underneath it.
-
-                    This read "4 / since" — a number over an adverb, with no
-                    unit and no object — while the screen-reader line two
-                    elements up said the whole thing. And it borrows the MIA
-                    list's geometry exactly: a big tabular number over a small
-                    caption in a ringed chip, two cards further up, where the
-                    number counts *missed instances of one gathering*. A leader
-                    scanning both lists was being invited to compare "5 missed"
-                    with "4 since" as if they measured the same thing, and to
-                    phone the wrong family on the strength of it. Naming the
-                    unit is what makes the two numbers visibly different
-                    measures.
-                  */}
-                  <span
-                    aria-hidden="true"
-                    className="block text-[10px] uppercase tracking-wide text-ink-400"
-                  >
-                    {t('gatheringsSinceUnit', { count: item.missedSince })}
-                  </span>
-                </span>
-              </div>
-
-              <FollowUpActions student={item.student} className="mt-1 pb-1 pl-14" />
-            </li>
-          );
-        })}
-      </ul>
+      <ListFoot>
+        {!all && items.length > FIRST_ROWS ? (
+          <Button variant="ghost" size="md" onClick={() => setAll(true)}>
+            {tList('showAll', { count: items.length })}
+          </Button>
+        ) : null}
+        <CopyContactsButton
+          students={items.map((item) => item.student)}
+          title={t('onlyExportTitle', { count: items.length })}
+        />
+        <ExportCsvButton
+          build={() => ({
+            filename: exportFilename({ kind: 'follow-up', scope: 'met-once', at: new Date() }),
+            contents: buildOneOffOnlyCsv(grades, items, exportContext),
+          })}
+          count={items.length}
+          noun="students"
+          label={tList('export')}
+        />
+      </ListFoot>
     </Card>
   );
 }

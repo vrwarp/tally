@@ -1406,7 +1406,10 @@ export interface AppSettingsDoc {
   predictiveOfLastN: number;
   /** Consecutive missed recurring events before a student lands on the MIA list. */
   miaConsecutiveMisses: number;
-  /** How far back the "New Visitors" dashboard list looks. */
+  /**
+   * No longer read: Insights looks back `NEW_FACES_WEEKS`. Still written,
+   * because the rules want it on the document and an older tab may read it.
+   */
   newVisitorWindowDays: number;
   updatedAt: Timestamp | null;
   updatedBy: string | null;
@@ -2163,6 +2166,11 @@ export interface NewVisitor {
   gatheringKey: string | null;
   /** True when we met them at a one-off rather than at a regular gathering. */
   viaOneOff: boolean;
+  /**
+   * They came the night the gathering itself began, with a room full of people
+   * who were just as new. Counted for the gathering, not named as a new face.
+   */
+  atOpening: boolean;
 }
 
 /**

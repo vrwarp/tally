@@ -6,26 +6,24 @@
  * which is weeks after a message would have been the natural thing to send.
  * These are the same people one or two nights earlier, so nobody is on both.
  *
- * Quieter than that list on purpose. One missed Friday is usually a cold, so
- * there is no red number and no "stop expecting", only a way to reach the family.
+ * One line until it is opened. One missed Friday is usually a cold, and at
+ * twenty-five people there are always a few of them, so drawn in full it was
+ * the longest list on the page and the least urgent.
  */
-import { ProfileLink } from '@/components/ProfileLink';
+import { useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
-import { Card, CardHeader, EmptyState } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
-import { CallListLoadingRows } from '@/features/dashboard/LoadingRows';
 import {
   buildMiaCsv,
   NO_EXPORT_CONTEXT,
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import type { MissedLast } from '@/features/dashboard/insights';
+import { ListFoot, PersonList, PersonRow } from '@/features/dashboard/PersonRow';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { exportFilename } from '@/lib/csv';
-import { gradeLabel } from '@/lib/grades';
-import { initials } from '@/lib/utils';
-import { studentFullName } from '@/types';
 import { useTranslations } from 'use-intl';
 
 export interface MissedLastListProps {
@@ -47,86 +45,71 @@ export function MissedLastList({
   const grades = useGrades();
   const t = useTranslations('MissedLast');
   const tList = useTranslations('FollowUpList');
+  const [open, setOpen] = useState(false);
+  const none = loading || items.length === 0;
 
   return (
     <Card>
-      <CardHeader
-        title={t('title')}
-        count={loading ? undefined : items.length}
-        description={t('description')}
-        action={
-          loading || items.length > 0 ? (
-            <>
-              <CopyContactsButton
-                students={items.map((item) => item.student)}
-                title={t('copyTitle', { count: items.length, gathering: gatheringTitle })}
-              />
-              <ExportCsvButton
-                build={() => ({
-                  filename: exportFilename({
-                    kind: 'follow-up',
-                    scope: t('exportScope', { gathering: gatheringTitle }),
-                    at: new Date(),
-                  }),
-                  contents: buildMiaCsv(grades, items, exportContext),
-                })}
-                count={items.length}
-                noun="students"
-                label={tList('export')}
-              />
-            </>
-          ) : undefined
-        }
-      />
+      <h2>
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          disabled={none}
+          className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-5 text-left lg:px-6 text-base text-ink-300 enabled:hover:text-ink-50"
+        >
+          {loading ? '…' : t('title', { count: items.length })}
+          {none ? null : (
+            <span aria-hidden="true" className="text-sm text-ink-500">
+              {open ? '▾' : '▸'}
+            </span>
+          )}
+        </button>
+      </h2>
 
-      {loading ? (
-        <CallListLoadingRows rows={2} />
-      ) : items.length === 0 ? (
-        <EmptyState title={t('emptyTitle')} description={t('emptyBody')} />
-      ) : (
-        <ul className="divide-y divide-ink-800">
-          {items.map((item) => (
-            <li key={item.student.id} className="px-3 py-2">
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink-800 text-sm font-bold text-ink-300"
-                >
-                  {initials(item.student.firstName, item.student.lastName)}
-                </span>
-                <ProfileLink
-                  to={`/students/${item.student.id}`}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-                >
-                  <span className="flex items-baseline gap-2">
-                    <span className="truncate text-base font-semibold text-ink-50">
-                      {studentFullName(item.student)}
-                    </span>
-                    <span className="shrink-0 text-xs text-ink-500">
-                      {gradeLabel(grades, item.student)}
-                    </span>
-                  </span>
-                  <span className="text-xs text-ink-500">
-                    {item.consecutiveMisses > 1
-                      ? t('missedSome', {
-                          count: item.consecutiveMisses,
-                          date: time.shortDate(item.lastAttendedAt!),
-                        })
-                      : item.cameBefore > 1
-                        ? t('cameBefore', { count: item.cameBefore })
-                        : t('lastHere', { date: time.shortDate(item.lastAttendedAt!) })}
-                  </span>
-                </ProfileLink>
-              </div>
-              <FollowUpActions
+      {open && !none ? (
+        <>
+          <PersonList>
+            {items.map((item) => (
+              <PersonRow
+                key={item.student.id}
                 student={item.student}
-                onContactAdded={onContactAdded}
-                className="mt-1 pb-1 pl-14"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+                detail={
+                  item.consecutiveMisses > 1
+                    ? t('missedSome', {
+                        count: item.consecutiveMisses,
+                        date: time.shortDate(item.lastAttendedAt!),
+                      })
+                    : item.cameBefore > 1
+                      ? t('cameBefore', { count: item.cameBefore })
+                      : t('lastHere', { date: time.shortDate(item.lastAttendedAt!) })
+                }
+              >
+                <FollowUpActions quiet student={item.student} onContactAdded={onContactAdded} />
+              </PersonRow>
+            ))}
+          </PersonList>
+          <ListFoot>
+            <CopyContactsButton
+              students={items.map((item) => item.student)}
+              title={t('copyTitle', { count: items.length, gathering: gatheringTitle })}
+            />
+            <ExportCsvButton
+              build={() => ({
+                filename: exportFilename({
+                  kind: 'follow-up',
+                  scope: t('exportScope', { gathering: gatheringTitle }),
+                  at: new Date(),
+                }),
+                contents: buildMiaCsv(grades, items, exportContext),
+              })}
+              count={items.length}
+              noun="students"
+              label={tList('export')}
+            />
+          </ListFoot>
+        </>
+      ) : null}
     </Card>
   );
 }

@@ -21,6 +21,7 @@ import {
   computeMia,
   computeMiaByGathering,
   computeNewVisitors,
+  NEW_FACES_WEEKS,
   computeOneOffOnly,
   computeMissedLast,
   groupByGathering,
@@ -77,7 +78,7 @@ function arbitraryDashboard(rng: Rng): DashboardInput {
 describe('dashboard insight properties', () => {
   forAll('nothing throws, whatever the history looks like', arbitraryDashboard, (input) => {
     expect(() => computeMia(input.students, input.snapshots, input.settings)).not.toThrow();
-    expect(() => computeNewVisitors(input.students, input.snapshots, input.settings, NOW)).not.toThrow();
+    expect(() => computeNewVisitors(input.students, input.snapshots, NOW)).not.toThrow();
     expect(() => computeIncompleteProfiles(input.students)).not.toThrow();
     expect(() => computeAttendanceTrend(input.snapshots)).not.toThrow();
   });
@@ -116,8 +117,8 @@ describe('dashboard insight properties', () => {
   });
 
   forAll('new visitors are only ever first-timers inside the window', arbitraryDashboard, (input) => {
-    const visitors = computeNewVisitors(input.students, input.snapshots, input.settings, NOW);
-    const windowStart = NOW.getTime() - input.settings.newVisitorWindowDays * 86_400_000;
+    const visitors = computeNewVisitors(input.students, input.snapshots, NOW);
+    const windowStart = NOW.getTime() - NEW_FACES_WEEKS * 7 * 86_400_000;
 
     for (const visitor of visitors) {
       // A merged-away duplicate keeps its first visit and stays in the roster
@@ -145,7 +146,6 @@ describe('dashboard insight properties', () => {
     const visitors = computeNewVisitors(
       input.students,
       input.snapshots,
-      input.settings,
       NOW,
       calendar,
     );

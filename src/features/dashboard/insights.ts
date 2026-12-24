@@ -251,6 +251,81 @@ export function groupByGathering(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Gatherings that are not meeting                                             */
+/* -------------------------------------------------------------------------- */
+
+/** How long a weekly gathering can go quiet before it counts as not meeting. */
+export const RESTING_AFTER_DAYS = 42;
+
+/**
+ * The longest break a gathering comes back from: a summer, end to end. Past it
+ * a date still on the calendar is a repeat nobody ended, not a return.
+ */
+export const LONGEST_BREAK_DAYS = 112;
+
+/** A gathering that used to meet and is not meeting now. */
+export interface RestingGathering {
+  key: string;
+  lastHeldAt: Date;
+  /** When it comes back, or null when it has ended. */
+  nextAt: Date | null;
+}
+
+/**
+ * The gatherings that have stopped, for the summer or for good.
+ *
+ * The window is a number of nights and says nothing about how old they are, so
+ * a program that ended in August kept its last eight on this screen and went
+ * on asking for the calls those nights implied until the year ran out. Nobody
+ * can miss a gathering that is not being held.
+ *
+ * Six weeks covers Christmas, a snowed-out fortnight and a holiday weekend. A
+ * gathering that meets less often than weekly is given twice its own usual gap
+ * instead, or a quarterly breakfast would be resting for most of the year.
+ *
+ * `held` is the nights that ran, or the calendar's until the registers are in.
+ */
+export function restingGatherings(
+  held: readonly TallyEvent[],
+  calendar: readonly TallyEvent[],
+  now: Date,
+): Map<string, RestingGathering> {
+  const nights = new Map<string, number[]>();
+  for (const event of held) {
+    if (event.mode !== 'recurring') continue;
+    const key = chainKey(event);
+    nights.set(key, [...(nights.get(key) ?? []), event.startAt.getTime()]);
+  }
+
+  const resting = new Map<string, RestingGathering>();
+  for (const [key, times] of nights) {
+    times.sort((a, b) => b - a);
+    const gaps = times.slice(1).map((time, index) => times[index]! - time);
+    gaps.sort((a, b) => a - b);
+    const usualGap = gaps[Math.floor(gaps.length / 2)] ?? 0;
+    const lastHeldAt = times[0]!;
+    if (now.getTime() - lastHeldAt <= Math.max(RESTING_AFTER_DAYS * 86_400_000, usualGap * 2)) {
+      continue;
+    }
+    const onABreak = now.getTime() - lastHeldAt <= LONGEST_BREAK_DAYS * 86_400_000;
+    const next = (onABreak ? calendar : [])
+      .filter(
+        (event) =>
+          event.mode === 'recurring' &&
+          event.status !== 'cancelled' &&
+          event.startAt > now &&
+          chainKey(event) === key,
+      )
+      .reduce<Date | null>(
+        (soonest, event) => (soonest && soonest <= event.startAt ? soonest : event.startAt),
+        null,
+      );
+    resting.set(key, { key, lastHeldAt: new Date(lastHeldAt), nextAt: next });
+  }
+  return resting;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Transitions — the aging-out record                                          */
 /* -------------------------------------------------------------------------- */
 
@@ -564,18 +639,29 @@ export function computeMiaFor(
  * The student's own attendance outranks all of it: a release with attendance at
  * or after it is inert (`isInertRelease`), and the most recent standing release
  * governs when several exist across chains.
+ *
+ * ## The people a program left behind
+ *
+ * A gathering that is not meeting (`resting`) lists nobody, so its regulars are
+ * asked about here, and only the ones who landed nowhere: other gatherings have
+ * met the usual number of times since and none has seen them. One on a break
+ * still speaks for the people who were coming when it paused, because in July
+ * they are on holiday rather than gone.
  */
 export function computeUnseen(
   students: readonly Student[],
   snapshots: readonly EventAttendanceSnapshot[],
   settings: AppSettings,
   transitions: readonly Transition[] = [],
+  resting: ReadonlyMap<string, RestingGathering> = new Map(),
 ): MiaStudent[] {
   const history = recurringSnapshots(snapshots);
   if (history.length === 0) return [];
   const oneOffs = oneOffSnapshots(snapshots);
   const gatherings = groupByGathering(snapshots);
   const byChain = new Map(gatherings.map((gathering) => [gathering.key, gathering.snapshots]));
+  const meeting = gatherings.filter((gathering) => !resting.has(gathering.key));
+  const stopped = gatherings.filter((gathering) => resting.has(gathering.key));
   /*
    * Which students the release record says anything at all about, built once
    * for the whole call rather than rediscovered per student.
@@ -673,7 +759,11 @@ export function computeUnseen(
       continue;
     }
 
-    if (history.some((snapshot) => snapshot.presentStudentIds.has(student.id))) continue;
+    if (history.some((snapshot) => snapshot.presentStudentIds.has(student.id))) {
+      const left = leftBehind(student, meeting, stopped, oneOffs, settings, resting);
+      if (left) results.push(left);
+      continue;
+    }
     if (oneOffs.some((snapshot) => snapshot.presentStudentIds.has(student.id))) continue;
 
     /*
@@ -727,9 +817,95 @@ export function computeUnseen(
     });
   }
 
+  // Whoever stopped last comes first. Every count here is a count of the whole
+  // window, so ordering by it sorted three hundred people by name.
   return results.sort(
-    (a, b) => b.consecutiveMisses - a.consecutiveMisses || sortByName(a.student, b.student),
+    (a, b) => unseenSince(b) - unseenSince(a) || sortByName(a.student, b.student),
   );
+}
+
+/** Somebody whose only sightings are at gatherings that have stopped meeting. */
+function leftBehind(
+  student: Student,
+  meeting: readonly Gathering[],
+  stopped: readonly Gathering[],
+  oneOffs: readonly EventAttendanceSnapshot[],
+  settings: AppSettings,
+  resting: ReadonlyMap<string, RestingGathering>,
+): MiaStudent | null {
+  const wasAt = (snapshot: EventAttendanceSnapshot) => snapshot.presentStudentIds.has(student.id);
+  if (meeting.some((gathering) => gathering.snapshots.some(wasAt))) return null;
+
+  const standings = stopped
+    .filter((gathering) => gathering.snapshots.some(wasAt))
+    .map((gathering) => ({ gathering, standing: standingIn(gathering, student, settings) }));
+  const waiting = standings.some(
+    ({ gathering, standing }) =>
+      resting.get(gathering.key)!.nextAt !== null &&
+      standing.consecutiveMisses < settings.miaConsecutiveMisses,
+  );
+  if (waiting) return null;
+
+  // `gatherings` is newest first by its last night, not by this student's.
+  const last = standings
+    .filter(({ standing }) => standing.wasRegular && standing.lastAttended)
+    .sort(
+      (a, b) =>
+        b.standing.lastAttended!.event.startAt.getTime() -
+        a.standing.lastAttended!.event.startAt.getTime(),
+    )[0];
+  if (!last) return null;
+
+  const lastSeenAt = Math.max(
+    last.standing.lastAttended!.event.startAt.getTime(),
+    ...oneOffs.filter(wasAt).map((snapshot) => snapshot.event.startAt.getTime()),
+  );
+  const heldSince = meeting.map(
+    (gathering) =>
+      gathering.snapshots.filter(
+        (snapshot) => !snapshot.event.extra && snapshot.event.startAt.getTime() > lastSeenAt,
+      ).length,
+  );
+  if (!heldSince.some((nights) => nights >= settings.miaConsecutiveMisses)) return null;
+
+  return {
+    student,
+    consecutiveMisses: heldSince.reduce((sum, nights) => sum + nights, 0),
+    lastAttendedAt: last.standing.lastAttended!.event.startAt,
+    lastAttendedEventTitle: last.gathering.title,
+    gatheringKey: null,
+    gatheringTitle: null,
+    alsoMissingCount: 0,
+  };
+}
+
+/** How long ago somebody seen at nothing has to have come to be worth a call. */
+export const RECENTLY_UNSEEN_DAYS = 183;
+
+/** The last thing known about an unseen row: their last visit, or a release since. */
+function unseenSince(row: MiaStudent): number {
+  return Math.max(row.lastAttendedAt?.getTime() ?? 0, row.release?.at.getTime() ?? 0);
+}
+
+/**
+ * The people seen at nothing, split at half a year.
+ *
+ * `lastAttendedAt` reaches back as far as the records do, so a church that
+ * brought its history along met everybody who had ever come and since stopped,
+ * two or three hundred names, in alphabetical order. A call list is for the
+ * family that slipped away this term. Half a year holds a whole term and the
+ * summer before it; past that the call is a different one, and the names stay
+ * in reach without standing in front of the ones that matter this week.
+ */
+export function splitUnseen(
+  rows: readonly MiaStudent[],
+  now: Date,
+): { recent: MiaStudent[]; earlier: MiaStudent[] } {
+  const since = now.getTime() - RECENTLY_UNSEEN_DAYS * 86_400_000;
+  return {
+    recent: rows.filter((row) => unseenSince(row) >= since),
+    earlier: rows.filter((row) => unseenSince(row) < since),
+  };
 }
 
 /**
@@ -742,12 +918,13 @@ export function computeMiaByGathering(
   settings: AppSettings,
   series: readonly EventSeries[] = [],
   transitions: readonly Transition[] = [],
+  resting: ReadonlyMap<string, RestingGathering> = new Map(),
 ): MiaStudent[] {
   const rows = [
-    ...groupByGathering(snapshots, series).flatMap((gathering) =>
-      computeMiaFor(gathering, students, settings, transitions),
-    ),
-    ...computeUnseen(students, snapshots, settings, transitions),
+    ...groupByGathering(snapshots, series)
+      .filter((gathering) => !resting.has(gathering.key))
+      .flatMap((gathering) => computeMiaFor(gathering, students, settings, transitions)),
+    ...computeUnseen(students, snapshots, settings, transitions, resting),
   ];
 
   /*
@@ -834,8 +1011,30 @@ export function computeMia(
   settings: AppSettings,
   series: readonly EventSeries[] = [],
   transitions: readonly Transition[] = [],
+  resting: ReadonlyMap<string, RestingGathering> = new Map(),
 ): MiaStudent[] {
-  return mergeMia(computeMiaByGathering(students, snapshots, settings, series, transitions));
+  return mergeMia(
+    computeMiaByGathering(students, snapshots, settings, series, transitions, resting),
+  );
+}
+
+/**
+ * How many people Insights is asking somebody to call, once each: what its
+ * lists add up to, without the ones who last came more than half a year ago.
+ * Settings quotes it beside the threshold that decides it.
+ */
+export function countToCall(
+  students: readonly Student[],
+  snapshots: readonly EventAttendanceSnapshot[],
+  settings: AppSettings,
+  calendar: readonly TallyEvent[],
+  now: Date,
+): number {
+  const held = recurringSnapshots(snapshots).map((snapshot) => snapshot.event);
+  const resting = restingGatherings(held, calendar, now);
+  const rows = computeMia(students, snapshots, settings, [], [], resting);
+  const named = rows.filter((row) => row.gatheringKey !== null);
+  return named.length + splitUnseen(rows.filter((row) => row.gatheringKey === null), now).recent.length;
 }
 
 /**
@@ -883,7 +1082,44 @@ function sightingAtStart(
 }
 
 /**
- * First-time attendees inside the recent window.
+ * How far back a first visit is still a new face: the eight weeks the counts
+ * beside the names cover for a weekly gathering.
+ *
+ * It was a setting, seven days out of the box, which for something that meets
+ * once a week is its last meeting and nothing else. Every gathering said
+ * "nobody new" nearly every week, however many had joined since the summer.
+ */
+export const NEW_FACES_WEEKS = 8;
+
+/**
+ * The first nights ever of the gatherings that have just begun, by event id.
+ *
+ * The night a new Sunday school opens, everybody in the room is somebody Tally
+ * has not seen before, and thirty names is a register rather than news. Read
+ * from the calendar, because the loaded history only ever starts somewhere. A
+ * night that was cancelled, or that nobody was checked in to, did not begin
+ * anything.
+ */
+function openingNights(
+  snapshots: readonly EventAttendanceSnapshot[],
+  calendar: readonly TallyEvent[],
+): Set<string> {
+  const present = new Map(
+    snapshots.map(({ event, presentStudentIds }) => [event.id, presentStudentIds.size]),
+  );
+  const first = new Map<string, TallyEvent>();
+  for (const event of [...calendar, ...snapshots.map((snapshot) => snapshot.event)]) {
+    if (event.mode !== 'recurring' || event.status === 'cancelled') continue;
+    if (present.get(event.id) === 0) continue;
+    const key = chainKey(event);
+    const earliest = first.get(key);
+    if (!earliest || event.startAt < earliest.startAt) first.set(key, event);
+  }
+  return new Set([...first.values()].map((event) => event.id));
+}
+
+/**
+ * First-time attendees of the last `NEW_FACES_WEEKS`.
  *
  * `firstAttendedAt` is written exactly once, on a student's first ever
  * check-in, which makes it a reliable marker even when the loaded snapshot
@@ -936,12 +1172,15 @@ function sightingAtStart(
 export function computeNewVisitors(
   students: readonly Student[],
   snapshots: readonly EventAttendanceSnapshot[],
-  settings: AppSettings,
   now: Date,
   calendar: readonly TallyEvent[] = [],
 ): NewVisitor[] {
-  const windowStart = new Date(now.getTime() - settings.newVisitorWindowDays * 86_400_000);
+  const windowStart = new Date(now.getTime() - NEW_FACES_WEEKS * 7 * 86_400_000);
   const byStart = calendarByStart(calendar);
+  const opening = openingNights(snapshots, calendar);
+  const presentAt = new Map(
+    snapshots.map(({ event, presentStudentIds }) => [event.id, presentStudentIds.size]),
+  );
 
   const results: NewVisitor[] = [];
 
@@ -977,7 +1216,21 @@ export function computeNewVisitors(
       // first-timer who walked into a Friday, and the row says so.
       gatheringKey: firstEvent?.mode === 'recurring' ? chainKey(firstEvent) : null,
       viaOneOff: firstEvent?.mode === 'oneoff',
+      atOpening: false,
     });
+  }
+
+  /*
+   * Most of the room, or it is not a beginning: a Friday whose series was
+   * remade for the new year opens on people who have come for years, and the
+   * two who had not are exactly who this list is for.
+   */
+  for (const eventId of opening) {
+    const arrivals = results.filter((row) => row.firstEventId === eventId);
+    const room = presentAt.get(eventId);
+    if (room === undefined || arrivals.length * 2 > room) {
+      for (const row of arrivals) row.atOpening = true;
+    }
   }
 
   // Most recent arrival first — follow up while the visit is still fresh.
@@ -1115,28 +1368,6 @@ export function seenAt(gathering: Gathering, students: readonly Student[]): Stud
 /* -------------------------------------------------------------------------- */
 /* Last time                                                                   */
 /* -------------------------------------------------------------------------- */
-
-/**
- * What an ordinary night of this gathering draws, to read the last one against.
- *
- * The middle of the nights before it, not their average: one snowed-out Friday
- * with four people at it should not make the next ordinary week look like
- * growth. The last night itself is left out, or it would be measured partly
- * against itself, and so are extra dates — an eighty-person Christmas party is
- * not what usually happens. Null when there is nothing before it to call usual.
- */
-export function usualCount(gathering: Gathering): number | null {
-  const counts = gathering.snapshots
-    .slice(1)
-    .filter((snapshot) => !snapshot.event.extra)
-    .map((snapshot) => snapshot.presentStudentIds.size)
-    .sort((a, b) => a - b);
-  if (counts.length === 0) return null;
-  const middle = counts.length >> 1;
-  return counts.length % 2 === 1
-    ? counts[middle]!
-    : Math.round((counts[middle - 1]! + counts[middle]!) / 2);
-}
 
 /** A regular who was not at the last one, and is not yet on the call list. */
 export interface MissedLast extends MiaStudent {

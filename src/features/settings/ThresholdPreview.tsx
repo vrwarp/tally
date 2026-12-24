@@ -14,7 +14,7 @@ import { useNow } from '@/hooks/useNow';
 import { buildRoster } from '@/features/roster/predictiveRoster';
 import {
   INSIGHTS_WINDOW,
-  computeMia,
+  countToCall,
   selectInsightsWindow,
 } from '@/features/dashboard/insights';
 import { cn } from '@/lib/cn';
@@ -134,15 +134,15 @@ export function ThresholdPreview({ draft, saved, valid }: ThresholdPreviewProps)
   }, [series, students, snapshots, now, draft.predictiveMinAttended, draft.predictiveOfLastN]);
 
   const miaNow = useMemo(
-    () => computeMia(students, snapshots, withDraft({})).length,
+    () => countToCall(students, snapshots, withDraft({}), events, now),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [students, snapshots, draft.miaConsecutiveMisses],
+    [students, snapshots, events, now, draft.miaConsecutiveMisses],
   );
 
   const miaSaved = useMemo(
-    () => computeMia(students, snapshots, { ...settings, ...saved }).length,
+    () => countToCall(students, snapshots, { ...settings, ...saved }, events, now),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [students, snapshots, saved.miaConsecutiveMisses],
+    [students, snapshots, events, now, saved.miaConsecutiveMisses],
   );
 
   // Showing the *saved* counts while the draft is unusable would look like the
