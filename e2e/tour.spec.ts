@@ -974,7 +974,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
         who: 'Core team',
         title: 'How many came, and who is new',
         caption:
-          'One row for each gathering: how many came, week by week, and who is new, with the day they first came. A row opens that gathering\'s own page, and its call lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
+          'One card for each gathering: how many came last time, a plain chart of the weeks before it, and who is new. A card opens that gathering\'s own page, and its call lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
       });
 
       await gotoReady(page, '/settings');

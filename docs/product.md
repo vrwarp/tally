@@ -259,20 +259,20 @@ And a kiosk cannot write any of it directly: the security rules pin what a lobby
 student document to the eight keys a check-in's date patch touches, which is why registration is a
 callable that decides every field itself.
 
-**Journey 5 — how it has been going, and who is new.** Insights opens on every gathering, one row
-each: how many came to each of its last eight nights, and who is new, by name and by the day they
-first came. A row opens that gathering's own page, which has what whoever runs it does about it: who
-has stopped coming, who is new and how to reach them, and **which regulars missed the last one**. It
-is split by gathering for the same reason prediction is — a student who comes every Sunday and has
-never been to a Friday has missed nothing, and the pooled version phoned their family about it. A
-ministry with one gathering gets that page straight away.
+**Journey 5 — how it has been going, and who is new.** Insights opens on one card for each gathering:
+how many came last time, a plain chart of the weeks before it, and the names of anybody new. That is
+all of it. A card opens the gathering's own page, which has the counts and dates behind the chart and
+what whoever runs it does about them: who is new, who has stopped coming, and, folded into one line
+because one missed Friday is usually a cold, **which regulars missed the last one**. Each person there
+is a name, one line and at most one button. It is split by gathering for the same reason prediction is
+— a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled
+version phoned their family about it. A ministry with one gathering gets that page straight away.
 
 The counts are the counts. Nothing says which way they are going or what is usual, because a youth
 group is twenty-five people and three of them away with a cold would read as a trend. The bars start
 at nought, and on the gathering's page each opens its own event. **Export attendance** sits beside
 them, already set to that gathering, because that is where somebody goes looking for the spreadsheet
-of it. Profiles with no contact are a filter on Students, which Insights links to with the count; what
-a one-off event drew is on Events.
+of it. What a one-off event drew is on Events.
 
 A **new face** is somebody whose first check-in ever, at anything, was in the last eight weeks. It is
 filed under the gathering they walked into, so a Friday regular who turns up on a Sunday is not new.
@@ -282,13 +282,14 @@ never seen: everybody in a Sunday school that opened that morning is new, and th
 register.
 
 Nobody can miss a gathering that is not being held. One that has not met for six weeks (or twice its
-usual gap, if it meets seldom) leaves the rows for a **Not meeting now** line under them, asks for no
-calls, and keeps its page, its bars and its export. Its regulars are asked about only if another
+usual gap, if it meets seldom) leaves the cards for **Not meeting now** under Everything else, asks for
+no calls, and keeps its page, its bars and its export. Its regulars are asked about only if another
 gathering has met often enough since to have seen them and none has. A summer break is not that: for
 up to sixteen weeks, while a next date is on the calendar, the people who were coming are left alone.
 
-**Not at any gathering** is the last row, and a page of its own: people new at a one-off, people met
-once on a retreat, and **Not coming to anything**, which is everybody no gathering has seen lately,
+**Everything else** is one quiet link under the cards, to a page of its own: people new at a one-off,
+gatherings that have stopped, people met once on a retreat, the count of profiles with no contact
+(which opens the filter on Students), and **Not coming to anything**, which is everybody no gathering has seen lately,
 newest first. That one is a call list, so it holds the last six months and shows ten until asked for the rest. A church that brings years of
 records along has met hundreds of people who left; those are one line under the list that opens to
 their names and dates, with an export of their own.

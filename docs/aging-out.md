@@ -189,7 +189,8 @@ which way each choice falls.
      count, never by re-parameterising `standingIn` — that function is documented as the
      single implementation of the streak rule precisely so the MIA list and the student page
      cannot drift.
-3. **The ledger.** On release the MIA row greys **in place** with one-tap session Undo;
+3. **The ledger.** The act is a mode of the list: “Stop expecting someone” under it swaps each row's
+   one button for the release, and Done swaps them back. On release the MIA row greys **in place** with one-tap session Undo;
    after reload, a collapsed counted strip under that chain's MIA list — *"9 no longer
    expected · latest Sep 7"* — opening to rows with reason, note, author, date, and per-row
    undo. The strip renders **even when the tab is empty** (months on, the cohort fragments:

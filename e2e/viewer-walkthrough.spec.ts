@@ -212,7 +212,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     journey: 'The core team’s screens, read',
     title: 'Insights',
     caption:
-      'How many came to every gathering and who is new, and behind each row who stopped coming ' +
+      'How many came to every gathering and who is new, and behind each card who stopped coming ' +
       'and who missed the last one. On those pages the Stop expecting and Undo buttons are gone, and so ' +
       'is the contact button, because it leads to a parent’s phone number.',
   });

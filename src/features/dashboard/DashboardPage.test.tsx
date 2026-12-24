@@ -319,7 +319,7 @@ describe('DashboardPage', () => {
     expect(within(friday).getByText('1')).toBeInTheDocument();
     // The chart is a drawing, so its numbers are said once, in order.
     expect(friday).toHaveTextContent('Before that, newest first: 2, 2, 3.');
-    expect(friday).toHaveTextContent('NewBo Reed');
+    expect(friday).toHaveTextContent('New Bo Reed');
     expect(friday).not.toHaveTextContent(/usually|%|to call/);
     expect(screen.getByRole('link', { name: /^Sunday School/ })).not.toHaveTextContent('New');
     // Calls live on the gathering's own page.
@@ -341,7 +341,7 @@ describe('DashboardPage', () => {
     mount();
 
     const sunday = screen.getByRole('link', { name: /^Sunday School/ });
-    expect(sunday).toHaveTextContent('NewLou Reed');
+    expect(sunday).toHaveTextContent('New Lou Reed');
     expect(sunday).not.toHaveTextContent('X Reed');
   });
 

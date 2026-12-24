@@ -78,7 +78,7 @@ export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
               <span className="mt-4 block min-h-6 text-base text-ink-100">
                 {faces && faces.length > 0 ? (
                   <>
-                    <span className="mr-2 font-semibold text-present-400">{t('new')}</span>
+                    <span className="mr-1 font-semibold text-present-400">{t('new')}</span>{' '}
                     {faces.length > FACES_SHOWN + 1
                       ? t('newNames', {
                           names: faces.slice(0, FACES_SHOWN).join(', '),
