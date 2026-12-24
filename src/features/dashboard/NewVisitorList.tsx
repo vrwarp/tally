@@ -32,7 +32,8 @@ import { hasNoAdultContact, NEW_FACES_WEEKS, reachableFor } from '@/features/das
 import {
   ListFoot,
   ListHeader,
-  PersonList, PersonRow,
+  PersonList,
+  PersonRow,
   PersonRowsLoading,
 } from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';

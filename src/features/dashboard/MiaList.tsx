@@ -23,7 +23,8 @@ import {
 import {
   ListFoot,
   ListHeader,
-  PersonList, PersonRow,
+  PersonList,
+  PersonRow,
   PersonRowsLoading,
 } from '@/features/dashboard/PersonRow';
 import { sessionReleaseKey, type SessionRelease } from '@/features/dashboard/sessionRelease';
