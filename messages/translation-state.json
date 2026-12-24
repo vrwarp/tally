@@ -2481,7 +2481,7 @@
     "zh-Hant": "machine"
   },
   "NewVisitors.descriptionScoped": {
-    "source": "First time ever was at {gathering}, in the last {weeks} weeks. Newest first.",
+    "source": "First visit ever was to {gathering}, in the last {weeks} weeks. Newest first.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

@@ -171,7 +171,7 @@ function Nights({ nights }: { nights: readonly AttendancePoint[] | null }) {
                 last ? 'font-bold text-ink-50' : 'font-semibold text-ink-300',
               )}
             >
-              {night ? night.count : <span className="invisible">0</span>}
+              {night ? night.count : '\u00a0'}
             </span>
             <span
               aria-hidden="true"
@@ -190,7 +190,7 @@ function Nights({ nights }: { nights: readonly AttendancePoint[] | null }) {
               )}
             />
             <span className="mt-0.5 w-full truncate text-[10px] text-ink-500">
-              {night ? time.shortDate(night.date) : <span className="invisible">0</span>}
+              {night ? time.shortDate(night.date) : '\u00a0'}
             </span>
           </span>
         );

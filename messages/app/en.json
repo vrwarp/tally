@@ -463,7 +463,7 @@
   },
   "NewVisitors": {
     "title": "New faces",
-    "descriptionScoped": "First time ever was at {gathering}, in the last {weeks} weeks. Newest first.",
+    "descriptionScoped": "First visit ever was to {gathering}, in the last {weeks} weeks. Newest first.",
     "description": "First time ever, in the last {weeks} weeks. Newest first.",
     "exportScopeScoped": "{gathering} new",
     "exportScope": "new-faces",

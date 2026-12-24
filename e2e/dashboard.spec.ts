@@ -249,25 +249,35 @@ test.describe('dashboard', () => {
     await expect(
       page.getByText(/came to friday fellowship regularly, then missed \d+ or more in a row/i),
     ).toBeVisible();
-    await expect(page.getByText(/first seen at friday fellowship/i)).toBeVisible();
+    await expect(page.getByText(/first visit ever was to friday fellowship/i)).toBeVisible();
     await expect(page.getByText(/missing from sunday school/i)).toHaveCount(0);
   });
 
   /*
    * A retreat is an instance of nothing: nobody can miss it, and the students
    * met on it are on no gathering's page. The seed runs a lock-in three weeks
-   * back with two guests who came to that and to nothing since.
+   * back with two guests who came to that and to nothing since, so they are
+   * new faces that no row can name but the last one.
    */
-  test('keeps the people met once at a one-off under the gatherings', async ({
+  test('names the people met at a one-off, and keeps them on a page of their own', async ({
     page,
     signedInAs,
   }) => {
     await signedInAs('core');
     await gotoReady(page, '/dashboard');
 
-    const metOnce = page.getByRole('heading', { name: /met once, never since/i });
-    await expect(metOnce).toBeVisible({ timeout: 20_000 });
-    expect(Number(/(\d+)/.exec(await metOnce.innerText())?.[1] ?? 0)).toBeGreaterThan(0);
+    const others = page.getByRole('main').getByRole('link', { name: /^Not at any gathering/ });
+    await expect(others).toContainText(/[1-9]\d* new/, { timeout: 20_000 });
+    await others.click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Not at any gathering' })).toBeVisible();
+    const faces = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: /new faces/i }) })
+      .first();
+    await expect(faces.getByText('One-off').first()).toBeVisible();
+    await page.getByRole('link', { name: '‹ Insights' }).click();
+    await expect(others).toBeVisible();
   });
 
   /*
