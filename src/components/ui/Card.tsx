@@ -17,6 +17,7 @@ export function CardHeader({
   action,
   columns,
   columnLabel,
+  byCard = false,
 }: {
   title: string;
   count?: number;
@@ -36,6 +37,13 @@ export function CardHeader({
   columns?: string;
   /** The label for the second column. Only rendered when `columns` is given. */
   columnLabel?: string;
+  /**
+   * Put the action beside the title by the card's width rather than the
+   * screen's. For a card that can sit in a narrow column of a wide screen,
+   * where two buttons left the title a word a line. Needs `@container` on the
+   * card.
+   */
+  byCard?: boolean;
 }) {
   /*
    * The action leaves the title's line below `sm`, and that is not cosmetic.
@@ -61,7 +69,9 @@ export function CardHeader({
         // stacking would fight the template.
         columns
           ? `items-start justify-between gap-3 @2xl:grid @2xl:items-end @2xl:gap-4 ${columns}`
-          : 'flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3',
+          : byCard
+            ? 'flex-col gap-2 @lg:flex-row @lg:items-start @lg:justify-between @lg:gap-3'
+            : 'flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3',
       )}
     >
       {/* A minimum of one target's height, so a card whose header carries a

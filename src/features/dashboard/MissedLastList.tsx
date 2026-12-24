@@ -49,8 +49,9 @@ export function MissedLastList({
   const tList = useTranslations('FollowUpList');
 
   return (
-    <Card>
+    <Card className="@container">
       <CardHeader
+        byCard
         title={t('title')}
         count={loading ? undefined : items.length}
         description={t('description')}

@@ -600,14 +600,12 @@ export function DashboardPage() {
               next: restingHere.nextAt ? time.weekdayDate(restingHere.nextAt) : '',
             })}
           </p>
-        ) : (
+        ) : active && offered.length > 1 ? null : (
           /* A line the answer has to fit in, reserved because this sits above
              everything else on the screen. */
           <p className="mt-0.5 min-h-5 text-sm text-ink-500">
             {active
-              ? offered.length > 1
-                ? null
-                : t('Dashboard.title')
+              ? t('Dashboard.title')
               : offered.length > 0
                 ? t('Insights.intro')
                 : null}

@@ -88,8 +88,9 @@ export function NewVisitorList({
   const tList = useTranslations('FollowUpList');
   const grades = useGrades();
   return (
-    <Card>
+    <Card className="@container">
       <CardHeader
+        byCard
         title={t('title')}
         count={loading ? undefined : items.length}
         description={
