@@ -789,8 +789,12 @@ test.describe('on a phone', () => {
         .at(-1)!
         .getAttribute('aria-label')!;
     });
-    const name = /^Check in ([^,.]+)/.exec(label)![1]!;
-    await page.getByRole('button', { name: new RegExp(`^Check in ${name}`) }).click();
+    // Whoever is there, which may be somebody an earlier test checked in.
+    const name = /^(?:Check in|More actions for) ([^,.]+)/.exec(label)?.[1] ?? '';
+    expect(name, `could not read a student name from "${label}"`).toBeTruthy();
+    if (label.startsWith('Check in')) {
+      await page.getByRole('button', { name: new RegExp(`^Check in ${name}`) }).click();
+    }
 
     const card = (await openActions(page, name)).locator('> div');
     const row = (await checkedIn(page, name).boundingBox())!;
