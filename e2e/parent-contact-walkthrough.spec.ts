@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { gotoReady, openCheckIn } from './support/auth';
+import { checkedIn } from './support/checkedIn';
 import { test } from './support/fixtures';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,9 +103,7 @@ test.describe('the parent contact walkthrough', () => {
       });
 
       await dialog.getByRole('button', { name: /save & check in/i }).click();
-      await expect(
-        page.getByRole('button', { name: new RegExp(`Undo check-in for ${rushed.first}`) }),
-      ).toBeVisible();
+      await expect(checkedIn(page, rushed.first)).toBeVisible();
       await capture(page, size, 2, {
         journey: 'J1 — the rush',
         title: 'Added and checked in, unchanged',
@@ -144,9 +143,7 @@ test.describe('the parent contact walkthrough', () => {
       });
 
       await dialog.getByRole('button', { name: /save & check in/i }).click();
-      await expect(
-        page.getByRole('button', { name: new RegExp(`Undo check-in for ${child.first}`) }),
-      ).toBeVisible();
+      await expect(checkedIn(page, child.first)).toBeVisible();
       await capture(page, size, 5, {
         journey: 'J3 — the offer taken',
         title: 'The same three seconds',

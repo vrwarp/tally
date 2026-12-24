@@ -65,6 +65,16 @@ test.describe('scrolling', () => {
     await signedInAs('core');
   });
 
+  /*
+   * A short window at a laptop's width. Four tiles across fit the seeded roster
+   * into a tall one with hardly anything left over, and this is about what
+   * happens to a page that has something to scroll.
+   */
+  test.beforeEach(async ({ page }) => {
+    if (test.info().project.name.includes('mobile')) return;
+    await page.setViewportSize({ width: 1280, height: 500 });
+  });
+
   test('the roster scrolls the page, and the search box comes along', async ({ page }) => {
     await openCheckIn(page);
     await longRoster(page);

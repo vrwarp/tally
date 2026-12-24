@@ -146,6 +146,14 @@ export interface WarningBadgeProps {
    * check-in row it is the same tap that opens the row's actions.
    */
   oneLine?: boolean;
+  /**
+   * The words and their colour without the chip around them.
+   *
+   * For a list whose rows are flat: a boxed label inside a row that has no box
+   * of its own is the loudest shape on the screen, forty times over. The tone,
+   * the glyph and what is said are the table's, exactly as on a chip.
+   */
+  plain?: boolean;
   /** See `BadgeProps.onPress`. Without it this is a plain, unpressable chip. */
   onPress?: () => void;
   /** The verb, for a screen reader: "Add a contact for Aaron Mensah". */
@@ -161,6 +169,7 @@ export function WarningBadge({
   warning,
   detail,
   oneLine = false,
+  plain = false,
   onPress,
   pressLabel,
   className,
@@ -202,6 +211,8 @@ export function WarningBadge({
          * without one, so the row a note lands on does not grow by 4px.
          */
         note && !oneLine && 'items-start whitespace-normal py-1',
+        plain && 'bg-transparent px-0 py-0 text-xs leading-4 ring-0',
+        plain && meta.tone === 'neutral' && 'font-normal text-ink-400',
         className,
       )}
     >

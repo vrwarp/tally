@@ -10,7 +10,7 @@
  * desktop that had shrunk every other field, and it never picked up the icon
  * the shared search fields draw.
  */
-import type { KeyboardEventHandler, ReactNode, RefObject } from 'react';
+import type { KeyboardEventHandler, RefObject } from 'react';
 import { TextField } from '@/components/ui/Field';
 import { useTranslations } from 'use-intl';
 
@@ -31,15 +31,10 @@ export interface SearchBarProps {
    * the keyboard to the first result. See `CheckInPage`.
    *
    * Deliberately *not* Enter: several results are students who are already
-   * checked in, whose Enter means "open the corrections strip", and a field
+   * checked in, whose Enter means "open the card about it", and a field
    * that submitted its top match blind is how the wrong record gets written.
    */
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
-  /**
-   * A control at the trailing end of the band — the grade chip, on a
-   * check-out gathering's phone, whose filter row is full. See `FilterBar`.
-   */
-  trailing?: ReactNode;
 }
 
 export function SearchBar({
@@ -49,7 +44,6 @@ export function SearchBar({
   onQuickAdd,
   inputRef,
   onKeyDown,
-  trailing,
 }: SearchBarProps) {
   const t = useTranslations('CheckIn');
   /*
@@ -72,6 +66,9 @@ export function SearchBar({
     form. Here its neighbour is the field itself, where a miss costs a focus
     ring. The cost is reach, and that is the right way round — the rare action
     takes the worse corner and the constant one keeps the better.
+
+    On a wide screen it is not a corner at all. There is a line of room, so it
+    follows the field, says what it does, and stands clear of the clear button.
   */
   const quickAdd = onQuickAdd ? (
     <button
@@ -81,15 +78,24 @@ export function SearchBar({
       className={
         'flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 ' +
         'text-2xl leading-none font-semibold text-brand-300 ring-1 ring-brand-500/30 ' +
-        'hover:bg-brand-500/20 active:bg-brand-500/20 pointer-fine:size-9 pointer-fine:text-xl'
+        'hover:bg-brand-500/20 active:bg-brand-500/20 max-lg:pointer-fine:size-9 max-lg:pointer-fine:text-xl ' +
+        'lg:order-last lg:w-auto lg:gap-2 lg:px-4.5'
       }
     >
       <span aria-hidden="true">+</span>
+      <span aria-hidden="true" className="hidden text-[15px] whitespace-nowrap lg:inline xl:hidden">
+        {t('quickAddShort')}
+      </span>
+      <span aria-hidden="true" className="hidden text-[15px] whitespace-nowrap xl:inline">
+        {t('quickAdd')}
+      </span>
     </button>
   ) : null;
 
   return (
-    <div className={trailing ? 'flex items-end gap-2 pb-2' : 'flex items-end gap-3 pb-2 pointer-fine:gap-2'}>
+    /* As tall without the button as with it. The button is stood down while a
+       check-in is being moved, and the names are under this. */
+    <div className="flex min-h-14 items-end gap-3 pb-2 max-lg:pointer-fine:min-h-11 max-lg:pointer-fine:gap-2 lg:min-h-12 lg:pb-0">
       {quickAdd}
       <div className="min-w-0 flex-1">
         <TextField
@@ -108,14 +114,11 @@ export function SearchBar({
           onKeyDown={onKeyDown}
           onChange={(event) => onChange(event.target.value)}
           onClear={() => onChange('')}
-          /* With a control beside it the field is ~200px, and the clear
-             button's gutter is reserved even while the field is empty — which
-             cut the placeholder to "Search stu". Empty, there is no button and
-             no text to reflow, so the gutter waits for the first keystroke. */
-          className={trailing ? 'placeholder-shown:pr-3' : undefined}
+          // As tall as the button beside it, mouse or no mouse: on this screen
+          // the box is the first thing anybody reaches for.
+          className="lg:h-12 lg:rounded-xl"
         />
       </div>
-      {trailing}
     </div>
   );
 }

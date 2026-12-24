@@ -218,10 +218,36 @@ describe('buildRoster properties', () => {
     'shows only students who are here under the checked-in focus',
     arbitraryRosterInput,
     (input) => {
-      const view = buildRoster({ ...input, filters: { ...input.filters, focus: 'checkedIn' } });
+      // Without a query: a search stands every list down and reaches everybody.
+      const view = buildRoster({
+        ...input,
+        filters: { ...input.filters, query: '', focus: 'checkedIn' },
+      });
 
       expect(view.focus).toBe('checkedIn');
       for (const entry of view.entries) expect(entry.attendance).not.toBeNull();
+    },
+  );
+
+  /**
+   * The numbers on the tabs are numbers of rows, and the first is the other two
+   * added up, whatever the night looks like.
+   */
+  forAll(
+    'counts the Regulars list as who is to come and who is here',
+    arbitraryRosterInput,
+    (input) => {
+      const at = (focus: 'recent' | 'toCome') =>
+        buildRoster({
+          ...input,
+          filters: { ...input.filters, query: '', focus },
+        });
+      const view = at('recent');
+      if (view.base !== 'recent' || view.counts.toCome === null) return;
+
+      expect(view.entries).toHaveLength(view.counts.regulars);
+      expect(view.counts.regulars).toBe(view.counts.toCome + view.counts.present);
+      expect(at('toCome').entries).toHaveLength(view.counts.toCome);
     },
   );
 

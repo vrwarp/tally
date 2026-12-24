@@ -23,18 +23,12 @@ export function totalOf(counts: GenderCounts): number {
 }
 
 /**
- * Sums the rows the grade filter has selected — all of them when it selects
- * nothing — which is the slice the header's own count describes. A row with
- * no grade belongs to no selection, exactly as `buildRoster` filters it.
+ * Everybody the header is counting, whatever grade the list below it has been
+ * narrowed to: the header speaks for the gathering.
  */
-export function sumOf(
-  rows: readonly GradeBreakdown[],
-  tracksCheckOut: boolean,
-  grades: readonly Grade[] = [],
-): GenderCounts {
+export function sumOf(rows: readonly GradeBreakdown[], tracksCheckOut: boolean): GenderCounts {
   const sum: GenderCounts = { male: 0, female: 0, unset: 0 };
   for (const row of rows) {
-    if (grades.length > 0 && (row.grade === null || !grades.includes(row.grade))) continue;
     const counts = unitOf(row, tracksCheckOut);
     sum.male += counts.male;
     sum.female += counts.female;
@@ -73,6 +67,26 @@ export function writeBandOpen(open: boolean): void {
     else window.localStorage.removeItem(BAND_KEY);
   } catch {
     // A preference that does not stick is a preference, not an error.
+  }
+}
+
+/** Whether this church records gender, as of the last time this device looked. */
+const GENDER_KEY = 'tally.checkin.recordsGender';
+
+export function readRecordsGender(): boolean {
+  try {
+    return window.localStorage.getItem(GENDER_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+export function writeRecordsGender(records: boolean): void {
+  try {
+    if (records) window.localStorage.setItem(GENDER_KEY, 'yes');
+    else window.localStorage.removeItem(GENDER_KEY);
+  } catch {
+    // The line is a moment late next time, which is where it started.
   }
 }
 

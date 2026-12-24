@@ -1,6 +1,16 @@
 /**
  * Which event am I checking students into, and how many are here?
  *
+ * ## The name is the menu
+ *
+ * Who's on, the way back to the chooser and the picker of dates used to stand
+ * under the title as two rows of pills, on every phone, all night, between the
+ * counselor and the first name on the list. None of the three is part of
+ * working the queue. They are behind the gathering's name now, one tap away,
+ * in a sheet with room to say what each one does. What stays out is what has
+ * to be seen without being asked for: which night this is when it is not
+ * tonight, and that somebody is waiting to be added.
+ *
  * The date badge is the most important thing on this bar. Checking forty
  * students into last Friday is the worst failure this app has, and the event is
  * now chosen by hand rather than by the clock — so the screen has to keep
@@ -22,14 +32,15 @@
  * reason to open the same sheet — a gathering that has refused three check-ins
  * — and two sheets for one question would be two answers.
  */
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, EventIcon } from '@/components/ui';
+import { Badge, EventIcon, Modal } from '@/components/ui';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
 import { useChainRequests } from '@/features/events/useAccessRequests';
 import { useTeam } from '@/features/events/useTeam';
+import { cn } from '@/lib/cn';
 import { chainKey } from '@/lib/materialize';
 import {
   isCheckInOpen,
@@ -42,6 +53,16 @@ import type { GenderCounts } from '@/features/roster/predictiveRoster';
 import type { TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+const MENU_ROW =
+  'flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left text-base font-medium ' +
+  'text-ink-100 hover:bg-ink-800 active:bg-ink-800 pointer-fine:min-h-11 pointer-fine:text-sm';
+
+const CHEVRON = (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-4 shrink-0 text-ink-500">
+    <path d="m8 5 5 5-5 5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 export interface EventHeaderProps {
   event: TallyEvent;
@@ -61,7 +82,7 @@ export interface EventHeaderProps {
   /**
    * Which gathering the "Who's on" sheet is open for — `null` when it is shut.
    *
-   * Usually this event, opened from the chip; a locked gathering when it was
+   * Usually this event, opened from the menu; a locked gathering when it was
    * chosen from the select's "Not yours" group. Owned by the page, see above.
    */
   accessSheet: TallyEvent | null;
@@ -71,6 +92,8 @@ export interface EventHeaderProps {
    * the one line under the count. See `Breakdown`.
    */
   genderSum?: GenderCounts;
+  /** Keep room for that line while there is nobody to count. */
+  holdsGenderLine?: boolean;
   /** Whether the by-grade breakdown is showing, for `aria-expanded`. */
   breakdownOpen?: boolean;
   /**
@@ -78,6 +101,11 @@ export interface EventHeaderProps {
    * and the line under it both call it; without it the count is plain text.
    */
   onShowBreakdown?: () => void;
+  /**
+   * Room for a warning on a wide screen, between the name and the count, where
+   * it takes no height from anything. See `BarNotice`.
+   */
+  noticeSlot?: (element: HTMLElement | null) => void;
 }
 
 /**
@@ -107,8 +135,10 @@ export const EventHeader = memo(function EventHeader({
   accessSheet,
   onAccessSheetChange,
   genderSum,
+  holdsGenderLine = false,
   breakdownOpen = false,
   onShowBreakdown,
+  noticeSlot,
 }: EventHeaderProps) {
   const tBreakdown = useTranslations('Breakdown');
   const time = useTimeFormats();
@@ -117,6 +147,7 @@ export const EventHeader = memo(function EventHeader({
   const { access, canWork } = useData();
   const { show } = useToast();
   const open = isCheckInOpen(event, now);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const list = access.get(chainKey(event));
   const restricted = list?.restricted === true;
@@ -178,6 +209,19 @@ export const EventHeader = memo(function EventHeader({
 
   const isToday = startOfDay(event.startAt).getTime() === startOfDay(now).getTime();
 
+  /*
+   * Whether this night has a line saying it is not tonight, or that its window
+   * is shut, settled when the night is opened. Check-in opens and closes by the
+   * clock while people are working the list under it, and a line that came or
+   * went then would move every name. One that is no longer true keeps its room;
+   * one that becomes true is said on the line that is already there.
+   */
+  const lines = { id: event.id, day: !isToday, closed: !open };
+  const [atFirst, setAtFirst] = useState(lines);
+  if (atFirst.id !== event.id) setAtFirst(lines);
+  const holds = atFirst.id === event.id ? atFirst : lines;
+  const closedSince = !holds.closed && !open;
+
   // The picker only offers the last month plus everything upcoming, so an event
   // reached by a deep link may not be in the list — its own option must exist or
   // the select would render someone else's event as selected.
@@ -193,13 +237,20 @@ export const EventHeader = memo(function EventHeader({
   const own = options.filter((candidate) => candidate.id === event.id || canWork(candidate));
   const locked = options.filter((candidate) => candidate.id !== event.id && !canWork(candidate));
 
+  /*
+   * How many are here, and on a gathering that hands children back, how many of
+   * those are still in the room.
+   *
+   * It used to read "11/391" on an ordinary night, over everybody the church
+   * has a record of. Nobody is expecting 391 children, so the second number
+   * said the night was going badly whatever the first one was. Who is still to
+   * come has a tab of its own.
+   */
   const count = (
     <>
-      <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400">
+      <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400 lg:text-4xl">
         {tracksCheckOut ? inRoom : present}
-        <span className="text-base text-ink-500">
-          /{tracksCheckOut ? present : eligible}
-        </span>
+        {tracksCheckOut ? <span className="text-base text-ink-500 lg:text-xl">/{present}</span> : null}
       </span>
       {/* Both numbers, always: the room count is what the volunteer is
           working from, and the head count is what the evening will be
@@ -209,7 +260,7 @@ export const EventHeader = memo(function EventHeader({
           ? t('spokenInRoom', { inRoom, present, eligible })
           : t('spokenPresent', { present, eligible })}
       </span>
-      <span className="mt-1 block text-[11px] uppercase tracking-wide text-ink-500">
+      <span className="mt-1 block text-[11px] text-ink-400 lg:text-sm">
         {tracksCheckOut ? t('unitInRoom') : t('unitPresent')}
       </span>
     </>
@@ -220,27 +271,88 @@ export const EventHeader = memo(function EventHeader({
       {/* The gutter is the page's, not this component's — see `BAND` in
           `CheckInPage`. Every band on the screen shares one left edge, and it
           is the same edge Insights, Events and Students start at. */}
-      <div className="flex items-start gap-3">
-        {/* Small, and only here: the header scrolls away, so the icon's job is
-            to make "am I in the right gathering?" answerable at a glance rather
-            than to decorate a screen a counselor is about to work down. */}
-        <EventIcon name={event.icon} size="sm" className="mt-0.5" />
+      <div className="flex items-center gap-3">
+        {/*
+          The whole of it is the button, icon and date line included: a name can
+          be one short word, and a target that shrinks to fit one is a target a
+          thumb misses.
+        */}
+        <h1 className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            aria-description={asking ? t('askWaiting') : undefined}
+            className="-m-1.5 flex max-w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-ink-900 active:bg-ink-900"
+          >
+            {/* Small, and only here: the header scrolls away, so the icon's job
+                is to make "am I in the right gathering?" answerable at a glance
+                rather than to decorate a screen a counselor is about to work
+                down. */}
+            <EventIcon name={event.icon} size="sm" />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-lg font-bold leading-tight text-ink-50 lg:text-2xl">
+                  {event.title}
+                </span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className="size-4 shrink-0 text-brand-300"
+                >
+                  <path
+                    d="m5 8 5 5 5-5"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {/*
+                  Somebody is asking to be added, and this is the whole of how
+                  the roster says so: eight pixels, after the name, no word and
+                  no target of its own. It cannot push a roster row under a
+                  descending thumb, which is what ruled out every louder version
+                  of this. The menu behind the name carries it on to Who's on,
+                  which is where the ask actually lives.
+                */}
+                {asking ? (
+                  <span
+                    aria-hidden
+                    data-testid="ask-waiting"
+                    className="inline-block size-2 shrink-0 rounded-full bg-warn-400"
+                  />
+                ) : null}
+              </span>
+              <span
+                className={cn(
+                  'mt-0.5 block truncate text-xs font-normal lg:mt-1 lg:text-sm',
+                  isToday && !closedSince ? 'text-ink-400' : 'text-warn-300',
+                )}
+              >
+                {closedSince
+                  ? t('windowClosed')
+                  : event.location
+                  ? t('whenWithLocation', {
+                      when: time.eventDay(event.startAt, now),
+                      window: time.eventWindow(event),
+                      location: event.location,
+                    })
+                  : t('when', {
+                      when: time.eventDay(event.startAt, now),
+                      window: time.eventWindow(event),
+                    })}
+              </span>
+            </span>
+          </button>
+        </h1>
 
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold leading-tight text-ink-50">{event.title}</h1>
-          <p className="mt-0.5 truncate text-xs text-ink-400">
-            {event.location
-              ? t('whenWithLocation', {
-                  when: time.eventDay(event.startAt, now),
-                  window: time.eventWindow(event),
-                  location: event.location,
-                })
-              : t('when', {
-                  when: time.eventDay(event.startAt, now),
-                  window: time.eventWindow(event),
-                })}
-          </p>
-        </div>
+        <div
+          ref={noticeSlot}
+          className="relative mr-2 hidden min-w-0 flex-1 self-stretch lg:block lg:max-w-md lg:empty:hidden"
+        />
 
         {/* The count opens the breakdown by grade. A button only when there
             is one to open, so a caller that passes nothing keeps plain text. */}
@@ -261,157 +373,132 @@ export const EventHeader = memo(function EventHeader({
       </div>
 
       {genderSum && onShowBreakdown ? (
-        <GenderSummary sum={genderSum} expanded={breakdownOpen} onPress={onShowBreakdown} />
+        <GenderSummary
+          sum={genderSum}
+          expanded={breakdownOpen}
+          onPress={onShowBreakdown}
+          holdsLine={holdsGenderLine}
+        />
       ) : null}
 
       {/*
-        A status, then the two ways to a different gathering, grouped as such.
+        Only when it is a warning.
 
-        The row used to run three vocabularies — a small grey capsule, a bare
-        blue word with no boundary, and a large ringed select — with the two
-        controls that do the same job looking least alike, and the one with no
-        visible boundary being the one that navigates. The status now sits apart
-        at the leading edge and the pair sits together, so proximity says what
-        the styling says.
-
-        **One row, always.** The select is the widest control here and the one
-        most likely to be reached for on the wrong night, so it is the one that
-        flexes: everything beside it holds its size and the select takes what is
-        left, truncating rather than wrapping. Letting it wrap put the whole
-        control on a line of its own and pushed the roster down a step on every
-        phone — and a second line of chips reads as a second group of things,
-        which these are not.
+        The line above already says which day this is, and "Today" twice says
+        nothing new. What is not redundant is the warn-toned version: "Fri 7" up
+        there is a date, and checking forty students into last Friday is the
+        worst failure this app has, so that one gets a line of its own that no
+        tap is needed to see.
       */}
-      {/*
-        * It wraps, and the select is what moves.
-        *
-        * Holding one row unconditionally is what produced a gathering select
-        * 59px wide rendering as "S." on a 390px phone — a control with no
-        * label, in the top-right corner, on the screen a counselor reaches for
-        * when they have landed on the wrong night. A second line is a cost
-        * paid once at a width; a select nobody can read is paid every time.
-        */}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {/*
-          Only when it is a warning.
+      {holds.day || holds.closed ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          {holds.day ? (
+            <Badge tone="warn" title={t('notTodayTitle')} className={cn(isToday && 'invisible')}>
+              {event.startAt < now ? t('pastGathering') : t('notToday')}
+            </Badge>
+          ) : null}
+          {holds.closed ? (
+            <p className={cn('text-xs text-warn-300', open && 'invisible')}>{t('windowClosed')}</p>
+          ) : null}
+        </div>
+      ) : null}
 
-          The line directly above already says which day this is —
-          `formatEventDay` renders "Today" in exactly the spot a reader looks
-          first — so a neutral "Today" capsule beside it was the same word
-          twice, spending the row's scarcest resource to say nothing new. What
-          is *not* redundant is the warn-toned version: "Fri 7" up there is a
-          date, and checking forty students into last Friday is the worst
-          failure this app has, so that one keeps its capsule and its colour.
-        */}
-        {!isToday ? (
-          <Badge tone="warn" title={t('notTodayTitle')}>
-            {event.startAt < now ? t('pastGathering') : t('notToday')}
-          </Badge>
-        ) : null}
-
-        {/*
-          The only route a counselor has to who is on this gathering.
-
-          They never reach the Events tab — it is core-team only — so without
-          this chip the volunteer standing next to them at the door could not be
-          added by the one person who is allowed to add them. It names the sheet
-          it opens — a noun, no verb: the volunteer quick-adds visitors most
-          weeks and read "Add" beside a roster as "add a child" — and carries
-          the count, because most of the time it is information; the sheet
-          behind it is where the verbs are. Nothing else is ever added to it:
-          everything beside the select holds its size.
-
-          Brand-coloured like the Change pill beside it, because it opens
-          something too. The full sentence lives in the label, where a screen
-          reader gets it and the layout does not pay for it.
-        */}
-        <button
-          type="button"
-          onClick={() => onAccessSheetChange(event)}
-          aria-label={[
-            restricted ? t('whoCount', { count: onGathering }) : t('whoEveryone'),
-            asking ? t('askWaiting') : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-ink-900 px-3 text-xs font-semibold text-brand-300 ring-1 ring-ink-700 hover:bg-ink-800 active:bg-ink-800 pointer-fine:min-h-9"
+      {menuOpen ? (
+        <Modal
+          open
+          onClose={() => setMenuOpen(false)}
+          title={event.title}
+          size="sm"
+          autoFocusField={false}
         >
-          {restricted ? t('whosOnCount', { count: onGathering }) : t('whosOnEveryone')}
-          {/*
-            * Somebody is asking to be added, and this is the whole of how the
-            * roster says so: eight pixels, after the text, no word and no
-            * target of its own.
-            *
-            * It costs the chip no width — the select beside it keeps its
-            * measure — and it cannot push a roster row under a descending
-            * thumb, which is what ruled out every louder version of this. The
-            * sentence is in the label, where a screen reader gets it; the sheet
-            * behind the chip is where the ask actually lives.
+          <div className="flex flex-col gap-5 pb-safe">
+            {/*
+              A phone shows the picker as its own full-screen list, so all this
+              needs to be is wide enough to read.
             */}
-          {asking ? (
-            <span
-              aria-hidden
-              data-testid="ask-waiting"
-              className="inline-block size-2 shrink-0 rounded-full bg-warn-400"
-            />
-          ) : null}
-        </button>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-ink-300">{t('switchEvent')}</span>
+              <select
+                value={event.id}
+                onChange={(changed) => {
+                  setMenuOpen(false);
+                  // A demoted option fires the sheet and nothing else; the value
+                  // stays the night being worked. See the note at the top.
+                  const chosen = locked.find((candidate) => candidate.id === changed.target.value);
+                  if (chosen) {
+                    onAccessSheetChange(chosen);
+                    return;
+                  }
+                  navigate(`/event/${changed.target.value}`);
+                }}
+                className="min-h-12 w-full truncate rounded-xl bg-ink-950 px-3 text-base text-ink-100 ring-1 ring-ink-700 focus:outline-none focus:ring-2 focus:ring-brand-400 pointer-fine:min-h-10 pointer-fine:text-sm"
+              >
+                {own.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {time.shortDate(candidate.startAt)} · {candidate.title}
+                  </option>
+                ))}
+                {locked.length > 0 ? (
+                  <optgroup label={t('notYoursGroup')}>
+                    {locked.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        🔒 {time.shortDate(candidate.startAt)} · {candidate.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </select>
+            </label>
 
-        {/* The way back to the chooser. It is a link rather than a "back to
-            now" jump because there is no longer a "now" the app has picked —
-            somebody who is on the wrong night wants the question again, not a
-            second guess at the answer. */}
-        {/* `ml-1` on top of the row's gap: this is the only control in the
-            strip that *leaves* the roster, and at six pixels from the chip
-            that opens a sheet a thumb reaching for one lost its place in the
-            queue with the other. */}
-        <Link
-          to="/"
-          className="ml-1 flex min-h-11 shrink-0 items-center rounded-full bg-ink-900 px-3 text-xs font-semibold text-brand-300 ring-1 ring-ink-700 hover:bg-ink-800 active:bg-ink-800 pointer-fine:min-h-9"
-        >
-          {t('change')}
-        </Link>
+            <div className="-mx-5 flex flex-col border-y border-ink-800">
+              {/*
+                The only route a counselor has to who is on this gathering.
 
-        <select
-          aria-label={t('switchEvent')}
-          value={event.id}
-          onChange={(changed) => {
-            // A demoted option fires the sheet and nothing else; the value
-            // stays the night being worked. See the note at the top.
-            const chosen = locked.find((candidate) => candidate.id === changed.target.value);
-            if (chosen) {
-              onAccessSheetChange(chosen);
-              return;
-            }
-            navigate(`/event/${changed.target.value}`);
-          }}
-          /* It flexes because on a phone it is the widest control here and the
-             one most likely to be reached for on the wrong night. On a laptop
-             band the same rule made it a 900px pill: past the width of the
-             longest option there is nothing left to reveal, so it stops. */
-          className="min-h-11 min-w-0 flex-1 basis-40 truncate rounded-full bg-ink-900 px-3 text-xs text-ink-200 ring-1 ring-ink-700 focus:outline-none focus:ring-2 focus:ring-brand-400 pointer-fine:min-h-9 lg:max-w-sm"
-        >
-          {own.map((candidate) => (
-            <option key={candidate.id} value={candidate.id}>
-              {time.shortDate(candidate.startAt)} · {candidate.title}
-            </option>
-          ))}
-          {locked.length > 0 ? (
-            <optgroup label={t('notYoursGroup')}>
-              {locked.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  🔒 {time.shortDate(candidate.startAt)} · {candidate.title}
-                </option>
-              ))}
-            </optgroup>
-          ) : null}
-        </select>
-      </div>
+                They never reach the Events tab — it is core-team only — so
+                without this the volunteer standing next to them at the door
+                could not be added by the one person who is allowed to add them.
+                It names the sheet it opens, a noun and no verb: the volunteer
+                quick-adds visitors most weeks and read "Add" beside a roster as
+                "add a child". The count is there because most of the time it is
+                information.
+              */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAccessSheetChange(event);
+                }}
+                aria-label={[
+                  restricted ? t('whoCount', { count: onGathering }) : t('whoEveryone'),
+                  asking ? t('askWaiting') : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                className={MENU_ROW}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {restricted ? t('whosOnCount', { count: onGathering }) : t('whosOnEveryone')}
+                  {asking ? (
+                    <span
+                      aria-hidden
+                      className="inline-block size-2 shrink-0 rounded-full bg-warn-400"
+                    />
+                  ) : null}
+                </span>
+                {CHEVRON}
+              </button>
 
-      {!open ? (
-        <p className="mt-2 text-[11px] text-warn-400">
-          {t('windowClosed')}
-        </p>
+              {/* The way back to the chooser. It is a link rather than a "back
+                  to now" jump because there is no longer a "now" the app has
+                  picked — somebody who is on the wrong night wants the question
+                  again, not a second guess at the answer. */}
+              <Link to="/" className={cn(MENU_ROW, 'border-t border-ink-800')}>
+                {t('change')}
+                {CHEVRON}
+              </Link>
+            </div>
+          </div>
+        </Modal>
       ) : null}
 
       <AccessSheet

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import { LanguageChoice } from '@/components/LanguageChoice';
@@ -8,6 +8,7 @@ import { useHeightVar } from '@/hooks/useHeightVar';
 import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
 import { cn } from '@/lib/cn';
 import { pageFrameWidth } from '@/components/pageFrameWidth';
+import { AppBarContext } from '@/components/appBar';
 import { Button, ErrorBanner } from '@/components/ui';
 
 /**
@@ -137,6 +138,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const tCommon = useTranslations('Common');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [errorHeld, setErrorHeld] = useState(false);
+  const appBar = useMemo(() => ({ slot: barSlot, holdError: setErrorHeld }), [barSlot]);
 
   /*
    * Every screen scrolls the document, so every screen shares one scroller —
@@ -172,6 +176,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // phone and vanishes at `lg`. Check-in's search box sticks below whatever
   // this comes out to.
   const header = useHeightVar<HTMLElement>('--app-header-h');
+  const tabBar = useHeightVar<HTMLElement>('--app-nav-h');
 
   const items = NAV.filter(
     (item) => !item.core || (item.viewers ? canSee('core') : can('core')),
@@ -282,7 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
    * The chip, and the popover it opens on a pointer.
    *
    * `anchored` is the rail's copy, which opens upward and takes the rail's
-   * width; the bar's copy opens downward at its own. Only one of the two is on
+   * width where the rail has one; the bar's copy opens downward at its own. Only one of the two is on
    * screen above `lg` — the rail when there is one, the bar when there is not —
    * so only that one draws a popover, and below `lg` neither does: the sheet
    * at the foot of the shell is the phone's surface.
@@ -296,9 +301,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-haspopup="menu"
         // 44px on touch. It is the first of the two taps on the only route to
         // the kiosk screen, and it is in the corner a thumb reaches worst.
-        className="flex min-h-11 items-center gap-2 rounded-full bg-ink-900 py-1 pl-3 pr-1 text-xs text-ink-300 ring-1 ring-ink-800 pointer-fine:min-h-8 lg:w-full lg:justify-start lg:rounded-xl lg:py-2"
+        className="flex min-h-11 items-center gap-2 rounded-full bg-ink-900 py-1 pl-3 pr-1 text-xs text-ink-300 ring-1 ring-ink-800 pointer-fine:min-h-8 lg:min-h-12 lg:w-full lg:justify-center lg:rounded-xl lg:p-2 xl:justify-start xl:pr-1 xl:pl-3"
       >
-        <span className="max-w-32 truncate lg:order-2 lg:max-w-none lg:flex-1 lg:text-left">
+        <span className="max-w-32 truncate group-has-data-notice/bar:hidden lg:max-xl:sr-only xl:order-2 xl:max-w-none xl:flex-1 xl:text-left">
           {displayName}
         </span>
         {readOnly ? (
@@ -309,7 +314,7 @@ export function AppShell({ children }: { children: ReactNode }) {
            * because an icon on its own explains nothing, and neutral rather
            * than brand, which on this screen means "you can press this".
            */
-          <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-ink-800 px-2 text-[11px] font-semibold uppercase tracking-wide text-ink-100 ring-1 ring-ink-600 lg:order-1">
+          <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-ink-800 px-2 text-[11px] font-semibold uppercase tracking-wide text-ink-100 ring-1 ring-ink-600 lg:max-xl:h-auto lg:max-xl:flex-col lg:max-xl:bg-transparent lg:max-xl:px-0 lg:max-xl:text-center lg:max-xl:text-[10px] lg:max-xl:leading-tight lg:max-xl:tracking-normal lg:max-xl:ring-0 xl:order-1">
             <svg
               aria-hidden="true"
               viewBox="0 0 16 16"
@@ -326,7 +331,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {t('Account.viewOnlyBadge')}
           </span>
         ) : (
-          <span className="flex size-6 items-center justify-center rounded-full bg-brand-500/20 text-brand-300 lg:order-1">
+          <span className="flex size-6 items-center justify-center rounded-full bg-brand-500/20 text-brand-300 lg:max-xl:size-8 lg:max-xl:text-sm xl:order-1">
             {initial}
           </span>
         )}
@@ -338,7 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             role="menu"
             className={cn(
               'absolute right-0 z-20 mt-2 w-52 overflow-hidden rounded-xl bg-ink-900 py-1 text-sm shadow-xl ring-1 ring-ink-700',
-              anchored && 'lg:bottom-full lg:right-auto lg:left-0 lg:mb-2 lg:mt-0 lg:w-full',
+              anchored && 'lg:bottom-full lg:right-auto lg:left-0 lg:mb-2 lg:mt-0 xl:w-full',
             )}
           >
             {accountItems}
@@ -346,6 +351,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
     </div>
+  );
+
+  /*
+   * The bar's own height is the account button's, whatever is in the slot: what
+   * goes in there is laid over it and not in it. See `appBar`.
+   */
+  const barContents = (
+    <>
+      <Wordmark />
+      <div ref={setBarSlot} className="relative min-w-0 flex-1 self-stretch empty:hidden" />
+      {accountButton(false)}
+    </>
   );
 
   /*
@@ -382,8 +399,8 @@ export function AppShell({ children }: { children: ReactNode }) {
        * there so a sixth on a short laptop scrolls rather than disappears.
        */}
       {showNav ? (
-        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-56 lg:shrink-0 lg:flex-col lg:gap-1 lg:self-start lg:border-r lg:border-ink-800 lg:px-3 lg:py-4 lg:pt-[max(1rem,var(--spacing-safe-top))] pt-window-controls">
-          <span className="px-2 pb-4 text-sm font-bold uppercase tracking-widest text-brand-400">
+        <aside className="hidden lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-dvh lg:w-22 lg:shrink-0 lg:flex-col lg:gap-1 lg:self-start lg:border-r lg:border-ink-800 lg:px-2 lg:py-4 xl:w-56 xl:px-3 lg:pt-[max(1rem,var(--spacing-safe-top))] pt-window-controls">
+          <span className="px-2 pb-4 text-center text-xs font-bold uppercase tracking-widest text-brand-400 xl:text-left xl:text-sm">
             Tally
           </span>
           <nav className="flex min-h-0 flex-col gap-1 overflow-y-auto">
@@ -394,7 +411,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 end={item.to === '/'}
                 className={({ isActive }) =>
                   cn(
-                    'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium',
+                    // Icon over word on a sideways tablet, so the rail costs it a
+                    // finger's width and not a quarter of the screen.
+                    'relative flex min-h-15 flex-col items-center justify-center gap-1.5 rounded-xl px-1 text-center text-[11px] leading-tight font-medium',
+                    'xl:min-h-11 xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-left xl:text-sm',
                     isActive
                       ? 'bg-brand-500/15 text-brand-300'
                       : 'text-ink-400 hover:bg-ink-900 hover:text-ink-200',
@@ -406,7 +426,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </span>
                 {t(`Nav.${item.labelKey}`)}
                 <NavCountWords count={countFor(item)} />
-                <NavCount count={countFor(item)} className="ml-auto" />
+                <NavCount count={countFor(item)} className="absolute top-1.5 right-2.5 xl:static xl:ml-auto" />
               </NavLink>
             ))}
           </nav>
@@ -428,19 +448,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           ref={header}
           className={cn(
-            'sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
+            'group/bar sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
             showNav ? 'flex items-center justify-between gap-3 lg:hidden' : 'px-0',
           )}
         >
           {showNav ? (
-            <>
-              <Wordmark />
-              {accountButton(false)}
-            </>
+            barContents
           ) : (
             <div className={cn(BAR, 'flex items-center justify-between gap-3')}>
-              <Wordmark />
-              {accountButton(false)}
+              {barContents}
             </div>
           )}
         </header>
@@ -458,7 +474,7 @@ export function AppShell({ children }: { children: ReactNode }) {
          * The banner takes itself down when the offending stream delivers again
          * — see `DataProvider` — so this is a permanent fault or nothing.
          */}
-        {error ? (
+        {error && !errorHeld ? (
           <div className="px-4 pt-3">
             <ErrorBanner
               message={error}
@@ -474,11 +490,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* The 96px is the tab bar's, and only the tab bar's. A role with one
             destination gets no bar and was still paying for it — a fifth of a
             phone screen of nothing, on the shortest screens in the app. */}
-        <main className={cn('flex-1', showNav ? 'pb-24 lg:pb-8' : 'pb-8')}>{children}</main>
+        <main className={cn('flex-1', showNav ? 'pb-24 lg:pb-8' : 'pb-8')}>
+          <AppBarContext value={appBar}>{children}</AppBarContext>
+        </main>
 
         {/* Phone: bottom tabs, within thumb reach. */}
         {showNav ? (
-          <nav className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden">
+          <nav
+            ref={tabBar}
+            className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden"
+          >
             <ul className="mx-auto flex max-w-lg">
               {items.map((item) => (
                 <li key={item.to} className="flex-1">
@@ -539,7 +560,10 @@ export function AppShell({ children }: { children: ReactNode }) {
  *  account chip — the way back to check-in when the shell draws no navigation. */
 function Wordmark() {
   return (
-    <NavLink to="/" className="text-sm font-bold uppercase tracking-widest text-brand-400">
+    <NavLink
+      to="/"
+      className="text-sm font-bold uppercase tracking-widest text-brand-400 group-has-data-notice/bar:hidden"
+    >
       Tally
     </NavLink>
   );

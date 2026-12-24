@@ -13,15 +13,21 @@
  * they are looking through. Both offsets are measured at runtime and published
  * as custom properties; see `useHeightVar`.
  *
- * One column on a phone, two on a laptop. A 704px line holding one name, with
- * ~450px of empty row between the name and the check mark, put 8 or 9 students
- * on a 1440×900 screen out of a roster of 49 — a leader back-filling a register
- * scrolled for every one of them. The second column is worth 16 to 18 names
- * above the fold and costs nothing that matters: a check-in still only
- * recolours the cell it is standing in.
+ * Lines on a phone, tiles on anything wider: see `StudentTile` for why a line
+ * is the wrong shape across a monitor or a tablet on a table. A youth group of
+ * twenty-seven fits a laptop without scrolling, and a check-in still only
+ * recolours the tile it is standing in.
  */
-import { memo, useCallback, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
-import { StudentRow, type StudentRowMode } from '@/features/checkin/StudentRow';
+import {
+  memo,
+  useCallback,
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
+import type { StudentRowMode } from '@/features/checkin/rowState';
+import { StudentRow } from '@/features/checkin/StudentRow';
+import { StudentTile } from '@/features/checkin/StudentTile';
 import { cn } from '@/lib/cn';
 import type { RestoreState } from '@/lib/profileBack';
 import type { RosterEntry } from '@/types';
@@ -29,7 +35,25 @@ import { useTranslations } from 'use-intl';
 
 export interface RosterListProps {
   title: string;
+  /**
+   * Whether to print the title and its count. Off when a lit tab above already
+   * says both: the same list under two names, with two numbers beside them that
+   * did not always agree, is what this heading used to add to the screen.
+   *
+   * Always on for a list no tab names (a search, the wider lists) and for one
+   * narrowed to a grade, because the heading is what stays on screen while the
+   * tabs scroll away, and a short list has to go on saying that it is short.
+   */
+  showTitle?: boolean;
   entries: readonly RosterEntry[];
+  /** Tiles instead of lines. The caller asks once for the whole screen. */
+  wide?: boolean;
+  /**
+   * Whether A–Z runs down the columns of tiles, which is how the eye reads a
+   * list of names. Off for a list that grows at the end while it is on screen:
+   * filled downwards, one more name would re-deal every column.
+   */
+  downward?: boolean;
   /**
    * The number beside the title, when it is not simply how many rows there
    * are — the "not here yet" list counts who is still missing, not the
@@ -42,7 +66,7 @@ export interface RosterListProps {
   emptyLabel?: string;
   tone?: 'default' | 'present';
   onPress: (entry: RosterEntry) => void;
-  /** The check mark on a checked-in row, and `Undo` in its action strip. */
+  /** The check mark on a checked-in row, and `Undo` on its card. */
   onUndo?: (entry: RosterEntry) => void;
   /** `Wrong person` — hands this check-in to the picker. */
   onSwap?: (entry: RosterEntry) => void;
@@ -56,10 +80,11 @@ export interface RosterListProps {
   /** In `swap` mode, the student whose check-in is being moved. */
   swapSourceId?: string | null;
   /**
-   * The one row whose action strip is open, if any. One at a time screen-wide:
-   * a column of open strips would push the queue off the bottom of the phone.
+   * The one name whose card is open, if any.
    */
   expandedId?: string | null;
+  /** Puts an open tile's card away. Only needed where `wide` is. */
+  onClose?: () => void;
   /** Whether rows may offer `Profile`. Core team only — see `StudentRow`. */
   canOpenProfile?: boolean;
   /** Handed to each row's `Profile` link. See `StudentRow`. */
@@ -86,10 +111,28 @@ export interface RosterListProps {
 }
 
 const NO_NOTES: ReadonlyMap<string, string> = new Map();
+const noop = () => undefined;
 
 /** The rows a keyboard can actually reach, in the order the list prints them. */
 function focusableRows(list: HTMLUListElement): HTMLButtonElement[] {
   return Array.from(list.querySelectorAll<HTMLButtonElement>('[data-roster-row]:not(:disabled)'));
+}
+
+/** The tile beside this one, in the next column that has one on this line. */
+function beside(
+  rows: readonly HTMLButtonElement[],
+  from: HTMLButtonElement,
+  direction: 1 | -1,
+): HTMLButtonElement | undefined {
+  const here = from.getBoundingClientRect();
+  let best: { row: HTMLButtonElement; distance: number } | undefined;
+  for (const row of rows) {
+    const box = row.getBoundingClientRect();
+    const distance = (box.left - here.left) * direction;
+    if (Math.abs(box.top - here.top) > 2 || distance <= 2) continue;
+    if (!best || distance < best.distance) best = { row, distance };
+  }
+  return best?.row;
 }
 
 /*
@@ -103,7 +146,10 @@ function focusableRows(list: HTMLUListElement): HTMLButtonElement[] {
  */
 export const RosterList = memo(function RosterList({
   title,
+  showTitle = true,
   entries,
+  wide = false,
+  downward = true,
   count,
   description,
   emptyLabel,
@@ -117,6 +163,7 @@ export const RosterList = memo(function RosterList({
   mode = 'checkin',
   swapSourceId = null,
   expandedId = null,
+  onClose = noop,
   canOpenProfile = false,
   profileRestore,
   readOnly = false,
@@ -133,10 +180,11 @@ export const RosterList = memo(function RosterList({
    * Nothing here is reachable without a keyboard, which is why it is not gated
    * on a breakpoint: a thumb has no arrow keys, and a laptop had no route from
    * a typed name to a check-in that did not go through the mouse and back. Up
-   * and down step through the list in the order it is printed — which, in the
-   * two-column layout, is A–Z down the first column and then A–Z down the
-   * second, the same order the eye reads. Enter is the browser's, because a row
-   * is a real button. Escape hands the keyboard back to the search box.
+   * and down step through the list in the order it is printed — which, on a
+   * wall of tiles, is A–Z down the first column and then down the next, the same
+   * order the eye reads. Left and right cross to the tile beside. Enter is the
+   * browser's, because a row is a real button. Escape hands the keyboard back to
+   * the search box.
    *
    * Rows the screen has disabled — the check-in being moved, somebody already
    * here while the picker is open — are skipped rather than focused and
@@ -145,13 +193,21 @@ export const RosterList = memo(function RosterList({
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLUListElement>) => {
       const { key } = event;
-      if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End' && key !== 'Escape') {
+      const across = wide && (key === 'ArrowLeft' || key === 'ArrowRight');
+      if (
+        !across &&
+        key !== 'ArrowDown' &&
+        key !== 'ArrowUp' &&
+        key !== 'Home' &&
+        key !== 'End' &&
+        key !== 'Escape'
+      ) {
         return;
       }
 
       const rows = focusableRows(event.currentTarget);
       const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-      // Focus is on the check mark, or inside an open actions strip. Those are
+      // Focus is on the check mark, or somewhere else in the list. Those are
       // Tab's business, and stealing their arrow keys would be a surprise.
       if (at === -1) return;
 
@@ -162,6 +218,14 @@ export const RosterList = memo(function RosterList({
         // list, Escape means "back to the box" — leaving is the next press.
         event.stopPropagation();
         onLeave();
+        return;
+      }
+
+      if (across) {
+        const neighbour = beside(rows, rows[at]!, key === 'ArrowRight' ? 1 : -1);
+        if (!neighbour) return;
+        event.preventDefault();
+        neighbour.focus();
         return;
       }
 
@@ -178,17 +242,19 @@ export const RosterList = memo(function RosterList({
       event.preventDefault();
       rows[next]?.focus();
     },
-    [onLeave],
+    [onLeave, wide],
   );
 
+  const Item = wide ? StudentTile : StudentRow;
+
   return (
-    <section className="pb-3" aria-label={t('listAria', { title, count: count ?? entries.length })}>
-      {/* `px-3` matches a row's own inner padding, not the page's gutter — that
-          is the page's job now — so the heading's words sit over the names
-          below them rather than 12px to their left. */}
+    <section className="pb-4" aria-label={t('listAria', { title, count: count ?? entries.length })}>
+      {/* Without a title there is only the hint, and it is a sentence about the
+          rows below rather than something to carry down the page. */}
+      {showTitle ? (
       <h2
         style={{ top: 'calc(var(--app-header-h, 0px) + var(--checkin-search-h, 0px))' }}
-        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 px-3 py-2 text-xs font-bold uppercase tracking-wider backdrop-blur"
+        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 pt-3 pb-2 text-xs font-bold uppercase tracking-wider backdrop-blur lg:pb-3"
       >
         {/* The title and its count never give way — the hint beside them does.
             Left to share the line, a two-digit count was enough to break
@@ -215,42 +281,70 @@ export const RosterList = memo(function RosterList({
           </span>
         ) : null}
       </h2>
+      ) : (
+        <>
+          <h2 className="sr-only">{title}</h2>
+          {description ? (
+            <p
+              className={cn(
+                'text-ink-400 first-letter:uppercase',
+                wide ? 'pt-4 pb-3 text-sm' : 'pt-2.5 pb-1.5 text-xs',
+              )}
+            >
+              {description}
+            </p>
+          ) : null}
+        </>
+      )}
 
       {entries.length === 0 ? (
-        <p className="px-3 py-3 text-sm text-ink-500">{emptyLabel ?? t('emptyAll')}</p>
+        <p className="py-6 text-sm text-ink-400">{emptyLabel ?? t('emptyAll')}</p>
       ) : (
-        /* The hairline is for the first row's ring, which is painted outside its
-           card and therefore in the last pixel of the heading above it — and the
-           heading is a near-opaque sticky band, so it covered it. Every row but
-           the first drew a whole outline and the one at the top of the list drew
-           three sides of one. */
         /*
-          Two columns at `lg`, filled downwards.
+          Out to the edges of the page, past the gutter everything above it
+          keeps, so a row that turns green turns green from one side of a phone
+          to the other. The rows put the gutter back for their own words.
+        */
+        /*
+          The tiles are dealt downwards.
 
           `grid-auto-flow: column` against an explicit row count, rather than
-          CSS multi-column: A–Z has to read top-to-bottom within a column, and a
-          quick-added visitor arriving mid-list has to reflow predictably rather
-          than re-balancing two boxes of text. The row count is the only part a
-          stylesheet cannot know, so it comes in as a custom property.
-
-          `lg:items-start` keeps a row that opens its actions strip from
-          stretching the card beside it — the taller track is the whole cost of
-          the second column, and it should be paid by one cell, not two.
+          CSS multi-column: A–Z has to read top-to-bottom within a column, and
+          the split has to be the same one every time. How many rows that takes
+          depends on how many columns there are, which only the stylesheet knows,
+          so it is given the answer for each.
         */
         <ul
           ref={listRef}
           onKeyDown={onKeyDown}
-          style={{ '--roster-rows': String(Math.ceil(entries.length / 2)) } as CSSProperties}
+          style={
+            wide && downward
+              ? ({
+                  '--rows-of-3': String(Math.ceil(entries.length / 3)),
+                  '--rows-of-4': String(Math.ceil(entries.length / 4)),
+                } as CSSProperties)
+              : undefined
+          }
           className={
-            'flex flex-col gap-2 pt-px lg:grid lg:grid-flow-col lg:grid-cols-2 lg:items-start ' +
-            'lg:[grid-template-rows:repeat(var(--roster-rows),auto)]'
+            wide
+              ? cn(
+                  'grid grid-cols-3 gap-3 xl:grid-cols-4',
+                  // Clear of the rule under the tabs, where there is no heading
+                  // between the two to do it.
+                  !showTitle && !description && 'pt-4',
+                  downward &&
+                    'grid-flow-col [grid-template-rows:repeat(var(--rows-of-3),auto)] ' +
+                      'xl:[grid-template-rows:repeat(var(--rows-of-4),auto)]',
+                )
+              : '-mx-4 flex flex-col'
           }
         >
           {entries.map((entry) => (
-            <StudentRow
+            <Item
               key={entry.student.id}
               entry={entry}
               onPress={onPress}
+              onClose={onClose}
               onUndo={onUndo}
               onSwap={onSwap}
               onCheckOut={onCheckOut}

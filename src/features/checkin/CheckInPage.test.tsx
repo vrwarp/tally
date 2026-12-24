@@ -22,9 +22,11 @@
  * record landing from the other counselor's phone, and the page being pointed
  * at a different night while the old night's records are still in hand.
  */
-import { act, render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor, within } from '@/test/rtl';
+import { AppBarContext } from '@/components/appBar';
 import { CheckInPage } from '@/features/checkin/CheckInPage';
 import userEvent from '@testing-library/user-event';
+import { useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as PredictiveRoster from '@/features/roster/predictiveRoster';
@@ -85,6 +87,7 @@ const live = vi.hoisted(() => {
     noNotes: new Map<string, string>(),
     /** The page's clock. Moved forward to make a gathering past. */
     now: null as Date | null,
+    attendanceError: null as string | null,
     /** Past instances and their registers, for the tests that need a prediction. */
     history: { events: [] as TallyEvent[], snapshots: [] as EventAttendanceSnapshot[] },
   };
@@ -105,7 +108,7 @@ vi.mock('@/hooks/useAttendance', async () => {
     useAttendance: () => ({
       attendance: useSyncExternalStore(live.attendance.subscribe, live.attendance.read),
       loading: false,
-      error: null,
+      error: live.attendanceError,
     }),
     useRsvps: () => ({ rsvps: live.nothing, loading: false, error: null }),
   };
@@ -180,8 +183,10 @@ vi.mock('@/services/attendance', () => ({
 }));
 vi.mock('@/services/events', () => ({ ensureMaterialized: services.ensureMaterialized }));
 vi.mock('@/services/skippedNights', () => ({ clearSkippedNight: services.clearSkippedNight }));
-// The kiosk line has its own tests (QuietKiosks.test.tsx); here, no kiosk is quiet.
-vi.mock('@/services/kioskPresence', () => ({ subscribeKioskPresence: () => () => {} }));
+// The kiosk line has its own tests (useQuietKiosks.test.tsx); here, no kiosk is quiet.
+vi.mock('@/services/kioskPresence', () => ({
+  subscribeKioskPresence: () => () => {},
+}));
 vi.mock('@/services/functions', () => ({ recordVisitorParent: vi.fn(async () => ({ data: null })) }));
 
 /*
@@ -256,10 +261,28 @@ function open(event: TallyEvent = FRIDAY, attendance: AttendanceRecord[] = [], s
   live.builds.length = 0;
   render(
     <MemoryRouter initialEntries={[{ pathname: '/', state }]}>
-      <CheckInPage />
+      <Shell />
     </MemoryRouter>,
   );
 }
+
+/** The phone's top bar, and the page under it. */
+function Shell() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const bar = useMemo(() => ({ slot, holdError: holdsError }), [slot]);
+  return (
+    <>
+      <div data-testid="bar" ref={setSlot} />
+      <main>
+        <AppBarContext value={bar}>
+          <CheckInPage />
+        </AppBarContext>
+      </main>
+    </>
+  );
+}
+const holdsError = vi.fn();
+const bar = () => within(screen.getByTestId('bar'));
 
 /** The search field, which is the whole of the keystroke path on this page. */
 const searchBox = () => screen.getByLabelText('Search students by name');
@@ -270,6 +293,7 @@ beforeEach(() => {
   live.handed.length = 0;
   live.builds.length = 0;
   live.now = null;
+  live.attendanceError = null;
   live.history = { events: live.nothing, snapshots: live.nothing };
   services.checkIn.mockClear();
   services.swapCheckIn.mockClear();
@@ -421,7 +445,7 @@ describe('a gathering that tracks check-out', () => {
     return new Map(recent.map((props) => [props.title, props]));
   }
 
-  it('offers the Regulars chip beside In room and Checked out', () => {
+  it('offers the Regulars tab beside In room and Checked out', () => {
     withRegulars();
     open(KIDS);
 
@@ -467,6 +491,135 @@ describe('a gathering that tracks check-out', () => {
 
     expect(lists().has('Regulars not here yet')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Show likely regulars only' })).toBeNull();
+  });
+});
+
+/*
+ * The numbers over the list, which a counselor counts heads against.
+ *
+ * Regulars used to print how many the prediction expected while the list under
+ * it also held whoever else had walked in, so one visitor was enough for the
+ * tab, the heading and the head count to say three different things.
+ */
+describe('the tabs', () => {
+  beforeEach(() => {
+    // Ada is a regular; Grace has never been.
+    const past = makeWeeklyEvents({ count: 3, seriesId: 'friday-fellowship' });
+    live.history = {
+      events: past,
+      snapshots: past.map((event) => makeSnapshot(event, ['ada'])),
+    };
+  });
+  const here = (studentId: string) => makeAttendance({ studentId, eventId: FRIDAY.id });
+  const named = (title: string) => live.handed.filter((list) => list.title === title).at(-1);
+  const listed = () =>
+    live.handed
+      .filter((list) => list.title !== 'Just added')
+      .at(-1)!
+      .entries.map((entry) => entry.student.id);
+  const justAdded = () => named('Just added')?.entries.map((entry) => entry.student.id);
+  /** Drawn once for a phone and once for a laptop; only one is ever visible. */
+  const tab = (name: string) => screen.getAllByRole('button', { name })[0]!;
+  const REGULARS = 'Show likely regulars only';
+  const TO_COME = 'Show who is still to come';
+  const HERE = 'Show checked-in students only';
+
+  it('count rows, so the first is the other two added up, visitors included', () => {
+    open(FRIDAY, [here('grace')]);
+
+    expect(tab(REGULARS)).toHaveTextContent('Regulars2');
+    expect(tab(TO_COME)).toHaveTextContent('To come1');
+    expect(tab(HERE)).toHaveTextContent('Here1');
+    expect(handed().entries).toHaveLength(2);
+  });
+
+  it('name the list, so it is not named twice', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(handed()).toMatchObject({ title: 'Regulars', showTitle: false });
+
+    // A list no tab names says what it is itself.
+    await user.type(searchBox(), 'gra');
+    expect(handed()).toMatchObject({ title: 'Results', showTitle: true });
+  });
+
+  it('list who is still to come, and hold a row that goes green on it', async () => {
+    const user = userEvent.setup();
+    data.students = [...STUDENTS, makeStudent({ id: 'zoe', firstName: 'Zoe', lastName: 'Abel' })];
+    live.history.snapshots = live.history.events.map((event) => makeSnapshot(event, ['ada', 'zoe']));
+    open(FRIDAY, [here('zoe')]);
+    await user.click(tab(TO_COME));
+    expect(listed()).toEqual(['ada']);
+
+    // By either phone: a row that left would move the next one under a thumb.
+    act(() => live.attendance.publish([here('zoe'), here('ada')]));
+    expect(listed()).toEqual(['ada']);
+    expect(handed().count).toBe(0);
+    expect(tab(TO_COME)).toHaveTextContent('To come0');
+
+    // Somebody undone belongs on the list again, and does not push into it.
+    act(() => live.attendance.publish([here('ada')]));
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['zoe']);
+    act(() => live.attendance.publish([here('ada'), here('zoe')]));
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['zoe']);
+
+    // Another tab and back is what tidies the list.
+    await user.click(tab(HERE));
+    await user.click(tab(TO_COME));
+    expect(listed()).toEqual([]);
+    data.students = STUDENTS;
+  });
+
+  it('put a visitor under the list, and file them when a tab is pressed', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(listed()).toEqual(['ada']);
+
+    act(() => live.attendance.publish([here('grace')]));
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['grace']);
+    expect(named('Just added')).toMatchObject({ downward: false });
+    expect(tab(REGULARS)).toHaveTextContent('Regulars2');
+
+    // The tab that is already open counts as asking.
+    live.handed.length = 0;
+    await user.click(tab(REGULARS));
+    expect(listed()).toEqual(['ada', 'grace']);
+    expect(justAdded()).toBeUndefined();
+  });
+
+  it('fill Here from empty as one list, in the order people came', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(tab(HERE));
+    live.handed.length = 0;
+    act(() => live.attendance.publish([here('grace')]));
+    act(() => live.attendance.publish([here('grace'), here('ada')]));
+    expect(listed()).toEqual(['grace', 'ada']);
+    expect(handed()).toMatchObject({ title: 'Checked in', downward: false });
+  });
+
+  it('lead out of a search, which is on none of them', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(searchBox(), 'gra');
+    expect(listed()).toEqual(['grace']);
+    expect(tab(REGULARS)).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(tab(REGULARS));
+    expect(searchBox()).toHaveValue('');
+    expect(listed()).toEqual(['ada']);
+    expect(tab(REGULARS)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('do not ask who is to come on a night nobody is expected yet', () => {
+    live.history = { events: live.nothing, snapshots: live.nothing };
+    open();
+
+    expect(tab('Show this gathering’s whole roster')).toHaveTextContent('Roster2');
+    expect(screen.queryByRole('button', { name: TO_COME })).toBeNull();
   });
 });
 
@@ -731,6 +884,82 @@ describe('a past gathering', () => {
   });
 });
 
+/*
+ * A line that appears above the list moves every name on it. What the page has
+ * to say unasked goes in the bar, which is as tall with it as without.
+ */
+describe('what the page says without being asked', () => {
+  const here = () => makeAttendance({ studentId: 'ada', eventId: FRIDAY.id });
+  /** The page round the list, but for the search box's words and the button beside it. */
+  const page = () =>
+    screen
+      .getByRole('main')
+      .innerHTML.replace(/placeholder="[^"]*"/g, '')
+      .replace(/<button type="button" aria-label="Quick add.*?<\/button>/, '');
+
+  it('puts moving a check-in in the bar, and nothing on the page', async () => {
+    open(FRIDAY, [here()]);
+    const before = page();
+    const row = handed().entries.find((entry) => entry.student.id === 'ada')!;
+
+    act(() => handed().onSwap!(row));
+    expect(bar().getByText('Who should this be?')).toBeVisible();
+    expect(handed().mode).toBe('swap');
+    expect(page()).toBe(before);
+    // Typing the right name is what comes next.
+    expect(searchBox()).toHaveFocus();
+
+    await userEvent.click(bar().getByRole('button', { name: 'Cancel' }));
+    expect(bar().queryByRole('status')).toBeNull();
+    expect(handed().mode).toBe('checkin');
+    expect(page()).toBe(before);
+  });
+
+  it('changes the hint over the list while a check-in is moved, and adds none', () => {
+    open(FRIDAY, [here()], { focus: 'checkedIn' });
+    expect(handed().description).toBe('tap the check mark to undo');
+    act(() => handed().onSwap!(handed().entries[0]!));
+    expect(handed().description).toBe('tap the right student');
+  });
+
+  it('says in the bar that check-ins keep being refused, on the third', async () => {
+    const said = vi.spyOn(toast, 'show');
+    services.checkIn.mockImplementation(async () => {
+      throw Object.assign(new Error('no'), { code: 'permission-denied' });
+    });
+    open();
+    const before = page();
+    const row = () => handed().entries.find((entry) => entry.student.id === 'ada')!;
+    for (let tap = 1; tap <= 3; tap += 1) {
+      expect(bar().queryByRole('status')).toBeNull();
+      await act(async () => handed().onPress(row()));
+    }
+
+    expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+    // Each of them as it happened as well, for somebody not looking at the bar.
+    expect(said).toHaveBeenCalledTimes(3);
+    expect(page().replace('Could not check in Ada Byron. Try again.', '')).toBe(before);
+    said.mockRestore();
+  });
+
+  it('puts a dead attendance read in the bar while there are names to keep still', () => {
+    live.attendanceError = 'Could not load check-ins.';
+    open();
+    expect(bar().getByRole('status')).toHaveTextContent('Could not load check-ins.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(holdsError).toHaveBeenLastCalledWith(true);
+  });
+
+  it('explains an empty screen on the screen', () => {
+    data.students = [];
+    live.attendanceError = 'Could not load check-ins.';
+    open();
+    expect(bar().queryByRole('status')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load check-ins.');
+    data.students = STUDENTS;
+  });
+});
+
 describe('coming back from a profile', () => {
   it('hands each row the filter on screen, to be given back', () => {
     open();
@@ -784,7 +1013,7 @@ describe('a gathering that says which grades it is for', () => {
     expect(screen.queryByRole('button', { name: /^Show all/ })).not.toBeInTheDocument();
 
     // Drawn once for a phone and once for a laptop; only one is ever visible.
-    await user.click(screen.getAllByRole('button', { name: /Showing everyone/ })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Show this gathering’s whole roster' })[0]!);
     expect(listed()).toEqual(['ada']);
   });
 

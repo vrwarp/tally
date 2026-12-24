@@ -5,6 +5,7 @@
 import { render, screen } from '@/test/rtl';
 import { describe, expect, it, vi } from 'vitest';
 import type { KioskPresence } from '@/services/kioskPresence';
+import type { TallyEvent } from '@/types';
 import { makeEvent } from '../../../tests/factories';
 
 let kiosks: KioskPresence[] = [];
@@ -18,7 +19,17 @@ vi.mock('@/services/kioskPresence', () => ({
   },
 }));
 
-const { QuietKiosks } = await import('@/features/checkin/QuietKiosks');
+const { useQuietKiosks } = await import('@/features/checkin/useQuietKiosks');
+
+/** The sentences on their own, one to a line. */
+function QuietKiosks({ event, now }: { event: TallyEvent; now: Date }) {
+  const quiet = useQuietKiosks(event, now);
+  return quiet.map((text) => (
+    <p key={text} role="status">
+      {text}
+    </p>
+  ));
+}
 
 // Sunday Kids, Sept 27: check-in 9:00–10:30.
 const SUNDAY = makeEvent({
@@ -37,7 +48,7 @@ function draw(rows: KioskPresence[], now = TEN_FIFTEEN) {
   render(<QuietKiosks event={SUNDAY} now={now} />);
 }
 
-describe('QuietKiosks', () => {
+describe('useQuietKiosks', () => {
   it('reads the kiosks set to this gathering’s chain', () => {
     draw([]);
     expect(asked.at(-1)).toBe('sunday-kids');

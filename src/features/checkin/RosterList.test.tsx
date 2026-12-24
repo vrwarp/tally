@@ -117,14 +117,39 @@ describe('RosterList', () => {
     expect(document.activeElement).toBe(walkable[1]);
   });
 
-  it('splits the list into two columns of names at lg', () => {
+  it('deals tiles down the columns, for three across and for four', () => {
     // The row count is the one part of a column-major grid a stylesheet cannot
-    // know, so it is published as a custom property and read back in the `lg`
-    // rule. Five names is three rows: Ada/Bea/Cal, then Dee/Eve.
-    const { list } = show();
+    // know, so it is published for each number of columns and the breakpoint
+    // picks. Five names is Ada/Bea, Cal/Dee, Eve over three.
+    const { list } = show(ROSTER, { wide: true });
 
-    expect(list.style.getPropertyValue('--roster-rows')).toBe('3');
-    expect(list.className).toContain('lg:grid-flow-col');
-    expect(list.className).toContain('lg:[grid-template-rows:repeat(var(--roster-rows),auto)]');
+    expect(list.style.getPropertyValue('--rows-of-3')).toBe('2');
+    expect(list.style.getPropertyValue('--rows-of-4')).toBe('2');
+    expect(list.className).toContain('grid-flow-col');
+  });
+
+  it('deals a list that grows along the rows, so nobody on it moves', () => {
+    const { list } = show(ROSTER, { wide: true, downward: false });
+    expect(list.className).not.toContain('grid-flow-col');
+    expect(list.style.getPropertyValue('--rows-of-3')).toBe('');
+  });
+
+  it('crosses to the tile beside with left and right', () => {
+    const { list, rows } = show(ROSTER, { wide: true });
+    // Two down, three across: jsdom lays nothing out, so say where they are.
+    rows.forEach((row, index) => {
+      row.getBoundingClientRect = () =>
+        new DOMRect(Math.floor(index / 2) * 250, (index % 2) * 88, 236, 76);
+    });
+
+    rows[0].focus();
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(rows[2]);
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(rows[4]);
+    fireEvent.keyDown(list, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(rows[4]);
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(rows[2]);
   });
 });

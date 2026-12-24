@@ -555,14 +555,16 @@ test('capture the access walkthrough', async ({ page, signedInAs }) => {
       journey: 'The fence',
       title: 'The roster, and who is on it',
       caption:
-        'The chip says how many people can work this gathering. The dot beside it says ' +
-        'somebody is asking to be added — eight pixels, no word, no target of its own, ' +
-        'because a strip above the first row would push every name under a descending thumb.',
+        'The gathering’s name is the way to everything about it: another date, the other ' +
+        'gatherings, and who is on it. The dot beside it says somebody is asking to be ' +
+        'added — eight pixels, no word, no target of its own, because a strip above the ' +
+        'first row would push every name under a descending thumb.',
     });
 
-    const chip = page.getByRole('button', { name: /Who|asking/ }).first();
-    if (await chip.count()) {
-      await chip.click();
+    const name = page.getByRole('heading', { level: 1 }).getByRole('button');
+    if (await name.count()) {
+      await name.click();
+      await page.getByRole('button', { name: /who's on this gathering/i }).click();
       await page.waitForTimeout(800);
       await capture(page, {
         journey: 'The fence',

@@ -2833,13 +2833,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "CheckIn.gradeChipShort": {
-    "source": "Grade",
-    "context": "Label of the narrow grade-filter chip beside the check-in search box while no grade is picked; opens a checklist of grades. One short word, the same meaning as CheckIn.allGrades but shorter.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "CheckIn.someGrades": {
     "source": "{count} grades",
     "es-MX": "machine",
@@ -2888,6 +2881,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "CheckIn.swapMoving": {
+    "source": "Moving {name}’s {time} check-in",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "CheckIn.refusedBanner": {
     "source": "This gathering isn't letting you check in — see Who's on",
     "es-MX": "machine",
@@ -2899,6 +2898,18 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "CheckIn.noticesTitle": {
+    "source": "Notices",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.noticesMore": {
+    "source": "{count, plural, one {and # more} other {and # more}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "CheckIn.kioskQuiet": {
     "source": "No word from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Its check-ins and pickups aren’t listed yet; today’s name tag means checked in.",
@@ -2931,8 +2942,86 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "CheckIn.chipEveryoneLabel": {
-    "source": "Showing everyone. Go back to this gathering’s list",
+  "CheckIn.focusToCome": {
+    "source": "To come",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.tabHere": {
+    "source": "Here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.emptyToCome": {
+    "source": "Everybody on this list is here.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.chipToComeLabel": {
+    "source": "Show who is still to come",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.chipAllLabel": {
+    "source": "Show this gathering’s whole roster",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.gradeFilterTitle": {
+    "source": "Which grades?",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.gradeFilterShowAll": {
+    "source": "Show all",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.gradeFilterClear": {
+    "source": "Show every grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.quickAdd": {
+    "source": "Add a visitor",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.quickAddShort": {
+    "source": "Add",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.hintCheckedInTile": {
+    "source": "tap a name to undo",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.showAllInGrades": {
+    "source": "Show {grades} from the whole church ({count})",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.lateTitle": {
+    "source": "Just added",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.emptyInRoomBelow": {
+    "source": "Checked in below, in green.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3126,6 +3215,24 @@
   },
   "StudentRow.wrongPerson": {
     "source": "Move check-in",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.out": {
+    "source": "Out",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.cardCheckedIn": {
+    "source": "Checked in at {time}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.cardUndo": {
+    "source": "Undo check-in",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3343,7 +3450,7 @@
     "zh-Hant": "machine"
   },
   "EventHeader.unitPresent": {
-    "source": "present",
+    "source": "here",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3385,7 +3492,7 @@
     "zh-Hant": "reviewed"
   },
   "EventHeader.switchEvent": {
-    "source": "Switch event",
+    "source": "Go to another date or gathering",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3403,7 +3510,7 @@
     "zh-Hant": "machine"
   },
   "EventHeader.change": {
-    "source": "Change",
+    "source": "Today’s gatherings",
     "context": "Link in the check-in header back to the gathering chooser: pick a different gathering to take attendance for.",
     "es-MX": "machine",
     "zh-Hans": "machine",

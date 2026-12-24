@@ -19,7 +19,8 @@
 import { PlanningCenterErrorDetails } from '@/components/PlanningCenterErrorDetails';
 import { Button, ErrorBanner } from '@/components/ui';
 import { useData } from '@/context/dataContext';
-import { useLocale, useTranslations } from 'use-intl';
+import { useTranslations } from 'use-intl';
+import { useRosterProblem } from '@/hooks/useRosterProblem';
 import { cn } from '@/lib/cn';
 
 export interface RosterErrorBannerProps {
@@ -27,29 +28,13 @@ export interface RosterErrorBannerProps {
 }
 
 export function RosterErrorBanner({ className }: RosterErrorBannerProps) {
-  const { students, rosterError, rosterBackends, rosterLoading, refreshRoster } = useData();
+  const { students, rosterError, rosterLoading, refreshRoster } = useData();
+  const problem = useRosterProblem();
   const t = useTranslations();
-  const locale = useLocale();
 
   if (!rosterError) {
-    /*
-     * The read as a whole landed, but one backend did not answer. A smaller
-     * thing than the failure below — the rest of the roster is fresh, and the
-     * missing backend's students are still drawn from this device's saved
-     * copy — so it gets a warning, not the red banner. With one backend
-     * connected this can never render: its failure is the whole read's.
-     */
-    const down = (rosterBackends ?? []).filter((entry) => !entry.ok);
-    if (down.length === 0) return null;
-
-    /*
-     * `Intl.ListFormat` rather than `join(' and ')`: the conjunction and the
-     * separators are a property of the language — 和 and 、 in Chinese — and
-     * this list is one or two backend names, never a sentence to translate.
-     */
-    const names = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
-      down.map((entry) => entry.displayName),
-    );
+    // Not the red banner: the rest of the roster is fresh.
+    if (!problem) return null;
     return (
       <div
         role="status"
@@ -58,7 +43,7 @@ export function RosterErrorBanner({ className }: RosterErrorBannerProps) {
           className,
         )}
       >
-        <p>{t('Roster.backendDown', { names })}</p>
+        <p>{problem.text}</p>
         <div className="flex items-center gap-2">
           <Button
             size="sm"

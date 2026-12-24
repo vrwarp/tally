@@ -13,7 +13,7 @@
  * to say has to be said on the row itself and read out with the row's own
  * label.
  */
-import { render, screen, within } from '@/test/rtl';
+import { fireEvent, render, screen, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -105,7 +105,7 @@ describe('StudentRow', () => {
 
     const row = screen.getByRole('button', { name: /^More actions for Jordan Reyes/ });
     expect(row).toHaveAttribute('aria-expanded', 'false');
-    // The row's own label still carries the two things the strip is about to
+    // The row's own label still carries the two things the card is about to
     // act on: who, and when they arrived.
     expect(row).toHaveAccessibleName(/checked in at/);
 
@@ -114,19 +114,23 @@ describe('StudentRow', () => {
     expect(onUndo).not.toHaveBeenCalled();
   });
 
-  it('offers undo, the profile and the wrong-person swap once open', async () => {
+  it('opens a card with undo, the profile and the wrong-person swap, and stays its own height', () => {
     const entry = present(JORDAN);
     const { onUndo, onSwap } = show(entry, { expanded: true, canOpenProfile: true });
 
-    const actions = screen.getByRole('listitem');
+    // On the card, over the list. The row has the one line it always had.
+    const card = screen.getByRole('dialog', { name: 'Jordan Reyes' });
+    const row = screen.getByRole('listitem').firstElementChild!;
+    expect(row).not.toContainElement(card);
+    expect(row.children).toHaveLength(1);
     expect(
-      within(actions).getByRole('link', { name: 'Open the profile for Jordan Reyes' }),
+      within(card).getByRole('link', { name: 'Open the profile for Jordan Reyes' }),
     ).toHaveAttribute('href', '/students/jordan-reyes');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Undo the check-in for Jordan Reyes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the check-in for Jordan Reyes' }));
     expect(onUndo).toHaveBeenCalledWith(entry);
 
-    await userEvent.click(screen.getByRole('button', { name: /^Wrong person/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Wrong person/ }));
     expect(onSwap).toHaveBeenCalledWith(entry);
   });
 
@@ -142,7 +146,7 @@ describe('StudentRow', () => {
     expect(screen.getByRole('button', { name: 'Undo the check-in for Jordan Reyes' })).toBeVisible();
   });
 
-  it('is a check-in row again as soon as the strip is closed', () => {
+  it('is a check-in row again as soon as the card is closed', () => {
     show(present(JORDAN), { expanded: false, canOpenProfile: true });
 
     expect(screen.queryByRole('button', { name: /^Wrong person/ })).not.toBeInTheDocument();
@@ -178,9 +182,9 @@ describe('StudentRow', () => {
       expect(screen.getByRole('button', { name: /the check-in being moved/ })).toBeDisabled();
     });
 
-    // The strip is a check-in's own. Two meanings for the same row at once is
+    // The card is a check-in's own. Two meanings for the same row at once is
     // exactly the ambiguity the first tap is protected from.
-    it('keeps the action strip shut', () => {
+    it('keeps the card shut', () => {
       show(present(JORDAN), { mode: 'swap', expanded: true, canOpenProfile: true });
 
       expect(screen.queryByRole('button', { name: /^Wrong person/ })).not.toBeInTheDocument();
@@ -188,6 +192,15 @@ describe('StudentRow', () => {
         screen.queryByRole('button', { name: /^Undo check-in for Jordan Reyes/ }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  /*
+   * A row has one more thing to say while a check-in is being moved, and a
+   * second line of flags would push down every name under it.
+   */
+  it('keeps to one line of flags while a check-in is being moved', () => {
+    show({ ...present(JORDAN), warnings: ['allergy', 'incomplete-profile'] }, { mode: 'swap' });
+    expect(screen.getByText('Already checked in').parentElement).toHaveClass('h-4', 'overflow-hidden');
   });
 
   describe('the allergy badge', () => {
@@ -256,18 +269,15 @@ describe('StudentRow', () => {
       expect(container.querySelector('.basis-0')).not.toBeNull();
     });
 
-    it('gives the whole note the room to wrap once the row is open', async () => {
+    it('gives the whole note room on the card, and none on the row', () => {
       // Clipping is the one failure mode that cannot be noticed: half a medical
-      // note reads exactly like a whole one. So the tap that opens the row's
-      // corrections is also the tap that spells the note out — an open row is
-      // already changing its own height, and only one is open screen-wide.
+      // note reads exactly like a whole one. So the tap that opens the
+      // corrections also spells the note out, beside a row that has not moved.
       const { container } = show(flaggedAndHere(), { allergyNote: LONG_NOTE, expanded: true });
 
-      const badge = container.querySelector('.whitespace-normal');
-      expect(badge).not.toBeNull();
-      expect(badge?.textContent).toContain(LONG_NOTE);
-      expect(badge?.querySelector('.break-words')).not.toBeNull();
-      expect(container.querySelector('.truncate')?.textContent).not.toContain('peanut');
+      expect(screen.getByRole('dialog')).toHaveTextContent(LONG_NOTE);
+      expect(container.querySelector('.whitespace-normal')).toBeNull();
+      expect(container.querySelector('[title] .truncate')?.textContent).toContain(LONG_NOTE);
     });
 
     it('says the whole note out loud, clipped or not', () => {
@@ -342,9 +352,9 @@ describe('StudentRow', () => {
  * The trailing slot changes verb rather than gaining a neighbour.
  *
  * On a gathering that hands children back, `Out` takes the one-tap slot and
- * undo moves into the action strip one tap deeper — which is the right way
+ * undo moves onto the card, one tap deeper — which is the right way
  * round when checking out is the gesture repeated forty times a morning and undo
- * is the rare correction. Nothing is lost: the strip carries undo in both
+ * is the rare correction. Nothing is lost: the card carries undo in both
  * states.
  */
 /*
@@ -366,7 +376,7 @@ describe('StudentRow: read only', () => {
     show(present(JORDAN), { readOnly: true, canOpenProfile: true });
 
     expect(screen.queryByRole('button', { name: /^Undo/ })).not.toBeInTheDocument();
-    // The one button left is the row, which opens the profile strip.
+    // The one button left is the row, which opens the card.
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^More actions for Jordan Reyes/ })).toHaveAccessibleName(
       /checked in at/,
@@ -381,11 +391,14 @@ describe('StudentRow: read only', () => {
     expect(screen.queryByRole('button', { name: /^Wrong person/ })).not.toBeInTheDocument();
   });
 
-  it('is inert when there is no profile to open either', () => {
+  it('opens a card with nothing to press when there is no profile to open either', () => {
     show(present(JORDAN), { readOnly: true, expanded: true, canOpenProfile: false });
 
-    expect(screen.getByRole('button', { name: /Jordan Reyes/ })).toBeDisabled();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    const card = screen.getByRole('dialog', { name: 'Jordan Reyes' });
+    expect(card).toHaveTextContent(/Checked in at/);
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+    // `Close`, for a keyboard.
+    expect(within(card).getAllByRole('button')).toHaveLength(1);
   });
 });
 
@@ -409,11 +422,11 @@ describe('StudentRow: check-out', () => {
     expect(onUndo).not.toHaveBeenCalled();
   });
 
-  it('keeps undo one tap deeper, in the action strip', async () => {
+  it('keeps undo one tap deeper, on the card', () => {
     const entry = present(JORDAN);
     const { onUndo } = withCheckOut(entry, { expanded: true });
 
-    await userEvent.click(screen.getByRole('button', { name: /^Undo the check-in for Jordan/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Undo the check-in for Jordan/ }));
     expect(onUndo).toHaveBeenCalledWith(entry);
   });
 
@@ -517,17 +530,17 @@ describe('StudentRow: a former student', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps undo and "wrong person", and drops the profile', async () => {
+  it('keeps undo and "wrong person", and drops the profile', () => {
     const { onUndo, onSwap } = show(former(), { expanded: true, canOpenProfile: true });
 
     expect(screen.queryByRole('link', { name: /profile/i })).not.toBeInTheDocument();
 
-    await userEvent.click(
+    fireEvent.click(
       screen.getByRole('button', { name: 'Undo the check-in for Former student' }),
     );
     expect(onUndo).toHaveBeenCalled();
 
-    await userEvent.click(
+    fireEvent.click(
       screen.getByRole('button', { name: /^Wrong person — move Former student/ }),
     );
     expect(onSwap).toHaveBeenCalled();
