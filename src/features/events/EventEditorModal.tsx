@@ -37,6 +37,7 @@ import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { CheckInWindowField } from '@/features/events/CheckInWindowField';
+import { GradeRangeField } from '@/features/events/GradeRangeField';
 import { IconPickerField } from '@/features/events/IconPickerField';
 import { RecurrenceField } from '@/features/events/RecurrenceField';
 import {
@@ -47,6 +48,7 @@ import { KioskThemeField } from '@/features/events/KioskThemeField';
 import { LabelTemplateField } from '@/features/events/LabelTemplateField';
 import { gatheringOptions } from '@/lib/gatherings';
 import { chainTemplate, extraDateDefaults, suggestedExtraChain } from '@/features/events/extraDates';
+import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
 import type { LabelTemplate } from '@/lib/labelTemplate';
 import {
@@ -112,6 +114,8 @@ interface EditorForm {
   notes: string;
   requiresRsvp: boolean;
   requiresCheckOut: boolean;
+  /** The grades the check-in list opens on, or null for every grade. */
+  gradeRange: GatheringGrades | null;
   /** What the kiosk prints at check-in, or null for nothing. */
   labelTemplate: LabelTemplate | null;
   /** What a kiosk bound here looks like, or null for Tally's own colours. */
@@ -210,6 +214,7 @@ function buildForm(
     notes: event?.notes ?? defaults?.notes ?? '',
     requiresRsvp: event?.requiresRsvp ?? defaults?.requiresRsvp ?? mode === 'oneoff',
     requiresCheckOut: event?.requiresCheckOut ?? defaults?.requiresCheckOut ?? false,
+    gradeRange: event?.gradeRange ?? defaults?.gradeRange ?? null,
     labelTemplate: event?.labelTemplate ?? defaults?.labelTemplate ?? null,
     kioskTheme: event?.kioskTheme ?? defaults?.kioskTheme ?? null,
     kioskBackdrop: ((id) => (id ? { kind: 'kept' as const, id } : { kind: 'none' as const }))(
@@ -578,6 +583,8 @@ export function EventEditorModal({
       notes: form.notes.trim() || null,
       requiresRsvp: form.mode === 'oneoff' && form.requiresRsvp,
       requiresCheckOut: form.requiresCheckOut,
+      // `buildEventPayload` drops it from a trip closed to its RSVPs.
+      gradeRange: form.gradeRange,
       // Recurring only for now: a one-off's labels are the next piece of work,
       // and writing a template a kiosk would honour on a trip nobody set up for
       // it is the wrong half to ship first.
@@ -670,6 +677,7 @@ export function EventEditorModal({
       predictFromChain: '',
       requiresRsvp: false,
       requiresCheckOut: template.requiresCheckOut,
+      gradeRange: template.gradeRange ?? null,
       labelTemplate: template.labelTemplate,
       kioskTheme: current.kioskTheme ?? template.kioskTheme,
       icon: current.icon || (template.icon ?? ''),
@@ -996,6 +1004,15 @@ export function EventEditorModal({
               />
             </>
           ) : null}
+
+          {/* Whose names check-in opens on. Hidden on a trip closed to its RSVPs,
+              where the people who said yes already are the list. */}
+          {form.mode === 'oneoff' && form.requiresRsvp ? null : (
+            <GradeRangeField
+              value={form.gradeRange}
+              onChange={(gradeRange) => patch({ gradeRange })}
+            />
+          )}
 
           {/* Outside the one-off block, and deliberately not reset by a mode
               change: a room children are checked out from is most often the one

@@ -55,38 +55,49 @@
   "Dashboard": {
     "title": "Resumen",
     "loading": "Cargando resumen…",
-    "readingAttendance": "Leyendo la asistencia reciente…",
-    "through": "Hasta {gathering}, {date} · últimas {count} {scope}",
-    "scopeOfGathering": "de {gathering}",
-    "scopeAcrossAll": "{count, plural, one {reunión} other {reuniones}}, de todas",
-    "nobodyCheckedIn": "Nadie registró su entrada en ninguna de las reuniones recientes.",
-    "noGatherings": "Aún no hay ninguna reunión registrada.",
     "skippedGatherings": "{count, plural, one {Una reunión programada no tuvo a nadie que haya llegado, así que aquí cuenta como cancelada.} other {{count} reuniones programadas no tuvieron a nadie que haya llegado, así que aquí cuentan como canceladas.}}",
-    "tabsLabel": "Resumen de",
-    "tabAll": "Todas",
     "excludedOne": "{name} no aparece — no estás en ella.",
     "excludedMany": "{names} y {last} no aparecen — no estás en ellas.",
     "historyError": "No se pudo cargar el historial de asistencia. {error}",
-    "emptyTitle": "Aún no hay ninguna reunión registrada.",
+    "emptyTitle": "No gatherings on record yet.",
     "emptyBody": "El resumen de asistencia aparecerá aquí en cuanto se registre la entrada de algún estudiante.",
-    "tileLastGathering": "Última reunión",
-    "tileMia": "Dejaron de venir",
-    "tileMiaHint": "{threshold}+ faltas seguidas",
-    "tileNewFaces": "Visitas nuevas",
-    "tileNewFacesHint": "últimos {days} días",
-    "tileIncomplete": "Perfiles incompletos",
-    "tileIncompleteHint": "sin contacto registrado",
-    "tileCheckedOut": "Salidas",
-    "tileCheckedOutHint": "de las entradas en reuniones con salida",
-    "changeFirst": "la primera de este periodo",
-    "changeSame": "igual que las {count} anteriores",
-    "changeDelta": "{delta} frente a {previous} antes",
-    "deltaWithGathering": "{gathering} · {change}",
     "releaseFailed": "No se pudo guardar eso. Aún se le espera — prueba otra vez en un momento.",
     "undoFailed": "No se pudo deshacer eso. Prueba otra vez.",
     "thisGathering": "esta reunión",
     "someoneUnknown": "Alguien que ya no está en la lista",
     "somebody": "Alguien"
+  },
+  "Insights": {
+    "back": "‹ Resumen",
+    "intro": "Cómo salió la última de cada una. Toca una para ver quién faltó y quién es nuevo.",
+    "rowFollowUp": "{calls, plural, =0 {nadie por llamar} other {# por llamar}}, {fresh, plural, =0 {nadie nuevo} one {# nuevo} other {# nuevos}}",
+    "rowNobody": "todavía nadie registrado",
+    "first": "la primera",
+    "usually": "normalmente {count}",
+    "came": "{count, plural, one {Vino #} other {Vinieron #}}",
+    "lastFirst": "{date}. La primera registrada.",
+    "lastUsually": "{date}. Normalmente {count}.",
+    "reading": "Leyendo quién vino…",
+    "exportAttendance": "Exportar asistencia",
+    "nightLabel": "Abrir {date}: {count, plural, one {vino #} other {vinieron #}}",
+    "nightExtraLabel": "Abrir {date}, fecha adicional: {count, plural, one {vino #} other {vinieron #}}",
+    "nightsHint": "{count, plural, one {La única hasta ahora. Tócala para abrirla.} other {Las últimas # reuniones. Toca una para abrirla.}}",
+    "checkedOutRate": "salida registrada en el {rate} %",
+    "noContact": "{count, plural, one {# estudiante no tiene contacto registrado} other {# estudiantes no tienen contacto registrado}}"
+  },
+  "MissedLast": {
+    "title": "Suelen venir y faltaron la última vez",
+    "description": "Asistentes habituales que no vinieron a la última.",
+    "copyTitle": "{count, plural, one {Faltó a {gathering}: # estudiante:} other {Faltaron a {gathering}: # estudiantes:}}",
+    "exportScope": "{gathering} faltaron",
+    "emptyTitle": "Vinieron todos los habituales.",
+    "emptyBody": "Quien suele venir y falta a una aparece aquí.",
+    "missedSome": "Faltó a {count} seguidas, vino por última vez el {date}",
+    "cameBefore": "Vino a las {count} anteriores",
+    "lastHere": "Vino por última vez el {date}"
+  },
+  "FollowUpList": {
+    "export": "Exportar lista"
   },
   "Errors": {
     "boundaryTitle": "Algo salió mal.",
@@ -379,7 +390,7 @@
     "reasonDeparted": "Dejó el ministerio"
   },
   "Mia": {
-    "title": "Dejaron de venir",
+    "title": "Stopped coming",
     "descriptionScoped": "Venían seguido a {gathering} y luego faltaron {threshold} veces o más seguidas.",
     "description": "Venían seguido a una reunión y luego faltaron {threshold} veces o más seguidas.",
     "exportScopeScoped": "{gathering} dejaron-de-venir",
@@ -403,25 +414,10 @@
     "notSeenAtLast": "No ha venido a ninguna de las últimas {count} reuniones.",
     "resolve": "Dejar de esperar…",
     "resolveAria": "Ya no se espera — {name}",
-    "copyTitle": "{count, plural, one {Seguimiento — # estudiante que no hemos visto:} other {Seguimiento — # estudiantes que no hemos visto:}}"
-  },
-  "Incomplete": {
-    "title": "Perfiles incompletos",
-    "descriptionScoped": "Vinieron a {gathering} y no tienen teléfono ni correo de algún adulto registrado.",
-    "description": "Estudiantes en la lista que no tienen teléfono ni correo de algún adulto registrado.",
-    "exportScopeScoped": "{gathering} incompletos",
-    "exportScope": "incompletos",
-    "checking": "Revisando quién tiene contacto…",
-    "emptyTitleScoped": "Todos los de {gathering} tienen contacto.",
-    "emptyTitle": "Todos los perfiles tienen contacto.",
-    "emptyBodyScoped": "Puede que alguien a quien el ministerio no puede localizar esté en otra pestaña — esta solo cuenta a las personas de esta reunión.",
-    "emptyBody": "Las visitas agregadas rápido y los estudiantes sin nadie registrado caen aquí — ahora mismo no hay nadie esperando.",
-    "badgeNobodyOnFile": "Nadie registrado",
-    "badgeAddedToday": "Se agregó hoy",
-    "badgeWaiting": "Esperando {count, plural, one {# día} other {# días}}",
-    "metaWithGrade": "{grade} · {detail}",
-    "metaNoContact": "sin contacto en Planning Center",
-    "metaAdded": "se agregó el {date}"
+    "copyTitle": "{count, plural, one {Seguimiento — # estudiante que no hemos visto:} other {Seguimiento — # estudiantes que no hemos visto:}}",
+    "unseenTitle": "No vienen a nada",
+    "unseenDescription": "Antes venían y últimamente no se les ha visto en ninguna reunión.",
+    "seenElsewhere": "Después vino a {gathering}, {date}"
   },
   "Release": {
     "title": "Ya no se espera aquí",
@@ -440,16 +436,9 @@
     "consequenceMovedOnUnseen": "{name} no ha venido a ninguna reunión desde {date}. {name} sale de esta lista ahora y sigue en el radar del ministerio: si no aparece en ninguna reunión, saldrá en “No ha venido a ninguna reunión” después de unas {threshold} reuniones más. Volver a registrar su entrada aquí lo deshace automáticamente."
   },
   "OneOff": {
-    "recapTitle": "Actividades únicas",
-    "recapDescription": "Conteo de asistencia de retiros y eventos especiales.",
-    "recapEmptyTitle": "Sin actividades únicas últimamente.",
-    "recapEmptyBody": "Un retiro o una salida aparece aquí en cuanto se registre a alguien en ella.",
-    "checkedInSpoken": "{count, plural, one {# estudiante ya llegó.} other {# estudiantes ya llegaron.}}",
-    "checkedInUnit": "registrados",
     "onlyTitle": "Vinieron una vez y ya no",
     "onlyDescription": "Vino a una actividad única y desde entonces no ha ido a ninguna reunión regular.",
     "onlyExportTitle": "Invitar — {count} que conocimos una vez:",
-    "metaWithGrade": "{grade} · {detail}",
     "gatheringsSinceUnit": "{count, plural, one {reunión desde entonces} other {reuniones desde entonces}}",
     "metAtWithGrade": "{grade} · primera vez en {event} · {date}, {relative}",
     "metAt": "primera vez en {event} · {date}, {relative}",
@@ -469,24 +458,6 @@
     "badgeIncompleteTitle": "Sin contacto registrado",
     "badgeIncomplete": "Incompleto",
     "unknownEvent": "Evento desconocido"
-  },
-  "Trend": {
-    "title": "Tendencia de asistencia",
-    "descriptionScoped": "{gathering} — conteo por reunión, de la más antigua a la más reciente.",
-    "description": "Conteo por día, del más antiguo al más reciente. Todas las reuniones que se llevaron a cabo, sumadas.",
-    "loading": "contando las reuniones recientes",
-    "emptyTitle": "Aún no hay reuniones que graficar.",
-    "emptyBody": "En cuanto se registre la asistencia de un par de reuniones, la tendencia aparecerá aquí.",
-    "tableCaption": "Conteo por día, del más antiguo primero.",
-    "summary": "{days, plural, one {# día} other {# días}} · máximo {peak} · promedio {average}",
-    "barTitle": "{title} · {date}: {count}",
-    "barTitleAcross": "{title} · {date}: {count} en {gatherings, plural, one {# reunión} other {# reuniones}}",
-    "columnGathering": "Reunión",
-    "columnDate": "Fecha",
-    "columnPresent": "Presentes",
-    "barTitleExtra": "{title} · {date}: {count} (fecha extra)",
-    "summaryWithExtras": "{days, plural, one {# día} other {# días}} · máximo {peak} · promedio {average}, sin contar {extras, plural, one {# fecha extra} other {# fechas extra}}",
-    "rowTitleExtra": "{title} (fecha extra)"
   },
   "Ledger": {
     "summaryHere": "Ya no se espera a {count} aquí · la más reciente, {date}",
@@ -571,7 +542,12 @@
     "swapBody": "Toca al estudiante correcto. La entrada de {name} se mueve para allá, y sigue en {time}.",
     "refusedBanner": "Esta reunión no te deja pasar lista — mira Quiénes están",
     "refusedSee": "Ver",
-    "kioskQuiet": "Sin noticias de {named, select, yes {{kiosk}} other {el kiosco del vestíbulo}} desde {when}. Sus entradas y salidas aún no aparecen; la etiqueta de hoy significa que ya llegó."
+    "kioskQuiet": "Sin noticias de {named, select, yes {{kiosk}} other {el kiosco del vestíbulo}} desde {when}. Sus entradas y salidas aún no aparecen; la etiqueta de hoy significa que ya llegó.",
+    "focusEveryone": "Todos",
+    "emptyGrades": "Todavía no hay nadie en estos grados.",
+    "hintGrades": "{grades}, más quienes ya han venido aquí",
+    "showAllGrades": "Ver los {count} de la lista de esta reunión",
+    "chipEveryoneLabel": "Se muestran todos. Volver a la lista de esta reunión"
   },
   "PastChange": {
     "titleCheckIn": "¿Registrar la llegada de {name} a una reunión pasada?",
@@ -1368,7 +1344,8 @@
     "kioskParked": "{count, plural, one {1 registro del kiosco necesita} other {# registros del kiosco necesitan}} una decisión.",
     "kioskParkedLink": "Abrir «Por revisar»",
     "badgeExtraDate": "Fecha extra",
-    "addExtraDate": "＋ Agregar una fecha extra"
+    "addExtraDate": "＋ Agregar una fecha extra",
+    "rowGrades": "Grados"
   },
   "DangerZone": {
     "heading": "Zona de peligro",
@@ -1745,7 +1722,7 @@
     "extraDate": "Fecha extra"
   },
   "Grid": {
-    "title": "Cuadro de asistencia",
+    "title": "Exportar asistencia",
     "description": "Una reunión, los estudiantes hacia abajo y las fechas a lo ancho — para una hoja de cálculo.",
     "downloadCsv": "Descargar CSV",
     "stillReading": "Aún se está leyendo quién vino.",
@@ -1970,7 +1947,7 @@
     "lastSeenNotInYear": "no ha ido a ninguna reunión en el último año",
     "lastSeenNoCheckIns": "sin entradas aún",
     "withheld": "{count, plural, one {{titles} no se muestra porque no estás asignado a ella.} other {{titles} no se muestran porque no estás asignado a ellas.}}",
-    "noGatheringsTitle": "Aún no hay ninguna reunión registrada.",
+    "noGatheringsTitle": "No gatherings on record yet.",
     "noGatheringsBody": "La asistencia aparece aquí en cuanto se registre a este estudiante en algo.",
     "oneOffNoStreak": "Salidas y retiros — no aplica ninguna racha",
     "noneHappened": "Ninguna de estas reuniones se llevó a cabo",
@@ -2386,5 +2363,17 @@
     "noYear": "{date}, sin año. Planning Center no mostrará ninguna edad.",
     "keepingHeldYear": "{date}, conservando el año que tiene Planning Center.",
     "keepingYear": "{date}, conservando {year}."
+  },
+  "GradeRange": {
+    "label": "Grados",
+    "from": "Grado menor",
+    "to": "Grado mayor",
+    "every": "Todos los grados",
+    "hint": "El registro abre con estos grados y con quienes han venido aquí últimamente. La búsqueda encuentra a todos los demás.",
+    "hintEvery": "El registro muestra la lista completa. Elige los grados para que abra solo con los estudiantes de esta reunión.",
+    "noGrade": "Incluir a los estudiantes sin grado",
+    "noGradeHint": "Para la guardería. Los adultos y los perfiles incompletos muchas veces tampoco tienen grado.",
+    "span": "{from} a {to}",
+    "withNoGrade": "{grades}, y sin grado"
   }
 }

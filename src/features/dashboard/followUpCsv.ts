@@ -1,5 +1,5 @@
 /**
- * The three call lists, as spreadsheets people write in.
+ * The call lists, as spreadsheets people write in.
  *
  * The sibling of `contactList.ts`, and not a replacement for it. That module
  * builds plain text because its destination is the team group chat; this one
@@ -22,7 +22,7 @@
  * Nobody should later "improve" this by wiring those columns to Firestore. That
  * is the schema the app decided not to have.
  *
- * ## No contact details, on any of the three
+ * ## No contact details, on any of them
  *
  * Even here, where the whole point is phoning families. `CopyContactsButton`
  * already refuses to bulk-fetch them for a clipboard; a file that gets emailed
@@ -31,7 +31,6 @@
  */
 import { sourceReadAt, studentSource } from '@/features/exports/studentSource';
 import { isUnreachable, reachableFor } from '@/features/dashboard/insights';
-import { waitingDays } from '@/features/dashboard/waitingDays';
 import { isoDate, toCsv, type CsvColumn } from '@/lib/csv';
 import { gradeLabel, type GradeStrings } from '@/lib/grades';
 import type { RosterBackendStatus } from '@/services/functions';
@@ -155,29 +154,5 @@ export function buildOneOffOnlyCsv(
       ...workColumns<OneOffOnlyStudent>(),
     ],
     items,
-  );
-}
-
-export function buildIncompleteProfileCsv(
-  grades: GradeStrings,
-  students: readonly Student[],
-  context: FollowUpCsvContext,
-  now: Date,
-): string {
-  return toCsv(
-    [
-      ...studentColumns<Student>(grades, (student) => student, context),
-      { header: 'is_visitor', value: (student) => student.isVisitor },
-      // Blank for a roster student, whose `createdAt` is the epoch on purpose:
-      // the list says "nobody on file" for them rather than "since 1970".
-      {
-        header: 'added_on',
-        value: (student) => (waitingDays(student, now) === null ? '' : isoDate(student.createdAt)),
-      },
-      { header: 'days_waiting', value: (student) => waitingDays(student, now) ?? '' },
-      { header: 'last_attended', value: (student) => isoDate(student.lastAttendedAt) },
-      ...workColumns<Student>(),
-    ],
-    students,
   );
 }

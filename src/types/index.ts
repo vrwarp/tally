@@ -12,6 +12,7 @@
  */
 import type { Timestamp } from 'firebase/firestore';
 import { parseStudentId, type BackendId } from '@/lib/backendIds';
+import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
 import type { LabelTemplate } from '@/lib/labelTemplate';
 
@@ -938,6 +939,17 @@ export interface TallyEventDoc {
    * the same reason. See `lib/kioskBackdrop.ts`.
    */
   kioskBackdropId: string | null;
+
+  /**
+   * The grades this gathering is for, or null for every grade.
+   *
+   * Decides whose names the check-in list opens on, and never who may be
+   * checked in. Absent reads as null, which is every document written before
+   * this existed. Carried onto projected occurrences like `requiresCheckOut`:
+   * it is a fact about the gathering, not about one night of it. See
+   * `lib/gatheringGrades.ts`.
+   */
+  gradeRange?: GatheringGrades | null;
 
   status: EventStatus;
 
@@ -2119,6 +2131,12 @@ export interface MiaStudent {
    * reader sees it while scanning rather than after pressing something.
    */
   notSeenAnywhereSince?: Date;
+  /**
+   * The other gathering that has seen them most recently since their last visit
+   * here, if one has: they stopped coming to *this*, and not to everything.
+   * Never set together with `notSeenAnywhereSince`.
+   */
+  seenElsewhere?: { title: string; at: Date };
   /**
    * Set on an unseen row that exists because a moved-on release said the
    * ministry still expects this student somewhere and nowhere has seen them

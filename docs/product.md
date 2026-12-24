@@ -29,7 +29,9 @@ the two names that get confused are the ones that look alike — and carries the
 across, because only *who* was wrong. The row holds its place on Recent for the rest of the
 visit even when nothing predicted the student: an undo is usually a mis-tap, and the row wanted next
 is the one that just disappeared. Nothing is written to keep it there — reload and the list is the
-prediction's again. The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
+prediction's again. A new gathering has no regulars yet, so its first night opens on the whole roster:
+"been before" could only mean been to some *other* gathering, which would hide the very children a new
+program is for. (A gathering that says which grades it is for opens on those instead; see Journey 2c.) The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
 behind a skeleton for it rather than showing all 43 names and then taking 18 away. Search reaches the
 whole roster as you type and stands the Recent filter down while it runs.
 
@@ -43,6 +45,17 @@ row narrows the list to that grade, which is how "2nd usually has three and has 
 names. On a gathering that hands children back it counts the room, as the header does; on a laptop it
 is a table above the roster that can be copied into the night's report. Gender is a count here and
 nowhere else on the screen.
+
+**Journey 2c — five gatherings, one roster.** Every gathering checks in from the same church roster, so
+on the children's Friday night most of the names belong to the youth group and the nursery. In the
+event editor a gathering can say **which grades it is for** — "K to 5th", "Pre-K, and no grade" — and
+its check-in list, head count, breakdown and grade filter are then those students, plus anybody who
+has been to it lately or is checked in tonight. It decides whose names come *first* and nothing else:
+search reaches the whole church, **Show all** under the list does too, and nobody is refused at the
+door over a grade. Children with **no grade on file** are listed only if the gathering asks for them,
+because "no grade" is a nursery's two-year-olds and also every adult on the roster. A gathering with
+no grades set, which is every one until somebody chooses, lists everybody as it always has. The lobby
+kiosk does not read this.
 
 **Journey 3 — a visitor nobody has met.** Quick-add takes a first name, a last name and a grade,
 creates the student and checks them in as a single atomic write. They are flagged as an incomplete
@@ -246,27 +259,37 @@ And a kiosk cannot write any of it directly: the security rules pin what a lobby
 student document to the eight keys a check-in's date patch touches, which is why registration is a
 callable that decides every field itself.
 
-**Journey 5 — the follow-up list.** The dashboard is a call list, not a report: students who have
-missed three gatherings in a row, first-timers from the last week, profiles with no contact,
-and a head-count trend. It is split by gathering, for the same reason prediction is — a student who
-comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned
-their family about it. Each tab answers for one repeat chain.
+**Journey 5 — the follow-up list.** Insights opens on every gathering, one line each: how many came
+last time against how many usually do, how many have stopped coming and how many are new. A line opens
+that gathering's own page, which answers what a leader wants to know a day or two later: how it went,
+who has stopped coming, **which regulars missed the last one**, and who is new. It is split by
+gathering for the same reason prediction is — a student who comes every Sunday and has never been to
+a Friday has missed nothing, and the pooled version phoned their family about it. A ministry with one
+gathering gets that page straight away.
+
+"Usually" is the middle of the nights before the last one, extra dates left out. The bars are those
+nights, and each opens its own event page. **Export attendance** sits beside the number, already set
+to that gathering, because that is where somebody goes looking for the spreadsheet of it. Profiles
+with no contact are a filter on Students, which Insights links to with the count; what a one-off
+event drew is on Events.
 
 A miss needs somebody to have been expecting them. The roster is every student in the ministry, not a
 promise that each of them attends everything, so "missing" means *was a regular here and stopped*:
 they cleared the check-in screen's own Recent bar as of their last visit — `predictiveMinAttended` of
 the last `predictiveOfLastN` nights of this gathering — and have since missed `miaConsecutiveMisses`
-in a row. The MIA list is exactly the people who fell off a gathering's Recent list.
+in a row. The MIA list is exactly the people who fell off a gathering's Recent list. "Missed last
+time" is the same rule one or two nights earlier, so nobody is on both lists, and it is quieter on
+purpose: one missed Friday is usually a cold. A row on the call list also says when another gathering
+has seen them since, because "stopped Fridays, still comes on Sundays" is a different phone call.
 
 Somebody who used to come and has since been at nothing keeps their place under no gathering — the
 window holds no sighting to name one from — but only if Tally has checked them in at some point. The
 roster is the ministry's Planning Center directory, and a young person who has never come to youth
 group is not missing from it: nobody has met them.
 
-One-off events sit in a section below, outside the tabs, because a retreat is an instance of nothing:
-nobody can have missed it and it has no trend to be part of. What it can say is who turned up, and who
-we met there and have not seen at a gathering since — the friend brought along on the bus, invisible in
-every other view.
+The people no gathering's page can speak for sit under the list of gatherings: the ones just
+described, first-timers met at a one-off, and anybody met at one and not seen at a gathering since —
+the friend brought along on the bus, invisible in every other view.
 
 **Journey 5b — the part that happens in a spreadsheet.** Journey 5 ends with twenty-two students who
 have missed three in a row and four leaders to split them between, and Tally stores no assignment on

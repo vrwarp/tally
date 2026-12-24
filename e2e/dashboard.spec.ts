@@ -6,6 +6,7 @@
  * An empty dashboard here means the seed or the derivations broke, which is
  * exactly what this should catch.
  */
+import type { Page } from '@playwright/test';
 import { gotoReady } from './support/auth';
 import { expect, test } from './support/fixtures';
 
@@ -14,8 +15,15 @@ function escapeForRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Insights lists the gatherings; everything about one is a tap further in. */
+async function openGathering(page: Page, title: string) {
+  await gotoReady(page, '/dashboard');
+  await page.getByRole('main').getByRole('link', { name: new RegExp(`^${title}`) }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+}
+
 test.describe('dashboard', () => {
-  test('surfaces the three follow-up lists with real names in them', async ({
+  test('gives every gathering a line, and a line opens its follow-up lists', async ({
     page,
     signedInAs,
   }) => {
@@ -23,17 +31,23 @@ test.describe('dashboard', () => {
     await gotoReady(page, '/dashboard');
 
     await expect(page.getByRole('heading', { name: /insights/i })).toBeVisible();
+    const friday = page.getByRole('main').getByRole('link', { name: /^Friday Fellowship/ });
+    await expect(page.getByRole('main').getByRole('link', { name: /^Sunday School/ })).toBeVisible();
 
-    for (const heading of [/stopped coming/i, /new faces/i, /incomplete profiles/i]) {
-      await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+    // Not "the line rendered" but "the line has its answer": a head count, the
+    // ordinary one beside it, and somebody to call. The seed always has some.
+    await expect(friday).toContainText(/usually \d+/, { timeout: 20_000 });
+    await expect(friday).toContainText(/[1-9]\d* to call/, { timeout: 20_000 });
+
+    await friday.click();
+    await expect(page.getByRole('heading', { name: /^\d+ came$/ })).toBeVisible();
+    for (const heading of [/stopped coming/i, /missed last time/i, /new faces/i]) {
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     }
 
-    // Not "the section rendered" but "the section has somebody in it". An empty
-    // MIA list is the failure mode that looks like success, so assert on the
-    // count the heading carries and on rows that link to a real student. The
-    // count hydrates after the heading paints, so polled — same patience the
-    // incomplete-profiles heading below already gets.
-    const mia = page.getByRole('heading', { name: /stopped coming/i }).first();
+    // An empty call list is the failure mode that looks like success, so the
+    // same names have to be behind the number the line gave.
+    const mia = page.getByRole('heading', { name: /stopped coming/i });
     await expect
       .poll(async () => Number(/(\d+)/.exec(await mia.innerText())?.[1] ?? 0), {
         timeout: 20_000,
@@ -41,26 +55,34 @@ test.describe('dashboard', () => {
       .toBeGreaterThan(0);
     await expect(page.locator('a[href^="/students/"]').first()).toBeVisible();
 
-    /*
-     * The same demand of the incomplete-profiles list, and it is not a formality:
-     * this section was empty for every ministry whose roster comes from Planning
-     * Center. A roster read reports `profileComplete: null` for everybody — it
-     * does not hydrate households — so a list that only accepted `false` found
-     * nothing, while the follow-up rows above it said "Planning Center has no
-     * parent contact for this student" in as many words. The seed puts students
-     * with no reachable parent upstream for exactly this assertion.
-     */
-    const incomplete = page.getByRole('heading', { name: /incomplete profiles/i }).first();
-    await expect
-      .poll(async () => Number(/(\d+)/.exec(await incomplete.innerText())?.[1] ?? 0), {
-        timeout: 20_000,
-      })
-      .toBeGreaterThan(0);
+    await page.getByRole('link', { name: '‹ Insights' }).click();
+    await expect(page.getByRole('main').getByRole('link', { name: /^Sunday School/ })).toBeVisible();
+  });
+
+  /*
+   * A roster read reports `profileComplete: null` for everybody, so a count that
+   * only accepted `false` was zero for every ministry on Planning Center while
+   * the follow-up rows said "no contact for this student" in as many words. The
+   * seed puts students with no reachable parent upstream for exactly this.
+   */
+  test('links to the students nobody can reach, with the count', async ({ page, signedInAs }) => {
+    await signedInAs('core');
+    await gotoReady(page, '/dashboard');
+
+    const link = page.getByRole('link', { name: /[1-9]\d* students? ha(s|ve) no contact on file/ });
+    await expect(link).toBeVisible({ timeout: 20_000 });
+    const count = Number(/(\d+)/.exec(await link.innerText())![1]);
+    await link.click();
+
+    // The same question asked by the same predicate, so the same number.
+    const chip = page.getByRole('button', { name: /incomplete profiles/i });
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip).toContainText(String(count), { timeout: 20_000 });
   });
 
   test('every follow-up row leads somewhere actionable', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/dashboard');
+    await openGathering(page, 'Friday Fellowship');
 
     /*
      * The PRD asks for actionable insights rather than a data table: a row that
@@ -158,54 +180,28 @@ test.describe('dashboard', () => {
     await gotoReady(page, '/dashboard');
 
     /*
-     * "Actionable" used to stop at *stating* the problem. A student off the
-     * Planning Center roster with no parent on file got a sentence saying
-     * nobody could follow up, on a list where a quick-added visitor in exactly
-     * the same position got a button — the same fact, rendered once as a
-     * to-do and once as a shrug, because only the second kind carries
-     * `profileComplete: false`.
+     * "Actionable" used to stop at *stating* the problem: a student with no
+     * parent on file got a sentence saying nobody could follow up, on a list
+     * where a quick-added visitor in exactly the same position got a button.
+     * Both lead to the same form now, on this screen rather than in a Planning
+     * Center tab. What the form then offers is the server's decision, so this
+     * asserts the promise: a row with nobody to ring offers the way to fix it,
+     * and pressing it lands somewhere that names the family.
      *
-     * Both lead somewhere now, and where they lead is this screen: the row
-     * opens the same write form the student's own profile has, rather than a
-     * Planning Center tab. What the form then offers is the server's decision —
-     * a number, a whole parent, or a pointer upstream on an install that will
-     * not let Tally write — so this asserts the promise rather than the
-     * outcome: a row with nobody to ring offers the way to fix it, and pressing
-     * it lands somewhere that names the family.
+     * The seed puts unreachable first-timers in the visitor window on purpose,
+     * and which gathering they walked into moves with the clock, so this looks
+     * in the list wherever it is: under the gatherings, or on one's own page.
      */
-    /*
-     * The pill is the whole statement now, and that is deliberate: it used to
-     * be a sentence with the pill under it, which made this the one state on a
-     * follow-up row taller than a single line — so a call list grew under
-     * whoever was reading it, row by row, as each lookup landed. Its label
-     * names the student, which is what a list of them needs.
-     *
-     * Each of these rows is one Planning Center read, so looking before they
-     * land finds nothing — which is a pass-shaped failure. Wait for the first.
-     */
-    const stuck = page
-      .getByRole('group', { name: /^Contact for / })
-      .filter({ has: page.getByRole('button', { name: /^Add a contact for / }) });
-    await expect(stuck.first()).toBeVisible({ timeout: 20_000 });
+    const rows = page.getByRole('main').getByRole('link', { name: /usually|first one/ });
+    await expect(rows.first()).toContainText(/new/, { timeout: 20_000 });
+    const withNew = rows.filter({ hasText: /[1-9]\d* new/ });
+    if ((await withNew.count()) > 0) await withNew.first().click();
 
-    /*
-     * And the list this whole change is about: a first-timer off the roster
-     * with nobody on file gets a prompt of their own rather than the paragraph
-     * that used to sit where a button was on the row above.
-     *
-     * The seed puts unreachable students in the visitor window on purpose. If
-     * that ever stops being true this fails, which is the right signal: the
-     * regression it guards would otherwise go unwatched.
-     */
-    const newFaces = page
-      .locator('section')
-      .filter({ has: page.getByRole('heading', { name: /new faces/i }) })
-      .first();
-    const prompt = newFaces.getByRole('button', { name: /^Add a contact for / }).first();
+    // Each of these rows is one Planning Center read, so looking before they
+    // land finds nothing, which is a pass-shaped failure. Wait for the first.
+    const prompt = page.getByRole('button', { name: /^Add a contact for / }).first();
     await expect(prompt).toBeVisible({ timeout: 20_000 });
 
-    // And it opens here rather than somewhere else. The dialog is the whole
-    // change: on a `full` install the two fields are typed without leaving.
     await prompt.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(
@@ -223,77 +219,54 @@ test.describe('dashboard', () => {
     await expect(page.getByText(/core team/i).first()).toBeVisible();
   });
 
-  test('the attendance trend renders once there is history', async ({ page, signedInAs }) => {
+  test('opens a night from its bar, and exports from beside it', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/dashboard');
+    await openGathering(page, 'Friday Fellowship');
 
-    await expect(page.getByRole('heading', { name: /attendance trend/i })).toBeVisible();
+    // The export people come here looking for, already on this gathering.
+    await page.getByRole('button', { name: 'Export attendance' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('combobox').first()).toContainText('Friday Fellowship');
+    await expect(dialog.getByRole('button', { name: /download csv/i })).toBeEnabled({
+      timeout: 20_000,
+    });
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('link', { name: /^Open .* came$/ }).last().click();
+    await expect(page).toHaveURL(/\/events\//);
   });
 
   /*
    * Friday and Sunday are different crowds — the check-in roster has always
    * predicted them separately, and the seed's Sunday-heavy and Friday-heavy
-   * students exist to prove the dashboard now does too. A tab that does not
-   * narrow the lists is the failure mode this catches.
+   * students exist to prove the dashboard does too. A page that does not narrow
+   * its lists is the failure mode this catches.
    */
-  test('splits the lists by gathering, one tab each', async ({ page, signedInAs }) => {
+  test('keeps each gathering’s lists to that gathering', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/dashboard');
-
-    const tabs = page.getByRole('group', { name: /show insights for/i });
-    await expect(tabs.getByRole('button', { name: 'All' })).toBeVisible();
-    await expect(tabs.getByRole('button', { name: 'Friday Fellowship' })).toBeVisible();
-    await expect(tabs.getByRole('button', { name: 'Sunday School' })).toBeVisible();
-
-    // Every gathering at once: each row has to say which one it means.
-    await expect(page.getByText(/missing from friday fellowship/i).first()).toBeVisible();
-
-    await tabs.getByRole('button', { name: 'Friday Fellowship' }).click();
+    await openGathering(page, 'Friday Fellowship');
 
     await expect(
       page.getByText(/came to friday fellowship regularly, then missed \d+ or more in a row/i),
     ).toBeVisible();
-    await expect(page.getByText(/friday fellowship — head count per gathering/i)).toBeVisible();
-    // Nobody else's gathering leaks into a scoped list.
+    await expect(page.getByText(/first seen at friday fellowship/i)).toBeVisible();
     await expect(page.getByText(/missing from sunday school/i)).toHaveCount(0);
-
-    /*
-     * Including the card that is not about attendance at all. An unfinished
-     * profile is a fact about the roster, so this one used to ignore the tabs
-     * and keep listing the whole ministry underneath two lists that had
-     * narrowed — which reads as the tab having done nothing.
-     */
-    const incomplete = page.getByRole('heading', { name: /incomplete profiles/i }).first();
-    const count = async () => Number(/(\d+)/.exec(await incomplete.innerText())?.[1] ?? 0);
-
-    await expect(page.getByText(/seen at friday fellowship, with no phone or email/i))
-      .toBeVisible();
-    const scoped = await count();
-
-    await tabs.getByRole('button', { name: 'All' }).click();
-    await expect(page.getByText(/active students with no phone or email/i)).toBeVisible();
-    // The seed keeps students with no parent contact at both gatherings and at
-    // neither, so narrowing has to drop somebody.
-    await expect.poll(count).toBeGreaterThan(scoped);
   });
 
   /*
-   * A retreat is an instance of nothing: nobody can miss it, it has no trend,
-   * and the students met on it are invisible everywhere else in Tally. The seed
-   * runs a lock-in three weeks back with two guests who came to that and to
-   * nothing since, so both of these lists have somebody in them.
+   * A retreat is an instance of nothing: nobody can miss it, and the students
+   * met on it are on no gathering's page. The seed runs a lock-in three weeks
+   * back with two guests who came to that and to nothing since.
    */
-  test('keeps one-off events in a section of their own', async ({ page, signedInAs }) => {
+  test('keeps the people met once at a one-off under the gatherings', async ({
+    page,
+    signedInAs,
+  }) => {
     await signedInAs('core');
     await gotoReady(page, '/dashboard');
 
-    await expect(page.getByRole('heading', { name: /one-off events/i })).toBeVisible();
-    // The recap row, which links to the trip — the name also appears in the
-    // "met once" rows below, which is why this asks for the link.
-    await expect(page.getByRole('link', { name: /^Fall Lock-In/ })).toBeVisible();
-
     const metOnce = page.getByRole('heading', { name: /met once, never since/i });
-    await expect(metOnce).toBeVisible();
+    await expect(metOnce).toBeVisible({ timeout: 20_000 });
     expect(Number(/(\d+)/.exec(await metOnce.innerText())?.[1] ?? 0)).toBeGreaterThan(0);
   });
 
@@ -303,15 +276,13 @@ test.describe('dashboard', () => {
    */
   test('a student’s attendance is grouped by gathering', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/dashboard');
+    await openGathering(page, 'Friday Fellowship');
 
     /*
      * Out of the MIA list specifically, rather than whichever student link the
      * page happens to render first.
      *
-     * The cards do not arrive together — the incomplete-profiles list needs
-     * only the roster, while this one waits for attendance as well — so "the
-     * first student on the dashboard" was whoever won that race. A first-timer
+     * A first-timer
      * with one visit to their name is a perfectly good row and a useless
      * subject for this test: it is about a student with history at two
      * gatherings, and every row here has some by construction.

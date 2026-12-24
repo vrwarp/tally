@@ -75,3 +75,30 @@ export function writeBandOpen(open: boolean): void {
     // A preference that does not stick is a preference, not an error.
   }
 }
+
+/** Below this many people a middle grade is a guess about one or two of them. */
+const ENOUGH_FOR_A_GRADE = 3;
+
+/**
+ * The middle grade of the people this gathering has: its regulars, and whoever
+ * is checked in tonight. Null when there are too few to say, as on a new
+ * gathering's first night, and never a grade invented from nothing.
+ */
+export function usualGrade(breakdown: readonly GradeBreakdown[]): Grade | null {
+  const counts = breakdown
+    .flatMap((row) =>
+      row.grade === null
+        ? []
+        : [{ grade: row.grade, count: Math.max(row.usual, totalOf(row.present)) }],
+    )
+    .sort((a, b) => a.grade - b.grade);
+  const total = counts.reduce((sum, row) => sum + row.count, 0);
+  if (total < ENOUGH_FOR_A_GRADE) return null;
+
+  let seen = 0;
+  for (const row of counts) {
+    seen += row.count;
+    if (seen * 2 >= total) return row.grade;
+  }
+  return null;
+}

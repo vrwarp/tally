@@ -769,6 +769,18 @@ describe('toEvent', () => {
     ).toBe(true);
   });
 
+  it('reads a missing or malformed grade range as every grade', () => {
+    const read = (gradeRange?: unknown) =>
+      toEvent(fakeSnapshot({ data: { mode: 'recurring', gradeRange } })).gradeRange;
+    expect(read()).toBeNull();
+    expect(read({ from: 6, to: 1, includeNoGrade: false })).toBeNull();
+    expect(read({ from: 1, to: 6, includeNoGrade: true })).toEqual({
+      from: 1,
+      to: 6,
+      includeNoGrade: true,
+    });
+  });
+
   it('is a document, so it is materialised by definition', () => {
     // The other half of the calendar is projected in memory and says `false`.
     // A screen decides whether it can edit a row from this.

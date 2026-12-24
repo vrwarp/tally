@@ -9,9 +9,9 @@
  * a grade filter, and a bucket for nobody-has-said that is never folded away.
  */
 import { describe, expect, it } from 'vitest';
-import { buildRoster, type BuildRosterInput } from '@/features/roster/predictiveRoster';
+import { buildRoster, type BuildRosterInput, type GradeBreakdown } from '@/features/roster/predictiveRoster';
 import type { Student } from '@/types';
-import { isGendered, sumOf, totalOf } from '@/features/checkin/breakdownCounts';
+import { isGendered, sumOf, totalOf, usualGrade } from '@/features/checkin/breakdownCounts';
 import {
   makeAttendance,
   makeEvent,
@@ -148,5 +148,29 @@ describe('isGendered', () => {
 
   it('is true when nobody is here yet, since nothing says the split is missing', () => {
     expect(isGendered({ male: 0, female: 0, unset: 0 })).toBe(true);
+  });
+});
+
+describe('usualGrade', () => {
+  const row = (grade: GradeBreakdown['grade'], usual: number, present = 0): GradeBreakdown => {
+    const counts = { male: present, female: 0, unset: 0 };
+    return { grade, present: counts, inRoom: counts, usual, firstTime: 0 };
+  };
+
+  it('is the middle grade of the regulars, not of the grades on the roster', () => {
+    // The whole ministry is on the roster; only the children's program comes.
+    expect(usualGrade([row(1, 4), row(2, 5), row(3, 4), row(9, 0), row(12, 0)])).toBe(2);
+    expect(usualGrade([row(6, 3), row(9, 8), row(12, 3), row(2, 0)])).toBe(9);
+  });
+
+  it('counts tonight on a first night, once each', () => {
+    expect(usualGrade([row(3, 0, 2), row(4, 0, 3)])).toBe(4);
+    expect(usualGrade([row(3, 2, 2), row(4, 1, 1)])).toBe(3);
+  });
+
+  it('says nothing for too few people, or for people with no grade', () => {
+    expect(usualGrade([])).toBeNull();
+    expect(usualGrade([row(9, 2)])).toBeNull();
+    expect(usualGrade([row(null, 12)])).toBeNull();
   });
 });

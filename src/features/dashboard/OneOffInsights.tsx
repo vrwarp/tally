@@ -3,15 +3,14 @@
  *
  * A retreat is not an instance of anything. Nobody can have missed three of
  * them in a row, no streak means anything, and the trend strip has nothing to
- * compare a bus trip against — which is why one-offs sit in their own section
- * below the gathering tabs rather than inside them.
+ * compare a bus trip against — which is why one-offs belong to no gathering's
+ * page and appear only under the list of all of them.
  *
- * Two things a one-off *can* answer, and neither is visible anywhere else:
- * what it drew, and who we met there and have not seen since.
+ * The one thing a one-off can answer that no other screen does is who we met
+ * there and have not seen since. What each one drew is on Events, beside it.
  */
-import { Link } from 'react-router-dom';
 import { ProfileLink } from '@/components/ProfileLink';
-import { Card, CardHeader, EmptyState, EventIcon } from '@/components/ui';
+import { Card, CardHeader } from '@/components/ui';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
 import {
@@ -20,79 +19,13 @@ import {
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import { exportFilename } from '@/lib/csv';
-import type { OneOffOnlyStudent, OneOffRecap } from '@/features/dashboard/insights';
+import type { OneOffOnlyStudent } from '@/features/dashboard/insights';
 import { initials } from '@/lib/utils';
 import { gradeSentence } from '@/lib/grades';
 import { studentFullName } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-
-export interface OneOffRecapListProps {
-  items: readonly OneOffRecap[];
-}
-
-export function OneOffRecapList({ items, className }: OneOffRecapListProps & { className?: string }) {
-  const time = useTimeFormats();
-  const t = useTranslations('OneOff');
-  return (
-    <Card className={className}>
-      <CardHeader
-        title={t('recapTitle')}
-        count={items.length}
-        description={t('recapDescription')}
-      />
-
-      {items.length === 0 ? (
-        <EmptyState
-          title={t('recapEmptyTitle')}
-          description={t('recapEmptyBody')}
-        />
-      ) : (
-        <ul className="divide-y divide-ink-800">
-          {items.map((item) => (
-            <li key={item.event.id} className="flex items-center gap-3 px-4 py-2">
-              {/* The same tile the events list gives it, so a trip looks like
-                  itself on both screens. */}
-              <EventIcon name={item.event.icon} size="sm" />
-              <Link
-                to={`/events/${item.event.id}`}
-                className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-              >
-                <span className="truncate text-sm font-semibold text-ink-50">
-                  {item.event.title}
-                </span>
-                <span className="truncate text-xs text-ink-500">
-                  {time.shortDate(item.event.startAt)}, {time.relative(item.event.startAt)}
-                </span>
-              </Link>
-              <span className="shrink-0 text-right">
-                <span className="sr-only">{t('checkedInSpoken', { count: item.count })}</span>
-                <span
-                  aria-hidden="true"
-                  className="block text-lg font-bold leading-tight tabular-nums text-ink-100"
-                >
-                  {item.count}
-                </span>
-                {/* "checked in", not "came": this is the number of people
-                    somebody tapped, which is a smaller and more honest claim
-                    than the number who were there — and it is the word the
-                    event card and the hero card already use for the same count
-                    ("Finished · 24 checked in"). Three screens, one noun. */}
-                <span
-                  aria-hidden="true"
-                  className="block text-[10px] uppercase tracking-wide text-ink-400"
-                >
-                  {t('checkedInUnit')}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
 
 export interface OneOffOnlyListProps {
   items: readonly OneOffOnlyStudent[];
@@ -115,6 +48,7 @@ export function OneOffOnlyList({
   const time = useTimeFormats();
   const grades = useGrades();
   const t = useTranslations('OneOff');
+  const tList = useTranslations('FollowUpList');
   if (items.length === 0) return null;
 
   const students = items.map((item) => item.student);
@@ -142,6 +76,7 @@ export function OneOffOnlyList({
               })}
               count={items.length}
               noun="students"
+              label={tList('export')}
             />
           </>
         }

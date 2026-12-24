@@ -733,23 +733,10 @@ export async function updateStudentProfile(
     'X-Target-Attendee-Id': personId,
   });
 
-  /*
-   * A grade outside the configured band is a legitimate edit with a
-   * consequence nobody would guess: the roster is built by grade, so the
-   * student is about to vanish from every screen. Said here, once, rather than
-   * left for somebody to discover on Friday.
-   */
-  const outOfBand =
-    options.grade !== undefined &&
-    wrote.includes('grade') &&
-    (options.grade < config.minGrade || options.grade > config.maxGrade);
-
   return {
     status: 'updated',
     wrote,
-    message: outOfBand
-      ? `Saved ${wrote.join(', ')} to Attendees. That grade is outside the ${config.minGrade}-${config.maxGrade} band Tally reads, so they will drop off the roster.`
-      : `Saved ${wrote.join(', ')} to Attendees.`,
+    message: `Saved ${wrote.join(', ')} to Attendees.`,
     person: mapAttendeeToRosterPerson(updated, scale),
     // What was on file when this call looked, which is what lets the edit queue
     // tell "your edit landed" from "somebody had already changed this".

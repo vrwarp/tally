@@ -187,6 +187,71 @@ describe('EventEditorModal: the series picker that is gone', () => {
   });
 });
 
+describe('EventEditorModal: the grades a gathering is for', () => {
+  const saved = () => createEvent.mock.calls.at(-1)![0] as EventDraft;
+
+  it('is for every grade until somebody says otherwise', async () => {
+    const user = userEvent.setup();
+    show(null, { mode: 'recurring', title: 'Friday Fellowship' });
+
+    expect(typeSelect('Grades').value).toBe('');
+    expect(screen.queryByLabelText('Oldest grade')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Schedule event' }));
+
+    await waitFor(() => expect(createEvent).toHaveBeenCalled());
+    expect(saved().gradeRange).toBeNull();
+  });
+
+  it('saves the grades and the choice about no grade', async () => {
+    const user = userEvent.setup();
+    show(null, { mode: 'recurring', title: 'Children’s Friday' });
+
+    await user.selectOptions(typeSelect('Grades'), 'Kindergarten');
+    await user.selectOptions(typeSelect('Oldest grade'), '5th grade');
+    await user.click(screen.getByLabelText(/Include students with no grade/));
+    await user.click(screen.getByRole('button', { name: 'Schedule event' }));
+
+    await waitFor(() => expect(createEvent).toHaveBeenCalled());
+    expect(saved().gradeRange).toEqual({ from: 0, to: 5, includeNoGrade: true });
+  });
+
+  it('never saves a range that runs backwards', async () => {
+    const user = userEvent.setup();
+    show(null, { mode: 'recurring', gradeRange: { from: 0, to: 5, includeNoGrade: false } });
+
+    await user.selectOptions(typeSelect('Youngest grade'), '6th grade');
+
+    expect(typeSelect('Oldest grade').value).toBe('6');
+    const offered = [...typeSelect('Oldest grade').options].map((option) => option.value);
+    expect(offered[0]).toBe('6');
+  });
+
+  it('goes back to every grade', async () => {
+    const user = userEvent.setup();
+    show({ ...calendar[0]!, gradeRange: { from: 6, to: 12, includeNoGrade: false } });
+
+    await user.selectOptions(typeSelect('Youngest grade'), 'Every grade');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(updateEvent).toHaveBeenCalled());
+    expect((updateEvent.mock.calls.at(-1)![1] as EventDraft).gradeRange).toBeNull();
+  });
+
+  it('is not asked about a trip closed to its RSVPs', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.selectOptions(typeSelect('Type'), 'oneoff');
+    if (!(screen.getByLabelText(/Limit the roster/) as HTMLInputElement).checked) {
+      await user.click(screen.getByLabelText(/Limit the roster/));
+    }
+    expect(screen.queryByLabelText('Grades')).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText(/Limit the roster/));
+    expect(screen.getByLabelText('Grades')).toBeInTheDocument();
+  });
+});
+
 describe('EventEditorModal: a one-off borrowing a gathering', () => {
   it('offers every chain on the calendar, series document or not', async () => {
     const user = userEvent.setup();

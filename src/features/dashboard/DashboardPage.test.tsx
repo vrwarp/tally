@@ -1,20 +1,26 @@
 /**
- * The two states of Insights that have nothing to report yet.
+ * What Insights opens on, and what it says before it knows.
  *
- * Both used to answer with something more confident than the truth. A ministry
- * that has just installed Tally got four tiles of zeros — "MIA 0 · 3+ missed in
- * a row", and a "Last gathering 0 · first one in this window" delta about a
- * gathering that does not exist — printed directly above a card saying there
- * are no gatherings on record. And while the reads were in flight the left
- * column held a skeleton while every branch of the right one rendered nothing,
- * so half the screen was blank for the length of the load and then three cards
- * arrived at once.
+ * The page is a list of gatherings and a page for each, so half of what is here
+ * is about which of the two somebody gets. The other half is about confidence: a
+ * ministry that had just installed Tally used to get tiles of zeros about people
+ * it had never counted, and a leader arriving mid-read got names computed from
+ * half the registers.
  */
 import { render, screen } from '@/test/rtl';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
-import { makeEvent, makeSettings } from '../../../tests/factories';
+import type { Student } from '@/types';
+import {
+  NOW,
+  makeEvent,
+  makeSettings,
+  makeSnapshot,
+  makeStudent,
+  makeWeeklyEvents,
+} from '../../../tests/factories';
 
 const useData = vi.hoisted(() => vi.fn());
 const useEventSnapshots = vi.hoisted(() => vi.fn());
@@ -71,12 +77,30 @@ function emptyMinistry(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function mount() {
+function mount(path = '/dashboard') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <DashboardPage />
     </MemoryRouter>,
   );
+}
+
+/** A list card, by its heading. */
+function card(title: string): HTMLElement {
+  return screen.getByRole('heading', { name: new RegExp(`^${title}`) }).closest('section')!;
+}
+
+/** What the register read answered with. */
+function registers(
+  snapshots: ReturnType<typeof makeSnapshot>[],
+  overrides: { loading?: boolean } = {},
+) {
+  useEventSnapshots.mockReturnValue({
+    snapshots,
+    denied: new Set(),
+    loading: overrides.loading ?? false,
+    error: null,
+  });
 }
 
 describe('DashboardPage', () => {
@@ -97,14 +121,9 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.getAllByText('No gatherings on record yet.').length).toBeGreaterThan(0);
-    // The tiles are the claim: four zeros about a ministry read as "you have
-    // nobody" rather than "nobody has been counted yet".
-    expect(screen.queryByText('Last gathering')).not.toBeInTheDocument();
-    expect(screen.queryByText('MIA')).not.toBeInTheDocument();
-    // And the delta about the gathering that never happened, which is the line
-    // that gave the zeros their authority.
-    expect(screen.queryByText(/first one in this window/)).not.toBeInTheDocument();
+    expect(screen.getByText('No gatherings on record yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/to call/)).not.toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
   it('holds both columns while the history is in flight, and announces once', () => {
@@ -138,17 +157,13 @@ describe('DashboardPage', () => {
   });
 
   /*
-   * The row of tabs, which sits above everything else on the screen and so is
-   * the one thing here that must not arrive late.
+   * The list of gatherings, which is the first thing on the screen and so must
+   * not arrive late.
    *
-   * It used to ask `awaitingHistory` — a read-in-flight flag — whether the
-   * registers had spoken. That flag is false for one render longer than it
-   * looks: `useEventSnapshots` starts its read from an effect, so the render
-   * that first hands it a window reports no snapshots *and* no read in flight,
-   * which is the shape of "asked, and there were none". The row agreed with
-   * that silence, drew nothing, and came back a paint later 60px further up
-   * the screen than everything under it. The first case below is that exact
-   * frame; the second is the handover it must not break.
+   * `useEventSnapshots` starts its read from an effect, so the render that first
+   * hands it a window reports no snapshots *and* no read in flight, which is the
+   * shape of "asked, and there were none". Naming the gatherings from the
+   * calendar is what keeps that frame from drawing an empty screen.
    */
   function twoGatherings(overrides: Record<string, unknown> = {}) {
     emptyMinistry({
@@ -160,7 +175,7 @@ describe('DashboardPage', () => {
     });
   }
 
-  it('draws the tabs from the calendar before the registers have said anything', () => {
+  it('lists the gatherings from the calendar before the registers have said anything', () => {
     twoGatherings();
     // No snapshots and no read in flight: the frame between the calendar
     // landing and the history read being started.
@@ -173,8 +188,8 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.getByRole('button', { name: 'Friday Fellowship' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sunday School' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toBeInTheDocument();
   });
 
   it('keeps them while the history read is out', () => {
@@ -188,8 +203,8 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.getByRole('button', { name: 'Friday Fellowship' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sunday School' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toBeInTheDocument();
   });
 
   it('hands them to the history, which drops a gathering nobody checked into', () => {
@@ -212,56 +227,225 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.queryByRole('button', { name: 'Sunday School' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Sunday School')).not.toBeInTheDocument();
   });
 
   /*
-   * The one tile that is a record rather than a head count.
-   *
-   * Head counts come from whichever gathering met last, on purpose — Sunday
-   * School measured against Friday Fellowship is a collapse every week. The
-   * check-out rate is a different kind of number: a record across every
-   * gathering that asked for check-out. Read from the head-count nights, it
-   * vanished under "All" whenever a gathering that never used the feature was
-   * the last to meet, and came back a week later showing one chain's rate.
+   * Registers are cached for the session, so arriving from a Friday roster
+   * means Friday is in hand and Sunday is still being read. Naming people from
+   * that half said nobody had seen any of the Sunday children anywhere.
    */
-  it('keeps the Checked out tile under All when the last gathering to meet does not track check-out', () => {
-    const sunday = makeEvent({
-      id: 'sunday',
-      seriesId: 'sunday-school',
-      title: 'Sunday Kids',
-      startAt: new Date('2026-02-08T10:00:00'),
-      endAt: new Date('2026-02-08T12:00:00'),
-      requiresCheckOut: true,
-    });
-    // Met since, and never used check-out.
-    const friday = makeEvent({ id: 'friday', seriesId: 'friday-fellowship', title: 'Friday Fellowship' });
-    emptyMinistry({ events: [sunday, friday] });
-    useEventSnapshots.mockReturnValue({
-      snapshots: [
-        {
-          event: friday,
-          presentStudentIds: new Set(['student-1']),
-          checkedOutStudentIds: new Set<string>(),
-          held: true,
-        },
-        {
-          event: sunday,
-          presentStudentIds: new Set(['student-2', 'student-3']),
-          checkedOutStudentIds: new Set(['student-2']),
-          held: true,
-        },
+  it('names nobody while only some of the registers are in', () => {
+    twoGatherings({
+      students: [
+        makeStudent({
+          id: 'sunday-child',
+          firstName: 'Ava',
+          lastName: 'Ito',
+          createdAt: new Date('2025-09-01T12:00:00'),
+          lastAttendedAt: new Date('2026-01-01T10:00:00'),
+        }),
       ],
+      settings: makeSettings({ miaConsecutiveMisses: 1 }),
+    });
+    const friday = {
+      event: makeEvent({ id: 'friday', seriesId: 'friday-fellowship', title: 'Friday Fellowship' }),
+      presentStudentIds: new Set(['student-1']),
+      checkedOutStudentIds: new Set<string>(),
+      held: true,
+    };
+    useEventSnapshots.mockReturnValue({
+      snapshots: [friday],
       denied: new Set(),
-      loading: false,
+      loading: true,
       error: null,
     });
 
     mount();
 
-    // The window holds Sunday — the tab is there — so the tile has to be too.
-    expect(screen.getByRole('button', { name: 'Sunday Kids' })).toBeInTheDocument();
-    expect(screen.getByText('Checked out')).toBeInTheDocument();
-    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading attendance history');
+    expect(screen.queryByText('Not coming to anything')).not.toBeInTheDocument();
+    // Nor a head count, which with one night in would read as the first ever.
+    expect(screen.queryByText('first one')).not.toBeInTheDocument();
+  });
+
+  /* ---- The list, and a page behind each line of it ----------------------- */
+
+  const FRIDAYS = makeWeeklyEvents({ count: 4 });
+  const SUNDAYS = makeWeeklyEvents({
+    count: 4,
+    seriesId: 'sunday-school',
+    title: 'Sunday School',
+    endingBefore: new Date(NOW.getTime() - 5 * 86_400_000),
+  });
+  const LONG_AGO = new Date('2025-09-01T12:00:00');
+  const person = (id: string, firstName: string, extra: Partial<Student> = {}) =>
+    makeStudent({ id, firstName, lastName: 'Reed', createdAt: LONG_AGO, ...extra });
+  const ADA = person('ada', 'Ada');
+  const BO = person('bo', 'Bo');
+  const CAL = person('cal', 'Cal');
+
+  /**
+   * Four Fridays and four Sundays. Ada missed last Friday, Bo stopped Fridays
+   * and still comes on Sundays, and Cal has been to everything.
+   */
+  function twoCrowds(overrides: Record<string, unknown> = {}) {
+    emptyMinistry({
+      events: [...FRIDAYS, ...SUNDAYS],
+      students: [ADA, BO, CAL],
+      settings: makeSettings({ miaConsecutiveMisses: 3 }),
+      ...overrides,
+    });
+    registers([
+      makeSnapshot(FRIDAYS[0]!, ['ada', 'bo', 'cal']),
+      makeSnapshot(FRIDAYS[1]!, ['ada', 'cal']),
+      makeSnapshot(FRIDAYS[2]!, ['ada', 'cal']),
+      makeSnapshot(FRIDAYS[3]!, ['cal']),
+      ...SUNDAYS.map((event) => makeSnapshot(event, ['bo', 'cal'])),
+    ]);
+  }
+
+  it('gives each gathering a line with its last night and who it left to call', () => {
+    twoCrowds();
+    mount();
+
+    const friday = screen.getByRole('link', { name: /^Friday Fellowship/ });
+    expect(friday).toHaveTextContent('1 to call, nobody new');
+    expect(friday).toHaveTextContent('usually 2');
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent(
+      'nobody to call, nobody new',
+    );
+    // One line each. The lists live on the gathering's own page.
+    expect(screen.queryByText('Stopped coming')).not.toBeInTheDocument();
+  });
+
+  it('opens a gathering on who came, who stopped and who missed the last one', async () => {
+    twoCrowds();
+    mount();
+    await userEvent.setup().click(screen.getByRole('link', { name: /^Friday Fellowship/ }));
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Friday Fellowship');
+    expect(screen.getByRole('heading', { name: '1 came' })).toBeInTheDocument();
+
+    const stopped = card('Stopped coming');
+    expect(stopped).toHaveTextContent('Bo Reed');
+    expect(stopped).toHaveTextContent(/Seen since at Sunday School/);
+    expect(stopped).not.toHaveTextContent('Ada Reed');
+
+    const missed = card('Usually here, missed last time');
+    expect(missed).toHaveTextContent('Ada Reed');
+    expect(missed).toHaveTextContent('Came to the 3 before it');
+    expect(missed).not.toHaveTextContent('Bo Reed');
+  });
+
+  it('opens each night from its bar, and goes back to the list', async () => {
+    twoCrowds();
+    mount('/dashboard?gathering=friday-fellowship');
+
+    const nights = screen.getAllByRole('link', { name: /^Open / });
+    expect(nights.map((night) => night.getAttribute('href'))).toEqual(
+      FRIDAYS.map((event) => `/events/${event.id}`),
+    );
+
+    await userEvent.setup().click(screen.getByRole('link', { name: '‹ Insights' }));
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toBeInTheDocument();
+  });
+
+  it('exports the attendance of the gathering it is open on', async () => {
+    twoCrowds();
+    mount('/dashboard?gathering=friday-fellowship');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Export attendance' }));
+
+    expect(screen.getByLabelText('Gathering')).toHaveValue('friday-fellowship');
+  });
+
+  it('lands on the list when the link names a gathering that is not here', () => {
+    twoCrowds();
+    mount('/dashboard?gathering=long-gone');
+    expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
+  });
+
+  it('skips the list for a ministry with one gathering', () => {
+    emptyMinistry({ events: FRIDAYS, students: [CAL] });
+    registers(FRIDAYS.map((event) => makeSnapshot(event, ['cal'])));
+    mount();
+
+    expect(screen.getByRole('heading', { name: '1 came' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '‹ Insights' })).not.toBeInTheDocument();
+  });
+
+  /*
+   * They are on no gathering's page, so the list is the only place that can say
+   * so. Splitting the screen must not be how somebody is lost.
+   */
+  it('keeps the people no gathering can claim under the list', () => {
+    const gone = person('gone', 'Dee', { lastAttendedAt: new Date('2025-11-01T19:00:00') });
+    const friend = person('friend', 'Eli', {
+      firstAttendedAt: new Date(FRIDAYS[0]!.startAt.getTime() + 86_400_000),
+    });
+    const retreat = {
+      ...makeEvent({
+        id: 'retreat',
+        mode: 'oneoff',
+        title: 'Winter Retreat',
+        startAt: new Date(FRIDAYS[0]!.startAt.getTime() + 86_400_000),
+        endAt: new Date(FRIDAYS[0]!.startAt.getTime() + 2 * 86_400_000),
+      }),
+      seriesId: null,
+    };
+    twoCrowds({ events: [...FRIDAYS, ...SUNDAYS, retreat], students: [ADA, BO, CAL, gone, friend] });
+    registers([
+      ...FRIDAYS.map((event) => makeSnapshot(event, ['ada', 'bo', 'cal'])),
+      ...SUNDAYS.map((event) => makeSnapshot(event, ['cal'])),
+      makeSnapshot(retreat, ['friend']),
+    ]);
+    mount();
+
+    expect(card('Not coming to anything')).toHaveTextContent('Dee Reed');
+    expect(card('Met once, never since')).toHaveTextContent('Eli Reed');
+  });
+
+  it('links to the profiles with nobody to ring instead of listing them', () => {
+    // `null` is a roster row nobody has looked up, which is where the answer
+    // from the contact read counts.
+    twoCrowds({ students: [ADA, BO, CAL].map((one) => ({ ...one, profileComplete: null })) });
+    useAdultContact.mockReturnValue({
+      reachable: new Map([
+        ['ada', false],
+        ['bo', false],
+        ['cal', true],
+      ]),
+      loading: false,
+      loaded: true,
+      error: null,
+      refresh: vi.fn(),
+    });
+    mount();
+
+    expect(screen.getByRole('link', { name: '2 students have no contact on file' })).toHaveAttribute(
+      'href',
+      '/students',
+    );
+  });
+
+  it('records check-out only on a gathering that uses it', () => {
+    const nursery = makeWeeklyEvents({
+      count: 1,
+      seriesId: 'nursery',
+      title: 'Nursery',
+      requiresCheckOut: true,
+    });
+    emptyMinistry({ events: [...nursery, ...FRIDAYS], students: [CAL] });
+    registers([
+      makeSnapshot(nursery[0]!, ['x', 'y'], true, ['x']),
+      ...FRIDAYS.map((event) => makeSnapshot(event, ['cal'])),
+    ]);
+
+    const { unmount } = mount('/dashboard?gathering=nursery');
+    expect(screen.getByText(/check-out recorded for 50%/)).toBeInTheDocument();
+    unmount();
+
+    mount('/dashboard?gathering=friday-fellowship');
+    expect(screen.queryByText(/check-out recorded/)).not.toBeInTheDocument();
   });
 });

@@ -35,6 +35,84 @@ import type {
   Transition,
 } from '@/types';
 
+/**
+ * How much of the calendar one load of the insights screen reads.
+ *
+ * `perGathering` is the number that matters: a call list that asks "missed
+ * three in a row, after being a regular" cannot be answered from a handful of
+ * nights. `max` only stops a very full calendar from costing an unbounded
+ * number of register reads.
+ */
+export interface InsightsWindow {
+  perGathering: number;
+  oneOffs: number;
+  max: number;
+}
+
+/**
+ * What Insights and the threshold preview on Settings both read, so the two
+ * cannot disagree about how many people have stopped coming.
+ *
+ * Eight nights is about two months of a weekly gathering: long enough to see a
+ * drift, short enough that somebody who left in the autumn does not haunt it.
+ * Taken per gathering, because Fridays and Sundays pooled gave each of them a
+ * handful of nights that could barely hold a three-miss streak. Four one-offs,
+ * because a ministry runs a handful a year. Sixty in all covers seven weekly
+ * gatherings and the one-offs at full depth.
+ */
+export const INSIGHTS_WINDOW: InsightsWindow = { perGathering: 8, oneOffs: 4, max: 60 };
+
+/**
+ * The finished nights the insights screen reasons over, newest first.
+ *
+ * Only finished events. A night still in progress would count as a miss for
+ * every student who has not walked in yet.
+ *
+ * The ceiling is shared evenly. It used to be a plain cut-off on the newest
+ * nights across the whole calendar, which was invisible with two gatherings and
+ * wrong with five: twenty-four reads came to four or five nights each, so
+ * somebody who stopped coming five weeks ago had no visit left in the window
+ * and dropped off their own gathering's list. Now a gathering gives up its
+ * oldest nights only once every gathering has been read to the same depth.
+ */
+export function selectInsightsWindow(
+  events: readonly TallyEvent[],
+  now: Date,
+  window: InsightsWindow = INSIGHTS_WINDOW,
+): TallyEvent[] {
+  const finished = events
+    .filter((event) => event.status !== 'cancelled' && event.checkInClosesAt < now)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+
+  const takenPerGathering = new Map<string, number>();
+  let oneOffs = 0;
+  // `depth` is how many newer nights of the same gathering were taken first.
+  const picked: Array<{ event: TallyEvent; depth: number }> = [];
+
+  for (const event of finished) {
+    if (event.mode === 'oneoff') {
+      if (oneOffs >= window.oneOffs) continue;
+      picked.push({ event, depth: oneOffs });
+      oneOffs += 1;
+      continue;
+    }
+    const key = chainKey(event);
+    const taken = takenPerGathering.get(key) ?? 0;
+    if (taken >= window.perGathering) continue;
+    picked.push({ event, depth: taken });
+    takenPerGathering.set(key, taken + 1);
+  }
+
+  if (picked.length <= window.max) return picked.map(({ event }) => event);
+
+  // Stable, so two nights at the same depth keep their newest-first order.
+  return picked
+    .sort((a, b) => a.depth - b.depth)
+    .slice(0, window.max)
+    .map(({ event }) => event)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+}
+
 /** Newest-first ordering, which every function below assumes. */
 export function orderSnapshotsNewestFirst(
   snapshots: readonly EventAttendanceSnapshot[],
@@ -682,7 +760,11 @@ export function computeMiaByGathering(
    * Strictly after the last visit: the visit itself is a sighting at this
    * gathering, and a same-instant snapshot is the night in question.
    */
-  const anywhere = [...recurringSnapshots(snapshots), ...oneOffSnapshots(snapshots)];
+  const recurring = recurringSnapshots(snapshots);
+  const anywhere = [...recurring, ...oneOffSnapshots(snapshots)];
+  const titles = new Map(
+    groupByGathering(snapshots, series).map((gathering) => [gathering.key, gathering.title]),
+  );
   for (const row of rows) {
     if (row.gatheringKey === null || row.lastAttendedAt === null) continue;
     const after = row.lastAttendedAt.getTime();
@@ -691,7 +773,29 @@ export function computeMiaByGathering(
         snapshot.event.startAt.getTime() > after &&
         snapshot.presentStudentIds.has(row.student.id),
     );
-    if (!seenSince) row.notSeenAnywhereSince = row.lastAttendedAt;
+    if (!seenSince) {
+      row.notSeenAnywhereSince = row.lastAttendedAt;
+      continue;
+    }
+
+    /*
+     * And the opposite, which changes the phone call just as much: a child who
+     * stopped coming on Fridays and was at Sunday School two days ago is not a
+     * family anybody has lost. Only a gathering that repeats counts — having
+     * been on the retreat is not still coming to something.
+     */
+    const elsewhere = recurring.find(
+      (snapshot) =>
+        snapshot.event.startAt.getTime() > after &&
+        chainKey(snapshot.event) !== row.gatheringKey &&
+        snapshot.presentStudentIds.has(row.student.id),
+    );
+    if (elsewhere) {
+      row.seenElsewhere = {
+        title: titles.get(chainKey(elsewhere.event)) ?? elsewhere.event.title,
+        at: elsewhere.event.startAt,
+      };
+    }
   }
 
   return rows;
@@ -1008,6 +1112,96 @@ export function seenAt(gathering: Gathering, students: readonly Student[]): Stud
   return students.filter((student) => seen.has(student.id));
 }
 
+/* -------------------------------------------------------------------------- */
+/* Last time                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What an ordinary night of this gathering draws, to read the last one against.
+ *
+ * The middle of the nights before it, not their average: one snowed-out Friday
+ * with four people at it should not make the next ordinary week look like
+ * growth. The last night itself is left out, or it would be measured partly
+ * against itself, and so are extra dates — an eighty-person Christmas party is
+ * not what usually happens. Null when there is nothing before it to call usual.
+ */
+export function usualCount(gathering: Gathering): number | null {
+  const counts = gathering.snapshots
+    .slice(1)
+    .filter((snapshot) => !snapshot.event.extra)
+    .map((snapshot) => snapshot.presentStudentIds.size)
+    .sort((a, b) => a - b);
+  if (counts.length === 0) return null;
+  const middle = counts.length >> 1;
+  return counts.length % 2 === 1
+    ? counts[middle]!
+    : Math.round((counts[middle - 1]! + counts[middle]!) / 2);
+}
+
+/** A regular who was not at the last one, and is not yet on the call list. */
+export interface MissedLast extends MiaStudent {
+  /** How many nights in a row they came to before they started missing. */
+  cameBefore: number;
+}
+
+/**
+ * Who a gathering was expecting last time and did not see.
+ *
+ * The question a leader opens this screen with, a day or two after a gathering.
+ * "Stopped coming" answers it only after `miaConsecutiveMisses` nights, which
+ * for a weekly gathering is most of a month; this is the same rule at one and
+ * two, so the two lists never name the same person and somebody moves from this
+ * one to that one by missing again.
+ *
+ * Everything else is `computeMiaFor`'s reasoning unchanged: only people the
+ * gathering could expect, only nights since they were added, and nobody a
+ * standing release has answered for. A missed extra date is nobody's absence.
+ */
+export function computeMissedLast(
+  gathering: Gathering,
+  students: readonly Student[],
+  settings: AppSettings,
+  transitions: readonly Transition[] = [],
+): MissedLast[] {
+  const nights = gathering.snapshots.filter((snapshot) => !snapshot.event.extra);
+  const results: MissedLast[] = [];
+
+  for (const student of students) {
+    if (student.status !== 'active') continue;
+
+    const { consecutiveMisses, lastAttended, wasRegular } = standingIn(
+      gathering,
+      student,
+      settings,
+    );
+    if (consecutiveMisses < 1 || consecutiveMisses >= settings.miaConsecutiveMisses) continue;
+    if (!wasRegular || !lastAttended) continue;
+    if (standingReleaseIn(gathering, student, transitions)) continue;
+
+    let cameBefore = 0;
+    for (const night of nights.slice(consecutiveMisses)) {
+      if (!night.presentStudentIds.has(student.id)) break;
+      cameBefore += 1;
+    }
+
+    results.push({
+      student,
+      consecutiveMisses,
+      lastAttendedAt: lastAttended.event.startAt,
+      lastAttendedEventTitle: lastAttended.event.title,
+      gatheringKey: gathering.key,
+      gatheringTitle: gathering.title,
+      alsoMissingCount: 0,
+      cameBefore,
+    });
+  }
+
+  // Two in a row before one: they are a week from the call list.
+  return results.sort(
+    (a, b) => b.consecutiveMisses - a.consecutiveMisses || sortByName(a.student, b.student),
+  );
+}
+
 export interface AttendancePoint {
   /** One bar, one calendar day — which is also its React key. */
   id: string;
@@ -1092,29 +1286,6 @@ export function computeAttendanceTrend(
 /* One-off events                                                              */
 /* -------------------------------------------------------------------------- */
 
-export interface OneOffRecap {
-  event: TallyEvent;
-  /** How many students were checked in. */
-  count: number;
-}
-
-/**
- * What each recent one-off actually drew, newest first.
- *
- * A head count and nothing more. A retreat has no previous instance to compare
- * against and no streak to break, so the only honest number is the one on the
- * night — everything the dashboard says about a one-off has to come from the
- * people who were there, which is what the list below is for.
- */
-export function computeOneOffRecaps(
-  snapshots: readonly EventAttendanceSnapshot[],
-  options: { limit?: number } = {},
-): OneOffRecap[] {
-  return oneOffSnapshots(snapshots)
-    .slice(0, options.limit ?? 5)
-    .map((snapshot) => ({ event: snapshot.event, count: snapshot.presentStudentIds.size }));
-}
-
 export interface OneOffOnlyStudent {
   student: Student;
   /** The one-offs they turned up to, newest first. */
@@ -1179,69 +1350,20 @@ export function computeOneOffOnly(
   );
 }
 
-export interface DashboardSummary {
-  lastEventCount: number;
-  previousEventCount: number;
-  /** Distinct students seen across the loaded window. */
-  uniqueStudents: number;
-  miaCount: number;
-  newVisitorCount: number;
-  incompleteCount: number;
-  /**
-   * How often a check-in on a check-out gathering ended with a recorded
-   * pickup, across the loaded window — or null when no gathering in it tracks
-   * check-out, which is most ministries.
-   *
-   * Null rather than zero on purpose: a tile reading 0% about a Friday
-   * fellowship that has never used the feature would be a number about
-   * nothing. The caller renders the tile only when there is one.
-   */
-  checkOutRate: number | null;
-}
-
-export function computeSummary(args: {
-  snapshots: readonly EventAttendanceSnapshot[];
-  /**
-   * The nights `checkOutRate` is read from, when they are not `snapshots`.
-   *
-   * The page hands the head counts one gathering's nights — two crowds
-   * compared is a collapse every week — but the rate is a record across every
-   * gathering that asked for check-out, so under "All" it wants the whole
-   * loaded window. Read from the head-count nights, the tile vanished whenever
-   * a gathering that never used the feature was the last to meet.
-   */
-  checkOut?: readonly EventAttendanceSnapshot[];
-  mia: readonly MiaStudent[];
-  newVisitors: readonly NewVisitor[];
-  incomplete: readonly Student[];
-}): DashboardSummary {
-  const history = recurringSnapshots(args.snapshots);
-  const unique = new Set<string>();
-  for (const snapshot of history) {
-    for (const id of snapshot.presentStudentIds) unique.add(id);
-  }
-
-  /*
-   * Counted across every gathering that asked for check-out, one-offs
-   * included: a retreat that hands children back is as much a part of this
-   * number as a Sunday nursery, and the question ("of the children we took in,
-   * how many did we record handing back?") is the same on both.
-   */
+/**
+ * How often a check-in on a check-out gathering ended with a recorded pickup,
+ * as a percentage — or null when none of these nights track check-out.
+ *
+ * Null rather than zero on purpose: 0% about a Friday fellowship that has never
+ * used the feature would be a number about nothing.
+ */
+export function checkOutRate(snapshots: readonly EventAttendanceSnapshot[]): number | null {
   let tracked = 0;
   let checkedOut = 0;
-  for (const snapshot of args.checkOut ?? args.snapshots) {
+  for (const snapshot of snapshots) {
     if (!snapshot.event.requiresCheckOut) continue;
     tracked += snapshot.presentStudentIds.size;
     checkedOut += snapshot.checkedOutStudentIds.size;
   }
-
-  return {
-    lastEventCount: history[0]?.presentStudentIds.size ?? 0,
-    previousEventCount: history[1]?.presentStudentIds.size ?? 0,
-    uniqueStudents: unique.size,
-    miaCount: args.mia.length,
-    newVisitorCount: args.newVisitors.length,
-    incompleteCount: args.incomplete.length,
-    checkOutRate: tracked === 0 ? null : Math.round((checkedOut / tracked) * 100),
-  };
+  return tracked === 0 ? null : Math.round((checkedOut / tracked) * 100);
 }

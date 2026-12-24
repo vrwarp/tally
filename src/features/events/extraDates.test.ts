@@ -39,6 +39,7 @@ describe('extraDateDefaults', () => {
       title: 'Sunday Nursery',
       recurrence: WEEKLY,
       requiresCheckOut: true,
+      gradeRange: { from: -1, to: -1, includeNoGrade: true },
       location: 'Room 4',
       labelTemplate: DEFAULT_LABEL_TEMPLATE,
     });
@@ -47,6 +48,7 @@ describe('extraDateDefaults', () => {
 
     expect(draft).toMatchObject({
       extra: true,
+      gradeRange: { from: -1, to: -1, includeNoGrade: true },
       mode: 'recurring',
       recurrence: null,
       title: 'Sunday Nursery',

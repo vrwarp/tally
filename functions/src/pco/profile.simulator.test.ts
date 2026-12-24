@@ -190,16 +190,27 @@ describe('updateStudentProfile against the simulator', () => {
       });
     });
 
-    it('warns when the new grade drops them out of the band Tally reads', async () => {
+    /*
+     * The roster is picked by hand, so a grade never takes anybody off it. This
+     * used to warn that they would "drop off the roster", which was untrue and
+     * would have been said about every child below 6th grade.
+     */
+    it('keeps a child on the roster when the new grade is outside the configured band', async () => {
+      const band = { minGrade: 9, maxGrade: 12 };
       h.db.seed(`students/pco_${FIXTURE_IDS.amara}`, annotation());
 
-      const result = await save(`pco_${FIXTURE_IDS.amara}`, { grade: 6 }, 'full', {
-        minGrade: 9,
-        maxGrade: 12,
+      const result = await save(`pco_${FIXTURE_IDS.amara}`, { grade: 6 }, 'full', band);
+      const { people } = await fetchRoster({
+        client: h.client,
+        config: config('full', band),
+        cache: createTtlCache({ ttlMs: 0 }),
+        personIds: [FIXTURE_IDS.amara],
       });
 
       expect(result.status).toBe('updated');
-      expect(result.message).toMatch(/drop off the roster/);
+      expect(result.message).toBe('Saved grade in Planning Center.');
+      expect(people).toHaveLength(1);
+      expect(people[0]).toMatchObject({ grade: 6, status: 'active' });
     });
   });
 

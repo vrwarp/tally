@@ -50,19 +50,6 @@ import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 
 /**
- * What the grade field opens on.
- *
- * A gathering with a grade band opens on the middle of it, which is one fewer
- * tap for most of the students walking in. A gathering that hands children back opens
- * on no grade at all: a nursery child has none to type, and making a volunteer
- * clear the field forty times a morning is the same mistake as making them
- * reach for undo.
- */
-function defaultGrade(event: Pick<TallyEvent, 'requiresCheckOut'>): Grade | null {
-  return event.requiresCheckOut ? null : 9;
-}
-
-/**
  * The id this press submits the adult under, reused if it has to be retried.
  *
  * The server claims the record with `create()`, so a call whose answer was lost
@@ -99,6 +86,13 @@ export interface QuickAddVisitorModalProps {
   uid: string;
   /** Seeds the name fields from whatever the counselor already typed in search. */
   initialName?: string;
+  /**
+   * What the grade field opens on: the middle of the grades this gathering
+   * really has (see `usualGrade`), or null for "No grade". It used to be 9th
+   * wherever children are not checked out, which was right for a youth group
+   * and filed a new second grader as a ninth grader anywhere else.
+   */
+  suggestedGrade?: Grade | null;
   /** Lets the page announce the add in its aria-live region. */
   onAdded?: (name: string) => void;
   /**
@@ -116,6 +110,7 @@ export function QuickAddVisitorModal({
   event,
   uid,
   initialName,
+  suggestedGrade = null,
   onAdded,
   confirm,
 }: QuickAddVisitorModalProps) {
@@ -138,7 +133,7 @@ export function QuickAddVisitorModal({
    */
   const [firstName, setFirstName] = useState(() => seedName(initialName).first);
   const [lastName, setLastName] = useState(() => seedName(initialName).last);
-  const [grade, setGrade] = useState<Grade | null>(() => defaultGrade(event));
+  const [grade, setGrade] = useState<Grade | null>(suggestedGrade);
   const [gender, setGender] = useState<Gender | null>(null);
   const [birthday, setBirthday] = useState(BLANK_BIRTHDAY_FIELD);
   /** Whether the adult questions exist on screen at all. Never open by default. */

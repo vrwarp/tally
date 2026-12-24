@@ -1380,6 +1380,24 @@ describe('buildRoster: participation without a gathering', () => {
   });
 
   /**
+   * But it is not where that first night opens. The children a new program is
+   * for have been to nothing yet, so the fallback lists everybody except them.
+   */
+  it('opens a new weekly gathering on the whole roster, not on who has been elsewhere', () => {
+    const view = roster({ students, filters: { focus: 'recent' } });
+
+    expect(view.focus).toBe('all');
+    expect(view.entries).toHaveLength(students.length);
+  });
+
+  it('still opens a one-off with no gathering behind it on who has been before', () => {
+    const trip = makeOneOff({ id: 'retreat' });
+    const view = roster({ event: trip, students, filters: { focus: 'recent' } });
+
+    expect(view.focus).toBe('participated');
+  });
+
+  /**
    * An RSVP roster is already the curated list. Filtering it again could only
    * hide a student who said yes, so the filter opts out entirely.
    */
@@ -1754,5 +1772,98 @@ describe('buildRoster: a record whose student is gone', () => {
       createdAt: gone.checkedInAt,
     });
     expect(computeWarnings(student)).toEqual([]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* A gathering that says which grades it is for                                */
+/* -------------------------------------------------------------------------- */
+
+describe('buildRoster: grades set on the gathering', () => {
+  const second = makeStudent({ id: 'second', lastName: 'Ames', grade: 2 });
+  const fifth = makeStudent({ id: 'fifth', lastName: 'Brook', grade: 5 });
+  const ninth = makeStudent({ id: 'ninth', lastName: 'Cole', grade: 9, lastAttendedAt: NOW });
+  const ungraded = makeStudent({ id: 'ungraded', lastName: 'Dale', grade: null });
+  const students = [second, fifth, ninth, ungraded];
+  const grades = { from: 0, to: 5, includeNoGrade: false };
+  const kids = { ...tonight, gradeRange: grades };
+
+  it('opens a first night on the grades it is for', () => {
+    // Nobody has a history here, which is the night it matters most: without
+    // grades this opens on all four.
+    const view = roster({ event: kids, students, filters: { focus: 'recent' } });
+    expect(view.focus).toBe('all');
+    expect(ids(view.entries)).toEqual(['second', 'fifth']);
+    expect(view.counts).toMatchObject({ eligible: 2, everyone: 4, absent: 2 });
+    expect(view.gradesPresent).toEqual([2, 5]);
+    expect(view.breakdown.map((row) => row.grade)).toEqual([2, 5]);
+  });
+
+  it('is exactly the old list on a gathering with none set', () => {
+    for (const gradeRange of [undefined, null]) {
+      const view = roster({ event: { ...tonight, gradeRange }, students });
+      expect(ids(view.entries)).toEqual(['second', 'fifth', 'ninth', 'ungraded']);
+      expect(view.counts).toMatchObject({ eligible: 4, everyone: 4 });
+    }
+  });
+
+  it('lists nobody without a grade unless the gathering asks for them', () => {
+    const asks = { ...tonight, gradeRange: { ...grades, includeNoGrade: true } };
+    expect(ids(roster({ event: asks, students }).entries)).toEqual(['second', 'fifth', 'ungraded']);
+  });
+
+  it('finds anybody by name, whatever grade they are in', () => {
+    const find = (query: string) => ids(roster({ event: kids, students, filters: { query } }).entries);
+    expect(find('Cole')).toEqual(['ninth']);
+    expect(find('Dale')).toEqual(['ungraded']);
+  });
+
+  it('shows the whole church one step past the list', () => {
+    const view = roster({ event: kids, students, filters: { focus: 'everyone' } });
+    expect(view.focus).toBe('everyone');
+    expect(ids(view.entries)).toEqual(['second', 'fifth', 'ninth', 'ungraded']);
+    // Every grade on screen can be filtered to, and the header does not move.
+    expect(view.gradesPresent).toEqual([2, 5, 9]);
+    expect(view.counts.eligible).toBe(2);
+  });
+
+  it('has no step past the list where no grades are set', () => {
+    expect(roster({ students, filters: { focus: 'everyone' } }).focus).toBe('all');
+  });
+
+  it('lists somebody checked in here, and keeps them when it is undone', () => {
+    const record = makeAttendance({ studentId: 'ninth', eventId: kids.id });
+    const here = roster({ event: kids, students, attendance: [record] });
+    expect(ids(here.entries)).toEqual(['second', 'fifth', 'ninth']);
+    expect(here.counts).toMatchObject({ present: 1, eligible: 3, absent: 2 });
+
+    const undone = roster({ event: kids, students, pinned: new Set(['ninth']) });
+    expect(ids(undone.entries)).toEqual(['second', 'fifth', 'ninth']);
+  });
+
+  it('keeps somebody who has been here, whatever grade they are in now', () => {
+    // The helper, and the child who moved up in September.
+    const [past] = pastFridays(1);
+    const view = roster({ event: kids, students, history: [held(past!, ['ninth'])] });
+    expect(ids(view.entries)).toEqual(['second', 'fifth', 'ninth']);
+  });
+
+  it('does not count somebody who has only been to other gatherings', () => {
+    // `ninth` has been to something, and nobody has been to this. Counting them
+    // here would offer a "been before" filter that draws an empty list.
+    const view = roster({ event: kids, students, filters: { focus: 'participated' } });
+    expect(view.counts.participated).toBe(0);
+    expect(view.focus).toBe('all');
+  });
+
+  it('never narrows a trip closed to its RSVPs', () => {
+    const trip = makeOneOff({ id: 'retreat', requiresRsvp: true, gradeRange: grades });
+    const view = roster({
+      event: trip,
+      students,
+      rsvps: [makeRsvp({ studentId: 'ninth', status: 'yes' })],
+    });
+    expect(ids(view.entries)).toEqual(['ninth']);
+    expect(view.counts).toMatchObject({ eligible: 1, everyone: 1 });
   });
 });

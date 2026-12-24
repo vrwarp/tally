@@ -12,13 +12,14 @@ import { useData } from '@/context/dataContext';
 import { useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { useNow } from '@/hooks/useNow';
 import { buildRoster } from '@/features/roster/predictiveRoster';
-import { computeMia } from '@/features/dashboard/insights';
+import {
+  INSIGHTS_WINDOW,
+  computeMia,
+  selectInsightsWindow,
+} from '@/features/dashboard/insights';
 import { cn } from '@/lib/cn';
 import type { AppSettings, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
-
-/** Enough history for the widest window a threshold can ask for. */
-const HISTORY_EVENTS = 14;
 
 /*
  * The panel's own frame, named because the waiting state wears it too — the
@@ -44,17 +45,9 @@ export function ThresholdPreview({ draft, saved, valid }: ThresholdPreviewProps)
   const { students, events, series, settings, canWork } = useData();
   const now = useNow(60_000);
 
+  // The nights Insights reads, so "flagged" here is the number on that screen.
   const history = useMemo(
-    () =>
-      events
-        .filter(
-          (event) =>
-            event.mode === 'recurring' &&
-            event.status !== 'cancelled' &&
-            event.checkInClosesAt < now,
-        )
-        .sort((a, b) => b.startAt.getTime() - a.startAt.getTime())
-        .slice(0, HISTORY_EVENTS),
+    () => selectInsightsWindow(events, now, { ...INSIGHTS_WINDOW, oneOffs: 0 }),
     [events, now],
   );
 
@@ -110,6 +103,7 @@ export function ThresholdPreview({ draft, saved, valid }: ThresholdPreviewProps)
           labelTemplate: null,
           kioskTheme: null,
           kioskBackdropId: null,
+          gradeRange: null,
           status: 'scheduled',
           createdAt: now,
           updatedAt: now,

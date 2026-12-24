@@ -193,9 +193,8 @@ membership moves on its own, which is what made it a poor roster in the first pl
 ### What the grade band is still for
 
 `PCO_MIN_GRADE`/`PCO_MAX_GRADE` no longer select anybody, and no longer rewrite anybody either.
-They are the band a deployment reads — used for the roster cache key and to warn on a profile edit
-that would take somebody out of it. A student outside the band can be on the roster, and arrives
-saying what grade they are actually in.
+They are the band a deployment reads, and all it still does is take part in the roster cache key. A
+student outside the band can be on the roster, and arrives saying what grade they are actually in.
 
 **A grade is either real or absent.** There is no clamp to shade. Anybody Planning Center holds
 neither a grade nor a graduation year for — every adult a hand-picked roster deliberately carries,
@@ -335,9 +334,9 @@ notice:
   Planning Center next month.
 
 Only the attributes that actually differ from a fresh read of the person are sent, so a Save that
-changed the grade does not restate the name. A blank name or a grade outside 6–12 is refused before
-anything is written, and a new grade that leaves the configured band is saved *with* a warning that
-the student is about to drop off the roster.
+changed the grade does not restate the name. A blank name or a grade outside Pre-K–12 is refused
+before anything is written. A grade outside the configured band is saved like any other, because the
+band takes nobody off the roster.
 
 The call answers with the student's **roster row** as Planning Center now holds it — the same shape
 `getRoster` returns, built by the same function — and the browser puts that one row into the roster

@@ -14,6 +14,7 @@
  * The prediction is a *filter* on one list, not a block above it. See
  * `RosterFocus` for why the check-in screen stopped moving students around.
  */
+import { isForGrade } from '@/lib/gatheringGrades';
 import { predictionChain } from '@/lib/gatherings';
 import { chainKey } from '@/lib/materialize';
 import { PARTICIPATION_MAX_AGE_DAYS, thresholdFor } from '@/lib/participation';
@@ -52,7 +53,17 @@ import type {
  * Undoing that tap must not take the row away either — see `pinned`.
  */
 export type RosterFocus =
+  /**
+   * This gathering's whole list. Everybody eligible, unless the gathering says
+   * which grades it is for; then it is those grades and anybody who has been.
+   */
   | 'all'
+  /**
+   * The whole church, past the gathering's own grades. The last rung of the
+   * ladder, and stood down to `all` where no grades are set, because there the
+   * two are the same list.
+   */
+  | 'everyone'
   | 'recent'
   | 'participated'
   | 'checkedIn'
@@ -185,8 +196,17 @@ export interface RosterView {
     inRoom: number;
     /** Checked in and checked out. */
     checkedOut: number;
-    /** Students eligible for this event, before search filtering. */
+    /**
+     * Students on this gathering's list, before search filtering: everybody who
+     * may be checked in here or, on a gathering with grades set, the ones who
+     * belong to it. See `belongs` in `buildRoster`.
+     */
     eligible: number;
+    /**
+     * Everybody who may be checked in here, whatever grades are set. Equal to
+     * `eligible` on a gathering without any.
+     */
+    everyone: number;
     /** Eligible students not yet checked in. */
     absent: number;
     /** How many past instances the prediction actually had to work with. */
@@ -515,14 +535,33 @@ function resolveFocus(
     participated: number;
     eligible: number;
     tracksCheckOut: boolean;
+    /** The gathering says which grades it is for. */
+    hasGrades: boolean;
+    /** A repeating gathering with none of its own nights behind it. */
+    firstNight: boolean;
   },
 ): RosterFocus {
   let wanted = requested;
 
   if ((wanted === 'inRoom' || wanted === 'checkedOut') && !context.tracksCheckOut) return 'all';
 
+  // Nothing past the list to widen to. Also what a filter left over from a
+  // gathering that does have grades falls back to.
+  if (wanted === 'everyone' && !context.hasGrades) return 'all';
+
   if (wanted === 'recent') {
     if (!context.isFiltered && context.recent > 0) return 'recent';
+    /*
+     * A new gathering's first night opens on the whole roster.
+     *
+     * The step below would offer "been before", and with no nights of this
+     * gathering to read, that means "been to anything". On the first night of
+     * a children's program it listed the youth group and the nursery, who
+     * already come to something, and hid every child the program is for. The
+     * filter is still there for somebody who picks it. A gathering that says
+     * which grades it is for opens on those, which is what `all` means there.
+     */
+    if (context.firstNight) return 'all';
     wanted = 'participated';
   }
 
@@ -644,10 +683,17 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   const isFiltered = !matcher.isEmpty;
   const grades = filters.grades ?? [];
 
+  // An RSVP list is already exactly who is going, so grades never narrow it.
+  const range = event.requiresRsvp ? null : (event.gradeRange ?? null);
+
   const matched: RosterEntry[] = [];
+  // Of those, the ones this gathering's own list leaves out. Kept beside the
+  // rows rather than on them: it is a fact about the list, not the person.
+  const outside = new Set<string>();
   // Counted before the search filter: the header must keep reading "12 of 34"
   // while a counselor types, not "1 of 34".
   let eligible = 0;
+  let everyone = 0;
   // Which grades are actually represented tonight, so the grade filter can
   // offer those and not all thirteen `Grade` admits.
   const gradesSeen = new Set<Grade>();
@@ -670,19 +716,41 @@ export function buildRoster(input: BuildRosterInput): RosterView {
 
     if (!isEligible(student, event, rsvp, record !== null || isPinned)) return;
 
-    // Which grades tonight's roster covers, collected *before* the grade
-    // filter narrows it — otherwise picking 6th would leave the dropdown
-    // offering 6th alone, with no way back to the others.
-    if (student.grade !== null) gradesSeen.add(student.grade);
-
     // Asked before the grade filter, because the breakdown below needs it for
     // every grade — whether somebody is a regular is a fact about the past and
     // does not depend on which slice is on screen.
     const recentHits = countRecentHits(student.id, history);
     const isRecent = recentHits >= threshold;
 
+    const participationHits =
+      source === 'gathering' ? countRecentHits(student.id, chainHistory) : 0;
+
+    /*
+     * Whether this gathering's own list has them on it.
+     *
+     * Always, without grades set. With them: the grades it is for, and anybody
+     * those would wrongly hide. Somebody who has been here belongs here, so a
+     * helper from another grade and the child who moved up in September stay on
+     * the list, and so does anybody checked in tonight.
+     *
+     * Everybody else is off the list and nothing more. They are found by a
+     * search, listed under `everyone`, and checked in like anyone.
+     */
+    const belongs =
+      record !== null ||
+      isPinned ||
+      isForGrade(range, student.grade) ||
+      participationHits > 0;
+
+    // Which grades tonight's roster covers, collected *before* the grade
+    // filter narrows it — otherwise picking 6th would leave the dropdown
+    // offering 6th alone, with no way back to the others.
+    if (student.grade !== null && (belongs || filters.focus === 'everyone')) {
+      gradesSeen.add(student.grade);
+    }
+
     // The breakdown, on the same terms and before the same filter.
-    tally(byGrade, student, record, isRecent);
+    if (belongs) tally(byGrade, student, record, isRecent);
 
     // Scope filters narrow *who is on this counselor's roster*; they apply
     // before search so the counts below describe the slice being taken, not
@@ -703,8 +771,6 @@ export function buildRoster(input: BuildRosterInput): RosterView {
      * of tonight. Counting them keeps the filter's number and its list saying
      * the same thing while the queue moves.
      */
-    const participationHits =
-      source === 'gathering' ? countRecentHits(student.id, chainHistory) : 0;
     const hasParticipated =
       source === 'none'
         ? false
@@ -713,11 +779,13 @@ export function buildRoster(input: BuildRosterInput): RosterView {
             ? participationHits > 0
             : student.lastAttendedAt !== null && student.lastAttendedAt >= participationSince);
 
-    eligible += 1;
+    everyone += 1;
+    if (belongs) eligible += 1;
+    else outside.add(student.id);
     if (record) presentTotal += 1;
     if (record?.checkedOutAt) checkedOutTotal += 1;
     if (isRecent) recentTotal += 1;
-    if (hasParticipated) participatedTotal += 1;
+    if (hasParticipated && belongs) participatedTotal += 1;
 
     if (!matcher.matches(student.searchName)) return;
 
@@ -754,6 +822,8 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     participated: participatedTotal,
     eligible,
     tracksCheckOut: event.requiresCheckOut,
+    hasGrades: range !== null,
+    firstNight: event.mode === 'recurring' && source === 'ever',
   });
 
   /*
@@ -774,6 +844,8 @@ export function buildRoster(input: BuildRosterInput): RosterView {
 
   const entries = matched.filter((entry) => {
     if (heldHere.has(entry.student.id)) return false;
+    // A search is a lookup and reaches the whole church; so does `everyone`.
+    if (!isFiltered && focus !== 'everyone' && outside.has(entry.student.id)) return false;
     // `checkedIn` is a statement about right now and stays literal: a pinned
     // student who has just been undone is precisely somebody who is *not* here.
     if (focus === 'checkedIn') return entry.attendance !== null;
@@ -826,6 +898,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
       inRoom: presentTotal - checkedOutTotal,
       checkedOut: checkedOutTotal,
       eligible,
+      everyone,
       absent: Math.max(0, eligible - presentTotal),
       historyWindow,
       recent: recentTotal,

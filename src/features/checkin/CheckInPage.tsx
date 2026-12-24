@@ -43,7 +43,7 @@ import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { BreakdownBand, BreakdownSheet } from '@/features/checkin/Breakdown';
-import { readBandOpen, sumOf, writeBandOpen } from '@/features/checkin/breakdownCounts';
+import { readBandOpen, sumOf, usualGrade, writeBandOpen } from '@/features/checkin/breakdownCounts';
 import { EventHeader } from '@/features/checkin/EventHeader';
 import { FilterBar } from '@/features/checkin/FilterBar';
 import { ArchivedNight } from '@/features/checkin/ArchivedNight';
@@ -59,6 +59,7 @@ import { useActiveEvent, useSeriesHistoryEvents } from '@/hooks/useActiveEvent';
 import { useAllergyNotes } from '@/hooks/useAllergyNotes';
 import { useAttendance, useRsvps } from '@/hooks/useAttendance';
 import { useBackClearsSearch } from '@/hooks/useBackClearsSearch';
+import { useGradeSpan } from '@/hooks/useGradeSpan';
 import { useHeightVar } from '@/hooks/useHeightVar';
 import { invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { chainKey } from '@/lib/materialize';
@@ -156,6 +157,7 @@ const PREDICTION_GRACE_MS = 1500;
  */
 const FOCUS_TITLE = {
   all: "focusAll",
+  everyone: "focusEveryone",
   recent: "focusRecent",
   participated: "focusParticipated",
   checkedIn: "focusCheckedIn",
@@ -165,6 +167,7 @@ const FOCUS_TITLE = {
 
 const FOCUS_EMPTY = {
   all: "emptyAll",
+  everyone: "emptyAll",
   recent: "emptyRecent",
   participated: "emptyParticipated",
   checkedIn: "emptyCheckedIn",
@@ -175,6 +178,7 @@ const FOCUS_EMPTY = {
 
 const ROSTER_FOCUSES: readonly RosterFocus[] = [
   "all",
+  "everyone",
   "recent",
   "participated",
   "checkedIn",
@@ -192,6 +196,7 @@ export function CheckInPage() {
   const time = useTimeFormats();
   const t = useTranslations('CheckIn');
   const tCommon = useTranslations('Common');
+  const gradeSpan = useGradeSpan();
   const { eventId } = useParams();
   const { event, eventLoading, fromArchive, now, selectableEvents } = useActiveEvent(
     eventId ?? null,
@@ -264,6 +269,18 @@ export function CheckInPage() {
     openedOnRoom.current = true;
     setFocus(isCheckInOpen(event, now) ? "inRoom" : "all");
   }, [event, now]);
+
+  /*
+   * "Everyone" is a look past this gathering's grades, not a way of working, so
+   * it does not follow a counselor to the next gathering they open.
+   */
+  const widenedOn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!event) return;
+    const moved = widenedOn.current !== null && widenedOn.current !== event.id;
+    widenedOn.current = event.id;
+    if (moved) setFocus((current) => (current === "everyone" ? "recent" : current));
+  }, [event]);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
@@ -1177,10 +1194,15 @@ export function CheckInPage() {
    * the counselor is on Recent, the button under the roster is the way to it —
    * and that button says so in words.
    */
-  const showParticipatedChip = tracksCheckOut
-    ? canFocusParticipated
-    : canFocusParticipated && (!canFocusRecent || appliedFocus === 'participated');
-  const showRecentChip = canFocusRecent;
+  // Everyone's chip takes the slot while it is on, for the same reason: it has
+  // to be there to be turned off, and the row holds no more than it did.
+  const seeingEveryone = appliedFocus === 'everyone';
+  const showParticipatedChip =
+    !seeingEveryone &&
+    (tracksCheckOut
+      ? canFocusParticipated
+      : canFocusParticipated && (!canFocusRecent || appliedFocus === 'participated'));
+  const showRecentChip = !seeingEveryone && canFocusRecent;
 
   /*
    * The way back out, one rung at a time.
@@ -1191,9 +1213,13 @@ export function CheckInPage() {
    * So a counselor widening out of Recent lands on the gathering's own people
    * first, and only reaches the whole ministry from there.
    *
+   * A gathering that says which grades it is for has one rung more: its own
+   * list first, and only past that the whole church.
+   *
    * The rung is skipped when it would reveal nobody new, so the button is never
    * an invitation to press it and watch nothing happen.
    */
+  const hasGrades = event.gradeRange != null && !event.requiresRsvp;
   const shownCount =
     appliedFocus === 'recent'
       ? counts.recent
@@ -1201,11 +1227,22 @@ export function CheckInPage() {
         ? counts.inRoom
         : appliedFocus === 'checkedOut'
           ? counts.checkedOut
-          : counts.present;
+          : appliedFocus === 'participated'
+            ? counts.participated
+            : appliedFocus === 'all'
+              ? counts.eligible
+              : counts.present;
   const widenTo: RosterFocus =
     appliedFocus !== 'participated' && canFocusParticipated && counts.participated > shownCount
       ? 'participated'
-      : 'all';
+      : hasGrades && counts.eligible <= shownCount
+        ? 'everyone'
+        : 'all';
+  // The bottom rung is where there is nobody left to show, and with a search
+  // running the list already covers the whole church.
+  const canWiden = hasGrades
+    ? !roster.isFiltered && !seeingEveryone && counts.everyone > shownCount
+    : appliedFocus !== 'all';
 
   /*
    * The filter row, built once and placed twice.
@@ -1229,6 +1266,7 @@ export function CheckInPage() {
       onGradesChange={setGrades}
       focus={appliedFocus}
       onFocusChange={setFocus}
+      everyoneCount={seeingEveryone ? counts.everyone : undefined}
       showRecent={showRecentChip}
       recentCount={counts.recent}
       showParticipated={showParticipatedChip}
@@ -1425,7 +1463,7 @@ export function CheckInPage() {
           <div className="pt-3">
             <SkeletonRows />
           </div>
-        ) : counts.eligible === 0 ? (
+        ) : counts.everyone === 0 ? (
           <EmptyState
             className="pt-10"
             icon={rosterError ? "⚠️" : "👋"}
@@ -1504,6 +1542,9 @@ export function CheckInPage() {
                       roster.participationSource === "gathering"
                       ? t("hintParticipatedHere", { count: counts.participationWindow })
                       : t("hintParticipatedEver")
+                    : hasGrades && appliedFocus === "all" && !roster.isFiltered
+                      ? // A short list has to say why it is short.
+                        t("hintGrades", { grades: gradeSpan(event.gradeRange) ?? "" })
                     : // Every hint below is an instruction to tap, and a
                       // viewer's taps do nothing.
                       readOnly
@@ -1516,7 +1557,9 @@ export function CheckInPage() {
                             ? t("hintCheckedOut")
                             : undefined
               }
-              emptyLabel={t(FOCUS_EMPTY[appliedFocus])}
+              emptyLabel={
+                hasGrades && appliedFocus === "all" ? t("emptyGrades") : t(FOCUS_EMPTY[appliedFocus])
+              }
               tone={
                 appliedFocus === "checkedIn" || appliedFocus === "inRoom" ? "present" : "default"
               }
@@ -1580,7 +1623,7 @@ export function CheckInPage() {
                 roster, and a counselor who cannot find a student needs to be
                 told the rest of the ministry is one tap away before they
                 conclude the student is missing and quick-add a duplicate. */}
-            {appliedFocus !== "all" ? (
+            {canWiden ? (
               /* Full width is right on a phone, where it is the width of the
                  list it widens. At `lg` the list is two columns of a 1152px
                  band and a 1152px button is a banner, so it shrinks to its
@@ -1593,7 +1636,9 @@ export function CheckInPage() {
                 >
                   {widenTo === "participated"
                     ? t("showAllParticipated", { count: counts.participated })
-                    : t("showAllStudents", { count: counts.eligible })}
+                    : hasGrades && widenTo === "all"
+                      ? t("showAllGrades", { count: counts.eligible })
+                      : t("showAllStudents", { count: counts.everyone })}
                 </button>
               </div>
             ) : null}
@@ -1615,6 +1660,11 @@ export function CheckInPage() {
           event={event}
           uid={user.uid}
           initialName={query}
+          // A room children are checked out from has mostly children too young
+          // for a grade, so it opens on none.
+          suggestedGrade={
+            event.requiresCheckOut || !roster ? null : usualGrade(roster.breakdown)
+          }
           // A new visitor on last Friday's register is still a write on a
           // past gathering, and asks like every other one — see `unlessPast`.
           confirm={unlessPast}

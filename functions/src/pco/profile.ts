@@ -574,21 +574,9 @@ export async function updateStudentProfile(
     wrote,
   });
 
-  /*
-   * A grade outside the configured band is a legitimate edit with a
-   * consequence nobody would guess: the roster is built by grade, so the
-   * student is about to vanish from every screen. Said here, once, rather than
-   * left for somebody to discover on Friday.
-   */
-  const grade = attributes.grade;
-  const outOfBand =
-    typeof grade === 'number' && (grade < config.minGrade || grade > config.maxGrade);
-
   return result(
     'updated',
-    outOfBand
-      ? `Saved ${describe(wrote)} in Planning Center. That grade is outside the ${config.minGrade}-${config.maxGrade} band Tally reads, so they will drop off the roster.`
-      : `Saved ${describe(wrote)} in Planning Center.`,
+    `Saved ${describe(wrote)} in Planning Center.`,
     wrote,
     rowAfter(),
     rowBefore(),

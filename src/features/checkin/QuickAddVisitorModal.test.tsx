@@ -26,10 +26,10 @@ vi.mock('@/services/functions', () => ({
 
 const EVENT = makeEvent({ id: 'friday-today' });
 
-function open() {
+function open(props: { suggestedGrade?: 3 | null } = {}) {
   render(
     <ToastProvider>
-      <QuickAddVisitorModal open onClose={() => {}} event={EVENT} uid="counselor-uid" />
+      <QuickAddVisitorModal open onClose={() => {}} event={EVENT} uid="counselor-uid" {...props} />
     </ToastProvider>,
   );
 }
@@ -67,6 +67,23 @@ describe('the door form', () => {
       draft: { firstName: 'Robin', lastName: 'Fields' },
     });
     expect(recordVisitorParent).not.toHaveBeenCalled();
+  });
+});
+
+describe('the grade it opens on', () => {
+  it('is no grade when the gathering has nobody to judge by', () => {
+    open();
+    expect(screen.getByLabelText(/grade/i)).toHaveValue('');
+  });
+
+  it('is the one the gathering suggests', async () => {
+    const user = userEvent.setup();
+    open({ suggestedGrade: 3 });
+    expect(screen.getByLabelText(/grade/i)).toHaveValue('3');
+    await typeVisitor(user);
+    await user.click(screen.getByRole('button', { name: /save & check in/i }));
+    await waitFor(() => expect(quickAddAndCheckIn).toHaveBeenCalledTimes(1));
+    expect(quickAddAndCheckIn.mock.calls[0]![0].draft.grade).toBe(3);
   });
 });
 
