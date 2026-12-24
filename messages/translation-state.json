@@ -420,6 +420,162 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Insights.back": {
+    "source": "‹ Insights",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.intro": {
+    "source": "How the last one of each went. Tap one for who was missing and who is new.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowFollowUp": {
+    "source": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowNobody": {
+    "source": "nobody checked in yet",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.first": {
+    "source": "first one",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.usually": {
+    "source": "usually {count}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.came": {
+    "source": "{count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.lastFirst": {
+    "source": "{date}. The first one on record.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.lastUsually": {
+    "source": "{date}. Usually {count}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.reading": {
+    "source": "Reading who came…",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.exportAttendance": {
+    "source": "Export attendance",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightLabel": {
+    "source": "Open {date}: {count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightExtraLabel": {
+    "source": "Open {date}, an extra date: {count} came",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nightsHint": {
+    "source": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.checkedOutRate": {
+    "source": "check-out recorded for {rate}%",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.noContact": {
+    "source": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.title": {
+    "source": "Usually here, missed last time",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.description": {
+    "source": "Regulars who weren’t at the last one.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.copyTitle": {
+    "source": "{count, plural, one {Missed {gathering} — # student:} other {Missed {gathering} — # students:}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.exportScope": {
+    "source": "{gathering} missed-last",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.emptyTitle": {
+    "source": "Every regular was there.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.emptyBody": {
+    "source": "Anyone who usually comes and misses one shows up here.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.missedSome": {
+    "source": "Missed {count} in a row, last here {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.cameBefore": {
+    "source": "Came to the {count} before it",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "MissedLast.lastHere": {
+    "source": "Last here {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "FollowUpList.export": {
+    "source": "Export list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Errors.boundaryTitle": {
     "source": "Something went wrong.",
     "es-MX": "machine",
@@ -15762,162 +15918,6 @@
   },
   "Birthday.keepingYear": {
     "source": "{date}, keeping {year}.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.back": {
-    "source": "‹ Insights",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.intro": {
-    "source": "How the last one of each went. Tap one for who was missing and who is new.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowFollowUp": {
-    "source": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.rowNobody": {
-    "source": "nobody checked in yet",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.first": {
-    "source": "first one",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.usually": {
-    "source": "usually {count}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.came": {
-    "source": "{count} came",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.lastFirst": {
-    "source": "{date}. The first one on record.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.lastUsually": {
-    "source": "{date}. Usually {count}.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.reading": {
-    "source": "Reading who came…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.exportAttendance": {
-    "source": "Export attendance",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.nightLabel": {
-    "source": "Open {date}: {count} came",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.nightExtraLabel": {
-    "source": "Open {date}, an extra date: {count} came",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.nightsHint": {
-    "source": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.checkedOutRate": {
-    "source": "check-out recorded for {rate}%",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.noContact": {
-    "source": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.title": {
-    "source": "Usually here, missed last time",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.description": {
-    "source": "Regulars who weren’t at the last one.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.copyTitle": {
-    "source": "{count, plural, one {Missed {gathering} — # student:} other {Missed {gathering} — # students:}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.exportScope": {
-    "source": "{gathering} missed-last",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.emptyTitle": {
-    "source": "Every regular was there.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.emptyBody": {
-    "source": "Anyone who usually comes and misses one shows up here.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.missedSome": {
-    "source": "Missed {count} in a row, last here {date}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.cameBefore": {
-    "source": "Came to the {count} before it",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "MissedLast.lastHere": {
-    "source": "Last here {date}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "FollowUpList.export": {
-    "source": "Export list",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

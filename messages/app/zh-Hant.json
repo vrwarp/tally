@@ -67,6 +67,38 @@
     "someoneUnknown": "已不在名單上的人",
     "somebody": "某人"
   },
+  "Insights": {
+    "back": "‹ 概覽",
+    "intro": "每場聚會最近一次的情況。點一場，看看誰沒來、誰是新來的。",
+    "rowFollowUp": "{calls, plural, =0 {沒有人需要聯絡} other {# 人需要聯絡}}，{fresh, plural, =0 {沒有新人} other {# 位新人}}",
+    "rowNobody": "還沒有人簽到",
+    "first": "第一次",
+    "usually": "平常 {count} 人",
+    "came": "來了 {count} 人",
+    "lastFirst": "{date}。這是第一次紀錄。",
+    "lastUsually": "{date}。平常 {count} 人。",
+    "reading": "正在讀取誰來了…",
+    "exportAttendance": "匯出出席紀錄",
+    "nightLabel": "開啟 {date}：來了 {count} 人",
+    "nightExtraLabel": "開啟 {date}（額外日期）：來了 {count} 人",
+    "nightsHint": "{count, plural, =1 {目前只有這一次。點一下開啟。} other {最近 # 場聚會。點一場開啟。}}",
+    "checkedOutRate": "{rate}% 有簽出紀錄",
+    "noContact": "{count, plural, other {# 名學生沒有聯絡人資料}}"
+  },
+  "MissedLast": {
+    "title": "平常會來，上次沒來",
+    "description": "上次沒有來的常來的人。",
+    "copyTitle": "{count, plural, other {沒有來 {gathering} 的 # 名學生：}}",
+    "exportScope": "{gathering} 上次沒來",
+    "emptyTitle": "常來的人都來了。",
+    "emptyBody": "平常會來、有一次沒來的人會顯示在這裡。",
+    "missedSome": "連續 {count} 次沒來，上次來是 {date}",
+    "cameBefore": "之前的 {count} 次都來了",
+    "lastHere": "上次來是 {date}"
+  },
+  "FollowUpList": {
+    "export": "匯出名單"
+  },
   "Errors": {
     "boundaryTitle": "出了點問題。",
     "boundaryTitleScreen": "載入這個畫面時出了點問題。",
@@ -2325,37 +2357,5 @@
     "noYear": "{date}，沒有年份。Planning Center 不會顯示年齡。",
     "keepingHeldYear": "{date}，沿用 Planning Center 裡已有的年份。",
     "keepingYear": "{date}，沿用 {year}。"
-  },
-  "Insights": {
-    "back": "‹ 概覽",
-    "intro": "每場聚會最近一次的情況。點一場，看看誰沒來、誰是新來的。",
-    "rowFollowUp": "{calls, plural, =0 {沒有人需要聯絡} other {# 人需要聯絡}}，{fresh, plural, =0 {沒有新人} other {# 位新人}}",
-    "rowNobody": "還沒有人簽到",
-    "first": "第一次",
-    "usually": "平常 {count} 人",
-    "came": "來了 {count} 人",
-    "lastFirst": "{date}。這是第一次紀錄。",
-    "lastUsually": "{date}。平常 {count} 人。",
-    "reading": "正在讀取誰來了…",
-    "exportAttendance": "匯出出席紀錄",
-    "nightLabel": "開啟 {date}：來了 {count} 人",
-    "nightExtraLabel": "開啟 {date}（額外日期）：來了 {count} 人",
-    "nightsHint": "{count, plural, =1 {目前只有這一次。點一下開啟。} other {最近 # 場聚會。點一場開啟。}}",
-    "checkedOutRate": "{rate}% 有簽出紀錄",
-    "noContact": "{count, plural, other {# 名學生沒有聯絡人資料}}"
-  },
-  "MissedLast": {
-    "title": "平常會來，上次沒來",
-    "description": "上次沒有來的常來的人。",
-    "copyTitle": "{count, plural, other {沒有來 {gathering} 的 # 名學生：}}",
-    "exportScope": "{gathering} 上次沒來",
-    "emptyTitle": "常來的人都來了。",
-    "emptyBody": "平常會來、有一次沒來的人會顯示在這裡。",
-    "missedSome": "連續 {count} 次沒來，上次來是 {date}",
-    "cameBefore": "之前的 {count} 次都來了",
-    "lastHere": "上次來是 {date}"
-  },
-  "FollowUpList": {
-    "export": "匯出名單"
   }
 }

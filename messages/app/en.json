@@ -67,6 +67,38 @@
     "someoneUnknown": "Someone no longer on the roster",
     "somebody": "Somebody"
   },
+  "Insights": {
+    "back": "‹ Insights",
+    "intro": "How the last one of each went. Tap one for who was missing and who is new.",
+    "rowFollowUp": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
+    "rowNobody": "nobody checked in yet",
+    "first": "first one",
+    "usually": "usually {count}",
+    "came": "{count} came",
+    "lastFirst": "{date}. The first one on record.",
+    "lastUsually": "{date}. Usually {count}.",
+    "reading": "Reading who came…",
+    "exportAttendance": "Export attendance",
+    "nightLabel": "Open {date}: {count} came",
+    "nightExtraLabel": "Open {date}, an extra date: {count} came",
+    "nightsHint": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
+    "checkedOutRate": "check-out recorded for {rate}%",
+    "noContact": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}"
+  },
+  "MissedLast": {
+    "title": "Usually here, missed last time",
+    "description": "Regulars who weren’t at the last one.",
+    "copyTitle": "{count, plural, one {Missed {gathering} — # student:} other {Missed {gathering} — # students:}}",
+    "exportScope": "{gathering} missed-last",
+    "emptyTitle": "Every regular was there.",
+    "emptyBody": "Anyone who usually comes and misses one shows up here.",
+    "missedSome": "Missed {count} in a row, last here {date}",
+    "cameBefore": "Came to the {count} before it",
+    "lastHere": "Last here {date}"
+  },
+  "FollowUpList": {
+    "export": "Export list"
+  },
   "Errors": {
     "boundaryTitle": "Something went wrong.",
     "boundaryTitleScreen": "Something went wrong loading this screen.",
@@ -2325,37 +2357,5 @@
     "noYear": "{date}, with no year. Planning Center will show no age.",
     "keepingHeldYear": "{date}, keeping the year Planning Center holds.",
     "keepingYear": "{date}, keeping {year}."
-  },
-  "Insights": {
-    "back": "‹ Insights",
-    "intro": "How the last one of each went. Tap one for who was missing and who is new.",
-    "rowFollowUp": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
-    "rowNobody": "nobody checked in yet",
-    "first": "first one",
-    "usually": "usually {count}",
-    "came": "{count} came",
-    "lastFirst": "{date}. The first one on record.",
-    "lastUsually": "{date}. Usually {count}.",
-    "reading": "Reading who came…",
-    "exportAttendance": "Export attendance",
-    "nightLabel": "Open {date}: {count} came",
-    "nightExtraLabel": "Open {date}, an extra date: {count} came",
-    "nightsHint": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
-    "checkedOutRate": "check-out recorded for {rate}%",
-    "noContact": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}"
-  },
-  "MissedLast": {
-    "title": "Usually here, missed last time",
-    "description": "Regulars who weren’t at the last one.",
-    "copyTitle": "{count, plural, one {Missed {gathering} — # student:} other {Missed {gathering} — # students:}}",
-    "exportScope": "{gathering} missed-last",
-    "emptyTitle": "Every regular was there.",
-    "emptyBody": "Anyone who usually comes and misses one shows up here.",
-    "missedSome": "Missed {count} in a row, last here {date}",
-    "cameBefore": "Came to the {count} before it",
-    "lastHere": "Last here {date}"
-  },
-  "FollowUpList": {
-    "export": "Export list"
   }
 }

@@ -67,6 +67,38 @@
     "someoneUnknown": "Alguien que ya no está en la lista",
     "somebody": "Alguien"
   },
+  "Insights": {
+    "back": "‹ Resumen",
+    "intro": "Cómo salió la última de cada una. Toca una para ver quién faltó y quién es nuevo.",
+    "rowFollowUp": "{calls, plural, =0 {nadie por llamar} other {# por llamar}}, {fresh, plural, =0 {nadie nuevo} one {# nuevo} other {# nuevos}}",
+    "rowNobody": "todavía nadie registrado",
+    "first": "la primera",
+    "usually": "normalmente {count}",
+    "came": "{count, plural, one {Vino #} other {Vinieron #}}",
+    "lastFirst": "{date}. La primera registrada.",
+    "lastUsually": "{date}. Normalmente {count}.",
+    "reading": "Leyendo quién vino…",
+    "exportAttendance": "Exportar asistencia",
+    "nightLabel": "Abrir {date}: {count, plural, one {vino #} other {vinieron #}}",
+    "nightExtraLabel": "Abrir {date}, fecha adicional: {count, plural, one {vino #} other {vinieron #}}",
+    "nightsHint": "{count, plural, one {La única hasta ahora. Tócala para abrirla.} other {Las últimas # reuniones. Toca una para abrirla.}}",
+    "checkedOutRate": "salida registrada en el {rate} %",
+    "noContact": "{count, plural, one {# estudiante no tiene contacto registrado} other {# estudiantes no tienen contacto registrado}}"
+  },
+  "MissedLast": {
+    "title": "Suelen venir y faltaron la última vez",
+    "description": "Asistentes habituales que no vinieron a la última.",
+    "copyTitle": "{count, plural, one {Faltó a {gathering}: # estudiante:} other {Faltaron a {gathering}: # estudiantes:}}",
+    "exportScope": "{gathering} faltaron",
+    "emptyTitle": "Vinieron todos los habituales.",
+    "emptyBody": "Quien suele venir y falta a una aparece aquí.",
+    "missedSome": "Faltó a {count} seguidas, vino por última vez el {date}",
+    "cameBefore": "Vino a las {count} anteriores",
+    "lastHere": "Vino por última vez el {date}"
+  },
+  "FollowUpList": {
+    "export": "Exportar lista"
+  },
   "Errors": {
     "boundaryTitle": "Algo salió mal.",
     "boundaryTitleScreen": "Algo salió mal al cargar esta pantalla.",
@@ -2325,37 +2357,5 @@
     "noYear": "{date}, sin año. Planning Center no mostrará ninguna edad.",
     "keepingHeldYear": "{date}, conservando el año que tiene Planning Center.",
     "keepingYear": "{date}, conservando {year}."
-  },
-  "Insights": {
-    "back": "‹ Resumen",
-    "intro": "Cómo salió la última de cada una. Toca una para ver quién faltó y quién es nuevo.",
-    "rowFollowUp": "{calls, plural, =0 {nadie por llamar} other {# por llamar}}, {fresh, plural, =0 {nadie nuevo} one {# nuevo} other {# nuevos}}",
-    "rowNobody": "todavía nadie registrado",
-    "first": "la primera",
-    "usually": "normalmente {count}",
-    "came": "{count, plural, one {Vino #} other {Vinieron #}}",
-    "lastFirst": "{date}. La primera registrada.",
-    "lastUsually": "{date}. Normalmente {count}.",
-    "reading": "Leyendo quién vino…",
-    "exportAttendance": "Exportar asistencia",
-    "nightLabel": "Abrir {date}: {count, plural, one {vino #} other {vinieron #}}",
-    "nightExtraLabel": "Abrir {date}, fecha adicional: {count, plural, one {vino #} other {vinieron #}}",
-    "nightsHint": "{count, plural, one {La única hasta ahora. Tócala para abrirla.} other {Las últimas # reuniones. Toca una para abrirla.}}",
-    "checkedOutRate": "salida registrada en el {rate} %",
-    "noContact": "{count, plural, one {# estudiante no tiene contacto registrado} other {# estudiantes no tienen contacto registrado}}"
-  },
-  "MissedLast": {
-    "title": "Suelen venir y faltaron la última vez",
-    "description": "Asistentes habituales que no vinieron a la última.",
-    "copyTitle": "{count, plural, one {Faltó a {gathering}: # estudiante:} other {Faltaron a {gathering}: # estudiantes:}}",
-    "exportScope": "{gathering} faltaron",
-    "emptyTitle": "Vinieron todos los habituales.",
-    "emptyBody": "Quien suele venir y falta a una aparece aquí.",
-    "missedSome": "Faltó a {count} seguidas, vino por última vez el {date}",
-    "cameBefore": "Vino a las {count} anteriores",
-    "lastHere": "Vino por última vez el {date}"
-  },
-  "FollowUpList": {
-    "export": "Exportar lista"
   }
 }
