@@ -100,7 +100,7 @@ function Faces({ faces, opened }: { faces: readonly string[] | null; opened: boo
   const t = useTranslations('Insights');
   if (!faces) return '\u00a0';
   if (faces.length === 0) {
-    return <span className="text-ink-500">{t(opened ? 'justStarted' : 'nobodyNew')}</span>;
+    return <span className="text-ink-400">{t(opened ? 'justStarted' : 'nobodyNew')}</span>;
   }
 
   const shown = faces.length > FACES_SHOWN + 1 ? faces.slice(0, FACES_SHOWN) : faces;

@@ -79,19 +79,22 @@ export function PersonRow({
           {aside ? <span className="@lg:hidden">{detail ? `, ${aside}` : aside}</span> : null}
         </span>
       </ProfileLink>
-      {aside ? (
-        <span className="hidden shrink-0 text-sm tabular-nums text-ink-400 @lg:block">{aside}</span>
-      ) : null}
-      {children || aside ? (
+      {children ? (
         <div
           className={cn(
-            '-mr-3 flex max-w-[45%] shrink-0 items-center justify-end',
-            // One width whatever the button says, so the dates stay a column.
-            aside && '@lg:w-36',
+            'flex max-w-[45%] shrink-0 items-center justify-end',
+            aside ? '-mr-3 @lg:mr-0' : '-mr-3',
           )}
         >
           {children}
         </div>
+      ) : null}
+      {aside ? (
+        // Last, and one width, so the dates are a column whether or not a row
+        // has something to press.
+        <span className="hidden w-14 shrink-0 text-right text-sm tabular-nums text-ink-400 @lg:block">
+          {aside}
+        </span>
       ) : null}
     </li>
   );
