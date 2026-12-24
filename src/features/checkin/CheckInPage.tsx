@@ -43,7 +43,7 @@ import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { BreakdownBand, BreakdownSheet } from '@/features/checkin/Breakdown';
-import { readBandOpen, sumOf, writeBandOpen } from '@/features/checkin/breakdownCounts';
+import { readBandOpen, sumOf, usualGrade, writeBandOpen } from '@/features/checkin/breakdownCounts';
 import { EventHeader } from '@/features/checkin/EventHeader';
 import { FilterBar } from '@/features/checkin/FilterBar';
 import { ArchivedNight } from '@/features/checkin/ArchivedNight';
@@ -1615,6 +1615,11 @@ export function CheckInPage() {
           event={event}
           uid={user.uid}
           initialName={query}
+          // A room children are checked out from has mostly children too young
+          // for a grade, so it opens on none.
+          suggestedGrade={
+            event.requiresCheckOut || !roster ? null : usualGrade(roster.breakdown)
+          }
           // A new visitor on last Friday's register is still a write on a
           // past gathering, and asks like every other one — see `unlessPast`.
           confirm={unlessPast}
