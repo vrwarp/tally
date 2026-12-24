@@ -168,12 +168,14 @@ export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
 
       {open ? (
         <>
-          {/* Dims the list and takes the press that closes the panel, which is
-              one that must not also check somebody in. */}
+          {/* Takes the press that closes the panel, which is one that must not
+              also check somebody in. It dims the list as well on a phone, where
+              the panel is most of the screen; on a wide one the list beside the
+              panel is worth watching while the grades are pressed. */}
           <div
             aria-hidden="true"
             style={{ top: bottom }}
-            className="fixed inset-x-0 bottom-0 z-40 bg-black/50"
+            className="fixed inset-x-0 bottom-0 z-40 bg-black/50 lg:bg-transparent"
             onClick={() => setOpen(false)}
           />
           <div

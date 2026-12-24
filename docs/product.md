@@ -25,7 +25,7 @@ always the other two added up; it used to be the prediction's own count, and one
 a tab to say 26 over a list of 27. Tapping a row flashes green and buzzes before the write reaches
 the server, and the row stays exactly where it was: with two counselors working one queue, a list
 that re-sorted on every check-in slid the next name out from under a thumb already moving toward it.
-Undo is the check mark, one tap and no dialog. A second tap on the row itself opens the corrections
+On a phone undo is the check mark, one tap and no dialog. A second tap on the row itself opens the corrections
 that are rarer than a mis-tap but have nowhere else to live: the student's profile, and "Wrong
 person", which hands the check-in to somebody else through the search box that is already there —
 the two names that get confused are the ones that look alike — and carries the original minute
@@ -41,10 +41,25 @@ match" about a child who had just walked up and offered to add them a second tim
 
 What is not the queue is out of its way. Changing the date, the other gatherings and **Who's on** are
 behind the gathering's name at the top, and the grades are behind the filter mark at the end of the
-tabs, which says which grade once one is picked. The rows are flat and tall, because each one is a target
+tabs. It opens a handful of big buttons, the grades on this gathering's own list with a count on each,
+rather than every grade the church has; once one is picked the mark becomes its name, with an × that
+goes back to everybody. The rows are flat and tall, because each one is a target
 hit at arm's length with a child in front of it; a list that fitted more names was tried first, and
-turned down for looking cramped. To come is tapped down like any other list: somebody checked in from
-it, by either phone, turns green where they stand and leaves when another tab is pressed.
+turned down for looking cramped.
+
+**A tap never moves another name**, whoever's tap it was. A list keeps the names it was drawn with, in
+the places it drew them, until a counselor asks for a list again by pressing a tab (the one already
+open counts), searching or picking a grade. So a child checked in from To come turns green where they
+stand, one undone on Here goes gray there, and one collected from the nursery stays in their place
+with the way back beside them. Somebody new, a visitor or a check-in from the other counselor's phone
+or the lobby, goes under everything as **Just added** rather than between two names.
+
+**On a computer or a tablet held sideways** the names are tiles, three or four across, A to Z down the
+columns and all one size whatever is on them. A gray tile checks in. A green one opens a small card
+beside it, with the time, the whole allergy note, Undo, Move check-in and Profile, and never undoes by
+itself: there is usually a second person reaching across. The rest of the wall dims and stays where it
+is, and a tap outside the card only closes it. The card stands beside the tile because one that grew
+to hold the same things would push the names under it.
 
 **Journey 2 — Sunday School.** Prediction is per-series: Friday history never leaks into Sunday's
 regulars, because they are different crowds. A counselor who wants a slice of the roster narrows it
