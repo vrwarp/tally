@@ -974,7 +974,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
         who: 'Core team',
         title: 'A call list, not a report',
         caption:
-          'Students who have missed three gatherings in a row, first-timers from the last week, profiles nobody can be reached about. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
+          'One line for each gathering: how many came last time against how many usually do, how many have stopped coming, how many are new. A line opens that gathering\'s own lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
       });
 
       await gotoReady(page, '/settings');

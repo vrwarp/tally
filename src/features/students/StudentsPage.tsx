@@ -24,6 +24,7 @@
  * `RowBadgeModal`.
  */
 import { memo, useCallback, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ProfileLink } from '@/components/ProfileLink';
 import {
   Badge,
@@ -152,7 +153,11 @@ export function StudentsPage() {
   const [grade, setGrade] = useState<GradeChoice>(null);
   // Inactive students are history, not roster: the default view hides them.
   const [status, setStatus] = useState<StatusFilter>('active');
-  const [quick, setQuick] = useState<QuickFilter>('none');
+  // Insights links here with a count, and the count is of this filter.
+  const location = useLocation();
+  const [quick, setQuick] = useState<QuickFilter>(() =>
+    (location.state as { quick?: unknown } | null)?.quick === 'incomplete' ? 'incomplete' : 'none',
+  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [addFromPcoOpen, setAddFromPcoOpen] = useState(false);
   /** The phone's one header control, open. See the header below. */

@@ -85,6 +85,7 @@ export function NewVisitorList({
   exportContext = NO_EXPORT_CONTEXT,
 }: NewVisitorListProps) {
   const t = useTranslations('NewVisitors');
+  const tList = useTranslations('FollowUpList');
   const grades = useGrades();
   return (
     <Card>
@@ -112,6 +113,7 @@ export function NewVisitorList({
               })}
               count={items.length}
               noun="students"
+              label={tList('export')}
             />
           ) : undefined
         }

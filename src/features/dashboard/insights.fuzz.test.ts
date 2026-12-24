@@ -16,12 +16,13 @@ import {
 import type { Rng } from '../../../tests/fuzz/prng';
 import {
   computeAttendanceTrend,
+  checkOutRate,
   computeIncompleteProfiles,
   computeMia,
   computeMiaByGathering,
   computeNewVisitors,
   computeOneOffOnly,
-  computeSummary,
+  computeMissedLast,
   groupByGathering,
   mergeMia,
   recurringSnapshots,
@@ -339,26 +340,31 @@ describe('dashboard insight properties', () => {
     for (const point of trend) expect(point.count).toBeGreaterThan(0);
   });
 
-  forAll('the summary never counts more people than exist', arbitraryDashboard, (input) => {
-    const mia = computeMia(input.students, input.snapshots, input.settings);
-    const newVisitors = computeNewVisitors(input.students, input.snapshots, input.settings, NOW);
-    const incomplete = computeIncompleteProfiles(input.students);
-    const summary = computeSummary({ snapshots: input.snapshots, mia, newVisitors, incomplete });
-
-    expect(summary.uniqueStudents).toBeLessThanOrEqual(input.students.length);
-    expect(summary.miaCount).toBe(mia.length);
-    expect(summary.newVisitorCount).toBe(newVisitors.length);
-    expect(summary.incompleteCount).toBe(incomplete.length);
-    // `checkOutRate` is the one nullable member — null when nothing in the
-    // window tracks check-out — so it gets its own claim rather than being
-    // swept into the counts.
-    const { checkOutRate, ...counts } = summary;
-    for (const value of Object.values(counts)) expect(value).toBeGreaterThanOrEqual(0);
-    if (checkOutRate !== null) {
-      expect(checkOutRate).toBeGreaterThanOrEqual(0);
-      // A percentage of check-ins that were checked out, and a checked-out child
-      // was necessarily checked in — so it can never run over 100.
-      expect(checkOutRate).toBeLessThanOrEqual(100);
+  /**
+   * One rule at two strengths. Somebody on both lists would be phoned twice, and
+   * somebody on neither, having missed the last one, has quietly been dropped.
+   */
+  forAll('missed-last and stopped-coming never name the same person', arbitraryDashboard, (input) => {
+    const rows = computeMiaByGathering(input.students, input.snapshots, input.settings);
+    for (const gathering of groupByGathering(input.snapshots)) {
+      const missed = computeMissedLast(gathering, input.students, input.settings);
+      const stopped = new Set(
+        rows.filter((row) => row.gatheringKey === gathering.key).map((row) => row.student.id),
+      );
+      const newest = gathering.snapshots.find((snapshot) => !snapshot.event.extra);
+      for (const row of missed) {
+        expect(stopped.has(row.student.id)).toBe(false);
+        expect(newest?.presentStudentIds.has(row.student.id)).toBe(false);
+        expect(row.cameBefore).toBeGreaterThanOrEqual(0);
+      }
     }
+  });
+
+  forAll('a check-out rate is a percentage or nothing at all', arbitraryDashboard, (input) => {
+    const rate = checkOutRate(input.snapshots);
+    if (rate === null) return;
+    // A checked-out child was necessarily checked in, so it can never pass 100.
+    expect(rate).toBeGreaterThanOrEqual(0);
+    expect(rate).toBeLessThanOrEqual(100);
   });
 });

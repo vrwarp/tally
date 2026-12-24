@@ -46,9 +46,11 @@ const WINDOWS = [
 export interface AttendanceGridModalProps {
   open: boolean;
   onClose: () => void;
+  /** The gathering to open on, by `chainKey`. The newest one when left out. */
+  initialChain?: string;
 }
 
-export function AttendanceGridModal({ open, onClose }: AttendanceGridModalProps) {
+export function AttendanceGridModal({ open, onClose, initialChain = '' }: AttendanceGridModalProps) {
   const tCommon = useTranslations('Common');
   const t = useTranslations('Grid');
   const grades = useGrades();
@@ -65,10 +67,11 @@ export function AttendanceGridModal({ open, onClose }: AttendanceGridModalProps)
     [events, series, canWork],
   );
 
-  const [chain, setChain] = useState<string>('');
+  const [chain, setChain] = useState<string>(initialChain);
   const [window, setWindow] = useState<string>('90');
 
-  const selected = chain || gatherings[0]?.key || '';
+  const selected =
+    gatherings.find((option) => option.key === chain)?.key ?? gatherings[0]?.key ?? '';
   const gathering = gatherings.find((option) => option.key === selected) ?? null;
   const preset = WINDOWS.find((entry) => entry.value === window) ?? WINDOWS[1];
 

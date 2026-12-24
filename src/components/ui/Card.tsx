@@ -90,18 +90,14 @@ export function CardHeader({
 }
 
 /**
- * One number in the row of four at the top of Insights.
+ * One number in a row of them.
  *
- * `tone` colours the *numeral*, not the tile. It used to wash the whole field,
- * and three of the four tiles carry a tone — so three quarters of the row was
- * accented and the accent had stopped being a signal: the good news (two new
- * faces, green) shouted exactly as loudly as the thing that put the leader on
- * this screen (ten missing, red), and the eye landed by default on the one
- * neutral tile, which is the one fact that requires no action.
+ * `tone` colours the *numeral*, not the tile. Washing the whole field put an
+ * accent on most of a row, and then the accent had stopped being a signal: the
+ * good news shouted exactly as loudly as the thing that needs somebody.
  *
- * `emphasis` is the tinted field, and exactly one tile in the row should carry
- * it: the one that is a call to action. Nothing is lost by moving the rest onto
- * the numeral — green still means new, amber still means unreachable.
+ * `emphasis` is the tinted field, and at most one tile in a row should carry
+ * it: the one that is a call to action.
  */
 export function StatTile({
   label,

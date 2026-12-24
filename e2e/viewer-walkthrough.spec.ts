@@ -212,9 +212,9 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     journey: 'The core team’s screens, read',
     title: 'Insights',
     caption:
-      'Attendance trends, who stopped coming and who is new: everything a leader reads here. The ' +
-      'Resolve and Undo buttons are gone, and so is the Call / Text column, because it is a ' +
-      'parent’s phone number. Copy list stays; it copies names and grades only.',
+      'Every gathering on one line, and behind each line who stopped coming, who missed the last ' +
+      'one and who is new. On those pages the Stop expecting and Undo buttons are gone, and so ' +
+      'is the contact button, because it leads to a parent’s phone number.',
   });
 
   await gotoReady(page, '/events');

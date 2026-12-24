@@ -248,27 +248,37 @@ And a kiosk cannot write any of it directly: the security rules pin what a lobby
 student document to the eight keys a check-in's date patch touches, which is why registration is a
 callable that decides every field itself.
 
-**Journey 5 — the follow-up list.** The dashboard is a call list, not a report: students who have
-missed three gatherings in a row, first-timers from the last week, profiles with no contact,
-and a head-count trend. It is split by gathering, for the same reason prediction is — a student who
-comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned
-their family about it. Each tab answers for one repeat chain.
+**Journey 5 — the follow-up list.** Insights opens on every gathering, one line each: how many came
+last time against how many usually do, how many have stopped coming and how many are new. A line opens
+that gathering's own page, which answers what a leader wants to know a day or two later: how it went,
+who has stopped coming, **which regulars missed the last one**, and who is new. It is split by
+gathering for the same reason prediction is — a student who comes every Sunday and has never been to
+a Friday has missed nothing, and the pooled version phoned their family about it. A ministry with one
+gathering gets that page straight away.
+
+"Usually" is the middle of the nights before the last one, extra dates left out. The bars are those
+nights, and each opens its own event page. **Export attendance** sits beside the number, already set
+to that gathering, because that is where somebody goes looking for the spreadsheet of it. Profiles
+with no contact are a filter on Students, which Insights links to with the count; what a one-off
+event drew is on Events.
 
 A miss needs somebody to have been expecting them. The roster is every student in the ministry, not a
 promise that each of them attends everything, so "missing" means *was a regular here and stopped*:
 they cleared the check-in screen's own Recent bar as of their last visit — `predictiveMinAttended` of
 the last `predictiveOfLastN` nights of this gathering — and have since missed `miaConsecutiveMisses`
-in a row. The MIA list is exactly the people who fell off a gathering's Recent list.
+in a row. The MIA list is exactly the people who fell off a gathering's Recent list. "Missed last
+time" is the same rule one or two nights earlier, so nobody is on both lists, and it is quieter on
+purpose: one missed Friday is usually a cold. A row on the call list also says when another gathering
+has seen them since, because "stopped Fridays, still comes on Sundays" is a different phone call.
 
 Somebody who used to come and has since been at nothing keeps their place under no gathering — the
 window holds no sighting to name one from — but only if Tally has checked them in at some point. The
 roster is the ministry's Planning Center directory, and a young person who has never come to youth
 group is not missing from it: nobody has met them.
 
-One-off events sit in a section below, outside the tabs, because a retreat is an instance of nothing:
-nobody can have missed it and it has no trend to be part of. What it can say is who turned up, and who
-we met there and have not seen at a gathering since — the friend brought along on the bus, invisible in
-every other view.
+The people no gathering's page can speak for sit under the list of gatherings: the ones just
+described, first-timers met at a one-off, and anybody met at one and not seen at a gathering since —
+the friend brought along on the bus, invisible in every other view.
 
 **Journey 5b — the part that happens in a spreadsheet.** Journey 5 ends with twenty-two students who
 have missed three in a row and four leaders to split them between, and Tally stores no assignment on
