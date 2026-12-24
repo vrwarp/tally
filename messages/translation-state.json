@@ -516,8 +516,20 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.newNames": {
-    "source": "{names} and {count} more",
+  "Insights.newMore": {
+    "source": "and {count} more",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.nobodyNew": {
+    "source": "Nobody new",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.justStarted": {
+    "source": "Just started",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

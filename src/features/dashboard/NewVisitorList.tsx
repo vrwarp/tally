@@ -111,8 +111,9 @@ export function NewVisitorList({
   const unreachable = items.filter((item) => isUnreachable(item.student, reachable)).length;
 
   return (
-    <Card>
+    <Card className="@container">
       <ListHeader
+        tone="new"
         title={t('title')}
         count={loading ? undefined : items.length}
         description={
@@ -196,11 +197,15 @@ function NewVisitorRow({
     gatheringTitle !== null && firstEventTitle === gatheringTitle
       ? null
       : (firstEventTitle ?? t('unknownEvent')),
-    time.shortDate(firstAttendedAt),
   ].filter(Boolean);
 
   return (
-    <PersonRow student={student} detail={parts.join(', ')}>
+    <PersonRow
+      tone="new"
+      student={student}
+      detail={parts.join(', ')}
+      aside={time.shortDate(firstAttendedAt)}
+    >
       {/* A student nobody has asked about yet goes through `FollowUpActions`,
           which looks the contact up itself and names whichever state it lands
           in. Somebody who exists only in Tally has no record to add a contact

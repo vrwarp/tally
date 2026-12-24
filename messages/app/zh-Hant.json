@@ -84,7 +84,9 @@
     "restingBreak": "{date} 之後沒有再聚會。下一次是 {next}，恢復聚會後會重新列出需要聯絡的人。",
     "others": "其他",
     "new": "新人",
-    "newNames": "{names} 等，另有 {count} 人",
+    "newMore": "等，另有 {count} 人",
+    "nobodyNew": "沒有新人",
+    "justStarted": "剛剛開始",
     "weeksBefore": "之前幾次，由近到遠：{counts}。",
     "othersNew": "其他活動有 {count} 位新人"
   },

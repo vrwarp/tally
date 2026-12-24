@@ -84,7 +84,9 @@
     "restingBreak": "Has not met since {date}. The next one is {next}, and calls start again once it is meeting.",
     "others": "Everything else",
     "new": "New",
-    "newNames": "{names} and {count} more",
+    "newMore": "and {count} more",
+    "nobodyNew": "Nobody new",
+    "justStarted": "Just started",
     "weeksBefore": "Before that, newest first: {counts}.",
     "othersNew": "{count} new at other events"
   },

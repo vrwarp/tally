@@ -26,6 +26,8 @@ export interface GatheringRow {
   nights: readonly AttendancePoint[] | null;
   /** Names, newest first. Null while the roster they come from is being read. */
   faces: readonly string[] | null;
+  /** It began inside these weeks, so its first night is not a list of names. */
+  opened: boolean;
 }
 
 export interface RestingRow {
@@ -51,48 +53,64 @@ export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
 
   return (
     <ul className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-      {rows.map(({ key, title, nights, faces }) => {
+      {rows.map(({ key, title, nights, faces, opened }) => {
         const last = nights?.[nights.length - 1] ?? null;
         return (
           <li key={key} className="min-w-0">
             <Link
               to={gatheringPath(key)}
-              className="group block rounded-2xl bg-ink-900 p-5 ring-1 ring-ink-800 hover:ring-ink-700 active:bg-ink-800/50 lg:p-6"
+              className="group flex h-full flex-col overflow-hidden rounded-2xl bg-ink-900 ring-1 ring-ink-800 hover:ring-ink-700 active:bg-ink-800/50"
             >
-              <span className="block truncate text-base font-semibold text-ink-200 group-hover:text-brand-300">
-                {title}
-              </span>
-              <span className="mt-3 flex items-end justify-between gap-6">
-                <span>
-                  <span className="block text-5xl font-bold leading-none tabular-nums text-ink-50">
-                    {last ? last.count : nights ? '0' : '\u00a0'}
-                  </span>
-                  <span className="mt-2 block text-sm text-ink-500">
-                    {last ? time.weekdayDate(last.date) : nights ? t('rowNobody') : '\u00a0'}
-                  </span>
+              <span className="flex-1 p-5 lg:px-6">
+                <span className="block truncate text-base font-semibold text-ink-200 group-hover:text-brand-300">
+                  {title}
                 </span>
-                <Bars nights={nights} />
+                <span className="mt-3 flex items-end justify-between gap-6">
+                  <span>
+                    <span className="block text-5xl font-bold leading-none tabular-nums text-ink-50">
+                      {last ? last.count : nights ? '0' : '\u00a0'}
+                    </span>
+                    <span className="mt-2 block text-sm text-ink-500">
+                      {last ? time.weekdayDate(last.date) : nights ? t('rowNobody') : '\u00a0'}
+                    </span>
+                  </span>
+                  <Bars nights={nights} />
+                </span>
               </span>
-              {/* A line whatever it says, because it is the last thing on this
-                  screen to be known. */}
-              <span className="mt-4 block min-h-6 text-base text-ink-100">
-                {faces && faces.length > 0 ? (
-                  <>
-                    <span className="mr-1 font-semibold text-present-400">{t('new')}</span>{' '}
-                    {faces.length > FACES_SHOWN + 1
-                      ? t('newNames', {
-                          names: faces.slice(0, FACES_SHOWN).join(', '),
-                          count: faces.length - FACES_SHOWN,
-                        })
-                      : faces.join(', ')}
-                  </>
-                ) : null}
+              {/* On every card, so the same answer is in the same place on each
+                  and a pair stays level, and in color only where there is a
+                  name in it: the green is what to look at. */}
+              <span
+                className={cn(
+                  'block px-5 py-3.5 text-base text-ink-100 lg:flex lg:gap-1.5 lg:px-6',
+                  faces?.length ? 'bg-present-500/15' : 'bg-ink-800/50',
+                )}
+              >
+                <Faces faces={faces} opened={opened} />
               </span>
             </Link>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function Faces({ faces, opened }: { faces: readonly string[] | null; opened: boolean }) {
+  const t = useTranslations('Insights');
+  if (!faces) return '\u00a0';
+  if (faces.length === 0) {
+    return <span className="text-ink-500">{t(opened ? 'justStarted' : 'nobodyNew')}</span>;
+  }
+
+  const shown = faces.length > FACES_SHOWN + 1 ? faces.slice(0, FACES_SHOWN) : faces;
+  const more = faces.length - shown.length;
+  return (
+    <>
+      <span className="font-semibold text-present-300">{t('new')}</span>{' '}
+      <span className="lg:truncate">{shown.join(', ')}</span>{' '}
+      {more > 0 ? <span className="lg:shrink-0">{t('newMore', { count: more })}</span> : null}
+    </>
   );
 }
 

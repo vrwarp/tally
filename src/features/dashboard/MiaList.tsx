@@ -118,6 +118,7 @@ export function MiaList({
   return (
     <Card>
       <ListHeader
+        tone="away"
         title={t('title')}
         count={loading ? undefined : items.length}
         description={
@@ -140,7 +141,7 @@ export function MiaList({
                 busy={undoBusyKey === key}
               />
             ) : (
-              <PersonRow key={key} student={item.student} detail={detail(item)}>
+              <PersonRow key={key} tone="away" student={item.student} detail={detail(item)}>
                 {releasing && onResolve ? (
                   <Button
                     variant="secondary"

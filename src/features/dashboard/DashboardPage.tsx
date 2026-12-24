@@ -548,6 +548,7 @@ export function DashboardPage() {
               ? computeAttendanceTrend(gathering.snapshots)
               : [],
           faces: awaiting ? null : fresh.filter((row) => !row.atOpening).map(nameOf),
+          opened: fresh.some((row) => row.atOpening),
         };
       }),
     [offered, resting, gatherings, awaiting, awaitingHistory, visitorRows],

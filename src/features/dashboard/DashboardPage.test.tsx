@@ -321,7 +321,7 @@ describe('DashboardPage', () => {
     expect(friday).toHaveTextContent('Before that, newest first: 2, 2, 3.');
     expect(friday).toHaveTextContent('New Bo Reed');
     expect(friday).not.toHaveTextContent(/usually|%|to call/);
-    expect(screen.getByRole('link', { name: /^Sunday School/ })).not.toHaveTextContent('New');
+    expect(screen.getByRole('link', { name: /^Sunday School/ })).toHaveTextContent('Nobody new');
     // Calls live on the gathering's own page.
     expect(screen.queryByText('Stopped coming')).not.toBeInTheDocument();
   });

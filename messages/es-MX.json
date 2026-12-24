@@ -84,7 +84,9 @@
     "restingBreak": "No se reúne desde el {date}. La próxima es el {next}, y las llamadas vuelven cuando se reúna de nuevo.",
     "others": "Todo lo demás",
     "new": "Nuevos",
-    "newNames": "{names} y {count} más",
+    "newMore": "y {count} más",
+    "nobodyNew": "Nadie nuevo",
+    "justStarted": "Acaba de empezar",
     "weeksBefore": "Antes, de lo más reciente a lo más antiguo: {counts}.",
     "othersNew": "{count, plural, one {# visita nueva} other {# visitas nuevas}} en otros eventos"
   },
