@@ -83,8 +83,9 @@ describe('buildRoster properties', () => {
     (input) => {
       // Focus pinned: a search stands the Recent filter down, so comparing a
       // focused view against an unfocused one would be measuring that, not the
-      // query.
-      const filters = { ...input.filters, focus: 'all' as const };
+      // query. `everyone` rather than `all`, because that is what a search
+      // reaches on a gathering with grades set; without them the two are one.
+      const filters = { ...input.filters, focus: 'everyone' as const };
       const unfiltered = buildRoster({ ...input, filters: { ...filters, query: '' } });
       const filtered = buildRoster({ ...input, filters: { ...filters, query: 'a' } });
 
@@ -160,6 +161,30 @@ describe('buildRoster properties', () => {
         for (const entry of view.entries) expect(entry.hasParticipated).toBe(true);
       } else {
         expect(view.focus).toBe('all');
+      }
+    },
+  );
+
+  /**
+   * Grades on a gathering decide what is listed first and never who can be
+   * found. Whatever range somebody sets, a search and the last step of the
+   * ladder both reach everybody the same gathering would list without one.
+   */
+  forAll(
+    'puts nobody out of reach by setting grades',
+    arbitraryRosterInput,
+    (input) => {
+      const open = { ...input, event: { ...input.event, gradeRange: null } };
+      const at = (from: typeof input, filters: object) =>
+        ids(buildRoster({ ...from, filters: { ...input.filters, ...filters } }).entries);
+
+      expect(at(input, { query: 'a', focus: 'all' })).toEqual(at(open, { query: 'a', focus: 'all' }));
+      expect(at(input, { query: '', focus: 'everyone' })).toEqual(at(open, { query: '', focus: 'all' }));
+
+      const narrowed = new Set(at(input, { query: '', focus: 'all' }));
+      for (const record of input.attendance) {
+        const listedOpen = at(open, { query: '', focus: 'all' }).includes(record.studentId);
+        if (listedOpen) expect(narrowed.has(record.studentId)).toBe(true);
       }
     },
   );

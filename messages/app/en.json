@@ -571,7 +571,12 @@
     "swapBody": "Tap the right student. {name}’s check-in moves across, still {time}.",
     "refusedBanner": "This gathering isn't letting you check in — see Who's on",
     "refusedSee": "See",
-    "kioskQuiet": "No word from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Its check-ins and pickups aren’t listed yet; today’s name tag means checked in."
+    "kioskQuiet": "No word from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Its check-ins and pickups aren’t listed yet; today’s name tag means checked in.",
+    "focusEveryone": "Everyone",
+    "emptyGrades": "Nobody in these grades yet.",
+    "hintGrades": "{grades}, plus anyone who has been here",
+    "showAllGrades": "Show all {count} on this gathering’s list",
+    "chipEveryoneLabel": "Showing everyone. Go back to this gathering’s list"
   },
   "PastChange": {
     "titleCheckIn": "Check {name} in to a past gathering?",
@@ -1368,7 +1373,8 @@
     "kioskParked": "{count, plural, one {1 kiosk record needs} other {# kiosk records need}} a decision.",
     "kioskParkedLink": "Open Review",
     "badgeExtraDate": "Extra date",
-    "addExtraDate": "＋ Add an extra date"
+    "addExtraDate": "＋ Add an extra date",
+    "rowGrades": "Grades"
   },
   "DangerZone": {
     "heading": "Danger zone",
@@ -2386,5 +2392,17 @@
     "noYear": "{date}, with no year. Planning Center will show no age.",
     "keepingHeldYear": "{date}, keeping the year Planning Center holds.",
     "keepingYear": "{date}, keeping {year}."
+  },
+  "GradeRange": {
+    "label": "Grades",
+    "from": "Youngest grade",
+    "to": "Oldest grade",
+    "every": "Every grade",
+    "hint": "Check-in opens on these grades, plus anyone who has been here recently. Search still finds everybody else.",
+    "hintEvery": "Check-in lists the whole roster. Pick grades to open it on just the students this gathering is for.",
+    "noGrade": "Include students with no grade",
+    "noGradeHint": "For a nursery. Adults and unfinished profiles often have no grade either.",
+    "span": "{from} to {to}",
+    "withNoGrade": "{grades}, and no grade"
   }
 }

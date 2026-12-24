@@ -31,7 +31,7 @@ visit even when nothing predicted the student: an undo is usually a mis-tap, and
 is the one that just disappeared. Nothing is written to keep it there — reload and the list is the
 prediction's again. A new gathering has no regulars yet, so its first night opens on the whole roster:
 "been before" could only mean been to some *other* gathering, which would hide the very children a new
-program is for. The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
+program is for. (A gathering that says which grades it is for opens on those instead; see Journey 2c.) The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
 behind a skeleton for it rather than showing all 43 names and then taking 18 away. Search reaches the
 whole roster as you type and stands the Recent filter down while it runs.
 
@@ -45,6 +45,17 @@ row narrows the list to that grade, which is how "2nd usually has three and has 
 names. On a gathering that hands children back it counts the room, as the header does; on a laptop it
 is a table above the roster that can be copied into the night's report. Gender is a count here and
 nowhere else on the screen.
+
+**Journey 2c — five gatherings, one roster.** Every gathering checks in from the same church roster, so
+on the children's Friday night most of the names belong to the youth group and the nursery. In the
+event editor a gathering can say **which grades it is for** — "K to 5th", "Pre-K, and no grade" — and
+its check-in list, head count, breakdown and grade filter are then those students, plus anybody who
+has been to it lately or is checked in tonight. It decides whose names come *first* and nothing else:
+search reaches the whole church, **Show all** under the list does too, and nobody is refused at the
+door over a grade. Children with **no grade on file** are listed only if the gathering asks for them,
+because "no grade" is a nursery's two-year-olds and also every adult on the roster. A gathering with
+no grades set, which is every one until somebody chooses, lists everybody as it always has. The lobby
+kiosk does not read this.
 
 **Journey 3 — a visitor nobody has met.** Quick-add takes a first name, a last name and a grade,
 creates the student and checks them in as a single atomic write. They are flagged as an incomplete

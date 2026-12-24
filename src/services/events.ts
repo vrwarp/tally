@@ -21,6 +21,7 @@ import {
 import { db } from '@/lib/firebase';
 import { paths } from '@/lib/paths';
 import { findEventIcon } from '@/lib/eventIcons';
+import { sanitizeGatheringGrades, type GatheringGrades } from '@/lib/gatheringGrades';
 import { sanitizeKioskBackdropId } from '@/lib/kioskBackdrop';
 import { sanitizeKioskTheme, type KioskTheme } from '@/lib/kioskTheme';
 import { sanitizeLabelTemplate, type LabelTemplate } from '@/lib/labelTemplate';
@@ -71,6 +72,8 @@ export interface EventDraft {
   kioskTheme?: KioskTheme | null;
   /** The kiosk's photograph, as a `kioskBackdrops/{id}` id. */
   kioskBackdropId?: string | null;
+  /** The grades the check-in list opens on. Null for every grade. */
+  gradeRange?: GatheringGrades | null;
   status?: EventStatus;
 }
 
@@ -262,6 +265,15 @@ function buildEventPayload(draft: EventDraft, uid: string, isNew: boolean) {
     // that fails the shape check becomes null, which is "no photo" — the same
     // safe direction a malformed label template falls.
     kioskBackdropId: sanitizeKioskBackdropId(draft.kioskBackdropId),
+    /*
+     * Null on a trip closed to its RSVPs, whatever the form handed in. That list
+     * is already exactly the people going, and narrowing it by grade could only
+     * hide somebody who said yes.
+     */
+    gradeRange:
+      (draft.requiresRsvp ?? draft.mode === 'oneoff')
+        ? null
+        : sanitizeGatheringGrades(draft.gradeRange),
     status: draft.status ?? 'scheduled',
     updatedAt: serverTimestamp(),
   };

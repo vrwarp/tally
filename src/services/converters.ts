@@ -9,6 +9,7 @@
  */
 import { Timestamp, type DocumentData, type DocumentSnapshot } from 'firebase/firestore';
 import { findEventIcon } from '@/lib/eventIcons';
+import { sanitizeGatheringGrades } from '@/lib/gatheringGrades';
 import { sanitizeKioskBackdropId } from '@/lib/kioskBackdrop';
 import { sanitizeKioskTheme } from '@/lib/kioskTheme';
 import { sanitizeLabelTemplate } from '@/lib/labelTemplate';
@@ -341,6 +342,8 @@ export function toEvent(snapshot: DocumentSnapshot<DocumentData>): TallyEvent {
     labelTemplate: sanitizeLabelTemplate(data.labelTemplate),
     kioskTheme: sanitizeKioskTheme(data.kioskTheme),
     kioskBackdropId: sanitizeKioskBackdropId(data.kioskBackdropId),
+    // Null for "every grade", which is also what a malformed range reads as.
+    gradeRange: sanitizeGatheringGrades(data.gradeRange),
     status: data.status === 'cancelled' ? 'cancelled' : 'scheduled',
     createdAt: toDate(data.createdAt, fallback),
     updatedAt: toDate(data.updatedAt, fallback),

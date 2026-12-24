@@ -539,6 +539,25 @@ describe('what a gathering is written as', () => {
     expect(payload().requiresCheckOut).toBe(true);
   });
 
+  it('writes the grades down, and none when there are none', async () => {
+    const gradeRange = { from: 0, to: 5, includeNoGrade: false };
+    await createEvent(draft({ mode: 'recurring', gradeRange }), 'uid-miriam');
+    expect(payload().gradeRange).toEqual(gradeRange);
+
+    await createEvent(draft({ mode: 'recurring' }), 'uid-miriam');
+    expect(payload().gradeRange).toBeNull();
+  });
+
+  it('drops the grades from a trip closed to its RSVPs', async () => {
+    // Its list is the people who said yes, and grades could only hide one.
+    const gradeRange = { from: 6, to: 8, includeNoGrade: false };
+    await createEvent(draft({ mode: 'oneoff', requiresRsvp: true, gradeRange }), 'uid-miriam');
+    expect(payload().gradeRange).toBeNull();
+
+    await createEvent(draft({ mode: 'oneoff', requiresRsvp: false, gradeRange }), 'uid-miriam');
+    expect(payload().gradeRange).toEqual(gradeRange);
+  });
+
   it('sanitises the label template on the way out', async () => {
     await createEvent(
       draft({

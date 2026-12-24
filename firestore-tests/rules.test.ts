@@ -800,6 +800,39 @@ describe('events', () => {
     }
   });
 
+  it('accepts the grades a gathering is for, and a gathering for every grade', async () => {
+    const db = asUser(env, UID.core);
+    for (const gradeRange of [
+      null,
+      { from: 0, to: 5, includeNoGrade: false },
+      { from: -1, to: -1, includeNoGrade: true },
+      { from: -1, to: 12, includeNoGrade: false },
+    ]) {
+      await assertSucceeds(
+        setDoc(doc(db, paths.event('event-grades')), { ...eventDoc(), gradeRange }),
+      );
+    }
+  });
+
+  it('rejects grades that are not a range', async () => {
+    const db = asUser(env, UID.core);
+    const good = { from: 0, to: 5, includeNoGrade: false };
+    for (const gradeRange of [
+      { ...good, from: 6 },
+      { ...good, from: -2 },
+      { ...good, to: 13 },
+      { ...good, from: '0' },
+      { ...good, includeNoGrade: 'no' },
+      { ...good, stray: true },
+      { from: 0, to: 5 },
+      'K-5',
+    ]) {
+      await assertFails(
+        setDoc(doc(db, paths.event('event-bad-grades')), { ...eventDoc(), gradeRange }),
+      );
+    }
+  });
+
   it('accepts a gathering that lends the kiosk no colours', async () => {
     const db = asUser(env, UID.core);
     await assertSucceeds(

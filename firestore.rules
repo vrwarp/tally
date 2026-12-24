@@ -732,6 +732,23 @@ service cloud.firestore {
               && (d.get('seriesId', null) != null || d.get('recurrenceRootId', null) != null));
       }
 
+      /**
+       * The grades a gathering is for, `lib/gatheringGrades.ts`.
+       *
+       * It only decides whose names the check-in list opens on, so a bad one is
+       * a nuisance rather than a breach. The reader drops a range it cannot
+       * make sense of; this keeps one from being stored.
+       */
+      function validGradeRange(v) {
+        return v == null
+          || (v is map
+              && v.keys().hasOnly(['from', 'to', 'includeNoGrade'])
+              && v.get('from', null) is int && v.from >= -1
+              && v.get('to', null) is int && v.to <= 12
+              && v.from <= v.to
+              && v.get('includeNoGrade', null) is bool);
+      }
+
       function validEvent() {
         let d = request.resource.data;
         let recurrence = d.get('recurrence', null);
@@ -746,6 +763,7 @@ service cloud.firestore {
           && (labelTemplate == null || validLabelTemplate(labelTemplate))
           && (kioskTheme == null || validKioskTheme(kioskTheme))
           && validKioskBackdropId(d.get('kioskBackdropId', null))
+          && validGradeRange(d.get('gradeRange', null))
           && validChainRef(d.get('seriesId', null))
           && validChainRef(d.get('recurrenceRootId', null))
           && validChainRef(d.get('predictFromChain', null))

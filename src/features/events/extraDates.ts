@@ -53,6 +53,7 @@ export function extraDateDefaults(source: TallyEvent): Partial<EventDraft> {
     labelTemplate: source.labelTemplate,
     kioskTheme: source.kioskTheme,
     kioskBackdropId: source.kioskBackdropId,
+    gradeRange: source.gradeRange ?? null,
     startAt: shift(source.startAt),
     endAt: shift(source.endAt),
     checkInOpensAt: shift(source.checkInOpensAt),
