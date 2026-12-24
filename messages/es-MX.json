@@ -544,7 +544,16 @@
     "tabHere": "Llegaron",
     "emptyToCome": "Ya llegaron todos los de esta lista.",
     "chipToComeLabel": "Mostrar a quienes faltan por llegar",
-    "chipAllLabel": "Mostrar toda la lista de esta reunión"
+    "chipAllLabel": "Mostrar toda la lista de esta reunión",
+    "gradeFilterTitle": "¿Qué grados?",
+    "gradeFilterShowAll": "Ver todos",
+    "gradeFilterClear": "Ver todos los grados",
+    "quickAdd": "Agregar visita",
+    "quickAddShort": "Agregar",
+    "hintCheckedInTile": "toca un nombre para deshacer",
+    "showAllInGrades": "Ver los {count} de {grades}",
+    "lateTitle": "Recién agregados",
+    "emptyInRoomBelow": "Ya llegaron: están abajo, en verde."
   },
   "PastChange": {
     "titleCheckIn": "¿Registrar la llegada de {name} a una reunión pasada?",
@@ -578,7 +587,10 @@
     "ariaUndoShort": "Deshacer la entrada de {name}",
     "ariaOpenProfile": "Abrir el perfil de {name}",
     "ariaWrongPerson": "Persona equivocada — mover la entrada de {name} a alguien más",
-    "wrongPerson": "Mover la entrada"
+    "wrongPerson": "Mover la entrada",
+    "out": "Salida",
+    "cardCheckedIn": "Llegó a las {time}",
+    "cardUndo": "Deshacer la entrada"
   },
   "QuickAdd": {
     "title": "Agregar una visita",

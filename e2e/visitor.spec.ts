@@ -8,6 +8,7 @@
  * alone. What it does when somebody *does* answer it is the last test here.
  */
 import { gotoReady, openCheckIn } from './support/auth';
+import { checkedIn } from './support/checkedIn';
 import { expect, test } from './support/fixtures';
 
 const VISITOR = { first: 'Tamsin', last: 'Okorie', grade: '9' };
@@ -43,9 +44,7 @@ test.describe('quick-add visitor', () => {
     await dialog.getByRole('button', { name: /save & check in|save and check in/i }).click();
 
     await expect(dialog).toBeHidden();
-    await expect(
-      page.getByRole('button', { name: new RegExp(`Undo check-in for ${VISITOR.first}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, VISITOR.first)).toBeVisible();
 
     const students = await firestore.until(
       'students',
@@ -111,9 +110,7 @@ test.describe('quick-add visitor', () => {
     // The child is checked in on the counselor's own screen, exactly as they
     // would be without a parent: the number never sits on the critical path.
     await expect(dialog).toBeHidden();
-    await expect(
-      page.getByRole('button', { name: new RegExp(`Undo check-in for ${CHILD.first}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, CHILD.first)).toBeVisible();
 
     const students = await firestore.until(
       'students',

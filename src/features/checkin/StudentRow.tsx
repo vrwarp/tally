@@ -17,28 +17,18 @@
  *
  * Nothing inside the row competes for the *first* tap: until a student is
  * checked in there is one button and one outcome.
+ *
+ * This is the phone's shape. A wide screen draws `StudentTile` instead.
  */
 import { memo } from 'react';
 import { ProfileLink } from '@/components/ProfileLink';
 import type { RestoreState } from '@/lib/profileBack';
 import { WarningBadge } from '@/components/ui';
-import { initials, sameItems } from '@/lib/utils';
+import { sameEntry, useRowState, type StudentRowMode } from '@/features/checkin/rowState';
+import { initials } from '@/lib/utils';
 import { cn } from '@/lib/cn';
-import { gradeLabel, gradeSentence } from '@/lib/grades';
-import { studentFullName, type RosterEntry } from '@/types';
+import type { RosterEntry } from '@/types';
 import { useTranslations } from 'use-intl';
-import { useGrades } from '@/hooks/usePureStrings';
-import { useTimeFormats } from '@/hooks/useTimeFormats';
-
-/**
- * What the row is being used for.
- *
- * `swap` is the check-in screen turned into a person picker — see
- * `CheckInPage`. The list, the search box and the filters are all the ones a
- * counselor already knows; only the meaning of a tap changes, so the rows say
- * so rather than looking identical and doing something else.
- */
-export type StudentRowMode = 'checkin' | 'swap';
 
 export interface StudentRowProps {
   entry: RosterEntry;
@@ -101,36 +91,6 @@ export interface StudentRowProps {
 }
 
 /**
- * Whether two roster entries would paint the same row.
- *
- * `buildRoster` mints fresh entry objects on every rebuild, so identity alone
- * would let one check-in re-render every row on the screen — two hundred rows
- * repainted so that one could turn green. The fields compared are exactly the
- * ones the row renders; `rsvp` and the prediction's own counts — `isRecent`,
- * `recentHits`, `recentWindow` — are on the entry but never drawn here. They
- * decide which students the list holds, which is `buildRoster`'s business.
- */
-function sameEntry(a: RosterEntry, b: RosterEntry): boolean {
-  return (
-    // A former row's placeholder is minted afresh on every rebuild, so for it
-    // the id is the identity — the fields are all derived from the record,
-    // and the record's own changes are compared below.
-    (a.student === b.student || (a.former && b.former && a.student.id === b.student.id)) &&
-    a.former === b.former &&
-    (a.attendance?.checkedInAt.getTime() ?? null) ===
-      (b.attendance?.checkedInAt.getTime() ?? null) &&
-    // A field this comparator does not read is a row that never repaints, and
-    // a pickup that never appears on screen.
-    (a.attendance?.checkedOutAt?.getTime() ?? null) ===
-      (b.attendance?.checkedOutAt?.getTime() ?? null) &&
-    // Read below as "time not known" in place of either clock.
-    a.attendance?.timeUncertain === b.attendance?.timeUncertain &&
-    a.attendance?.checkedOutTimeUncertain === b.attendance?.checkedOutTimeUncertain &&
-    sameItems(a.warnings, b.warnings)
-  );
-}
-
-/**
  * Shared by the buttons in the action strip.
  *
  * `basis-0` with `flex-1` so two of them and three of them both fill the row —
@@ -159,91 +119,21 @@ export const StudentRow = memo(function StudentRow({
   onUndoCheckOut,
   tracksCheckOut = false,
 }: StudentRowProps) {
-  const time = useTimeFormats();
-  const grades = useGrades();
   const t = useTranslations('StudentRow');
   const tCommon = useTranslations('Common');
-  // The archived-night list and the event page call this row the same thing.
-  const tCheckIn = useTranslations('CheckIn');
-  const { student, former, attendance, warnings } = entry;
-  const name = former ? tCheckIn('formerStudent') : studentFullName(student);
-  const grade = gradeLabel(grades, student);
-
-  const swapping = mode === 'swap';
-  const here = attendance !== null;
-  /*
-   * Collected, on a gathering that tracks it.
-   *
-   * Gated on `tracksCheckOut` rather than on the field alone: turning the
-   * toggle back off should put the roster back exactly as it was, not leave
-   * dimmed rows behind carrying a state nothing on screen explains.
-   */
-  const gone = tracksCheckOut && attendance?.checkedOutAt != null;
+  const { student, former, warnings } = entry;
+  const { grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
+    useRowState(entry, { mode, isSwapSource, tracksCheckOut, readOnly, allergyNote });
   /*
    * Whether the strip would hold anything. A read-only strip is `Profile` or
    * nothing, and a strip of nothing is a row that opens onto a blank line.
    */
   const hasActions = !readOnly || (canOpenProfile && !former);
-  /*
-   * The two clocks, or *time not known* where the device that recorded one
-   * had a clock too far wrong to believe — see `formatAttendanceClock`. Once,
-   * here, because the row says each of them in three places.
-   */
-  const inClock = attendance ? time.attendanceClock(attendance.checkedInAt, attendance.timeUncertain) : '';
-  const outClock = attendance?.checkedOutAt
-    ? time.attendanceClock(attendance.checkedOutAt, attendance.checkedOutTimeUncertain)
-    : '';
   // The action strip belongs to a check-in. While the screen is picking a
   // person it would be a second, contradictory meaning for the same row.
   const open = expanded && here && !swapping && hasActions;
   /** A read-only row with nothing to open is a line of text wearing a button's shape. */
   const inert = readOnly && !(here && hasActions);
-
-  /*
-   * A row that cannot take the check-in being moved.
-   *
-   * The source is inert because handing a check-in to the student it is already
-   * on is not a correction, and anybody else who is already here would have
-   * their own check-in silently overwritten — that is two students at the door
-   * and one record, which is worse than the mistake being fixed.
-   */
-  const unavailable = swapping && (isSwapSource || here);
-
-  // Null for somebody Planning Center holds no grade for — an adult on a
-  // hand-picked roster. The clause goes rather than announcing a grade Tally
-  // invented, which on this screen is read aloud beside a name.
-  const spokenGrade = gradeSentence(grades, student);
-  /*
-   * Who this row is about, as one noun phrase rather than a name with a
-   * clause appended. English puts the grade after a comma; Chinese puts it in
-   * brackets — and every sentence below takes the finished phrase, so a
-   * translator moves it once rather than in eight places.
-   */
-  const who = spokenGrade ? t('whoWithGrade', { name, grade: spokenGrade }) : name;
-  const action = swapping
-    ? isSwapSource
-      ? t('ariaSwapSource', { who })
-      : here
-        ? t('ariaAlreadyCheckedIn', { who })
-        : t('ariaMoveTo', { who })
-    : gone
-      ? t('ariaMoreCheckedOut', { who, time: outClock })
-      : here
-        ? t('ariaMoreCheckedIn', { who, time: inClock })
-        : readOnly
-          ? t('ariaNotCheckedIn', { who })
-          : t('ariaCheckIn', { who });
-  /*
-   * Nothing inside the row is announced on its own, so the note has to be part
-   * of a label or it is not read out at all — and this is the label it belongs
-   * on: the row is the target that names the student, while the check mark
-   * beside it is one verb about a check-in. Saying it on both would read the
-   * allergy out twice per row.
-   *
-   * Last, after the action: the verb is what a screen reader user is scanning
-   * for, and hearing "allergy" first on every flagged row would bury it.
-   */
-  const label = allergyNote ? t('ariaWithAllergy', { action, note: allergyNote }) : action;
 
   const actionsId = `row-actions-${student.id}`;
 
@@ -291,7 +181,7 @@ export const StudentRow = memo(function StudentRow({
             aria-expanded={here && !swapping && hasActions ? open : undefined}
             aria-controls={open ? actionsId : undefined}
             className={cn(
-              'flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-4 py-3 pl-4 text-left lg:min-h-16 lg:py-2',
+              'flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-4 py-3 pl-4 text-left',
               // Puts the ring on the same centre as the check mark it becomes.
               here && !swapping ? 'pr-2' : 'pr-8',
               'disabled:cursor-default',
@@ -344,7 +234,7 @@ export const StudentRow = memo(function StudentRow({
                       <span className="font-normal text-ink-300">{student.lastName}</span>
                     </span>
                     <span className="shrink-0 text-xs font-medium text-ink-500">
-                      {grade ?? grades('none')}
+                      {grade}
                     </span>
                   </>
                 )}
@@ -533,7 +423,7 @@ export const StudentRow = memo(function StudentRow({
                       gone || !tracksCheckOut ? 'text-xl' : 'text-[13px] font-semibold',
                     )}
                   >
-                    {gone ? '↺' : tracksCheckOut ? 'Out' : '✓'}
+                    {gone ? '↺' : tracksCheckOut ? t('out') : '✓'}
                   </span>
                   <span aria-hidden="true" className="text-[11px] tabular-nums text-ink-400">
                     {gone ? outClock : inClock}
@@ -547,7 +437,7 @@ export const StudentRow = memo(function StudentRow({
         {open ? (
           <div
             id={actionsId}
-            className="flex gap-2 px-4 pb-4 lg:pb-3"
+            className="flex gap-2 px-4 pb-4"
           >
             {/*
               Undo the *check-in*, in both states. On a checked-out row that

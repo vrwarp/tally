@@ -240,7 +240,6 @@ describe('buildRoster properties', () => {
       const at = (focus: 'recent' | 'toCome') =>
         buildRoster({
           ...input,
-          settled: new Set(input.attendance.map((record) => record.studentId)),
           filters: { ...input.filters, query: '', focus },
         });
       const view = at('recent');

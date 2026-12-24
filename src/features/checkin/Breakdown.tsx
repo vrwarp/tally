@@ -27,7 +27,7 @@ import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { Button, Modal } from '@/components/ui';
 import { useToast } from '@/context/toastContext';
-import type { GenderCounts, GradeBreakdown } from '@/features/roster/predictiveRoster';
+import type { GenderCounts, GradeBreakdown, GradeChoice } from '@/features/roster/predictiveRoster';
 import { useGrades } from '@/hooks/usePureStrings';
 import { cn } from '@/lib/cn';
 import { gradeName } from '@/lib/grades';
@@ -57,13 +57,21 @@ export function GenderSummary({
   sum,
   expanded,
   onPress,
+  holdsLine = false,
 }: {
   sum: GenderCounts;
   expanded: boolean;
   onPress: () => void;
+  /**
+   * Keeps the line's height while it has nothing to say, so that the first
+   * check-in of the night does not push the whole roster down by it.
+   */
+  holdsLine?: boolean;
 }) {
   const summary = useSummary();
-  if (totalOf(sum) === 0 || !isGendered(sum)) return null;
+  if (totalOf(sum) === 0 || !isGendered(sum)) {
+    return holdsLine ? <div className="-mb-2.5 -mt-2 min-h-11 pointer-fine:min-h-8" /> : null;
+  }
   return (
     <div className="-mb-2.5 -mt-2 flex justify-end">
       <button
@@ -84,7 +92,7 @@ interface TableProps {
   rows: readonly GradeBreakdown[];
   tracksCheckOut: boolean;
   /** The grades the roster is narrowed to, so their rows read as chosen. */
-  selected: readonly Grade[];
+  selected: readonly GradeChoice[];
   onPickGrade: (grade: Grade) => void;
 }
 

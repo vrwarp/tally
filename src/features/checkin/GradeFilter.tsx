@@ -1,27 +1,31 @@
 /**
- * Grade narrowing, in the width of one button.
+ * Which grades a counselor is looking after, behind one small button.
  *
- * Seven grades laid out as seven chips ate most of the scope bar and pushed the
- * filters people actually reach for off the right-hand edge of a phone. A
- * single button that opens a checklist costs one extra tap and buys back the
- * room — and it can express "8th and 9th", which a row of one-at-a-time chips
- * never could.
+ * Most of a night nobody touches this. When somebody does, it is a leader with
+ * one grade, or two next to each other, who wants to see their own and then
+ * leave it alone. So the button is only a mark until it is used, and what it
+ * opens is a handful of big buttons rather than a menu to read down: the grades
+ * this gathering actually has, and how many children are in each.
  *
- * On a phone it is the filter mark alone until a grade is picked, and then it
- * says which, in the brand colour: a list with children missing from it must
- * not look like a whole one. A laptop has room for the words throughout.
+ * Every press takes effect at once, on the list behind the panel. There is
+ * nothing to confirm and no order to do it in.
  *
- * The panel is a plain absolutely-positioned div rather than a modal: picking
- * two grades is a two-tap job, and a full-screen sheet for it would be heavier
- * than the roster underneath it.
+ * Once a grade is picked the mark gives way to its name with an × beside it, in
+ * the brand colour. A list with children missing from it must not look like a
+ * whole one, and the way back to the whole one is a single press on the thing
+ * that says so.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { cn } from '@/lib/cn';
-import { useGradeSummary } from '@/features/checkin/useGradeSummary';
-import { gradeDescription } from '@/lib/grades';
-import { useGrades } from '@/hooks/usePureStrings';
-import { GRADES, type Grade } from '@/types';
 import { useTranslations } from 'use-intl';
+import {
+  gradeChoiceDescription,
+  gradeChoiceName,
+  useGradeSummary,
+} from '@/features/checkin/useGradeSummary';
+import type { GradeChoice, GradeCount } from '@/features/roster/predictiveRoster';
+import { useGrades } from '@/hooks/usePureStrings';
+import { cn } from '@/lib/cn';
+import { GRADES } from '@/types';
 
 /** Breathing room between the bottom of the panel and the bottom of the screen. */
 const PANEL_MARGIN = 12;
@@ -30,64 +34,45 @@ const PANEL_MARGIN = 12;
 const PANEL_MIN = 160;
 
 export interface GradeFilterProps {
-  /** Selected grades. Empty means every grade — the default. */
-  grades: readonly Grade[];
-  onChange: (grades: readonly Grade[]) => void;
-  /**
-   * The grades anybody on this roster is actually in.
-   *
-   * `Grade` spans Pre-K–12 so a children's ministry can exist, but a ministry
-   * running 6–12 has seven of those and would otherwise get a seven-row-longer
-   * panel listing grades nobody on its roster is in. Omitted means "offer them
-   * all", which is what a caller with nothing to narrow by should do.
-   */
-  available?: readonly Grade[];
+  /** Selected grades. Empty means everybody, the default. */
+  grades: readonly GradeChoice[];
+  onChange: (grades: readonly GradeChoice[]) => void;
+  /** The grades on this gathering's list. See `gradesOnList`. */
+  available: readonly GradeCount[];
 }
 
 export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
   const tCommon = useTranslations('Common');
   const t = useTranslations('CheckIn');
   const names = useGrades();
-  const summary = useGradeSummary(grades);
-  /*
-   * Always in `GRADES` order, and always including anything already selected —
-   * a chip that is on must stay switchable off even if the roster moved out
-   * from under it.
-   */
-  const offered = GRADES.filter(
-    (grade) => !available || available.includes(grade) || grades.includes(grade),
-  );
+  const { short: summary } = useGradeSummary(grades);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
   /**
-   * How much room there actually is under the chip.
+   * Where the button is, for the panel's height and for the dimming under it.
    *
    * A panel that runs past the bottom of the window puts grades where nothing on
    * screen says they are: it is absolutely positioned, so it does not lengthen
-   * the page, and the bottom tab bar sits over the last of it besides. A CSS
-   * `dvh` cap cannot do this: what matters is the distance from *this chip* to
-   * the bottom edge, and the chip's own position moves as the page scrolls.
-   * Measured before paint, so the panel never renders at the wrong size.
+   * the page. A CSS `dvh` cap cannot do this, because what matters is the
+   * distance from *this button* to the bottom edge, and on a phone the button
+   * moves as the page scrolls. Measured before paint, so the panel never
+   * renders at the wrong size.
    */
-  const [maxHeight, setMaxHeight] = useState<number>();
+  const [bottom, setBottom] = useState(0);
 
   useLayoutEffect(() => {
     if (!open) return;
 
     const measure = () => {
-      const rect = trigger.current?.getBoundingClientRect();
-      if (!rect) return;
-      setMaxHeight(Math.max(PANEL_MIN, window.innerHeight - rect.bottom - PANEL_MARGIN));
+      const rect = container.current?.getBoundingClientRect();
+      if (rect) setBottom(rect.bottom);
     };
 
     measure();
     window.addEventListener('resize', measure);
-    // The chip rides the page now, so how much room is under it changes as the
-    // roster scrolls — remeasuring lets the panel grow into the space instead of
-    // holding whatever was true when it opened.
     window.addEventListener('scroll', measure, { passive: true });
     return () => {
       window.removeEventListener('resize', measure);
@@ -95,8 +80,6 @@ export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
     };
   }, [open]);
 
-  // Closing on an outside press keeps the panel from covering the first student
-  // in the list once the counselor has moved on from filtering.
   useEffect(() => {
     if (!open) return;
 
@@ -104,7 +87,9 @@ export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus();
     };
 
     document.addEventListener('pointerdown', onPointerDown);
@@ -115,102 +100,145 @@ export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
     };
   }, [open]);
 
-  const toggle = (grade: Grade) => {
+  const toggle = (grade: GradeChoice) => {
+    // In grade order whichever was pressed first, so the button reads "8th, 9th".
+    const order: readonly GradeChoice[] = [...GRADES, null];
     onChange(
       grades.includes(grade)
         ? grades.filter((value) => value !== grade)
-        : [...GRADES].filter((value) => value === grade || grades.includes(value)),
+        : order.filter((value) => value === grade || grades.includes(value)),
     );
   };
+  const showEverybody = () => onChange([]);
 
   const active = grades.length > 0;
+  const ariaLabel = t('gradeFilterAria', { summary: active ? summary : t('allGrades') });
 
-  // A nursery's children have no grade, and a button that opens onto nothing
-  // but "All grades" is a button that does nothing.
-  if (offered.length === 0) return null;
+  // One grade, or a nursery where nobody has one, is nothing to choose between.
+  if (available.length < 2 && !active) return null;
 
   return (
     <div ref={container} className="relative flex shrink-0 items-center">
-      <button
-        ref={trigger}
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={t('gradeFilterAria', { summary: summary.toLowerCase() })}
-        /* Pulled out by its own padding while it is only the mark, so the mark
-           lines up with the right-hand edge everything else here ends at. */
-        className={cn(
-          '-mr-3 flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition-colors pointer-fine:min-h-9',
-          active
-            ? 'text-brand-300 hover:bg-brand-500/10 active:bg-brand-500/10'
-            : 'text-ink-400 hover:bg-ink-900 active:bg-ink-900',
-        )}
-      >
-        <span className={active ? undefined : 'hidden lg:inline'}>
-          {summary}
-        </span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
-          <path
-            d="M3 5h14M6 10h8M8.5 15h3"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </button>
+      {active ? (
+        /* Two buttons in one shape. The pill is drawn shorter than either of
+           them is, so the line does not get taller when it appears. */
+        <div className="relative flex items-stretch whitespace-nowrap text-sm font-semibold text-brand-200 before:absolute before:inset-x-0 before:inset-y-1 before:rounded-full before:bg-brand-500/20 before:ring-1 before:ring-brand-500 before:ring-inset">
+          <button
+            ref={trigger}
+            type="button"
+            onClick={() => setOpen((current) => !current)}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            aria-label={ariaLabel}
+            className="relative min-h-11 rounded-l-full pl-3.5 pr-0.5"
+          >
+            {summary}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              showEverybody();
+            }}
+            aria-label={t('gradeFilterClear')}
+            className="relative flex min-h-11 w-9 items-center justify-center rounded-r-full"
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-4">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        <button
+          ref={trigger}
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          aria-label={ariaLabel}
+          /* Pulled out by its own padding, so the mark lines up with the
+             right-hand edge everything else here ends at. */
+          className="-mr-3 flex size-11 lg:mr-0 items-center justify-center rounded-xl text-ink-400 hover:bg-ink-900 active:bg-ink-900"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
+            <path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
 
       {open ? (
-        <div
-          id={panelId}
-          role="group"
-          aria-label={tCommon('grades')}
-          style={{ maxHeight }}
-          /* Anchored right: the chip is pinned to the right-hand end of the
-             filter row, and a left-anchored panel would hang off a phone and
-             give the whole page a horizontal scrollbar. `overscroll-contain`
-             keeps a flick inside the checklist from scrolling the roster
-             underneath it. */
-          className="scroll-touch absolute right-0 top-full z-40 mt-1.5 w-44 overflow-y-auto overscroll-contain rounded-xl bg-ink-900 py-1 shadow-lg shadow-black/50 ring-1 ring-ink-700"
-        >
-          <Option
-            checked={grades.length === 0}
-            label={t('allGrades')}
-            onToggle={() => onChange([])}
+        <>
+          {/* Dims the list and takes the press that closes the panel, which is
+              one that must not also check somebody in. */}
+          <div
+            aria-hidden="true"
+            style={{ top: bottom }}
+            className="fixed inset-x-0 bottom-0 z-40 bg-black/50"
+            onClick={() => setOpen(false)}
           />
-          <span aria-hidden="true" className="my-1 block h-px bg-ink-800" />
-          {offered.map((grade) => (
-            <Option
-              key={grade}
-              checked={grades.includes(grade)}
-              label={gradeDescription(names, grade)}
-              onToggle={() => toggle(grade)}
-            />
-          ))}
-        </div>
+          <div
+            id={panelId}
+            role="group"
+            aria-label={tCommon('grades')}
+            style={{ maxHeight: Math.max(PANEL_MIN, window.innerHeight - bottom - 8 - PANEL_MARGIN) }}
+            className="scroll-touch absolute -right-1 top-full z-50 mt-2 w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-ink-900 p-4 shadow-2xl shadow-black/50 ring-1 ring-ink-700"
+          >
+            <div className="mb-3 flex h-6 items-center justify-between gap-3">
+              <p className="text-[15px] font-semibold text-ink-100">{t('gradeFilterTitle')}</p>
+              {active ? (
+                <button
+                  type="button"
+                  onClick={showEverybody}
+                  className="-m-2 p-2 text-sm font-semibold text-brand-300"
+                >
+                  {t('gradeFilterShowAll')}
+                </button>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {available.map(({ grade, count }) => {
+                const on = grades.includes(grade);
+                const short = gradeChoiceName(names, grade);
+                return (
+                  <label
+                    key={String(grade)}
+                    className={cn(
+                      'flex min-h-15 cursor-pointer flex-col items-center justify-center rounded-xl px-1 text-center has-focus-visible:outline-2 has-focus-visible:outline-brand-400',
+                      on
+                        ? 'bg-brand-500/20 ring-2 ring-brand-400 ring-inset'
+                        : 'bg-ink-800 hover:bg-ink-700 active:bg-ink-700',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => toggle(grade)}
+                      aria-label={gradeChoiceDescription(names, grade)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'leading-5 font-semibold',
+                        short.length > 5 ? 'text-[13px]' : 'text-base',
+                        on ? 'text-brand-200' : 'text-ink-100',
+                      )}
+                    >
+                      {short}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={cn('text-xs tabular-nums', on ? 'text-brand-300' : 'text-ink-400')}
+                    >
+                      {count}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </>
       ) : null}
     </div>
-  );
-}
-
-function Option({
-  checked,
-  label,
-  onToggle,
-}: {
-  checked: boolean;
-  label: string;
-  onToggle: () => void;
-}) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-3 text-sm text-ink-200 hover:bg-ink-800 active:bg-ink-800">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onToggle}
-        className="size-4 shrink-0 rounded border-ink-600 bg-ink-950 accent-brand-500"
-      />
-      {label}
-    </label>
   );
 }

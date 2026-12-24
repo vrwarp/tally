@@ -92,6 +92,8 @@ export interface EventHeaderProps {
    * the one line under the count. See `Breakdown`.
    */
   genderSum?: GenderCounts;
+  /** Keep room for that line while there is nobody to count. */
+  holdsGenderLine?: boolean;
   /** Whether the by-grade breakdown is showing, for `aria-expanded`. */
   breakdownOpen?: boolean;
   /**
@@ -128,6 +130,7 @@ export const EventHeader = memo(function EventHeader({
   accessSheet,
   onAccessSheetChange,
   genderSum,
+  holdsGenderLine = false,
   breakdownOpen = false,
   onShowBreakdown,
 }: EventHeaderProps) {
@@ -226,9 +229,9 @@ export const EventHeader = memo(function EventHeader({
    */
   const count = (
     <>
-      <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400">
+      <span aria-hidden="true" className="text-2xl font-bold tabular-nums text-present-400 lg:text-4xl">
         {tracksCheckOut ? inRoom : present}
-        {tracksCheckOut ? <span className="text-base text-ink-500">/{present}</span> : null}
+        {tracksCheckOut ? <span className="text-base text-ink-500 lg:text-xl">/{present}</span> : null}
       </span>
       {/* Both numbers, always: the room count is what the volunteer is
           working from, and the head count is what the evening will be
@@ -238,7 +241,7 @@ export const EventHeader = memo(function EventHeader({
           ? t('spokenInRoom', { inRoom, present, eligible })
           : t('spokenPresent', { present, eligible })}
       </span>
-      <span className="mt-1 block text-[11px] text-ink-400">
+      <span className="mt-1 block text-[11px] text-ink-400 lg:text-sm">
         {tracksCheckOut ? t('unitInRoom') : t('unitPresent')}
       </span>
     </>
@@ -271,7 +274,7 @@ export const EventHeader = memo(function EventHeader({
             <EventIcon name={event.icon} size="sm" />
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-lg font-bold leading-tight text-ink-50">
+                <span className="truncate text-lg font-bold leading-tight text-ink-50 lg:text-2xl">
                   {event.title}
                 </span>
                 <svg
@@ -306,7 +309,7 @@ export const EventHeader = memo(function EventHeader({
               </span>
               <span
                 className={cn(
-                  'mt-0.5 block truncate text-xs font-normal',
+                  'mt-0.5 block truncate text-xs font-normal lg:mt-1 lg:text-sm',
                   isToday ? 'text-ink-400' : 'text-warn-300',
                 )}
               >
@@ -344,7 +347,12 @@ export const EventHeader = memo(function EventHeader({
       </div>
 
       {genderSum && onShowBreakdown ? (
-        <GenderSummary sum={genderSum} expanded={breakdownOpen} onPress={onShowBreakdown} />
+        <GenderSummary
+          sum={genderSum}
+          expanded={breakdownOpen}
+          onPress={onShowBreakdown}
+          holdsLine={holdsGenderLine}
+        />
       ) : null}
 
       {/*

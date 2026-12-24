@@ -118,8 +118,8 @@ describe('the breakdown buildRoster counts', () => {
       filters: { grades: [2] },
     });
     expect(view.breakdown.map((row) => row.grade)).toEqual([1, 2]);
-    // …and the summary follows the narrowed slice, as the header does.
-    expect(totalOf(sumOf(view.breakdown, false, [2]))).toBe(view.counts.present);
+    // …and so does the summary, as the header's own count does.
+    expect(totalOf(sumOf(view.breakdown, false))).toBe(view.counts.presentOverall);
   });
 
   it('is not narrowed by a search, because the header count is not either', () => {

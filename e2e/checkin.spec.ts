@@ -7,6 +7,7 @@
  */
 import type { Page } from '@playwright/test';
 import { openCheckIn, reloadReady } from './support/auth';
+import { checkedIn, openActions, undoCheckIn } from './support/checkedIn';
 import { expect, test } from './support/fixtures';
 
 
@@ -73,9 +74,10 @@ async function rosterSettled(page: Page): Promise<void> {
 /**
  * Every student on the list, in the order they are painted.
  *
- * The row itself, not every button on it: a checked-in student has two targets
- * — the row, which opens the corrections, and the check mark, which undoes —
- * and counting both would report the roster as twice as long as it looks.
+ * The row itself, not every button on it: on a phone a checked-in student has
+ * two targets — the row, which opens the corrections, and the check mark, which
+ * undoes — and counting both would report the roster as twice as long as it
+ * looks.
  *
  * The suite shares one emulator, so by the time a test runs some of these rows
  * are already checked in from an earlier one — hence both label shapes.
@@ -326,9 +328,7 @@ test.describe('check-in', () => {
       .getByRole('button', { name: new RegExp(`^Check in ${target},`) })
       .first()
       .click();
-    await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${target}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, target!)).toBeVisible();
 
     const after = await rosterRows(page);
     expect(after.map((row) => row.name)).toEqual(before.map((row) => row.name));
@@ -355,9 +355,7 @@ test.describe('check-in', () => {
 
     const name = before[1]!.name;
     await list.getByRole('button', { name: new RegExp(`^Check in ${name},`) }).first().click();
-    await expect(
-      list.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(list, name)).toBeVisible();
     expect((await rosterRows(page)).map((row) => row.name)).toEqual(before.map((row) => row.name));
     await expect(tab).toContainText(String(before.length - 1));
   });
@@ -368,9 +366,7 @@ test.describe('check-in', () => {
     await page.getByRole('button', { name: /show checked-in students only/i }).click();
 
     const list = page.getByRole('region', { name: /^Checked in,/ });
-    await expect(
-      list.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(list, name)).toBeVisible();
     await expect(list.getByRole('button', { name: /^Check in / })).toHaveCount(0);
   });
 
@@ -378,11 +374,29 @@ test.describe('check-in', () => {
     await rosterSettled(page);
     await page.getByRole('button', { name: /^filter by grade/i }).click();
 
-    await page.getByRole('checkbox', { name: '8th grade' }).check();
-    await page.getByRole('checkbox', { name: '9th grade' }).check();
+    // Two of the grades on offer, whichever this roster has: the panel holds the
+    // ones on tonight's list and no others.
+    const offered = await page
+      .getByRole('group', { name: 'Grades' })
+      .getByRole('checkbox')
+      .evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label') ?? ''));
+    const [first, second] = offered.filter((label) => /^\d+(st|nd|rd|th) grade$/.test(label));
+    expect(second, `fewer than two grades on offer: ${offered.join('; ')}`).toBeTruthy();
+    const short = (label: string) => label.replace(' grade', '');
+
+    // `click` and not `check`: the box itself is off screen inside its button.
+    const pick = (label: string) => page.getByText(short(label), { exact: true }).last().click();
+    await pick(first!);
+    await pick(second!);
+    await expect(page.getByRole('checkbox', { name: first! })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: second! })).toBeChecked();
     await page.keyboard.press('Escape');
 
-    await expect(page.getByRole('button', { name: /^filter by grade, 8th, 9th$/i })).toBeVisible();
+    await expect(
+      page.getByRole('button', {
+        name: new RegExp(`^filter by grade, ${short(first!)}, ${short(second!)}$`, 'i'),
+      }),
+    ).toBeVisible();
 
     const labels = await page
       .getByRole('region', { name: /^(Regulars|Roster),/ })
@@ -390,7 +404,13 @@ test.describe('check-in', () => {
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') ?? ''));
 
     expect(labels.length).toBeGreaterThan(0);
-    expect(labels.every((label) => /, (8th|9th) grade/.test(label))).toBe(true);
+    expect(
+      labels.every((label) => label.includes(`, ${first}`) || label.includes(`, ${second}`)),
+    ).toBe(true);
+
+    // And one press on the button itself is the way back to everybody.
+    await page.getByRole('button', { name: 'Show every grade' }).click();
+    await expect(page.getByRole('button', { name: /^filter by grade, all grades$/i })).toBeVisible();
   });
 
   /**
@@ -413,17 +433,22 @@ test.describe('check-in', () => {
     expect(fits, 'the grade checklist ran past the bottom of the window').toBe(true);
 
     // Clipped or not, every grade has to be reachable.
-    await page.getByRole('checkbox', { name: '12th grade' }).check();
-    await expect(page.getByRole('checkbox', { name: '12th grade' })).toBeChecked();
+    const last = panel.getByRole('checkbox').last();
+    await last.focus();
+    await page.keyboard.press('Space');
+    await expect(last).toBeChecked();
+    const reached = await last.evaluate((box) => {
+      const button = box.closest('label')!.getBoundingClientRect();
+      return button.top >= 0 && button.bottom <= window.innerHeight;
+    });
+    expect(reached, 'the last grade is off the bottom of the window').toBe(true);
   });
 
   test('a tap checks a student in, and it survives a reload', async ({ page, firestore }) => {
     const name = await tapFirstRoster(page);
 
     // The row turned green where it stood...
-    await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, name)).toBeVisible();
 
     // ...and it is really in Firestore, not just on screen.
     const events = await firestore.collection('events');
@@ -433,19 +458,16 @@ test.describe('check-in', () => {
     expect(attendanceWritten.some((count) => count > 0)).toBe(true);
 
     await reloadReady(page);
-    await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, name)).toBeVisible();
   });
 
   test('undo returns a student to the roster', async ({ page }) => {
     const name = await tapFirstRoster(page);
-    const checkedIn = page.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) });
-    await expect(checkedIn).toBeVisible();
+    await expect(checkedIn(page, name)).toBeVisible();
 
-    // The check mark, and it undoes on its own — no confirmation dialog and no
-    // menu in front of it. Speed matters more, and it is reversible.
-    await checkedIn.click();
+    // No confirmation dialog in front of it, at either width. Speed matters
+    // more, and it is reversible.
+    await undoCheckIn(page, name);
 
     await expect(page.getByRole('button', { name: new RegExp(`^Check in ${name},`) })).toBeVisible();
   });
@@ -460,23 +482,55 @@ test.describe('check-in', () => {
    */
   test('a second tap on the row offers the corrections rather than undoing', async ({ page }) => {
     const name = await tapFirstRoster(page);
-    const row = page.getByRole('button', { name: new RegExp(`^More actions for ${name},`) });
-    await expect(row).toBeVisible();
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(checkedIn(page, name)).toBeVisible();
+    await expect(checkedIn(page, name)).toHaveAttribute('aria-expanded', 'false');
 
-    await row.click();
+    const actions = await openActions(page, name);
 
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
     // Still checked in: the tap opened something, it did not undo anything.
     await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
+      actions.getByRole('button', { name: `Undo the check-in for ${name}` }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Wrong person/ })).toBeVisible();
+    await expect(actions.getByRole('button', { name: /^Wrong person/ })).toBeVisible();
     // Counselors have no student pages to be sent to — see `RequireRole`.
     await expect(page.getByRole('link', { name: `Open the profile for ${name}` })).toHaveCount(0);
 
-    await page.getByRole('button', { name: `Undo the check-in for ${name}` }).click();
+    await actions.getByRole('button', { name: `Undo the check-in for ${name}` }).click();
     await expect(page.getByRole('button', { name: new RegExp(`^Check in ${name},`) })).toBeVisible();
+  });
+
+  /**
+   * The card a tile opens, on the widths that have tiles.
+   *
+   * It stands beside its tile rather than inside it, so nothing under it moves,
+   * and a press anywhere else only puts it away: one that also checked in
+   * whoever was underneath would be a check-in nobody meant.
+   */
+  test('a tile opens a card beside it, and nothing else on the screen moves', async ({ page }) => {
+    test.skip(test.info().project.name.includes('mobile'), 'a phone opens a strip instead');
+    const name = await tapFirstRoster(page);
+    await expect(checkedIn(page, name)).toBeVisible();
+
+    const places = () =>
+      page.locator('[data-tile]').evaluateAll((tiles) =>
+        tiles.map((tile) => {
+          const { top, left, width, height } = tile.getBoundingClientRect();
+          return [top, left, width, height].map(Math.round).join();
+        }),
+      );
+    const before = await places();
+    // One size for all of them, whatever flags or names are inside.
+    expect(new Set(before.map((place) => place.split(',').slice(2).join())).size).toBe(1);
+
+    await openActions(page, name);
+    expect(await places()).toEqual(before);
+
+    const here = (await rosterRows(page)).filter((row) => row.here).length;
+    // The corner of the window, which is nobody's button.
+    await page.mouse.click(5, 5);
+    await expect(page.getByRole('dialog', { name })).toHaveCount(0);
+    expect(await places()).toEqual(before);
+    expect((await rosterRows(page)).filter((row) => row.here)).toHaveLength(here);
   });
 
   /**
@@ -508,8 +562,8 @@ test.describe('check-in', () => {
     const arrivedAt = source?.data.checkedInAt;
     expect(arrivedAt, 'the check-in was written without a time on it').toBeTruthy();
 
-    await page.getByRole('button', { name: new RegExp(`^More actions for ${wrong},`) }).click();
-    await page.getByRole('button', { name: /^Wrong person/ }).click();
+    const actions = await openActions(page, wrong);
+    await actions.getByRole('button', { name: /^Wrong person/ }).click();
 
     // The screen says what a tap means now, and keeps saying it while the
     // counselor hunts.
@@ -532,9 +586,7 @@ test.describe('check-in', () => {
       .click();
 
     // The other student holds it now...
-    await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${right},`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, right!)).toBeVisible();
     // ...and the one it was taken off is back on the roster, where a counselor
     // can check them in properly if they were here after all.
     await expect(page.getByText('Who should this be?')).toHaveCount(0);
@@ -556,17 +608,15 @@ test.describe('check-in', () => {
   test('leaves the check-in alone when the swap is called off', async ({ page }) => {
     const name = await tapFirstRoster(page);
 
-    await page.getByRole('button', { name: new RegExp(`^More actions for ${name},`) }).click();
-    await page.getByRole('button', { name: /^Wrong person/ }).click();
+    const actions = await openActions(page, name);
+    await actions.getByRole('button', { name: /^Wrong person/ }).click();
     await expect(page.getByText('Who should this be?')).toBeVisible();
 
     await page.getByRole('button', { name: 'Cancel' }).click();
 
     await expect(page.getByText('Who should this be?')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Move the check-in to / })).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
-    ).toBeVisible();
+    await expect(checkedIn(page, name)).toBeVisible();
   });
 
   /**
@@ -597,10 +647,9 @@ test.describe('check-in', () => {
     await page.getByRole('button', { name: /show likely regulars only/i }).click();
 
     // On Recent because they are here, though nothing predicted them...
-    const undo = recent.getByRole('button', { name: new RegExp(`^Undo check-in for ${outsider}`) });
-    await expect(undo).toBeVisible();
+    await expect(checkedIn(recent, outsider!)).toBeVisible();
 
-    await undo.click();
+    await undoCheckIn(page, outsider!);
 
     // ...and still on Recent now they are not.
     await expect(
@@ -674,9 +723,9 @@ test.describe('the profile route off the roster', () => {
     await openCheckIn(page);
 
     const name = await tapFirstRoster(page);
-    await page.getByRole('button', { name: new RegExp(`^More actions for ${name},`) }).click();
+    const actions = await openActions(page, name);
 
-    await page.getByRole('link', { name: `Open the profile for ${name}` }).click();
+    await actions.getByRole('link', { name: `Open the profile for ${name}` }).click();
 
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   });

@@ -544,7 +544,16 @@
     "tabHere": "已到",
     "emptyToCome": "這份名單上的人都到了。",
     "chipToComeLabel": "只顯示還沒到的人",
-    "chipAllLabel": "顯示這次聚會的完整名單"
+    "chipAllLabel": "顯示這次聚會的完整名單",
+    "gradeFilterTitle": "哪些年級？",
+    "gradeFilterShowAll": "顯示全部",
+    "gradeFilterClear": "顯示所有年級",
+    "quickAdd": "新增新朋友",
+    "quickAddShort": "新增",
+    "hintCheckedInTile": "點名字可復原",
+    "showAllInGrades": "顯示{grades}全部 {count} 人",
+    "lateTitle": "剛剛加入",
+    "emptyInRoomBelow": "已簽到的在下面，顯示為綠色。"
   },
   "PastChange": {
     "titleCheckIn": "要為 {name} 補簽到過去的聚會嗎？",
@@ -578,7 +587,10 @@
     "ariaUndoShort": "復原 {name} 的簽到",
     "ariaOpenProfile": "開啟 {name} 的個人資料",
     "ariaWrongPerson": "認錯人了——把 {name} 的簽到移給別人",
-    "wrongPerson": "轉給別人"
+    "wrongPerson": "轉給別人",
+    "out": "簽出",
+    "cardCheckedIn": "{time} 簽到",
+    "cardUndo": "復原簽到"
   },
   "QuickAdd": {
     "title": "新增新朋友",

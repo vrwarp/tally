@@ -2954,6 +2954,60 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "CheckIn.gradeFilterTitle": {
+    "source": "Which grades?",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.gradeFilterShowAll": {
+    "source": "Show all",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.gradeFilterClear": {
+    "source": "Show every grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.quickAdd": {
+    "source": "Add a visitor",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.quickAddShort": {
+    "source": "Add",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.hintCheckedInTile": {
+    "source": "tap a name to undo",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.showAllInGrades": {
+    "source": "Show all {count} in {grades}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.lateTitle": {
+    "source": "Just added",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.emptyInRoomBelow": {
+    "source": "Checked in below, in green.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "PastChange.titleCheckIn": {
     "source": "Check {name} in to a past gathering?",
     "context": "Title of the confirmation that appears before a check-in is recorded on a gathering from an earlier day. {name} is a student. Asked every time, so it must read as a question about this one student.",
@@ -3143,6 +3197,24 @@
   },
   "StudentRow.wrongPerson": {
     "source": "Move check-in",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.out": {
+    "source": "Out",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.cardCheckedIn": {
+    "source": "Checked in at {time}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "StudentRow.cardUndo": {
+    "source": "Undo check-in",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

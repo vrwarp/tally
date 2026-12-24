@@ -487,7 +487,13 @@ describe('the tabs', () => {
     };
   });
   const here = (studentId: string) => makeAttendance({ studentId, eventId: FRIDAY.id });
-  const listed = () => handed().entries.map((entry) => entry.student.id);
+  const named = (title: string) => live.handed.filter((list) => list.title === title).at(-1);
+  const listed = () =>
+    live.handed
+      .filter((list) => list.title !== 'Just added')
+      .at(-1)!
+      .entries.map((entry) => entry.student.id);
+  const justAdded = () => named('Just added')?.entries.map((entry) => entry.student.id);
   /** Drawn once for a phone and once for a laptop; only one is ever visible. */
   const tab = (name: string) => screen.getAllByRole('button', { name })[0]!;
   const REGULARS = 'Show likely regulars only';
@@ -527,17 +533,48 @@ describe('the tabs', () => {
     expect(handed().count).toBe(0);
     expect(tab(TO_COME)).toHaveTextContent('To come0');
 
-    // Undone and checked in again, somebody who was here first stays put too.
+    // Somebody undone belongs on the list again, and does not push into it.
     act(() => live.attendance.publish([here('ada')]));
-    expect(listed()).toEqual(['ada', 'zoe']);
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['zoe']);
     act(() => live.attendance.publish([here('ada'), here('zoe')]));
-    expect(listed()).toEqual(['ada', 'zoe']);
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['zoe']);
 
     // Another tab and back is what tidies the list.
     await user.click(tab(HERE));
     await user.click(tab(TO_COME));
     expect(listed()).toEqual([]);
     data.students = STUDENTS;
+  });
+
+  it('put a visitor under the list, and file them when a tab is pressed', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(listed()).toEqual(['ada']);
+
+    act(() => live.attendance.publish([here('grace')]));
+    expect(listed()).toEqual(['ada']);
+    expect(justAdded()).toEqual(['grace']);
+    expect(named('Just added')).toMatchObject({ downward: false });
+    expect(tab(REGULARS)).toHaveTextContent('Regulars2');
+
+    // The tab that is already open counts as asking.
+    live.handed.length = 0;
+    await user.click(tab(REGULARS));
+    expect(listed()).toEqual(['ada', 'grace']);
+    expect(justAdded()).toBeUndefined();
+  });
+
+  it('fill Here from empty as one list, in the order people came', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(tab(HERE));
+    live.handed.length = 0;
+    act(() => live.attendance.publish([here('grace')]));
+    act(() => live.attendance.publish([here('grace'), here('ada')]));
+    expect(listed()).toEqual(['grace', 'ada']);
+    expect(handed()).toMatchObject({ title: 'Checked in', downward: false });
   });
 
   it('lead out of a search, which is on none of them', async () => {

@@ -544,7 +544,16 @@
     "tabHere": "已到",
     "emptyToCome": "这份名单上的人都到了。",
     "chipToComeLabel": "只显示还没到的人",
-    "chipAllLabel": "显示这次聚会的完整名单"
+    "chipAllLabel": "显示这次聚会的完整名单",
+    "gradeFilterTitle": "哪些年级？",
+    "gradeFilterShowAll": "显示全部",
+    "gradeFilterClear": "显示所有年级",
+    "quickAdd": "添加新朋友",
+    "quickAddShort": "添加",
+    "hintCheckedInTile": "点名字可撤销",
+    "showAllInGrades": "显示{grades}全部 {count} 人",
+    "lateTitle": "刚刚加入",
+    "emptyInRoomBelow": "已签到的在下面，显示为绿色。"
   },
   "PastChange": {
     "titleCheckIn": "要为 {name} 补签到过去的聚会吗？",
@@ -578,7 +587,10 @@
     "ariaUndoShort": "撤销 {name} 的签到",
     "ariaOpenProfile": "打开 {name} 的个人资料",
     "ariaWrongPerson": "认错人了——把 {name} 的签到移给别人",
-    "wrongPerson": "把签到转给别人"
+    "wrongPerson": "把签到转给别人",
+    "out": "签出",
+    "cardCheckedIn": "{time} 签到",
+    "cardUndo": "撤销签到"
   },
   "QuickAdd": {
     "title": "添加新朋友",

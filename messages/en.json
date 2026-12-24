@@ -544,7 +544,16 @@
     "tabHere": "Here",
     "emptyToCome": "Everybody on this list is here.",
     "chipToComeLabel": "Show who is still to come",
-    "chipAllLabel": "Show this gathering’s whole roster"
+    "chipAllLabel": "Show this gathering’s whole roster",
+    "gradeFilterTitle": "Which grades?",
+    "gradeFilterShowAll": "Show all",
+    "gradeFilterClear": "Show every grade",
+    "quickAdd": "Add a visitor",
+    "quickAddShort": "Add",
+    "hintCheckedInTile": "tap a name to undo",
+    "showAllInGrades": "Show all {count} in {grades}",
+    "lateTitle": "Just added",
+    "emptyInRoomBelow": "Checked in below, in green."
   },
   "PastChange": {
     "titleCheckIn": "Check {name} in to a past gathering?",
@@ -578,7 +587,10 @@
     "ariaUndoShort": "Undo the check-in for {name}",
     "ariaOpenProfile": "Open the profile for {name}",
     "ariaWrongPerson": "Wrong person — move {name}’s check-in to somebody else",
-    "wrongPerson": "Move check-in"
+    "wrongPerson": "Move check-in",
+    "out": "Out",
+    "cardCheckedIn": "Checked in at {time}",
+    "cardUndo": "Undo check-in"
   },
   "QuickAdd": {
     "title": "Add a visitor",

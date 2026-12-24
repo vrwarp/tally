@@ -71,7 +71,7 @@ export type RosterFocus =
    * does a gathering with no list worth waiting on (see `offersToCome`).
    *
    * Tapped down like any other list, so somebody checked in while it is on
-   * screen stays where they are, green. See `settled`.
+   * screen stays where they are, green. See `kept`.
    */
   | 'toCome'
   | 'participated'
@@ -105,11 +105,23 @@ export type RosterFocus =
  */
 export type ParticipationSource = 'gathering' | 'ever' | 'none';
 
+/** One button on the grade picker: a grade, or `null` for "no grade". */
+export type GradeChoice = Grade | null;
+
+/** A grade on offer, and how many rows picking it alone would leave. */
+export interface GradeCount {
+  grade: GradeChoice;
+  count: number;
+}
+
 export interface RosterFilters {
   /** Free text from the persistent search bar. */
   query?: string;
-  /** Restrict to these grades. Empty or omitted means every grade. */
-  grades?: readonly Grade[];
+  /**
+   * Restrict to these grades, `null` being nobody's grade on file. Empty or
+   * omitted means everybody.
+   */
+  grades?: readonly GradeChoice[];
   /** Only students still missing parent contact info. */
   incompleteOnly?: boolean;
   /** Which slice of the list to show. Defaults to all of it. */
@@ -135,7 +147,7 @@ export interface GenderCounts {
  *
  * Counted over everybody eligible tonight, *before* the grade filter, so the
  * sheet keeps offering every grade while the list is narrowed to one — the
- * same reason `gradesPresent` is collected there.
+ * same reason `gradesOnList` is collected there.
  */
 export interface GradeBreakdown {
   /** Null for everybody with no grade: the nursery, adults, former students. */
@@ -182,16 +194,23 @@ export interface RosterView {
   /** True when a search query is narrowing the list. */
   isFiltered: boolean;
   /**
-   * The grades anybody eligible tonight is in, ascending.
+   * The grades of the people on this gathering's list, ascending with "no
+   * grade" last, and how many of them each one has.
    *
-   * Collected before the search filter and before the grade filter itself, so
-   * narrowing to one grade does not collapse the list of grades on offer.
+   * Of the list the gathering opens on, not of everybody it could check in. A
+   * youth group without grades set can check in anybody the church knows, and
+   * offering a counselor Pre-K because of it was a menu of fourteen for a
+   * choice between seven. Only a list that has been widened by hand counts the
+   * wider list.
+   *
+   * Collected before the search and before the grade filter itself, so
+   * narrowing to one grade does not collapse the grades on offer.
    */
-  gradesPresent: readonly Grade[];
+  gradesOnList: readonly GradeCount[];
   /**
    * Tonight by grade and gender, ascending by grade with "no grade" last.
-   * Includes a row for every grade in `gradesPresent`, plus one for no grade
-   * when anybody eligible has none. See `GradeBreakdown`.
+   * Includes a row for every grade on the gathering's own roster, plus one for
+   * no grade when anybody on it has none. See `GradeBreakdown`.
    */
   breakdown: readonly GradeBreakdown[];
   /** What `counts.participated` counted, so the screen can say which it means. */
@@ -210,6 +229,13 @@ export interface RosterView {
     inRoom: number;
     /** Checked in and checked out. */
     checkedOut: number;
+    /**
+     * `present` and `inRoom` before the grade filter: everybody, whichever
+     * grade a counselor is looking after. The header prints these. "2 here"
+     * over a gathering of eleven is read as the gathering, not the filter.
+     */
+    presentOverall: number;
+    inRoomOverall: number;
     /**
      * Students on this gathering's list, before search filtering: everybody who
      * may be checked in here or, on a gathering with grades set, the ones who
@@ -504,29 +530,27 @@ export interface BuildRosterInput {
    */
   pinned?: ReadonlySet<string>;
   /**
-   * Regulars checked in from the "not here yet" list, held there.
+   * Regulars drawn on the "not here yet" list, held there.
    *
    * The second list under In room on a check-out gathering (see `expected`) is
    * one a counselor taps down, and a tap never moves a row: a regular checked in
    * from it turns green where it stands instead of leaving for the In room list
-   * above. The caller holds the ids it saw tapped there and passes them back; a
-   * held student is drawn in `expected` and left out of `entries`, so nobody is
-   * on screen twice. Arrivals that came from anywhere else — the lobby kiosk,
-   * the other phone — are not held, and appear in In room like any other.
-   *
-   * Courtesy to the thumb, like `pinned`, and forgotten as readily: the caller
-   * drops it when the filter changes or the page reloads.
+   * above. So does one the lobby kiosk or the other phone checks in, because
+   * the row under this thumb moves just the same whoever's tap it was. A held
+   * student is drawn in `expected` and left out of `entries`, so nobody is on
+   * screen twice.
    */
   held?: ReadonlySet<string>;
   /**
-   * Who was already here when the To come list was opened.
+   * Everybody the main list has drawn since it was last drawn afresh.
    *
-   * They are what that list leaves out. Somebody who arrives while it is on
-   * screen, by this phone or another, is not in here and so keeps their row and
-   * turns green in it: the rule that a tap never moves a row holds on every
-   * list, and a second counselor's tap is still a tap.
+   * They stay on it, whatever has happened to them since: checked in from To
+   * come, undone on Here, collected from In room. The row says what they are
+   * now and stands where it was, so no tap, this counselor's or another's, moves
+   * the name somebody else is about to press. The caller starts again with an
+   * empty set when a counselor asks for a list (see `useSteadyList`).
    */
-  settled?: ReadonlySet<string>;
+  kept?: ReadonlySet<string>;
 }
 
 /** Shared so an unpinned call allocates nothing per render. */
@@ -697,11 +721,12 @@ function tally(
 }
 
 /** Ascending by grade, with "no grade" after every grade. */
+function gradeOrder(grade: GradeChoice): number {
+  return grade ?? Number.MAX_SAFE_INTEGER;
+}
+
 function byGradeOrder(a: GradeBreakdown, b: GradeBreakdown): number {
-  if (a.grade === b.grade) return 0;
-  if (a.grade === null) return 1;
-  if (b.grade === null) return -1;
-  return a.grade - b.grade;
+  return gradeOrder(a.grade) - gradeOrder(b.grade);
 }
 
 export function buildRoster(input: BuildRosterInput): RosterView {
@@ -709,7 +734,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   const filters = input.filters ?? {};
   const pinned = input.pinned ?? EMPTY_PINNED;
   const held = input.held ?? EMPTY_PINNED;
-  const settled = input.settled ?? EMPTY_PINNED;
+  const kept = input.kept ?? EMPTY_PINNED;
 
   const attendanceByStudent = new Map(attendance.map((record) => [record.studentId, record]));
   const rsvpByStudent = new Map(rsvps.map((record) => [record.studentId, record]));
@@ -743,9 +768,19 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   // while a counselor types, not "1 of 34".
   let eligible = 0;
   let everyone = 0;
-  // Which grades are actually represented tonight, so the grade filter can
-  // offer those and not all thirteen `Grade` admits.
-  const gradesSeen = new Set<Grade>();
+  // How many of each grade every list this could turn out to be would hold.
+  // Which list it is depends on totals only known at the end of the pass.
+  const gradesOn = {
+    recent: new Map<GradeChoice, number>(),
+    participated: new Map<GradeChoice, number>(),
+    all: new Map<GradeChoice, number>(),
+    everyone: new Map<GradeChoice, number>(),
+  };
+  const countGrade = (list: keyof typeof gradesOn, grade: GradeChoice): void => {
+    gradesOn[list].set(grade, (gradesOn[list].get(grade) ?? 0) + 1);
+  };
+  let presentOverall = 0;
+  let inRoomOverall = 0;
   let presentTotal = 0;
   let checkedOutTotal = 0;
   let recentTotal = 0;
@@ -797,25 +832,8 @@ export function buildRoster(input: BuildRosterInput): RosterView {
       isForGrade(range, student.grade) ||
       participationHits > 0;
 
-    // Which grades tonight's roster covers, collected *before* the grade
-    // filter narrows it — otherwise picking 6th would leave the dropdown
-    // offering 6th alone, with no way back to the others.
-    if (student.grade !== null && (belongs || filters.focus === 'everyone')) {
-      gradesSeen.add(student.grade);
-    }
-
     // The breakdown, on the same terms and before the same filter.
     if (belongs) tally(byGrade, student, record, isRecent);
-
-    // Scope filters narrow *who is on this counselor's roster*; they apply
-    // before search so the counts below describe the slice being taken, not
-    // the whole ministry.
-    // Somebody with no grade is in no grade — narrowing to 6th must not hand
-    // a counselor the adult volunteers, or the nursery.
-    if (grades.length > 0 && (student.grade === null || !grades.includes(student.grade))) {
-      return;
-    }
-    if (filters.incompleteOnly && student.profileComplete !== false) return;
 
     /*
      * Being here counts as having been here.
@@ -833,6 +851,26 @@ export function buildRoster(input: BuildRosterInput): RosterView {
           (source === 'gathering'
             ? participationHits > 0
             : student.lastAttendedAt !== null && student.lastAttendedAt >= participationSince);
+    const isRegular = isRecent || record !== null || isPinned;
+
+    // Both of these before the grade filter narrows anything: the picker has to
+    // go on offering the way back to the other grades, and the header goes on
+    // counting the gathering.
+    if (record) presentOverall += 1;
+    if (record && !record.checkedOutAt) inRoomOverall += 1;
+    if (isRegular) countGrade('recent', student.grade);
+    if (hasParticipated && belongs) countGrade('participated', student.grade);
+    if (belongs) countGrade('all', student.grade);
+    countGrade('everyone', student.grade);
+
+    // Scope filters narrow *who is on this counselor's roster*; they apply
+    // before search so the counts below describe the slice being taken, not
+    // the whole ministry.
+    // Somebody with no grade is in no grade — narrowing to 6th must not hand
+    // a counselor the adult volunteers, or the nursery. They have a button of
+    // their own.
+    if (grades.length > 0 && !grades.includes(student.grade)) return;
+    if (filters.incompleteOnly && student.profileComplete !== false) return;
 
     everyone += 1;
     if (belongs) eligible += 1;
@@ -840,7 +878,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     if (record) presentTotal += 1;
     if (record?.checkedOutAt) checkedOutTotal += 1;
     if (isRecent) recentTotal += 1;
-    if (isRecent || record !== null || isPinned) {
+    if (isRegular) {
       regularsTotal += 1;
       if (record === null) regularsAbsent += 1;
     }
@@ -910,7 +948,8 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   const expected = showExpected
     ? matched.filter(
         (entry) =>
-          entry.isRecent && (entry.attendance === null || held.has(entry.student.id)),
+          held.has(entry.student.id) ||
+          (entry.isRecent && entry.attendance === null && !kept.has(entry.student.id)),
       )
     : [];
   const heldHere = new Set(expected.map((entry) => entry.student.id));
@@ -920,16 +959,18 @@ export function buildRoster(input: BuildRosterInput): RosterView {
 
   const entries = matched.filter((entry) => {
     if (heldHere.has(entry.student.id)) return false;
+    if (kept.has(entry.student.id)) return true;
     // A search is a lookup and reaches the whole church; so does `everyone`.
     if (!isFiltered && focus !== 'everyone' && outside.has(entry.student.id)) return false;
     // `checkedIn` is a statement about right now and stays literal: a pinned
     // student who has just been undone is precisely somebody who is *not* here.
+    // One undone from this very list is `kept` above, until it is drawn afresh.
     if (focus === 'checkedIn') return entry.attendance !== null;
     if (focus === 'inRoom') return entry.attendance !== null && entry.attendance.checkedOutAt === null;
     if (focus === 'checkedOut') return entry.attendance?.checkedOutAt != null;
     if (focus === 'recent') return onRegulars(entry);
     if (focus === 'toCome') {
-      if (entry.attendance !== null && settled.has(entry.student.id)) return false;
+      if (entry.attendance !== null) return false;
       return base !== 'recent' || onRegulars(entry);
     }
     if (focus === 'participated')
@@ -964,19 +1005,34 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   entries.sort(order);
   expected.sort(order);
 
+  // The list on screen, unless it is a search, which is not a list of anybody's.
+  const counted =
+    !isFiltered && (focus === 'participated' || focus === 'all' || focus === 'everyone')
+      ? focus
+      : base;
+  const gradesOnList = [...gradesOn[counted]].map(([grade, count]) => ({ grade, count }));
+  // Always including what is picked: a button that is on must stay on the
+  // panel to be switched off, even if the list moved out from under it.
+  for (const grade of grades) {
+    if (!gradesOn[counted].has(grade)) gradesOnList.push({ grade, count: 0 });
+  }
+  gradesOnList.sort((a, b) => gradeOrder(a.grade) - gradeOrder(b.grade));
+
   return {
     entries,
     expected,
     focus,
     base,
     isFiltered,
-    gradesPresent: [...gradesSeen].sort((a, b) => a - b),
+    gradesOnList,
     breakdown: [...byGrade.values()].sort(byGradeOrder),
     participationSource: source,
     counts: {
       present: presentTotal,
       inRoom: presentTotal - checkedOutTotal,
       checkedOut: checkedOutTotal,
+      presentOverall,
+      inRoomOverall,
       eligible,
       everyone,
       absent: Math.max(0, eligible - presentTotal),

@@ -18,6 +18,7 @@ import {
   isEligible,
   type BuildRosterInput,
   type RosterView,
+  type GradeChoice,
 } from '@/features/roster/predictiveRoster';
 import type { EventAttendanceSnapshot, RosterEntry, Student, TallyEvent } from '@/types';
 import {
@@ -748,7 +749,6 @@ describe('buildRoster: one-off events', () => {
       students: [yes, maybe, no],
       rsvps,
       attendance: [makeAttendance({ studentId: yes.id, eventId: retreat.id })],
-      settled: new Set([yes.id]),
       filters: { focus: 'toCome' },
     });
 
@@ -1102,19 +1102,32 @@ describe('buildRoster: focus', () => {
   });
 
   it('lists who is to come, and keeps whoever arrives while it is on screen', () => {
-    const toCome = (settled: readonly string[]) =>
-      ids(
-        roster({
-          students,
-          history,
-          attendance,
-          settled: new Set(settled),
-          filters: { focus: 'toCome' },
-        }).entries,
-      );
+    const toCome = (kept: readonly string[]) =>
+      roster({
+        students,
+        history,
+        attendance,
+        kept: new Set(kept),
+        filters: { focus: 'toCome' },
+      });
 
-    expect(toCome([visitor.id])).toEqual([regular.id]);
-    expect(toCome([])).toEqual([regular.id, visitor.id]);
+    expect(ids(toCome([]).entries)).toEqual([regular.id]);
+    expect(ids(toCome([regular.id, visitor.id]).entries)).toEqual([regular.id, visitor.id]);
+    // The tab goes on counting who is missing, not the rows held green.
+    expect(toCome([regular.id, visitor.id]).counts.toCome).toBe(toCome([]).counts.toCome);
+  });
+
+  it('keeps a row on Here after its check-in is undone', () => {
+    const view = roster({
+      students,
+      history,
+      attendance: [],
+      kept: new Set([visitor.id]),
+      filters: { focus: 'checkedIn' },
+    });
+    expect(ids(view.entries)).toEqual([visitor.id]);
+    expect(view.entries[0]!.attendance).toBeNull();
+    expect(view.counts.present).toBe(0);
   });
 
   it('searches everybody from a list of who is here', () => {
@@ -1894,7 +1907,10 @@ describe('buildRoster: grades set on the gathering', () => {
     expect(view.focus).toBe('all');
     expect(ids(view.entries)).toEqual(['second', 'fifth']);
     expect(view.counts).toMatchObject({ eligible: 2, everyone: 4, absent: 2 });
-    expect(view.gradesPresent).toEqual([2, 5]);
+    expect(view.gradesOnList).toEqual([
+      { grade: 2, count: 1 },
+      { grade: 5, count: 1 },
+    ]);
     expect(view.breakdown.map((row) => row.grade)).toEqual([2, 5]);
   });
 
@@ -1904,6 +1920,46 @@ describe('buildRoster: grades set on the gathering', () => {
       expect(ids(view.entries)).toEqual(['second', 'fifth', 'ninth', 'ungraded']);
       expect(view.counts).toMatchObject({ eligible: 4, everyone: 4 });
     }
+  });
+
+  it('narrows to a grade, or to the children with none', () => {
+    const only = (picked: readonly GradeChoice[]) =>
+      roster({ students, filters: { focus: 'all', grades: picked } });
+    expect(ids(only([5]).entries)).toEqual(['fifth']);
+    expect(ids(only([null]).entries)).toEqual(['ungraded']);
+    expect(ids(only([2, null]).entries)).toEqual(['second', 'ungraded']);
+    // The way back to the others is still on offer.
+    expect(only([5]).gradesOnList.map((row) => row.grade)).toEqual([2, 5, 9, null]);
+  });
+
+  it('offers the grades of the gathering\'s own list, not of the whole church', () => {
+    const past = makeWeeklyEvents({ count: 3, seriesId: tonight.seriesId! });
+    const view = roster({
+      students,
+      history: past.map((event) => held(event, ['fifth', 'ninth'])),
+      filters: { focus: 'recent' },
+    });
+    expect(view.focus).toBe('recent');
+    expect(view.gradesOnList).toEqual([
+      { grade: 5, count: 1 },
+      { grade: 9, count: 1 },
+    ]);
+  });
+
+  it('goes on offering a picked grade that nobody on the list is in', () => {
+    const view = roster({ event: kids, students, filters: { focus: 'recent', grades: [9] } });
+    expect(view.gradesOnList).toContainEqual({ grade: 9, count: 0 });
+  });
+
+  it('counts the gathering for the header whichever grade is picked', () => {
+    const view = roster({
+      students,
+      attendance: [second, fifth, ninth].map((student) =>
+        makeAttendance({ studentId: student.id, eventId: tonight.id }),
+      ),
+      filters: { focus: 'all', grades: [5] },
+    });
+    expect(view.counts).toMatchObject({ present: 1, presentOverall: 3, inRoomOverall: 3 });
   });
 
   it('lists nobody without a grade unless the gathering asks for them', () => {
@@ -1922,7 +1978,7 @@ describe('buildRoster: grades set on the gathering', () => {
     expect(view.focus).toBe('everyone');
     expect(ids(view.entries)).toEqual(['second', 'fifth', 'ninth', 'ungraded']);
     // Every grade on screen can be filtered to, and the header does not move.
-    expect(view.gradesPresent).toEqual([2, 5, 9]);
+    expect(view.gradesOnList.map((row) => row.grade)).toEqual([2, 5, 9, null]);
     expect(view.counts.eligible).toBe(2);
   });
 

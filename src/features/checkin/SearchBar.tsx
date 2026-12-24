@@ -66,6 +66,9 @@ export function SearchBar({
     form. Here its neighbour is the field itself, where a miss costs a focus
     ring. The cost is reach, and that is the right way round — the rare action
     takes the worse corner and the constant one keeps the better.
+
+    On a wide screen it is not a corner at all. There is a line of room, so it
+    follows the field, says what it does, and stands clear of the clear button.
   */
   const quickAdd = onQuickAdd ? (
     <button
@@ -75,15 +78,22 @@ export function SearchBar({
       className={
         'flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 ' +
         'text-2xl leading-none font-semibold text-brand-300 ring-1 ring-brand-500/30 ' +
-        'hover:bg-brand-500/20 active:bg-brand-500/20 pointer-fine:size-9 pointer-fine:text-xl'
+        'hover:bg-brand-500/20 active:bg-brand-500/20 max-lg:pointer-fine:size-9 max-lg:pointer-fine:text-xl ' +
+        'lg:order-last lg:w-auto lg:gap-2 lg:px-4.5'
       }
     >
       <span aria-hidden="true">+</span>
+      <span aria-hidden="true" className="hidden text-[15px] whitespace-nowrap lg:inline xl:hidden">
+        {t('quickAddShort')}
+      </span>
+      <span aria-hidden="true" className="hidden text-[15px] whitespace-nowrap xl:inline">
+        {t('quickAdd')}
+      </span>
     </button>
   ) : null;
 
   return (
-    <div className="flex items-end gap-3 pb-2 pointer-fine:gap-2">
+    <div className="flex items-end gap-3 pb-2 max-lg:pointer-fine:gap-2 lg:pb-0">
       {quickAdd}
       <div className="min-w-0 flex-1">
         <TextField
@@ -102,6 +112,9 @@ export function SearchBar({
           onKeyDown={onKeyDown}
           onChange={(event) => onChange(event.target.value)}
           onClear={() => onChange('')}
+          // As tall as the button beside it, mouse or no mouse: on this screen
+          // the box is the first thing anybody reaches for.
+          className="lg:h-12 lg:rounded-xl"
         />
       </div>
     </div>

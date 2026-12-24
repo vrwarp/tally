@@ -14,10 +14,13 @@
  *
  * The corrections live here too, because they are what the tap budget is really
  * protecting: a mis-tap that costs a trip to another screen is a mis-tap nobody
- * fixes. Undo is the check mark, one tap, no dialog. The rest of the row opens
- * a strip holding the two rarer ones — the student's profile, and "Wrong
- * person", which turns this whole screen into the person picker rather than
- * inventing a second search box on top of it. See `swapForId`.
+ * fixes. On a phone undo is the check mark, one tap, no dialog, and the rest of
+ * the row opens a strip holding the rarer ones; on a wide screen a green tile
+ * opens a card with all of them. One of them, "Move check-in", turns this whole
+ * screen into the person picker rather than inventing a second search box on
+ * top of it. See `swapForId`.
+ *
+ * And a tap never moves another name, whoever's tap it was. See `useSteadyList`.
  *
  * The event is never chosen here. `/` is a question — see `ChooseEvent` — and
  * this screen only renders once `/event/:eventId` names an answer. That is a
@@ -43,7 +46,14 @@ import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { BreakdownBand, BreakdownSheet } from '@/features/checkin/Breakdown';
-import { readBandOpen, sumOf, usualGrade, writeBandOpen } from '@/features/checkin/breakdownCounts';
+import {
+  readBandOpen,
+  readRecordsGender,
+  sumOf,
+  usualGrade,
+  writeBandOpen,
+  writeRecordsGender,
+} from '@/features/checkin/breakdownCounts';
 import { EventHeader } from '@/features/checkin/EventHeader';
 import { RosterTabs, type RosterTab } from '@/features/checkin/RosterTabs';
 import { ArchivedNight } from '@/features/checkin/ArchivedNight';
@@ -54,13 +64,22 @@ import { PastChangeDialog, type PastChange } from '@/features/checkin/PastChange
 import { RosterList } from '@/features/checkin/RosterList';
 import { SearchBar } from '@/features/checkin/SearchBar';
 import { useGradeSummary } from '@/features/checkin/useGradeSummary';
-import { buildRoster, formerStudent, type RosterFocus } from '@/features/roster/predictiveRoster';
+import { DOUBLE_TAP_MS } from '@/features/checkin/placeCard';
+import { useSteadyList } from '@/features/checkin/useSteadyList';
+import {
+  buildRoster,
+  formerStudent,
+  type BuildRosterInput,
+  type GradeChoice,
+  type RosterFocus,
+} from '@/features/roster/predictiveRoster';
 import { useActiveEvent, useSeriesHistoryEvents } from '@/hooks/useActiveEvent';
 import { useAllergyNotes } from '@/hooks/useAllergyNotes';
 import { useAttendance, useRsvps } from '@/hooks/useAttendance';
 import { useBackClearsSearch } from '@/hooks/useBackClearsSearch';
 import { useGradeSpan } from '@/hooks/useGradeSpan';
 import { useHeightVar } from '@/hooks/useHeightVar';
+import { isWideScreen, useWideScreen } from '@/hooks/useWideScreen';
 import { invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { chainKey } from '@/lib/materialize';
 import { isPermissionDenied } from '@/lib/permissionDenied';
@@ -96,8 +115,8 @@ import { QuietKiosks } from '@/features/checkin/QuietKiosks';
  * the control that checks it in a foot apart — which was true while the list
  * was one 704px line per student, and pinned 8 or 9 names on a 1440×900 screen
  * out of a roster of 49, with about half the window left as gutter. The width
- * is spent on a second column of names rather than on a longer line: see the
- * grid in `RosterList`, and the two-per-row chooser in `ChooseEvent`, which
+ * is spent on tiles, three or four across, rather than on a longer line: see
+ * `StudentTile`, and the two-per-row chooser in `ChooseEvent`, which
  * widens in the same change so the left edge does not move between the two
  * screens of one tab.
  */
@@ -116,27 +135,39 @@ const BAND = pageFrameWidth({ width: '3xl' });
 const REFUSALS_BEFORE_BANNER = 3;
 
 /**
- * Whether this is the laptop layout — asked at the moment of a check-in rather
- * than held in state, because nothing *renders* differently on the answer.
+ * Whether a check-in out of a search should empty the box and take the caret
+ * back, asked at the moment of the check-in because nothing renders differently
+ * on the answer.
  *
- * The one thing it decides is what happens to the query after a check-in that
- * came out of a search. On a laptop, clearing it and putting the caret back is
- * the difference between thirty back-filled students and thirty select-alls. On
- * a phone it would pull the list out from under a thumb that has just landed —
- * a search result checked in on a phone leaves the query alone, as it always
- * has.
+ * At a laptop it is the difference between thirty back-filled students and
+ * thirty select-alls. Under a finger it would pull the list out from under the
+ * thumb that has just landed, on a phone and on a tablet alike, and raise a
+ * keyboard over what was left. A search result tapped there leaves the query
+ * alone.
  */
-function onLaptop(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(min-width: 64rem)').matches === true;
+function atAKeyboard(): boolean {
+  return isWideScreen() && window.matchMedia('(pointer: fine)').matches;
 }
 
 /** The list while it waits: the rows it is about to be, without their words. */
-function RosterSkeleton() {
+function RosterSkeleton({ wide }: { wide: boolean }) {
+  if (wide) {
+    return (
+      <div aria-hidden="true" className="grid grid-cols-3 gap-3 pt-4 xl:grid-cols-4">
+        {Array.from({ length: 12 }, (_, index) => (
+          <div key={index} className="flex h-19 items-center gap-3 rounded-2xl bg-ink-900 px-3.5">
+            <span className="size-10 shrink-0 animate-pulse rounded-full bg-ink-800/60" />
+            <span className="h-4 w-28 animate-pulse rounded bg-ink-800/60" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div aria-hidden="true" className="-mx-4 flex flex-col">
       {Array.from({ length: 6 }, (_, index) => (
         <div key={index} className="px-4">
-          <div className="flex h-[4.75rem] items-center gap-4 border-b border-ink-800 lg:h-16">
+          <div className="flex h-[4.75rem] items-center gap-4 border-b border-ink-800">
             <span className="size-10 shrink-0 animate-pulse rounded-full bg-ink-800/60" />
             <span className="h-4 w-36 animate-pulse rounded bg-ink-800/60" />
           </div>
@@ -151,9 +182,6 @@ const FLASH_MS = 700;
 
 /** A stable empty list, for the renders before an event has been chosen. */
 const NO_ENTRIES: readonly RosterEntry[] = [];
-
-/** Shared so a screen with nothing held allocates nothing per render. */
-const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
  * How long the screen waits for the prediction before giving up on it.
@@ -260,7 +288,8 @@ export function CheckInPage() {
   const [query, setQuery] = useState("");
   // Back clears a search before it leaves the screen. See the hook.
   useBackClearsSearch(query, setQuery);
-  const [grades, setGrades] = useState<readonly Grade[]>(() => []);
+  const [grades, setGrades] = useState<readonly GradeChoice[]>(() => []);
+  const wide = useWideScreen();
   // The screen opens on the regulars, because on a recurring gathering they are
   // most of the taps. `buildRoster` quietly downgrades this to the whole roster
   // whenever the prediction has nothing to say, so a one-off trip or a brand-new
@@ -272,7 +301,9 @@ export function CheckInPage() {
   const location = useLocation();
   const [restoredFocus] = useState(() => restoredRosterFocus(location.state));
   const [focus, setFocus] = useState<RosterFocus>(restoredFocus ?? "recent");
-  const gradeSummary = useGradeSummary(grades);
+  const { long: gradeSummary } = useGradeSummary(grades);
+  /** Counts the times a counselor has asked for a list. See `useSteadyList`. */
+  const [asked, setAsked] = useState(0);
   const profileRestore = useMemo(() => ({ focus }), [focus]);
 
   /*
@@ -565,72 +596,44 @@ export function CheckInPage() {
     };
   }, []);
 
-  /*
-   * Regulars checked in from the "not here yet" list, kept on it.
-   *
-   * That list sits under In room on a check-out gathering, and it is tapped
-   * down like any other: a regular checked in from it has to turn green where
-   * the thumb is, not leave for the In room list above (see `held` on
-   * `buildRoster`). Keyed by gathering *and* focus, so changing the filter —
-   * which redraws every list anyway — or the night lets them settle back into
-   * In room, as a reload does.
-   */
-  const heldKey = `${event?.id ?? ''}|${focus}`;
-  const [heldState, setHeldState] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
-    key: '',
-    ids: NO_IDS,
-  }));
-  const held = heldState.key === heldKey ? heldState.ids : NO_IDS;
-
-  /*
-   * Who was already here when To come was opened, and so is not on it.
-   *
-   * Everybody who arrives while the list is on screen keeps their row and goes
-   * green in it, whichever phone checked them in: with two counselors on one
-   * queue, a row that leaves on the other's tap moves the next one under this
-   * one's thumb. Pressing another tab is what tidies them away.
-   *
-   * Somebody undone is taken off as well as put back on the list, so checking
-   * them in a second time leaves them where they are like anybody else. Read
-   * through a memo over a ref for the reasons `pinned` gives, and held back
-   * until the register has arrived — a set taken from an empty one would show
-   * everybody who was here before the screen opened as though they had just
-   * walked in.
-   */
-  const settledRef = useRef<{ key: string; ids: ReadonlySet<string> }>({ key: '', ids: NO_IDS });
-  const settled = useMemo(() => {
-    const id = event?.id ?? null;
-    if (focus !== 'toCome' || attendanceLoading || id === null) {
-      settledRef.current = { key: '', ids: NO_IDS };
-      return NO_IDS;
-    }
-    const present = new Set(
-      attendance.filter((record) => record.eventId === id).map((record) => record.studentId),
-    );
-    const last = settledRef.current;
-    const ids =
-      last.key === id ? new Set([...last.ids].filter((settledId) => present.has(settledId))) : present;
-    settledRef.current = { key: id, ids };
-    return ids;
-  }, [attendance, attendanceLoading, event?.id, focus]);
-
   /* ---- The roster -------------------------------------------------------- */
 
-  const roster = useMemo(() => {
+  /*
+   * The prediction, before it has landed. See "Waiting for the prediction".
+   */
+  const predictionPending = historyEvents.length > snapshots.length;
+
+  const build = useMemo(() => {
     if (!event) return null;
-    return buildRoster({
-      event,
-      students,
-      attendance,
-      rsvps,
-      history: snapshots,
-      settings,
-      filters: { query, grades, focus },
-      pinned,
-      held,
-      settled,
-    });
-  }, [event, students, attendance, rsvps, snapshots, settings, query, grades, focus, pinned, held, settled]);
+    return (memory: Pick<BuildRosterInput, 'kept' | 'held'>) =>
+      buildRoster({
+        event,
+        students,
+        attendance,
+        rsvps,
+        history: snapshots,
+        settings,
+        filters: { query, grades, focus },
+        pinned,
+        ...memory,
+      });
+  }, [event, students, attendance, rsvps, snapshots, settings, query, grades, focus, pinned]);
+
+  /*
+   * What has to be in before a list can be held still: the church, this night's
+   * register (and not, for the one render between two gatherings, the last
+   * one's), and the prediction where it decides who is listed.
+   */
+  const arriving =
+    dataLoading ||
+    attendanceLoading ||
+    attendance.some((record) => record.eventId !== event?.id) ||
+    (predictionPending && (focus === 'recent' || focus === 'toCome' || focus === 'inRoom'));
+  const list = useSteadyList(
+    build,
+    arriving || !event ? null : [event.id, focus, query.trim(), grades.join(','), asked].join('|'),
+  );
+  const roster = list?.roster ?? null;
 
   useEffect(() => {
     if (event && !locked && roster) hadRoster.current = event.id;
@@ -645,11 +648,26 @@ export function CheckInPage() {
    * device ends up holding four hundred children's medical notes. A row whose
    * note has not landed, or could not be read, keeps the badge it always had.
    */
-  // Both lists' rows — the regulars still expected wear their badges too.
+  // Every list's rows — the regulars still expected wear their badges too.
   const onScreen = useMemo(() => {
     if (!roster) return NO_ENTRIES;
     return roster.expected.length > 0 ? [...roster.entries, ...roster.expected] : roster.entries;
   }, [roster]);
+
+  /*
+   * Whether the header keeps a line for "4 boys · 5 girls" before there is
+   * anybody to count. Without it the first check-in of the night adds the line
+   * and pushes every name down by it. Remembered per device, because the answer
+   * comes with the church's records, a moment after the header is drawn.
+   */
+  const recordsGender = useMemo(
+    () =>
+      dataLoading ? readRecordsGender() : students.some((student) => student.gender != null),
+    [students, dataLoading],
+  );
+  useEffect(() => {
+    if (!dataLoading && students.length > 0) writeRecordsGender(recordsGender);
+  }, [dataLoading, students, recordsGender]);
 
   /*
    * Who is here, by grade and gender.
@@ -657,19 +675,19 @@ export function CheckInPage() {
    * The count and the line under it open it: a sheet on a phone, and on a
    * laptop a full-width table that stays open or shut per device. The table
    * is never open by default, because a lobby laptop at the door is also a
-   * check-in screen and the table costs it a third of its rows. The summary
-   * follows the grade filter, so it always describes the same slice as the
-   * header's own count. See `Breakdown`.
+   * check-in screen and the table costs it a third of its rows. The summary,
+   * like the header's own count, is of the whole gathering whatever grade the
+   * list is narrowed to. See `Breakdown`.
    */
   const [breakdownSheet, setBreakdownSheet] = useState(false);
   const [bandOpen, setBandOpen] = useState(readBandOpen);
   const genderSum = useMemo(
-    () => (roster && event ? sumOf(roster.breakdown, event.requiresCheckOut, grades) : undefined),
-    [roster, event, grades],
+    () => (roster && event ? sumOf(roster.breakdown, event.requiresCheckOut) : undefined),
+    [roster, event],
   );
   const showBreakdown = useCallback(() => {
     // `lg`, where the table has the width to sit above the roster.
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 64rem)').matches) {
+    if (isWideScreen()) {
       setBandOpen(!bandOpen);
       writeBandOpen(!bandOpen);
     } else {
@@ -697,7 +715,6 @@ export function CheckInPage() {
    * which is only raised inside an effect — one frame after the wide roster
    * would already have been painted.
    */
-  const predictionPending = historyEvents.length > snapshots.length;
   const waitingForPrediction = (focus === "recent" || focus === "toCome") && predictionPending;
 
   useEffect(() => {
@@ -925,7 +942,7 @@ export function CheckInPage() {
              * alternative was select-all-and-retype thirty times, or two device
              * switches per student.
              */
-            if (searched && onLaptop()) {
+            if (searched && atAKeyboard()) {
               setQuery("");
               searchInput.current?.focus();
             }
@@ -1058,6 +1075,9 @@ export function CheckInPage() {
     [event, user, swapSource, flash, show, write, refuseFrozen, nameOf, unlessPast, t, time],
   );
 
+  const lastCheckIn = useRef({ id: '', at: 0 });
+  const closeActions = useCallback(() => setExpandedId(null), []);
+
   /**
    * The one entry point the rows have, because a row is one target.
    *
@@ -1073,29 +1093,20 @@ export function CheckInPage() {
         return;
       }
       if (entry.attendance) {
+        // The second half of a double tap on a tile that has just gone green.
+        // It was a check-in, not a request to see the card about it.
+        const last = lastCheckIn.current;
+        if (last.id === entry.student.id && Date.now() - last.at < DOUBLE_TAP_MS && isWideScreen()) {
+          return;
+        }
         setExpandedId((current) => (current === entry.student.id ? null : entry.student.id));
         return;
       }
       if (readOnly) return;
+      lastCheckIn.current = { id: entry.student.id, at: Date.now() };
       void handleCheckIn(entry);
     },
     [swapForId, handleSwapPick, handleCheckIn, readOnly],
-  );
-
-  /** A tap on the "not here yet" list: the same tap, and the row stays put. */
-  const onPressExpected = useCallback(
-    (entry: RosterEntry) => {
-      if (!swapForId && !entry.attendance && !readOnly) {
-        const id = entry.student.id;
-        setHeldState((current) => {
-          const base = current.key === heldKey ? current.ids : NO_IDS;
-          if (base.has(id)) return current;
-          return { key: heldKey, ids: new Set(base).add(id) };
-        });
-      }
-      onPress(entry);
-    },
-    [swapForId, readOnly, heldKey, onPress],
   );
 
   const onUndo = useCallback(
@@ -1193,7 +1204,7 @@ export function CheckInPage() {
     return <LockedGathering event={event} now={now} justRemoved={hadRoster.current === event.id} />;
   }
 
-  if (!event || !roster) {
+  if (!event || !roster || !list) {
     if (dataLoading || eventLoading) {
       return (
         <div className={cn(BAND, 'pt-4 lg:pt-6')}>
@@ -1205,6 +1216,15 @@ export function CheckInPage() {
   }
 
   const { counts, focus: appliedFocus } = roster;
+
+  /*
+   * A list drawn with nobody on it, such as Here before the doors open, has
+   * nobody to keep still. Whoever arrives is that list, rather than a second one
+   * under a sentence saying there is no one.
+   */
+  const lateIsTheList =
+    list.entries.length === 0 && list.expected.length === 0 && list.late.length > 0;
+  const listed = lateIsTheList ? list.late : list.entries;
 
   /*
    * The tabs: the list this gathering opens on, then the two halves of it.
@@ -1264,12 +1284,14 @@ export function CheckInPage() {
   const selectTab = (next: RosterFocus) => {
     setQuery('');
     setFocus(next);
+    // The one already open included: pressing it is how the names that joined
+    // since are put in their places and the ones that left are let go.
+    setAsked((count) => count + 1);
   };
   const activeTab = waitingForPrediction ? focus : appliedFocus;
-  // Named by a lit tab, so the list needs no second name over it. A grade
-  // narrowing it does: see `showTitle` on `RosterList`.
-  const namedByTab =
-    !roster.isFiltered && grades.length === 0 && tabs.some((tab) => tab.focus === activeTab);
+  // Named by a lit tab, so the list needs no second name over it. The grades it
+  // is narrowed to are on the button beside the tabs.
+  const namedByTab = !roster.isFiltered && tabs.some((tab) => tab.focus === activeTab);
 
   const canFocusParticipated =
     !roster.isFiltered && counts.participated > 0 && counts.participated < counts.eligible;
@@ -1336,7 +1358,7 @@ export function CheckInPage() {
       onSelect={selectTab}
       grades={grades}
       onGradesChange={setGrades}
-      availableGrades={roster.gradesPresent}
+      availableGrades={roster.gradesOnList}
     />
   );
 
@@ -1351,13 +1373,14 @@ export function CheckInPage() {
           event={event}
           selectableEvents={selectableEvents}
           now={now}
-          present={counts.present}
+          present={counts.presentOverall}
           eligible={counts.eligible}
-          inRoom={counts.inRoom}
+          inRoom={counts.inRoomOverall}
           tracksCheckOut={event.requiresCheckOut}
           accessSheet={accessSheet}
           onAccessSheetChange={setAccessSheet}
           genderSum={genderSum}
+          holdsGenderLine={recordsGender}
           breakdownOpen={breakdownSheet || bandOpen}
           onShowBreakdown={showBreakdown}
         />
@@ -1406,7 +1429,7 @@ export function CheckInPage() {
             filters do. It still ends where the band does — it used to run the
             full width of the window while everything inside it stopped at a
             centred column. */}
-        <div className={cn(BAND, 'lg:border-b lg:border-ink-800')}>
+        <div className={cn(BAND, 'lg:border-b lg:border-ink-800 lg:pb-3.5')}>
           {/* Rides the sticky band rather than sitting above the list, so the
               question stays on screen for the whole hunt. A counselor who
               scrolls past it and forgets what a tap now does is the one way
@@ -1440,12 +1463,12 @@ export function CheckInPage() {
             </div>
           ) : null}
 
-          <div className="lg:flex lg:items-end lg:gap-8">
+          <div className="lg:flex lg:items-center lg:gap-6">
             {/* Capped, because it is a name lookup and not prose: two or three
                 letters is the whole query this field was built for, and at the
                 full width of a laptop band it was 656px of box holding "ma".
-                The room goes to the tabs beside it. */}
-            <div className="lg:w-[22rem] lg:shrink-0">
+                The room goes to the button and the tabs beside it. */}
+            <div className="lg:w-96 lg:shrink-0 xl:w-[27rem]">
               <SearchBar
                 value={query}
                 onChange={setQuery}
@@ -1500,7 +1523,7 @@ export function CheckInPage() {
             visitor walking in while the history read is in flight must not find
             a screen with nothing on it. */}
         {waitingForPrediction ? (
-          <RosterSkeleton />
+          <RosterSkeleton wide={wide} />
         ) : counts.everyone === 0 ? (
           <EmptyState
             className="pt-10"
@@ -1520,7 +1543,7 @@ export function CheckInPage() {
                   : t("emptyNoRosterBody")
             }
           />
-        ) : roster.isFiltered && roster.entries.length === 0 ? (
+        ) : roster.isFiltered && listed.length === 0 ? (
           <EmptyState
             className="pt-10"
             icon="🔍"
@@ -1558,31 +1581,32 @@ export function CheckInPage() {
           />
         ) : (
           <>
-            {/* One list, always. A tap recolours a row; it never relocates it. */}
+            {/* A tap recolours a name; it never relocates one. */}
             <RosterList
               title={roster.isFiltered ? t("results") : t(FOCUS_TITLE[appliedFocus])}
               showTitle={!namedByTab}
-              entries={roster.entries}
-              // The room is the room: a regular held green in the list below is
-              // in it, and this heading is the number a volunteer counts heads
-              // against, so it has to agree with the tab and the header.
-              // Likewise To come: it counts who is missing, not the rows it is
-              // holding green until another tab is pressed.
+              entries={listed}
+              wide={wide}
+              // One that has nobody else to go under grows at the end.
+              downward={!lateIsTheList}
+              // The number on the tab, not the number of rows. The room is the
+              // room, whoever is still drawn in it after being collected and
+              // whoever is held green in the list below, and a volunteer counts
+              // heads against this.
               count={
-                appliedFocus === "inRoom" && roster.expected.length > 0
-                  ? counts.inRoom
+                roster.isFiltered
+                  ? undefined
                   : appliedFocus === "toCome"
                     ? (counts.toCome ?? undefined)
-                    : undefined
+                    : appliedFocus === "everyone"
+                      ? counts.everyone
+                      : shownCount
               }
               description={
                 // While a check-in is being moved the list is a picker, and
                 // what it is filtered to matters less than what a tap now does.
                 swapSource
                   ? t("hintSwap")
-                  : // A narrowed list says what it is narrowed to.
-                  grades.length > 0
-                  ? gradeSummary
                   : appliedFocus === "participated"
                     ? // Says which window, because "participated" is only ever
                       // true of what the app loaded — and says which
@@ -1600,7 +1624,9 @@ export function CheckInPage() {
                       readOnly
                       ? t("hintReadOnly")
                       : appliedFocus === "checkedIn"
-                        ? t("hintCheckedIn")
+                        ? wide
+                          ? t("hintCheckedInTile")
+                          : t("hintCheckedIn")
                         : appliedFocus === "inRoom"
                           ? t("hintInRoom")
                           : appliedFocus === "checkedOut"
@@ -1608,7 +1634,11 @@ export function CheckInPage() {
                             : undefined
               }
               emptyLabel={
-                grades.length > 0
+                // Nobody in this list, and a room with children in it: they were
+                // checked in from the list below and are still standing there.
+                appliedFocus === "inRoom" && counts.inRoom > 0 && list.expected.length > 0
+                  ? t("emptyInRoomBelow")
+                  : grades.length > 0
                   ? t("emptyAll")
                   : hasGrades && appliedFocus === "all"
                     ? t("emptyGrades")
@@ -1618,6 +1648,7 @@ export function CheckInPage() {
                 appliedFocus === "checkedIn" || appliedFocus === "inRoom" ? "present" : "default"
               }
               onPress={onPress}
+              onClose={closeActions}
               onUndo={onUndo}
               onSwap={onSwap}
               onCheckOut={handleCheckOut}
@@ -1641,21 +1672,23 @@ export function CheckInPage() {
                 asking two things at once — who is here, and who usually comes
                 and is not — and the second used to be unanswerable. See
                 `expected` on `buildRoster`. */}
-            {roster.expected.length > 0 ? (
+            {list.expected.length > 0 ? (
               <RosterList
                 title={
                   now >= event.endAt ? t('expectedTitleAfter') : t('expectedTitle')
                 }
                 count={counts.expectedAbsent}
-                entries={roster.expected}
+                entries={list.expected}
+                wide={wide}
                 description={
-                  held.size > 0 && roster.expected.length > counts.expectedAbsent
+                  list.expected.length > counts.expectedAbsent
                     ? t('expectedArrived', {
-                        count: roster.expected.length - counts.expectedAbsent,
+                        count: list.expected.length - counts.expectedAbsent,
                       })
                     : undefined
                 }
-                onPress={onPressExpected}
+                onPress={onPress}
+                onClose={closeActions}
                 onUndo={onUndo}
                 onSwap={onSwap}
                 onCheckOut={handleCheckOut}
@@ -1673,14 +1706,41 @@ export function CheckInPage() {
               />
             ) : null}
 
+            {/* Under everything, because it is the one list that grows while it
+                is on screen. See `useSteadyList`. */}
+            {list.late.length > 0 && !lateIsTheList ? (
+              <RosterList
+                title={t('lateTitle')}
+                entries={list.late}
+                wide={wide}
+                downward={false}
+                onPress={onPress}
+                onClose={closeActions}
+                onUndo={onUndo}
+                onSwap={onSwap}
+                onCheckOut={handleCheckOut}
+                onUndoCheckOut={handleUndoCheckOut}
+                tracksCheckOut={tracksCheckOut}
+                mode={swapSource ? "swap" : "checkin"}
+                swapSourceId={swapSource?.student.id ?? null}
+                expandedId={expandedId}
+                canOpenProfile={canSee("core")}
+                profileRestore={profileRestore}
+                readOnly={readOnly}
+                flashing={flashing}
+                busy={pending}
+                allergyNotes={allergyNotes}
+                onLeave={returnToSearch}
+              />
+            ) : null}
+
             {/* The way back out. A filtered list looks exactly like a short
                 roster, and a counselor who cannot find a student needs to be
                 told the rest of the ministry is one tap away before they
                 conclude the student is missing and quick-add a duplicate. */}
             {canWiden ? (
               /* Full width is right on a phone, where it is the width of the
-                 list it widens. At `lg` the list is two columns of a 1152px
-                 band and a 1152px button is a banner, so it shrinks to its
+                 list it widens. At `lg` the list is a wall of tiles and a 1152px button is a banner, so it shrinks to its
                  words and centres under them. */
               <div className="pb-3 lg:flex lg:justify-center">
                 <button
@@ -1692,7 +1752,9 @@ export function CheckInPage() {
                     ? t("showAllParticipated", { count: counts.participated })
                     : hasGrades && widenTo === "all"
                       ? t("showAllGrades", { count: counts.eligible })
-                      : t("showAllStudents", { count: counts.everyone })}
+                      : grades.length > 0
+                        ? t("showAllInGrades", { count: counts.everyone, grades: gradeSummary })
+                        : t("showAllStudents", { count: counts.everyone })}
                 </button>
               </div>
             ) : null}
