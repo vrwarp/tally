@@ -351,7 +351,7 @@ export const EventHeader = memo(function EventHeader({
 
         <div
           ref={noticeSlot}
-          className="relative hidden min-w-0 flex-1 self-stretch lg:block lg:max-w-md lg:empty:hidden"
+          className="relative mr-2 hidden min-w-0 flex-1 self-stretch lg:block lg:max-w-md lg:empty:hidden"
         />
 
         {/* The count opens the breakdown by grade. A button only when there

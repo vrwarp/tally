@@ -93,7 +93,9 @@ export function SearchBar({
   ) : null;
 
   return (
-    <div className="flex items-end gap-3 pb-2 max-lg:pointer-fine:gap-2 lg:pb-0">
+    /* As tall without the button as with it. The button is stood down while a
+       check-in is being moved, and the names are under this. */
+    <div className="flex min-h-14 items-end gap-3 pb-2 max-lg:pointer-fine:min-h-11 max-lg:pointer-fine:gap-2 lg:min-h-12 lg:pb-0">
       {quickAdd}
       <div className="min-w-0 flex-1">
         <TextField
