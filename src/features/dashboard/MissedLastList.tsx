@@ -56,7 +56,7 @@ export function MissedLastList({
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           disabled={none}
-          className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-5 text-left text-base text-ink-300 enabled:hover:text-ink-50"
+          className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-5 text-left lg:px-6 text-base text-ink-300 enabled:hover:text-ink-50"
         >
           {loading ? '…' : t('title', { count: items.length })}
           {none ? null : (

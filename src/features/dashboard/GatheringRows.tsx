@@ -62,7 +62,7 @@ export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
               <span className="block truncate text-base font-semibold text-ink-200 group-hover:text-brand-300">
                 {title}
               </span>
-              <span className="mt-4 flex items-end justify-between gap-6">
+              <span className="mt-3 flex items-end justify-between gap-6">
                 <span>
                   <span className="block text-5xl font-bold leading-none tabular-nums text-ink-50">
                     {last ? last.count : nights ? '0' : '\u00a0'}
@@ -75,7 +75,7 @@ export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
               </span>
               {/* A line whatever it says, because it is the last thing on this
                   screen to be known. */}
-              <span className="mt-5 block min-h-6 text-base text-ink-100">
+              <span className="mt-4 block min-h-6 text-base text-ink-100">
                 {faces && faces.length > 0 ? (
                   <>
                     <span className="mr-2 font-semibold text-present-400">{t('new')}</span>
@@ -147,13 +147,13 @@ export function RestingList({ rows }: { rows: readonly RestingRow[] }) {
 
   return (
     <Card>
-      <h2 className="px-5 pt-5 text-lg font-semibold text-ink-50">{t('resting')}</h2>
+      <h2 className="px-5 pt-5 text-lg lg:px-6 font-semibold text-ink-50">{t('resting')}</h2>
       <ul className="pb-3 pt-1">
         {rows.map((row) => (
           <li key={row.key}>
             <Link
               to={gatheringPath(row.key)}
-              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-5 text-base text-ink-100 hover:text-brand-300"
+              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-5 text-base lg:px-6 text-ink-100 hover:text-brand-300"
             >
               {row.title}
               <span className="text-sm text-ink-500">

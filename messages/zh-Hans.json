@@ -439,9 +439,7 @@
   "OneOff": {
     "onlyTitle": "只来过一次",
     "onlyDescription": "参加过一次单次活动，此后没有来过定期聚会。",
-    "onlyExportTitle": "邀请——{count} 个只见过一次的人：",
-    "gatheringsSinceUnit": "{count, plural, other {场聚会以来}}",
-    "missedSinceAria": "{count, plural, other {此后有 # 场定期聚会，这名学生一场都没有出现。}}"
+    "onlyExportTitle": "邀请——{count} 个只见过一次的人："
   },
   "NewVisitors": {
     "title": "新朋友",
@@ -450,7 +448,8 @@
     "exportScope": "新朋友",
     "unknownEvent": "未知的活动",
     "emptyOpened": "刚刚开始，所以第一次聚会没有算在这里。",
-    "empty": "最近 {weeks} 周内没有新人。"
+    "empty": "最近 {weeks} 周内没有新人。",
+    "noContact": "{count} 人还没有联系方式。"
   },
   "Ledger": {
     "summaryHere": "{count} 人在这里不再算应到 · 最近 {date}",

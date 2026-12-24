@@ -439,9 +439,7 @@
   "OneOff": {
     "onlyTitle": "Met once, never since",
     "onlyDescription": "Came to a one-off and has not been to a regular gathering since.",
-    "onlyExportTitle": "Invite — {count} we met once:",
-    "gatheringsSinceUnit": "{count, plural, one {gathering since} other {gatherings since}}",
-    "missedSinceAria": "{count, plural, one {# regular gathering since, none of them with this student in it.} other {# regular gatherings since, none of them with this student in it.}}"
+    "onlyExportTitle": "Invite — {count} we met once:"
   },
   "NewVisitors": {
     "title": "New faces",
@@ -450,7 +448,8 @@
     "exportScope": "new-faces",
     "unknownEvent": "Unknown event",
     "emptyOpened": "It has only just started, so its first night is not counted here.",
-    "empty": "Nobody new in the last {weeks} weeks."
+    "empty": "Nobody new in the last {weeks} weeks.",
+    "noContact": "{count, plural, one {# has} other {# have}} no contact yet."
   },
   "Ledger": {
     "summaryHere": "{count} no longer expected here · latest {date}",

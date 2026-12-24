@@ -439,9 +439,7 @@
   "OneOff": {
     "onlyTitle": "Vinieron una vez y ya no",
     "onlyDescription": "Vino a una actividad única y desde entonces no ha ido a ninguna reunión regular.",
-    "onlyExportTitle": "Invitar — {count} que conocimos una vez:",
-    "gatheringsSinceUnit": "{count, plural, one {reunión desde entonces} other {reuniones desde entonces}}",
-    "missedSinceAria": "{count, plural, one {# reunión regular desde entonces, y en ninguna estuvo este estudiante.} other {# reuniones regulares desde entonces, y en ninguna estuvo este estudiante.}}"
+    "onlyExportTitle": "Invitar — {count} que conocimos una vez:"
   },
   "NewVisitors": {
     "title": "Visitas nuevas",
@@ -450,7 +448,8 @@
     "exportScope": "visitas-nuevas",
     "unknownEvent": "Evento desconocido",
     "emptyOpened": "Acaba de empezar, así que su primer día no se cuenta aquí.",
-    "empty": "Ninguna visita nueva en las últimas {weeks} semanas."
+    "empty": "Ninguna visita nueva en las últimas {weeks} semanas.",
+    "noContact": "{count, plural, one {# aún no tiene contacto} other {# aún no tienen contacto}}."
   },
   "Ledger": {
     "summaryHere": "Ya no se espera a {count} aquí · la más reciente, {date}",

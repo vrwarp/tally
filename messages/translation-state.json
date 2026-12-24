@@ -2354,18 +2354,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "OneOff.gatheringsSinceUnit": {
-    "source": "{count, plural, one {gathering since} other {gatherings since}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "OneOff.missedSinceAria": {
-    "source": "{count, plural, one {# regular gathering since, none of them with this student in it.} other {# regular gatherings since, none of them with this student in it.}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "NewVisitors.title": {
     "source": "New faces",
     "es-MX": "machine",
@@ -2404,6 +2392,12 @@
   },
   "NewVisitors.empty": {
     "source": "Nobody new in the last {weeks} weeks.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "NewVisitors.noContact": {
+    "source": "{count, plural, one {# has} other {# have}} no contact yet.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

@@ -24,7 +24,7 @@ export function PersonRow({
   children?: ReactNode;
 }) {
   return (
-    <li className="flex min-h-16 items-center gap-4 px-5 py-1.5">
+    <li className="flex min-h-16 items-center gap-4 px-5 py-1.5 lg:px-6">
       <ProfileLink
         to={`/students/${student.id}`}
         className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
@@ -39,7 +39,9 @@ export function PersonRow({
         </span>
         <span className="text-sm text-ink-500">{detail}</span>
       </ProfileLink>
-      <div className="flex max-w-[45%] shrink-0 items-center justify-end">{children}</div>
+      {children ? (
+        <div className="-mr-3 flex max-w-[45%] shrink-0 items-center justify-end">{children}</div>
+      ) : null}
     </li>
   );
 }
@@ -47,7 +49,7 @@ export function PersonRow({
 /** What can be done with the whole list, under it and in its quietest ink. */
 export function ListFoot({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-1 px-2 pb-2 pt-1 [&_button]:px-3 [&_button]:font-medium [&_button]:text-ink-400 [&_button]:ring-0">
+    <div className="flex flex-wrap items-center gap-x-1 px-2 pb-3 pt-1 lg:px-3 [&_button]:px-3 [&_button]:font-medium [&_button]:text-ink-400 [&_button]:ring-0">
       {children}
     </div>
   );
@@ -58,7 +60,7 @@ export function PersonRowsLoading({ rows }: { rows: number }) {
   return (
     <ul aria-hidden="true">
       {Array.from({ length: rows }, (_, index) => (
-        <li key={index} className="flex min-h-16 flex-col justify-center gap-2 px-5 py-1.5">
+        <li key={index} className="flex min-h-16 flex-col justify-center gap-2 px-5 py-1.5 lg:px-6">
           <span className="h-3.5 w-36 max-w-full animate-pulse rounded bg-ink-800/60" />
           <span className="h-2.5 w-52 max-w-full animate-pulse rounded bg-ink-800/60" />
         </li>
@@ -78,10 +80,10 @@ export function ListHeader({
   description: string;
 }) {
   return (
-    <header className="px-5 pb-2 pt-5">
+    <header className="px-5 pb-2 pt-5 lg:px-6">
       <h2 className="text-lg font-semibold text-ink-50">
-        {title}
-        {count ? <span className="ml-2 font-normal text-ink-500">{count}</span> : null}
+        {title}{' '}
+        {count ? <span className="ml-1 font-normal text-ink-500">{count}</span> : null}
       </h2>
       <p className="text-sm text-ink-500">{description}</p>
     </header>

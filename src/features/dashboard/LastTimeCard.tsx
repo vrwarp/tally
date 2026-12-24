@@ -83,7 +83,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
         {gathering ? (
           <ul className="flex items-end gap-2 lg:gap-3">
             {nights.map((night, index) => (
-              <li key={night.id} className="min-w-0 max-w-24 flex-1">
+              <li key={night.id} className="min-w-0 flex-1">
                 <Link
                   to={`/events/${night.eventIds[0]!}`}
                   aria-label={
@@ -108,7 +108,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
                     aria-hidden="true"
                     style={{ height: `${height(night.count)}px` }}
                     className={cn(
-                      'mt-1.5 block w-full rounded-md',
+                      'mt-1.5 block w-full max-w-10 rounded-md',
                       // An extra date is outlined rather than filled: it
                       // happened, and it is not one of the usual nights.
                       night.extra
@@ -130,11 +130,11 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
              landing paint bars rather than moving what is under this card. */
           <div aria-hidden="true" className="flex items-end gap-2 lg:gap-3">
             {PLACEHOLDER_BARS.map((bar, index) => (
-              <div key={index} className="flex min-w-0 max-w-24 flex-1 flex-col items-center">
+              <div key={index} className="flex min-w-0 flex-1 flex-col items-center">
                 <span className="text-sm">{'\u00a0'}</span>
                 <div
                   style={{ height: `${bar}px` }}
-                  className="mt-1.5 w-full animate-pulse rounded-md bg-ink-800/60"
+                  className="mt-1.5 w-full max-w-10 animate-pulse rounded-md bg-ink-800/60"
                 />
                 <span className="mt-2 text-[11px]">{'\u00a0'}</span>
               </div>

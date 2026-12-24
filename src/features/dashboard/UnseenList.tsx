@@ -209,7 +209,7 @@ function Earlier({
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-2 rounded-b-2xl px-5 pb-3 pt-1 text-left text-sm text-ink-400 hover:text-ink-200"
+        className="flex min-h-11 w-full items-center gap-2 rounded-b-2xl px-5 pb-3 pt-1 text-left lg:px-6 text-sm text-ink-400 hover:text-ink-200"
       >
         <span aria-hidden="true" className="w-3 text-xs">
           {open ? '▾' : '▸'}
@@ -218,7 +218,7 @@ function Earlier({
       </button>
 
       {open ? (
-        <div className="px-5 pb-4">
+        <div className="px-5 pb-4 lg:px-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <p className="text-sm text-ink-500">{t('earlierHint')}</p>
             <div className="shrink-0">

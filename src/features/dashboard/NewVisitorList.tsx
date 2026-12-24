@@ -37,7 +37,7 @@ import {
 } from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';
 import { gradeSentence } from '@/lib/grades';
-import { type NewVisitor } from '@/types';
+import { type NewVisitor, type Student } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -82,6 +82,18 @@ export interface NewVisitorListProps {
   exportContext?: FollowUpCsvContext;
 }
 
+/**
+ * The same resolution `computeIncompleteProfiles` uses. Tally's own flag wins
+ * where it has one, since a visitor who exists nowhere else cannot be looked
+ * up, and `null` on either side means unasked.
+ */
+function isUnreachable(student: Student, reachable?: ReadonlyMap<string, boolean>): boolean {
+  return hasNoAdultContact(
+    student.profileComplete,
+    reachable ? reachableFor(student, reachable) : undefined,
+  );
+}
+
 export function NewVisitorList({
   items,
   justOpened = false,
@@ -96,6 +108,7 @@ export function NewVisitorList({
   const grades = useGrades();
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, FIRST_ROWS);
+  const unreachable = items.filter((item) => isUnreachable(item.student, reachable)).length;
 
   return (
     <Card>
@@ -107,7 +120,12 @@ export function NewVisitorList({
             ? justOpened
               ? t('emptyOpened')
               : t('empty', { weeks: NEW_FACES_WEEKS })
-            : t('description', { weeks: NEW_FACES_WEEKS })
+            : [
+                t('description', { weeks: NEW_FACES_WEEKS }),
+                unreachable > 0 ? t('noContact', { count: unreachable }) : null,
+              ]
+                .filter(Boolean)
+                .join(' ')
         }
       />
 
@@ -120,7 +138,7 @@ export function NewVisitorList({
               key={visitor.student.id}
               visitor={visitor}
               gatheringTitle={gatheringTitle}
-              reachable={reachable ? reachableFor(visitor.student, reachable) : undefined}
+              unreachable={isUnreachable(visitor.student, reachable)}
               onContactAdded={onContactAdded}
             />
           ))}
@@ -158,14 +176,14 @@ export function NewVisitorList({
 function NewVisitorRow({
   visitor,
   gatheringTitle,
-  reachable,
+  unreachable,
   onContactAdded,
 }: {
   visitor: NewVisitor;
   /** The page's own gathering, which a row on it has no need to repeat. */
   gatheringTitle: string | null;
-  /** Planning Center's answer for this student, or undefined if unasked. */
-  reachable: boolean | undefined;
+  /** Known to have nobody to ring, as opposed to nobody having asked. */
+  unreachable: boolean;
   onContactAdded?: () => void;
 }) {
   const time = useTimeFormats();
@@ -173,13 +191,6 @@ function NewVisitorRow({
   const t = useTranslations('NewVisitors');
   const { student, firstEventTitle, firstAttendedAt } = visitor;
 
-  /*
-   * The same resolution `computeIncompleteProfiles` uses. Tally's own flag wins
-   * where it has one, since a visitor who exists nowhere else cannot be looked
-   * up, and `null` on either side means unasked. The row says it by what it
-   * offers: a way to reach them, or a way to add one.
-   */
-  const unreachable = hasNoAdultContact(student.profileComplete, reachable);
   const parts = [
     gradeSentence(grades, student),
     gatheringTitle !== null && firstEventTitle === gatheringTitle
@@ -192,9 +203,13 @@ function NewVisitorRow({
     <PersonRow student={student} detail={parts.join(', ')}>
       {/* A student nobody has asked about yet goes through `FollowUpActions`,
           which looks the contact up itself and names whichever state it lands
-          in. `unreachable` is only ever true on an answer. */}
+          in. Somebody who exists only in Tally has no record to add a contact
+          to, so the only thing to offer is their own page, and the name is
+          already that. The header counts them. */}
       {unreachable ? (
-        <AddParentContactButton quiet student={student} onAdded={onContactAdded} />
+        student.pcoPersonId ? (
+          <AddParentContactButton quiet student={student} onAdded={onContactAdded} />
+        ) : null
       ) : (
         <FollowUpActions quiet student={student} onContactAdded={onContactAdded} />
       )}
