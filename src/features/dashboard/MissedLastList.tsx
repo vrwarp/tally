@@ -20,7 +20,7 @@ import {
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import type { MissedLast } from '@/features/dashboard/insights';
-import { ListFoot, PersonRow } from '@/features/dashboard/PersonRow';
+import { ListFoot, PersonList, PersonRow } from '@/features/dashboard/PersonRow';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { exportFilename } from '@/lib/csv';
@@ -69,7 +69,7 @@ export function MissedLastList({
 
       {open && !none ? (
         <>
-          <ul>
+          <PersonList>
             {items.map((item) => (
               <PersonRow
                 key={item.student.id}
@@ -88,7 +88,7 @@ export function MissedLastList({
                 <FollowUpActions quiet student={item.student} onContactAdded={onContactAdded} />
               </PersonRow>
             ))}
-          </ul>
+          </PersonList>
           <ListFoot>
             <CopyContactsButton
               students={items.map((item) => item.student)}

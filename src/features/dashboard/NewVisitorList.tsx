@@ -32,7 +32,7 @@ import { hasNoAdultContact, NEW_FACES_WEEKS, reachableFor } from '@/features/das
 import {
   ListFoot,
   ListHeader,
-  PersonRow,
+  PersonList, PersonRow,
   PersonRowsLoading,
 } from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';
@@ -133,7 +133,7 @@ export function NewVisitorList({
       {loading ? (
         <PersonRowsLoading rows={3} />
       ) : (
-        <ul>
+        <PersonList>
           {shown.map((visitor) => (
             <NewVisitorRow
               key={visitor.student.id}
@@ -143,7 +143,7 @@ export function NewVisitorList({
               onContactAdded={onContactAdded}
             />
           ))}
-        </ul>
+        </PersonList>
       )}
 
       {items.length > 0 ? (

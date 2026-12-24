@@ -18,7 +18,7 @@ import {
   NO_EXPORT_CONTEXT,
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
-import { ListFoot, ListHeader, PersonRow } from '@/features/dashboard/PersonRow';
+import { ListFoot, ListHeader, PersonList, PersonRow } from '@/features/dashboard/PersonRow';
 import { exportFilename } from '@/lib/csv';
 import type { OneOffOnlyStudent } from '@/features/dashboard/insights';
 import { gradeSentence } from '@/lib/grades';
@@ -58,7 +58,7 @@ export function OneOffOnlyList({
     <Card className={className}>
       <ListHeader title={t('onlyTitle')} count={items.length} description={t('onlyDescription')} />
 
-      <ul className="lg:grid lg:grid-cols-2">
+      <PersonList columns={2}>
         {(all ? items : items.slice(0, FIRST_ROWS)).map((item) => (
           <PersonRow
             key={item.student.id}
@@ -74,7 +74,7 @@ export function OneOffOnlyList({
             <FollowUpActions quiet student={item.student} />
           </PersonRow>
         ))}
-      </ul>
+      </PersonList>
 
       <ListFoot>
         {!all && items.length > FIRST_ROWS ? (

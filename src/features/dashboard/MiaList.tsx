@@ -23,7 +23,7 @@ import {
 import {
   ListFoot,
   ListHeader,
-  PersonRow,
+  PersonList, PersonRow,
   PersonRowsLoading,
 } from '@/features/dashboard/PersonRow';
 import { sessionReleaseKey, type SessionRelease } from '@/features/dashboard/sessionRelease';
@@ -131,7 +131,7 @@ export function MiaList({
       {loading ? (
         <PersonRowsLoading rows={3} />
       ) : (
-        <ul>
+        <PersonList>
           {entries.map(({ key, item, release }) =>
             release ? (
               <ReleasedRow
@@ -157,7 +157,7 @@ export function MiaList({
               </PersonRow>
             ),
           )}
-        </ul>
+        </PersonList>
       )}
 
       {items.length > 0 ? (

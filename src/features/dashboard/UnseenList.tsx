@@ -21,7 +21,7 @@ import {
   type FollowUpCsvContext,
 } from '@/features/dashboard/followUpCsv';
 import { ReleasedRow } from '@/features/dashboard/MiaList';
-import { ListFoot, ListHeader, PersonRow } from '@/features/dashboard/PersonRow';
+import { ListFoot, ListHeader, PersonList, PersonRow } from '@/features/dashboard/PersonRow';
 import { sessionReleaseKey, type SessionRelease } from '@/features/dashboard/sessionRelease';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -82,7 +82,7 @@ export function UnseenList({
       />
 
       {recent.length + released.length > 0 ? (
-        <ul className="lg:grid lg:grid-cols-2">
+        <PersonList columns={2}>
           {shown.map((item) => (
             <UnseenRow
               key={item.student.id}
@@ -99,7 +99,7 @@ export function UnseenList({
               busy={undoBusyKey === key}
             />
           ))}
-        </ul>
+        </PersonList>
       ) : null}
 
       {recent.length > 0 ? (

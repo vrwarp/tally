@@ -31,6 +31,36 @@ const DISC: Record<ListTone, string> = {
   plain: 'bg-ink-800 text-ink-300',
 };
 
+/**
+ * The rows, with a hairline between one person and the next.
+ *
+ * The line starts under the name rather than under the initials, so the discs
+ * stay a column of their own. None after the last row, in either column: the
+ * foot of the list is a gap, not another person.
+ */
+export function PersonList({
+  columns = 1,
+  children,
+}: {
+  columns?: 1 | 2;
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      className={cn(
+        '[&>li:last-child>div]:border-transparent',
+        columns === 2 &&
+          'lg:grid lg:grid-cols-2 lg:[&>li:nth-last-child(2):nth-child(odd)>div]:border-transparent',
+      )}
+    >
+      {children}
+    </ul>
+  );
+}
+
+/** Everything in a row but the initials, and the line under it. */
+const ROW_BODY = 'flex min-h-18 min-w-0 flex-1 items-center gap-3 border-b border-ink-800 py-2';
+
 export function PersonRow({
   student,
   detail,
@@ -52,7 +82,7 @@ export function PersonRow({
   children?: ReactNode;
 }) {
   return (
-    <li className="flex min-h-16 items-center gap-3 px-5 py-1.5 lg:px-6">
+    <li className="flex items-center gap-3 px-5 lg:px-6">
       <span
         aria-hidden="true"
         className={cn(
@@ -62,40 +92,42 @@ export function PersonRow({
       >
         {initials(student.firstName, student.lastName)}
       </span>
-      <ProfileLink
-        to={`/students/${student.id}`}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
-      >
-        <span
-          className={cn(
-            'truncate text-base font-semibold',
-            settled ? 'text-ink-400' : 'text-ink-50',
-          )}
+      <div className={ROW_BODY}>
+        <ProfileLink
+          to={`/students/${student.id}`}
+          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:text-brand-300"
         >
-          {studentFullName(student)}
-        </span>
-        <span className="text-sm text-ink-500">
-          {detail}
-          {aside ? <span className="@lg:hidden">{detail ? `, ${aside}` : aside}</span> : null}
-        </span>
-      </ProfileLink>
-      {children ? (
-        <div
-          className={cn(
-            'flex max-w-[45%] shrink-0 items-center justify-end',
-            aside ? '-mr-3 @lg:mr-0' : '-mr-3',
-          )}
-        >
-          {children}
-        </div>
-      ) : null}
-      {aside ? (
-        // Last, and one width, so the dates are a column whether or not a row
-        // has something to press.
-        <span className="hidden w-14 shrink-0 text-right text-sm tabular-nums text-ink-400 @lg:block">
-          {aside}
-        </span>
-      ) : null}
+          <span
+            className={cn(
+              'truncate text-base font-semibold',
+              settled ? 'text-ink-400' : 'text-ink-50',
+            )}
+          >
+            {studentFullName(student)}
+          </span>
+          <span className="text-sm text-ink-500">
+            {detail}
+            {aside ? <span className="@lg:hidden">{detail ? `, ${aside}` : aside}</span> : null}
+          </span>
+        </ProfileLink>
+        {children ? (
+          <div
+            className={cn(
+              'flex max-w-[45%] shrink-0 items-center justify-end',
+              aside ? '-mr-3 @lg:mr-0' : '-mr-3',
+            )}
+          >
+            {children}
+          </div>
+        ) : null}
+        {aside ? (
+          // Last, and one width, so the dates are a column whether or not a row
+          // has something to press.
+          <span className="hidden w-14 shrink-0 text-right text-sm tabular-nums text-ink-400 @lg:block">
+            {aside}
+          </span>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -112,14 +144,16 @@ export function ListFoot({ children }: { children: ReactNode }) {
 /** The same row with the ink taken out, so an answer landing moves nothing. */
 export function PersonRowsLoading({ rows }: { rows: number }) {
   return (
-    <ul aria-hidden="true">
+    <ul aria-hidden="true" className="[&>li:last-child>div]:border-transparent">
       {Array.from({ length: rows }, (_, index) => (
-        <li key={index} className="flex min-h-16 items-center gap-3 px-5 py-1.5 lg:px-6">
+        <li key={index} className="flex items-center gap-3 px-5 lg:px-6">
           <span className="size-10 shrink-0 animate-pulse rounded-full bg-ink-800/60" />
-          <span className="flex min-w-0 flex-1 flex-col gap-2">
-            <span className="h-3.5 w-36 max-w-full animate-pulse rounded bg-ink-800/60" />
-            <span className="h-2.5 w-52 max-w-full animate-pulse rounded bg-ink-800/60" />
-          </span>
+          <div className={ROW_BODY}>
+            <span className="flex min-w-0 flex-1 flex-col gap-2">
+              <span className="h-3.5 w-36 max-w-full animate-pulse rounded bg-ink-800/60" />
+              <span className="h-2.5 w-52 max-w-full animate-pulse rounded bg-ink-800/60" />
+            </span>
+          </div>
         </li>
       ))}
     </ul>
@@ -147,7 +181,7 @@ export function ListHeader({
     // Rounded here rather than clipped by the card: a row's menu has to be able
     // to hang outside it.
     <header
-      className={cn('mb-2 rounded-t-2xl px-5 py-4 lg:px-6', STRIP[count ? tone : 'plain'])}
+      className={cn('mb-1 rounded-t-2xl px-5 py-4 lg:px-6', STRIP[count ? tone : 'plain'])}
     >
       <h2 className="text-lg font-semibold text-ink-50">
         {title}{' '}

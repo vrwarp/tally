@@ -166,12 +166,12 @@ export function RestingList({ rows }: { rows: readonly RestingRow[] }) {
   return (
     <Card>
       <h2 className="px-5 pt-5 text-lg lg:px-6 font-semibold text-ink-50">{t('resting')}</h2>
-      <ul className="pb-3 pt-1">
+      <ul className="px-5 pb-2 pt-1 lg:px-6">
         {rows.map((row) => (
-          <li key={row.key}>
+          <li key={row.key} className="border-b border-ink-800 last:border-0">
             <Link
               to={gatheringPath(row.key)}
-              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-5 text-base lg:px-6 text-ink-100 hover:text-brand-300"
+              className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 text-base text-ink-100 hover:text-brand-300"
             >
               {row.title}
               <span className="text-sm text-ink-500">
