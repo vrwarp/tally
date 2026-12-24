@@ -432,12 +432,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Insights.rowFollowUp": {
-    "source": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Insights.rowNobody": {
     "source": "nobody checked in yet",
     "es-MX": "machine",
@@ -516,6 +510,54 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Insights.rowCalls": {
+    "source": "{count} to call:",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowNobodyToCall": {
+    "source": "Nobody to call",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowFresh": {
+    "source": "{count, plural, other {# new}} ·",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowMoreNames": {
+    "source": " and {count} more",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.resting": {
+    "source": "Not meeting now",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.lastMet": {
+    "source": "last met {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.restingEnded": {
+    "source": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Not coming to anything” on Insights.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.restingBreak": {
+    "source": "Has not met since {date}. The next one is {next}, and calls start again once it is meeting.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "MissedLast.title": {
     "source": "Usually here, missed last time",
     "es-MX": "machine",
@@ -572,6 +614,12 @@
   },
   "FollowUpList.export": {
     "source": "Export list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "FollowUpList.showAll": {
+    "source": "Show all {count}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2240,20 +2288,62 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Mia.unseenTitle": {
+  "Mia.seenElsewhere": {
+    "source": "Seen since at {gathering}, {date}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.title": {
     "source": "Not coming to anything",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Mia.unseenDescription": {
-    "source": "Used to come, and no gathering has seen them lately.",
+  "Unseen.description": {
+    "source": "Came in the last six months, and no gathering has seen them lately. Newest first.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Mia.seenElsewhere": {
-    "source": "Seen since at {gathering}, {date}",
+  "Unseen.exportScope": {
+    "source": "not-coming",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.nobodyRecent": {
+    "source": "Nobody has slipped away in the last six months.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.earlier": {
+    "source": "{count, plural, one {# person last came more than six months ago} other {# people last came more than six months ago}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.earlierHint": {
+    "source": "Choose “Remove from roster” on somebody’s own page to take them off this list.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.earlierExportScope": {
+    "source": "not-coming-earlier",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.earlierSeen": {
+    "source": "{date}, {relative}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Unseen.showMore": {
+    "source": "Show {count} more",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

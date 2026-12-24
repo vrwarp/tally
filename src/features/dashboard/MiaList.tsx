@@ -70,11 +70,6 @@ export interface MiaListProps {
   onUndoSessionRelease?: (release: SessionRelease) => void;
   /** The session-release key an undo is in flight for. */
   undoBusyKey?: string | null;
-  /**
-   * The list of people no gathering has seen, which is the same rows and the
-   * same acts under a different sentence. See `computeUnseen`.
-   */
-  unseen?: boolean;
 }
 
 export function MiaList({
@@ -89,7 +84,6 @@ export function MiaList({
   sessionReleases,
   onUndoSessionRelease,
   undoBusyKey = null,
-  unseen = false,
 }: MiaListProps) {
   const t = useTranslations('Mia');
   const tList = useTranslations('FollowUpList');
@@ -124,14 +118,12 @@ export function MiaList({
   return (
     <Card>
       <CardHeader
-        title={unseen ? t('unseenTitle') : t('title')}
+        title={t('title')}
         count={loading ? undefined : items.length}
         description={
-          unseen
-            ? t('unseenDescription')
-            : gatheringTitle
-              ? t('descriptionScoped', { gathering: gatheringTitle, threshold })
-              : t('description', { threshold })
+          gatheringTitle
+            ? t('descriptionScoped', { gathering: gatheringTitle, threshold })
+            : t('description', { threshold })
         }
         action={
           /*
@@ -227,7 +219,7 @@ export function MiaList({
  * call the press was ending. What stays is the identity, what was decided, and
  * Undo. On reload this row is the ledger strip's, not the list's.
  */
-function ReleasedRow({
+export function ReleasedRow({
   release,
   showGathering,
   onUndo,

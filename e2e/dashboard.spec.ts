@@ -193,7 +193,7 @@ test.describe('dashboard', () => {
      * in the list wherever it is: under the gatherings, or on one's own page.
      */
     const rows = page.getByRole('main').getByRole('link', { name: /usually|first one/ });
-    await expect(rows.first()).toContainText(/new/, { timeout: 20_000 });
+    await expect(rows.first()).toContainText(/to call/i, { timeout: 20_000 });
     const withNew = rows.filter({ hasText: /[1-9]\d* new/ });
     if ((await withNew.count()) > 0) await withNew.first().click();
 

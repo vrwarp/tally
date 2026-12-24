@@ -9,8 +9,9 @@
  * The one thing a one-off can answer that no other screen does is who we met
  * there and have not seen since. What each one drew is on Events, beside it.
  */
+import { useState } from 'react';
 import { ProfileLink } from '@/components/ProfileLink';
-import { Card, CardHeader } from '@/components/ui';
+import { Button, Card, CardHeader } from '@/components/ui';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
 import {
@@ -26,6 +27,9 @@ import { studentFullName } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+/** A camp can leave a hundred of these, and each row reads a family's contact. */
+const FIRST_ROWS = 10;
 
 export interface OneOffOnlyListProps {
   items: readonly OneOffOnlyStudent[];
@@ -49,6 +53,7 @@ export function OneOffOnlyList({
   const grades = useGrades();
   const t = useTranslations('OneOff');
   const tList = useTranslations('FollowUpList');
+  const [all, setAll] = useState(false);
   if (items.length === 0) return null;
 
   const students = items.map((item) => item.student);
@@ -83,7 +88,7 @@ export function OneOffOnlyList({
       />
 
       <ul className="divide-y divide-ink-800">
-        {items.map((item) => {
+        {(all ? items : items.slice(0, FIRST_ROWS)).map((item) => {
           const grade = gradeSentence(grades, item.student);
 
           return (
@@ -161,6 +166,13 @@ export function OneOffOnlyList({
           );
         })}
       </ul>
+      {!all && items.length > FIRST_ROWS ? (
+        <div className="px-3 py-2">
+          <Button variant="ghost" size="md" onClick={() => setAll(true)}>
+            {tList('showAll', { count: items.length })}
+          </Button>
+        </div>
+      ) : null}
     </Card>
   );
 }

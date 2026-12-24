@@ -70,7 +70,6 @@
   "Insights": {
     "back": "‹ Insights",
     "intro": "How the last one of each went. Tap one for who was missing and who is new.",
-    "rowFollowUp": "{calls, plural, =0 {nobody to call} other {# to call}}, {fresh, plural, =0 {nobody new} other {# new}}",
     "rowNobody": "nobody checked in yet",
     "first": "first one",
     "usually": "usually {count}",
@@ -83,7 +82,15 @@
     "nightExtraLabel": "Open {date}, an extra date: {count} came",
     "nightsHint": "{count, plural, one {The only one so far. Tap it to open it.} other {Last # gatherings. Tap one to open it.}}",
     "checkedOutRate": "check-out recorded for {rate}%",
-    "noContact": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}"
+    "noContact": "{count, plural, one {# student has no contact on file} other {# students have no contact on file}}",
+    "rowCalls": "{count} to call:",
+    "rowNobodyToCall": "Nobody to call",
+    "rowFresh": "{count, plural, other {# new}} ·",
+    "rowMoreNames": " and {count} more",
+    "resting": "Not meeting now",
+    "lastMet": "last met {date}",
+    "restingEnded": "Has not met since {date}. Anybody who came regularly and has not been seen since is under “Not coming to anything” on Insights.",
+    "restingBreak": "Has not met since {date}. The next one is {next}, and calls start again once it is meeting."
   },
   "MissedLast": {
     "title": "Usually here, missed last time",
@@ -97,7 +104,8 @@
     "lastHere": "Last here {date}"
   },
   "FollowUpList": {
-    "export": "Export list"
+    "export": "Export list",
+    "showAll": "Show all {count}"
   },
   "Errors": {
     "boundaryTitle": "Something went wrong.",
@@ -415,9 +423,18 @@
     "resolve": "Stop expecting…",
     "resolveAria": "No longer expected — {name}",
     "copyTitle": "{count, plural, one {Follow-up — # student we have not seen:} other {Follow-up — # students we have not seen:}}",
-    "unseenTitle": "Not coming to anything",
-    "unseenDescription": "Used to come, and no gathering has seen them lately.",
     "seenElsewhere": "Seen since at {gathering}, {date}"
+  },
+  "Unseen": {
+    "title": "Not coming to anything",
+    "description": "Came in the last six months, and no gathering has seen them lately. Newest first.",
+    "exportScope": "not-coming",
+    "nobodyRecent": "Nobody has slipped away in the last six months.",
+    "earlier": "{count, plural, one {# person last came more than six months ago} other {# people last came more than six months ago}}",
+    "earlierHint": "Choose “Remove from roster” on somebody’s own page to take them off this list.",
+    "earlierExportScope": "not-coming-earlier",
+    "earlierSeen": "{date}, {relative}",
+    "showMore": "Show {count} more"
   },
   "Release": {
     "title": "No longer expected here",

@@ -70,7 +70,6 @@
   "Insights": {
     "back": "‹ Resumen",
     "intro": "Cómo salió la última de cada una. Toca una para ver quién faltó y quién es nuevo.",
-    "rowFollowUp": "{calls, plural, =0 {nadie por llamar} other {# por llamar}}, {fresh, plural, =0 {nadie nuevo} one {# nuevo} other {# nuevos}}",
     "rowNobody": "todavía nadie registrado",
     "first": "la primera",
     "usually": "normalmente {count}",
@@ -83,7 +82,15 @@
     "nightExtraLabel": "Abrir {date}, fecha adicional: {count, plural, one {vino #} other {vinieron #}}",
     "nightsHint": "{count, plural, one {La única hasta ahora. Tócala para abrirla.} other {Las últimas # reuniones. Toca una para abrirla.}}",
     "checkedOutRate": "salida registrada en el {rate} %",
-    "noContact": "{count, plural, one {# estudiante no tiene contacto registrado} other {# estudiantes no tienen contacto registrado}}"
+    "noContact": "{count, plural, one {# estudiante no tiene contacto registrado} other {# estudiantes no tienen contacto registrado}}",
+    "rowCalls": "{count} por llamar:",
+    "rowNobodyToCall": "Nadie por llamar",
+    "rowFresh": "{count, plural, one {# nuevo} other {# nuevos}} ·",
+    "rowMoreNames": " y {count} más",
+    "resting": "Sin reunirse por ahora",
+    "lastMet": "última vez: {date}",
+    "restingEnded": "No se reúne desde el {date}. Quienes venían con regularidad y no se han visto desde entonces están en “No vienen a nada”, en Resumen.",
+    "restingBreak": "No se reúne desde el {date}. La próxima es el {next}, y las llamadas vuelven cuando se reúna de nuevo."
   },
   "MissedLast": {
     "title": "Suelen venir y faltaron la última vez",
@@ -97,7 +104,8 @@
     "lastHere": "Vino por última vez el {date}"
   },
   "FollowUpList": {
-    "export": "Exportar lista"
+    "export": "Exportar lista",
+    "showAll": "Mostrar los {count}"
   },
   "Errors": {
     "boundaryTitle": "Algo salió mal.",
@@ -415,9 +423,18 @@
     "resolve": "Dejar de esperar…",
     "resolveAria": "Ya no se espera — {name}",
     "copyTitle": "{count, plural, one {Seguimiento — # estudiante que no hemos visto:} other {Seguimiento — # estudiantes que no hemos visto:}}",
-    "unseenTitle": "No vienen a nada",
-    "unseenDescription": "Antes venían y últimamente no se les ha visto en ninguna reunión.",
     "seenElsewhere": "Después vino a {gathering}, {date}"
+  },
+  "Unseen": {
+    "title": "No vienen a nada",
+    "description": "Vinieron en los últimos seis meses y últimamente no se les ha visto en ninguna reunión. Los más recientes primero.",
+    "exportScope": "no-vienen",
+    "nobodyRecent": "Nadie ha dejado de venir en los últimos seis meses.",
+    "earlier": "{count, plural, one {# persona vino por última vez hace más de seis meses} other {# personas vinieron por última vez hace más de seis meses}}",
+    "earlierHint": "Para que alguien no aparezca aquí, elige “Quitar de la lista” en su página.",
+    "earlierExportScope": "no-vienen-antes",
+    "earlierSeen": "{date}, {relative}",
+    "showMore": "Mostrar {count} más"
   },
   "Release": {
     "title": "Ya no se espera aquí",

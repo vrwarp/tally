@@ -256,8 +256,8 @@ fallback for the row the release would have created is the row it would have cle
 - A released (moved-on) student with no sighting since surfaces on the unseen list after
   `miaConsecutiveMisses` held instances of some gathering — including a student whose only
   window sighting is a pre-release **one-off** (the retreat case).
-- The unseen row for a released student sorts by the release-anchored count, not lifetime
-  nights.
+- The unseen row for a released student counts from the release, not over lifetime nights,
+  and takes its place in the list by the release date: whoever slipped away last is first.
 - A no-longer-with-us release never surfaces on the unseen list while standing.
 - Attendance at/after `at` makes the release inert with no write; a re-release after a
   return is not born inert.

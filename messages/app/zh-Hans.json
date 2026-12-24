@@ -70,7 +70,6 @@
   "Insights": {
     "back": "‹ 概览",
     "intro": "每场聚会最近一次的情况。点一场，看看谁没来、谁是新来的。",
-    "rowFollowUp": "{calls, plural, =0 {没有人需要联系} other {# 人需要联系}}，{fresh, plural, =0 {没有新人} other {# 位新人}}",
     "rowNobody": "还没有人签到",
     "first": "第一次",
     "usually": "平常 {count} 人",
@@ -83,7 +82,15 @@
     "nightExtraLabel": "打开 {date}（额外日期）：来了 {count} 人",
     "nightsHint": "{count, plural, =1 {目前只有这一次。点一下打开。} other {最近 # 场聚会。点一场打开。}}",
     "checkedOutRate": "{rate}% 有签出记录",
-    "noContact": "{count, plural, other {# 名学生没有联系人资料}}"
+    "noContact": "{count, plural, other {# 名学生没有联系人资料}}",
+    "rowCalls": "{count} 人需要联系：",
+    "rowNobodyToCall": "没有人需要联系",
+    "rowFresh": "{count, plural, other {# 位新人}} ·",
+    "rowMoreNames": " 等，另有 {count} 人",
+    "resting": "目前没有聚会",
+    "lastMet": "最近一次 {date}",
+    "restingEnded": "{date} 之后没有再聚会。以前常来、之后没再见到的人，列在“概览”里的“什么聚会都没来”。",
+    "restingBreak": "{date} 之后没有再聚会。下一次是 {next}，恢复聚会后会重新列出需要联系的人。"
   },
   "MissedLast": {
     "title": "平常会来，上次没来",
@@ -97,7 +104,8 @@
     "lastHere": "上次来是 {date}"
   },
   "FollowUpList": {
-    "export": "导出名单"
+    "export": "导出名单",
+    "showAll": "显示全部 {count} 人"
   },
   "Errors": {
     "boundaryTitle": "出了点问题。",
@@ -415,9 +423,18 @@
     "resolve": "不再算应到…",
     "resolveAria": "不再算应到——{name}",
     "copyTitle": "{count, plural, other {跟进——有 # 名学生我们没有见到：}}",
-    "unseenTitle": "什么聚会都没来",
-    "unseenDescription": "以前会来，最近没有在任何聚会见到。",
     "seenElsewhere": "之后来过 {gathering}，{date}"
+  },
+  "Unseen": {
+    "title": "什么聚会都没来",
+    "description": "最近六个月来过，但近来没有在任何聚会见到。最近的排在前面。",
+    "exportScope": "没来聚会名单",
+    "nobodyRecent": "最近六个月没有人不再来。",
+    "earlier": "{count, plural, other {# 人最近一次来是六个月以前}}",
+    "earlierHint": "要让某人不再出现在这里，请在他们的页面选“从名单移除”。",
+    "earlierExportScope": "更早没来名单",
+    "earlierSeen": "{date}，{relative}",
+    "showMore": "再显示 {count} 人"
   },
   "Release": {
     "title": "这里不再算应到",

@@ -260,7 +260,8 @@ student document to the eight keys a check-in's date patch touches, which is why
 callable that decides every field itself.
 
 **Journey 5 — the follow-up list.** Insights opens on every gathering, one line each: how many came
-last time against how many usually do, how many have stopped coming and how many are new. A line opens
+last time against how many usually do, who has stopped coming and how many are new. On a computer the
+names to call are on the line itself; on a phone it is the count. A line opens
 that gathering's own page, which answers what a leader wants to know a day or two later: how it went,
 who has stopped coming, **which regulars missed the last one**, and who is new. It is split by
 gathering for the same reason prediction is — a student who comes every Sunday and has never been to
@@ -272,6 +273,17 @@ nights, and each opens its own event page. **Export attendance** sits beside the
 to that gathering, because that is where somebody goes looking for the spreadsheet of it. Profiles
 with no contact are a filter on Students, which Insights links to with the count; what a one-off
 event drew is on Events.
+
+Nobody can miss a gathering that is not being held. One that has not met for six weeks (or twice its
+usual gap, if it meets seldom) leaves the lines for a **Not meeting now** row under them, asks for no
+calls, and keeps its page, its bars and its export. Its regulars are asked about only if another
+gathering has met often enough since to have seen them and none has. A summer break is not that: for
+up to sixteen weeks, while a next date is on the calendar, the people who were coming are left alone.
+
+**Not coming to anything** is everybody no gathering has seen lately, newest first. It is a call list,
+so it holds the last six months and shows ten until asked for the rest. A church that brings years of
+records along has met hundreds of people who left; those are one line under the list that opens to
+their names and dates, with an export of their own.
 
 A miss needs somebody to have been expecting them. The roster is every student in the ministry, not a
 promise that each of them attends everything, so "missing" means *was a regular here and stopped*:

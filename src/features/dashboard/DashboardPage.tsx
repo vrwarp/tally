@@ -36,6 +36,7 @@ import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { useNow } from '@/hooks/useNow';
+import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useAdultContact } from '@/hooks/useAdultContact';
 import { useTransitions } from '@/hooks/useTransitions';
 import { GatheringRows, type GatheringRow } from '@/features/dashboard/GatheringRows';
@@ -47,6 +48,7 @@ import { NewVisitorList } from '@/features/dashboard/NewVisitorList';
 import { OneOffOnlyList } from '@/features/dashboard/OneOffInsights';
 import { ReleaseDialog, type ReleaseTarget } from '@/features/dashboard/ReleaseDialog';
 import { TransitionLedger, type LedgerRow } from '@/features/dashboard/TransitionLedger';
+import { UnseenList } from '@/features/dashboard/UnseenList';
 import {
   computeIncompleteProfiles,
   computeMiaByGathering,
@@ -56,7 +58,9 @@ import {
   gatheringsOnCalendar,
   groupByGathering,
   isInertRelease,
+  restingGatherings,
   selectInsightsWindow,
+  splitUnseen,
   usualCount,
 } from '@/features/dashboard/insights';
 import { chainKey } from '@/lib/materialize';
@@ -67,6 +71,7 @@ import { studentFullName, type MiaStudent, type TallyEvent, type Transition, typ
 
 export function DashboardPage() {
   const t = useTranslations();
+  const time = useTimeFormats();
   const {
     students,
     events,
@@ -255,14 +260,35 @@ export function DashboardPage() {
   );
 
   /*
+   * The gatherings that have stopped meeting. Asked of the calendar until every
+   * register is in: half of them make a gathering look older than it is.
+   *
+   * By the day, not the minute, because every list below hangs off the answer.
+   */
+  const dayNumber = Math.floor(now.getTime() / 86_400_000);
+  const today = useMemo(() => new Date(dayNumber * 86_400_000), [dayNumber]);
+  const resting = useMemo(
+    () =>
+      restingGatherings(
+        awaitingHistory || gatherings.length === 0
+          ? workable
+          : gatherings.flatMap((gathering) => gathering.snapshots.map(({ event }) => event)),
+        events,
+        today,
+      ),
+    [awaitingHistory, gatherings, workable, events, today],
+  );
+  const restingHere = activeKey ? (resting.get(activeKey) ?? null) : null;
+
+  /*
    * Computed over the whole window and filtered afterwards, never computed from
    * the filtered history: which gathering a first-timer walked into is a fact
    * about the calendar, and a window narrowed to Sunday would attribute a
    * Friday arrival to Sunday.
    */
   const miaRows = useMemo(
-    () => computeMiaByGathering(students, snapshots, settings, series, transitions),
-    [students, snapshots, settings, series, transitions],
+    () => computeMiaByGathering(students, snapshots, settings, series, transitions, resting),
+    [students, snapshots, settings, series, transitions, resting],
   );
   // Rows for one gathering, or the ones no gathering can claim.
   const mia = useMemo(
@@ -280,7 +306,14 @@ export function DashboardPage() {
    * Under the list of gatherings, and also on the page of a ministry's only
    * one, which is the only page that ministry has.
    */
-  const unseen = useMemo(() => miaRows.filter((row) => row.gatheringKey === null), [miaRows]);
+  const unseen = useMemo(
+    () =>
+      splitUnseen(
+        miaRows.filter((row) => row.gatheringKey === null),
+        today,
+      ),
+    [miaRows, today],
+  );
   const unseenReleases = useMemo(
     () =>
       new Map([...sessionReleases].filter(([, release]) => release.item.gatheringKey === null)),
@@ -490,7 +523,7 @@ export function DashboardPage() {
 
   const rows: GatheringRow[] = useMemo(
     () =>
-      offered.map(({ key, title }) => {
+      offered.filter(({ key }) => !resting.has(key)).map(({ key, title }) => {
         const gathering = gatherings.find((candidate) => candidate.key === key) ?? null;
         // Not from half the registers: with one of a gathering's nights in and
         // seven still being read, that night looks like its first.
@@ -509,12 +542,22 @@ export function DashboardPage() {
           followUp: awaiting
             ? null
             : {
-                calls: miaRows.filter((row) => row.gatheringKey === key).length,
+                calls: miaRows
+                  .filter((row) => row.gatheringKey === key)
+                  .map((row) => studentFullName(row.student)),
                 fresh: visitorRows.filter((row) => row.gatheringKey === key).length,
               },
         };
       }),
-    [offered, gatherings, awaiting, awaitingHistory, miaRows, visitorRows],
+    [offered, resting, gatherings, awaiting, awaitingHistory, miaRows, visitorRows],
+  );
+  const restingRows = useMemo(
+    () =>
+      offered.flatMap(({ key, title }) => {
+        const rest = resting.get(key);
+        return rest ? [{ key, title, lastHeldAt: rest.lastHeldAt }] : [];
+      }),
+    [offered, resting],
   );
 
   const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);
@@ -524,19 +567,16 @@ export function DashboardPage() {
   /** The people no gathering's page can speak for. */
   const unclaimed = awaiting ? null : (
     <>
-      {unseen.length > 0 || unseenReleases.size > 0 ? (
-        <MiaList
-          items={unseen}
-          unseen
-          threshold={settings.miaConsecutiveMisses}
-          onContactAdded={adultContact.refresh}
-          exportContext={exportContext}
-          onResolve={readOnly ? undefined : handleResolve}
-          sessionReleases={unseenReleases}
-          onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
-          undoBusyKey={undoBusyKey}
-        />
-      ) : null}
+      <UnseenList
+        recent={unseen.recent}
+        earlier={unseen.earlier}
+        onContactAdded={adultContact.refresh}
+        exportContext={exportContext}
+        onResolve={readOnly ? undefined : handleResolve}
+        sessionReleases={unseenReleases}
+        onUndoSessionRelease={readOnly ? undefined : handleUndoSessionRelease}
+        undoBusyKey={undoBusyKey}
+      />
       <OneOffOnlyList items={oneOffOnly} exportContext={exportContext} />
     </>
   );
@@ -564,7 +604,15 @@ export function DashboardPage() {
               ? t('Insights.intro')
               : null}
         </p>
-        {active && skipped > 0 ? (
+        {restingHere ? (
+          <p className="mt-1 max-w-prose text-sm text-ink-400">
+            {t(restingHere.nextAt ? 'Insights.restingBreak' : 'Insights.restingEnded', {
+              date: time.weekdayDate(restingHere.lastHeldAt),
+              next: restingHere.nextAt ? time.weekdayDate(restingHere.nextAt) : '',
+            })}
+          </p>
+        ) : null}
+        {active && !restingHere && skipped > 0 ? (
           <p className="mt-1 text-xs text-ink-600">
             {t('Dashboard.skippedGatherings', { count: skipped })}
           </p>
@@ -596,6 +644,23 @@ export function DashboardPage() {
         <Card>
           <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
         </Card>
+      ) : active && restingHere ? (
+        /* What it was, and nothing asked about it: nobody can miss a gathering
+           that is not being held. */
+        <>
+          <LastTimeCard
+            key={active.key}
+            gatheringKey={active.key}
+            gathering={awaitingHistory ? null : activeGathering}
+          />
+          <TransitionLedger
+            rows={ledgerRows}
+            showGathering={false}
+            onUndo={readOnly ? undefined : handleLedgerUndo}
+            undoBusyId={ledgerUndoBusyId}
+          />
+          {offered.length === 1 ? unclaimed : null}
+        </>
       ) : active ? (
         /*
          * One column where there is a thumb, in the order the questions come:
@@ -655,14 +720,16 @@ export function DashboardPage() {
               onContactAdded={adultContact.refresh}
               exportContext={exportContext}
             />
-            {offered.length === 1 ? unclaimed : null}
           </div>
+          {offered.length === 1 && unclaimed ? (
+            <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">{unclaimed}</div>
+          ) : null}
         </div>
       ) : (
         <>
-          <GatheringRows rows={rows} loading={awaitingHistory} />
+          <GatheringRows rows={rows} resting={restingRows} loading={awaitingHistory} />
           {awaiting ? null : (
-            <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <>
               {newVisitors.length > 0 ? (
                 <NewVisitorList
                   items={newVisitors}
@@ -679,7 +746,7 @@ export function DashboardPage() {
                 onUndo={readOnly ? undefined : handleLedgerUndo}
                 undoBusyId={ledgerUndoBusyId}
               />
-            </div>
+            </>
           )}
         </>
       )}

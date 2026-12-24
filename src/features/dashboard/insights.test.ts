@@ -17,14 +17,17 @@ import {
   checkOutRate,
   usualCount,
   computeUnseen,
+  countToCall,
   gatheringsOnCalendar,
   groupByGathering,
   hasNoAdultContact,
   isUnreachable,
   orderSnapshotsNewestFirst,
   recurringSnapshots,
+  restingGatherings,
   seenAt,
   selectInsightsWindow,
+  splitUnseen,
   standingIn,
 } from '@/features/dashboard/insights';
 import { pcoStudentId, studentIdFor } from '@/types';
@@ -2394,5 +2397,170 @@ describe('selectInsightsWindow', () => {
     expect(picked.filter((event) => event.mode === 'recurring').map((event) => event.id)).toEqual([
       past.id,
     ]);
+  });
+});
+
+describe('restingGatherings', () => {
+  const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+  const weekly = (endingDaysAgo: number) =>
+    makeWeeklyEvents({ count: 4, seriesId: SUNDAY, endingBefore: daysAgo(endingDaysAgo) });
+
+  it('leaves alone a gathering that met lately, Christmas and a snow day included', () => {
+    expect(restingGatherings(weekly(0), [], NOW).size).toBe(0);
+    // Last night 7 + 30 days back.
+    expect(restingGatherings(weekly(30), [], NOW).size).toBe(0);
+  });
+
+  it('names one that has not met for six weeks, and when it last did', () => {
+    const nights = weekly(60);
+    const resting = restingGatherings([...fridays(4), ...nights], [], NOW);
+    expect([...resting.keys()]).toEqual([SUNDAY]);
+    expect(resting.get(SUNDAY)).toMatchObject({ lastHeldAt: nights.at(-1)!.startAt, nextAt: null });
+  });
+
+  it('says when it is next, whatever order the calendar is in, and never a cancelled date', () => {
+    const at = (id: string, days: number, overrides: Partial<TallyEvent> = {}) =>
+      makeEvent({ id, seriesId: SUNDAY, startAt: daysAgo(-days), ...overrides });
+    const resting = restingGatherings(
+      weekly(60),
+      [
+        at('later', 21),
+        at('called-off', 7, { status: 'cancelled' }),
+        at('next', 14),
+        at('other', 1, { seriesId: FRIDAY }),
+      ],
+      NOW,
+    );
+    expect(resting.get(SUNDAY)!.nextAt).toEqual(daysAgo(-14));
+  });
+
+  it('does not wait for a repeat nobody ended', () => {
+    const upcoming = [makeEvent({ id: 'phantom', seriesId: SUNDAY, startAt: daysAgo(-2) })];
+    expect(restingGatherings(weekly(60), upcoming, NOW).get(SUNDAY)!.nextAt).not.toBeNull();
+    expect(restingGatherings(weekly(120), upcoming, NOW).get(SUNDAY)!.nextAt).toBeNull();
+  });
+
+  it('gives a gathering that meets seldom twice its own gap', () => {
+    const quarterly = (lastDaysAgo: number) =>
+      [0, 90, 180].map((back) =>
+        makeEvent({ id: `q-${back}`, seriesId: 'breakfast', startAt: daysAgo(lastDaysAgo + back) }),
+      );
+    expect(restingGatherings(quarterly(100), [], NOW).size).toBe(0);
+    expect(restingGatherings(quarterly(181), [], NOW).size).toBe(1);
+  });
+
+  it('never calls a one-off resting', () => {
+    expect(restingGatherings([makeOneOff({ startAt: daysAgo(100) })], [], NOW).size).toBe(0);
+  });
+});
+
+describe('a gathering that has stopped meeting', () => {
+  const settings = makeSettings({
+    miaConsecutiveMisses: 3,
+    predictiveMinAttended: 2,
+    predictiveOfLastN: 3,
+  });
+  const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+  const oldSundays = makeWeeklyEvents({
+    count: 5,
+    seriesId: SUNDAY,
+    title: 'Sunday School',
+    endingBefore: daysAgo(80),
+  });
+  const student = (id: string) => makeStudent({ id, createdAt: LONG_AGO });
+  const people = ['to-the-end', 'stopped-early', 'dropped-in', 'moved-over', 'at-retreat'].map(student);
+  const retreat = makeOneOff({ id: 'retreat', startAt: daysAgo(5) });
+  const snapshots = [
+    ...fridays(4).map((event) => held(event, ['moved-over'])),
+    // Oldest first: two nights of `stopped-early`, then three without.
+    ...oldSundays.map((event, index) =>
+      held(event, [
+        'to-the-end',
+        'moved-over',
+        'at-retreat',
+        ...(index < 2 ? ['stopped-early'] : []),
+        ...(index === 2 ? ['dropped-in'] : []),
+      ]),
+    ),
+    held(retreat, ['at-retreat']),
+  ];
+  const nights = snapshots.map((snapshot) => snapshot.event);
+  const ended = restingGatherings(nights, [], NOW);
+  const onABreak = restingGatherings(
+    nights,
+    [makeEvent({ id: 'back', seriesId: SUNDAY, startAt: daysAgo(-7) })],
+    NOW,
+  );
+  const rows = (resting: ReturnType<typeof restingGatherings>) =>
+    computeMiaByGathering(people, snapshots, settings, [], [], resting);
+
+  it('asks about the regulars it left behind, and only the ones nobody has seen since', () => {
+    expect(rows(ended).every((row) => row.gatheringKey === null)).toBe(true);
+    // Whoever came last is first. A one-time visitor was never expected, one
+    // child comes on Fridays now, and one was on last week's retreat.
+    expect(studentIds(rows(ended))).toEqual(['to-the-end', 'stopped-early']);
+    expect(rows(ended)[0]).toMatchObject({
+      lastAttendedAt: oldSundays[4]!.startAt,
+      lastAttendedEventTitle: 'Sunday School',
+      consecutiveMisses: 4,
+    });
+  });
+
+  it('waits for the people who were coming when it went on a break', () => {
+    expect(studentIds(rows(onABreak))).toEqual(['stopped-early']);
+  });
+
+  it('asks about nobody until another gathering has met often enough to have seen them', () => {
+    const early = snapshots.filter(
+      ({ event }) => event.seriesId !== FRIDAY || event.startAt < daysAgo(20),
+    );
+    expect(
+      studentIds(computeMiaByGathering(people, early, settings, [], [], ended)),
+    ).not.toContain('to-the-end');
+  });
+
+  it('counts the same people for Settings', () => {
+    expect(countToCall(people, snapshots, settings, nights, NOW)).toBe(2);
+    const longGone = makeStudent({
+      id: 'long-gone',
+      createdAt: new Date(2020, 0, 1),
+      lastAttendedAt: daysAgo(400),
+    });
+    expect(countToCall([...people, longGone], snapshots, settings, nights, NOW)).toBe(2);
+  });
+});
+
+describe('splitUnseen', () => {
+  const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
+  const row = (id: string, days: number, releasedDaysAgo?: number) => ({
+    student: makeStudent({ id }),
+    consecutiveMisses: 5,
+    lastAttendedAt: daysAgo(days),
+    lastAttendedEventTitle: null,
+    gatheringKey: null,
+    gatheringTitle: null,
+    alsoMissingCount: 0,
+    ...(releasedDaysAgo === undefined
+      ? {}
+      : { release: { chainKey: FRIDAY, fromTitle: null, at: daysAgo(releasedDaysAgo) } }),
+  });
+
+  it('keeps half a year in front, and somebody moved on since then with it', () => {
+    const { recent, earlier } = splitUnseen(
+      [row('spring', 20), row('edge', 183), row('past-it', 184), row('moved', 400, 30)],
+      NOW,
+    );
+    expect(studentIds(recent)).toEqual(['spring', 'edge', 'moved']);
+    expect(studentIds(earlier)).toEqual(['past-it']);
+  });
+
+  it('is handed the newest first, however many share a count', () => {
+    const students = [300, 20, 90].map((days) =>
+      makeStudent({ id: `d${days}`, createdAt: LONG_AGO, lastAttendedAt: daysAgo(days) }),
+    );
+    const history = fridays(3).map((event) => held(event));
+    expect(
+      studentIds(computeUnseen(students, history, makeSettings({ miaConsecutiveMisses: 3 }))),
+    ).toEqual(['d20', 'd90', 'd300']);
   });
 });
