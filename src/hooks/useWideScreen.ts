@@ -4,9 +4,7 @@ import { useSyncExternalStore } from 'react';
 const WIDE = '(min-width: 64rem)';
 
 function query(): MediaQueryList | null {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(WIDE)
-    : null;
+  return typeof window.matchMedia === 'function' ? window.matchMedia(WIDE) : null;
 }
 
 /** Asked once, for something that happens on a tap rather than on screen. */
@@ -16,8 +14,8 @@ export function isWideScreen(): boolean {
 
 function subscribe(onChange: () => void): () => void {
   const list = query();
-  list?.addEventListener?.('change', onChange);
-  return () => list?.removeEventListener?.('change', onChange);
+  list?.addEventListener('change', onChange);
+  return () => list?.removeEventListener('change', onChange);
 }
 
 /**
@@ -29,5 +27,5 @@ function subscribe(onChange: () => void): () => void {
  * `lg:` variant.
  */
 export function useWideScreen(): boolean {
-  return useSyncExternalStore(subscribe, isWideScreen, () => false);
+  return useSyncExternalStore(subscribe, isWideScreen);
 }
