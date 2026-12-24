@@ -31,7 +31,7 @@ import { useTranslations } from 'use-intl';
 import { WarningBadge } from '@/components/ui';
 import { sameEntry, useRowState } from '@/features/checkin/rowState';
 import type { StudentRowProps } from '@/features/checkin/StudentRow';
-import { TileCard } from '@/features/checkin/TileCard';
+import { StudentCard } from '@/features/checkin/StudentCard';
 import { cn } from '@/lib/cn';
 import { initials } from '@/lib/utils';
 
@@ -183,7 +183,7 @@ export const StudentTile = memo(function StudentTile({
       </div>
 
       {open ? (
-        <TileCard
+        <StudentCard
           anchor={tile}
           entry={entry}
           name={name}

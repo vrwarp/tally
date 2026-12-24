@@ -10,20 +10,20 @@
  * So a checked-in row now splits in two. The check mark on the right is undo,
  * unconditionally and with no dialog, because that is the correction people
  * make most and it must stay a single tap. The rest of the row opens a small
- * strip of the rarer things underneath it: undo again (for a thumb that went
- * to the row rather than the mark), the student's profile, and "Wrong person",
- * which hands the check-in to somebody else without losing the minute it
- * happened.
+ * card of the rarer things beside it (`StudentCard`): undo again (for a thumb
+ * that went to the row rather than the mark), the student's profile, and moving
+ * the check-in to somebody else without losing the minute it happened. The row
+ * itself stays the height it was, so no other name moves.
  *
  * Nothing inside the row competes for the *first* tap: until a student is
  * checked in there is one button and one outcome.
  *
  * This is the phone's shape. A wide screen draws `StudentTile` instead.
  */
-import { memo } from 'react';
-import { ProfileLink } from '@/components/ProfileLink';
+import { memo, useRef } from 'react';
 import type { RestoreState } from '@/lib/profileBack';
 import { WarningBadge } from '@/components/ui';
+import { StudentCard } from '@/features/checkin/StudentCard';
 import { sameEntry, useRowState, type StudentRowMode } from '@/features/checkin/rowState';
 import { initials } from '@/lib/utils';
 import { cn } from '@/lib/cn';
@@ -33,14 +33,16 @@ import { useTranslations } from 'use-intl';
 export interface StudentRowProps {
   entry: RosterEntry;
   /**
-   * The row itself. Checks the student in, opens the action strip, or takes the
+   * The row itself. Checks the student in, opens the card about it, or takes the
    * check-in being moved — whichever the row currently means.
    */
   onPress: (entry: RosterEntry) => void;
-  /** The check mark, and the `Undo` action under it. */
+  /** The check mark, and `Undo` on the card. */
   onUndo?: (entry: RosterEntry) => void;
-  /** `Wrong person` — starts the swap. */
+  /** `Move check-in` — starts the swap. */
   onSwap?: (entry: RosterEntry) => void;
+  /** Puts the card away. */
+  onClose?: () => void;
   /**
    * Records a pickup, and puts one back. Only passed on a gathering that tracks
    * check-out, which is what turns the trailing button from undo into `Out`.
@@ -52,7 +54,7 @@ export interface StudentRowProps {
   mode?: StudentRowMode;
   /** In `swap` mode: this row is the check-in being moved. */
   isSwapSource?: boolean;
-  /** Whether the action strip is open. Only one row's is, screen-wide. */
+  /** Whether the card is open. Only one row's is, screen-wide. */
   expanded?: boolean;
   /** Drives the optimistic green flash; set the instant the row is tapped. */
   flashing?: boolean;
@@ -72,7 +74,7 @@ export interface StudentRowProps {
    * The row still says who is here and when, in the same place and the same
    * colour, so a viewer reads the screen a counselor reads. What goes is every
    * verb: the row body checks nobody in, the trailing slot is a clock rather
-   * than an undo, and the strip under a checked-in row carries `Profile` alone.
+   * than an undo, and the card about a checked-in row carries `Profile` alone.
    * Handlers are not enough to say this — the row draws its buttons whether or
    * not one was passed.
    */
@@ -90,22 +92,14 @@ export interface StudentRowProps {
   allergyNote?: string;
 }
 
-/**
- * Shared by the buttons in the action strip.
- *
- * `basis-0` with `flex-1` so two of them and three of them both fill the row —
- * a counselor without the student pages does not get "Profile" at all, and the
- * strip must not leave a hole where it would have been.
- */
-const ACTION =
-  'flex min-h-11 flex-1 basis-0 items-center justify-center rounded-lg px-2 text-[13px] ' +
-  'font-semibold whitespace-nowrap ring-1 transition-colors disabled:opacity-60';
+const noop = () => undefined;
 
 export const StudentRow = memo(function StudentRow({
   entry,
   onPress,
   onUndo,
   onSwap,
+  onClose = noop,
   mode = 'checkin',
   isSwapSource = false,
   expanded = false,
@@ -120,22 +114,16 @@ export const StudentRow = memo(function StudentRow({
   tracksCheckOut = false,
 }: StudentRowProps) {
   const t = useTranslations('StudentRow');
-  const tCommon = useTranslations('Common');
+  const row = useRef<HTMLDivElement>(null);
   const { student, former, warnings } = entry;
   const { grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
     useRowState(entry, { mode, isSwapSource, tracksCheckOut, readOnly, allergyNote });
-  /*
-   * Whether the strip would hold anything. A read-only strip is `Profile` or
-   * nothing, and a strip of nothing is a row that opens onto a blank line.
-   */
-  const hasActions = !readOnly || (canOpenProfile && !former);
-  // The action strip belongs to a check-in. While the screen is picking a
-  // person it would be a second, contradictory meaning for the same row.
-  const open = expanded && here && !swapping && hasActions;
-  /** A read-only row with nothing to open is a line of text wearing a button's shape. */
-  const inert = readOnly && !(here && hasActions);
-
-  const actionsId = `row-actions-${student.id}`;
+  // The card belongs to a check-in. While the screen is picking a person it
+  // would be a second, contradictory meaning for the same row.
+  const open = expanded && here && !swapping;
+  // A viewer's card has no verbs on it and is still the only place that spells
+  // out a long allergy note.
+  const inert = readOnly && !here;
 
   return (
     <li>
@@ -154,6 +142,7 @@ export const StudentRow = memo(function StudentRow({
         line on it. A pointer needs less.
       */}
       <div
+        ref={row}
         className={cn(
           'relative transition-colors after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-ink-800',
           here && !gone && 'bg-present-500/10',
@@ -178,8 +167,8 @@ export const StudentRow = memo(function StudentRow({
             disabled={busy || unavailable || inert}
             aria-busy={busy || undefined}
             aria-label={label}
-            aria-expanded={here && !swapping && hasActions ? open : undefined}
-            aria-controls={open ? actionsId : undefined}
+            aria-haspopup={here && !swapping ? 'dialog' : undefined}
+            aria-expanded={here && !swapping ? open : undefined}
             className={cn(
               'flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-4 py-3 pl-4 text-left',
               // Puts the ring on the same centre as the check mark it becomes.
@@ -241,10 +230,15 @@ export const StudentRow = memo(function StudentRow({
               </span>
 
               {warnings.length > 0 || unavailable || gone ? (
-                // `items-start`, because an expanded row lets the allergy badge
-                // be several lines tall: everything beside it should sit at its
-                // first line rather than halfway down it.
-                <span className="mt-0.5 flex flex-wrap items-start gap-x-2.5 gap-y-0.5">
+                // While a check-in is being moved the row has one more thing to
+                // say, and one line to say it on: what does not fit drops out of
+                // sight rather than making the row taller than it was.
+                <span
+                  className={cn(
+                    'mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5',
+                    unavailable && 'h-4 overflow-hidden',
+                  )}
+                >
                   {unavailable ? (
                     <span className="text-xs leading-4 text-ink-400">
                       {isSwapSource ? t('chipSwapSource') : t('chipAlreadyCheckedIn')}
@@ -263,7 +257,7 @@ export const StudentRow = memo(function StudentRow({
                   {warnings.map((warning) =>
                     warning === 'allergy' ? (
                       /*
-                        The allergy's lane, and the three things it is allowed to say.
+                        The allergy's lane, and the two things it is allowed to say.
 
                         The note behind the badge is the only thing on this row
                         sized by an answer from Planning Center rather than by the
@@ -286,8 +280,8 @@ export const StudentRow = memo(function StudentRow({
                         - **Checked in — the note, to one line.** Now it is on the
                           row that just turned green, where somebody standing at
                           the door reads it without leaving the queue.
-                        - **Open — the whole note, wrapped.** A row already giving
-                          up its height for Undo and Profile can afford the rest.
+
+                        The whole note, wrapped, is on the card the row opens.
 
                         The lane is what keeps each of those from moving the row:
                         `basis-0` means it never decides where the badge line
@@ -302,11 +296,11 @@ export const StudentRow = memo(function StudentRow({
                         full at every step — before the check-in included — and a
                         pointer gets it from the badge's title.
                       */
-                      <span key={warning} className={cn('flex min-w-0', !open && 'flex-1 basis-0')}>
+                      <span key={warning} className="flex min-w-0 flex-1 basis-0">
                         <WarningBadge
                           warning={warning}
                           detail={here ? allergyNote : undefined}
-                          oneLine={!open}
+                          oneLine
                           plain
                         />
                       </span>
@@ -349,17 +343,17 @@ export const StudentRow = memo(function StudentRow({
             a menu about undoing.
 
             On a gathering that tracks check-out the slot goes to `Out`
-            instead, and undo moves into the action strip one tap deeper. That
+            instead, and undo moves onto the card, one tap deeper. That
             is the right way round for a nursery: checking children out is the
             gesture repeated forty times a morning while undo stays the rare
-            correction. Nothing is lost — the strip carries it for both states.
+            correction. Nothing is lost — the card carries it for both states.
           */}
           {here && !swapping ? (
             /*
               The slot, and the strip of nothing at the front of it.
 
               The two targets on a checked-in row do opposite things: the row
-              body opens the corrections strip, which is recoverable, and this
+              body opens the corrections card, which is recoverable, and this
               one deletes the check-in, which is not. They used to share an
               edge, with the destructive one owning the trailing side of the
               row, where a right thumb lands most easily. An 8px overshoot from
@@ -433,65 +427,31 @@ export const StudentRow = memo(function StudentRow({
             </div>
           ) : null}
         </div>
-
-        {open ? (
-          <div
-            id={actionsId}
-            className="flex gap-2 px-4 pb-4"
-          >
-            {/*
-              Undo the *check-in*, in both states. On a checked-out row that
-              deletes the record and takes the pickup with it, which is right:
-              a pickup recorded against somebody who was never here is not
-              worth keeping either.
-            */}
-            {readOnly ? null : (
-              <button
-                type="button"
-                onClick={() => onUndo?.(entry)}
-                disabled={busy}
-                aria-label={t('ariaUndoShort', { name })}
-                className={cn(ACTION, 'bg-ink-900 text-ink-100 ring-ink-700 hover:bg-ink-800')}
-              >
-                {tCommon('undo')}
-              </button>
-            )}
-
-            {/* Nothing to open for a former student: the id names a record,
-                not a profile. */}
-            {canOpenProfile && !former ? (
-              <ProfileLink
-                to={`/students/${student.id}`}
-                restore={profileRestore}
-                aria-label={t('ariaOpenProfile', { name })}
-                className={cn(ACTION, 'bg-ink-900 text-ink-100 ring-ink-700 hover:bg-ink-800')}
-              >
-                {tCommon('profile')}
-              </ProfileLink>
-            ) : null}
-
-            {readOnly ? null : (
-              <button
-                type="button"
-                onClick={() => onSwap?.(entry)}
-                disabled={busy}
-                aria-label={t('ariaWrongPerson', { name })}
-                className={cn(
-                  ACTION,
-                  'bg-brand-500/10 text-brand-300 ring-brand-500/30 hover:bg-brand-500/20',
-                )}
-              >
-                {t('wrongPerson')}
-              </button>
-            )}
-          </div>
-        ) : null}
       </div>
+
+      {open ? (
+        <StudentCard
+          anchor={row}
+          phone
+          entry={entry}
+          name={name}
+          inClock={inClock}
+          outClock={gone ? outClock : null}
+          allergyNote={allergyNote}
+          busy={busy}
+          onClose={onClose}
+          onUndo={readOnly ? undefined : onUndo}
+          onSwap={readOnly ? undefined : onSwap}
+          canOpenProfile={canOpenProfile && !former}
+          profileRestore={profileRestore}
+        />
+      ) : null}
     </li>
   );
 },
 (prev, next) =>
   prev.onPress === next.onPress &&
+  prev.onClose === next.onClose &&
   prev.onUndo === next.onUndo &&
   prev.onSwap === next.onSwap &&
   prev.mode === next.mode &&
@@ -500,6 +460,7 @@ export const StudentRow = memo(function StudentRow({
   prev.flashing === next.flashing &&
   prev.busy === next.busy &&
   prev.canOpenProfile === next.canOpenProfile &&
+  prev.profileRestore === next.profileRestore &&
   prev.readOnly === next.readOnly &&
   prev.allergyNote === next.allergyNote &&
   prev.onCheckOut === next.onCheckOut &&

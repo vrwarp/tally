@@ -22,9 +22,11 @@
  * record landing from the other counselor's phone, and the page being pointed
  * at a different night while the old night's records are still in hand.
  */
-import { act, render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor, within } from '@/test/rtl';
+import { AppBarContext } from '@/components/appBar';
 import { CheckInPage } from '@/features/checkin/CheckInPage';
 import userEvent from '@testing-library/user-event';
+import { useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as PredictiveRoster from '@/features/roster/predictiveRoster';
@@ -85,6 +87,7 @@ const live = vi.hoisted(() => {
     noNotes: new Map<string, string>(),
     /** The page's clock. Moved forward to make a gathering past. */
     now: null as Date | null,
+    attendanceError: null as string | null,
     /** Past instances and their registers, for the tests that need a prediction. */
     history: { events: [] as TallyEvent[], snapshots: [] as EventAttendanceSnapshot[] },
   };
@@ -105,7 +108,7 @@ vi.mock('@/hooks/useAttendance', async () => {
     useAttendance: () => ({
       attendance: useSyncExternalStore(live.attendance.subscribe, live.attendance.read),
       loading: false,
-      error: null,
+      error: live.attendanceError,
     }),
     useRsvps: () => ({ rsvps: live.nothing, loading: false, error: null }),
   };
@@ -180,8 +183,10 @@ vi.mock('@/services/attendance', () => ({
 }));
 vi.mock('@/services/events', () => ({ ensureMaterialized: services.ensureMaterialized }));
 vi.mock('@/services/skippedNights', () => ({ clearSkippedNight: services.clearSkippedNight }));
-// The kiosk line has its own tests (QuietKiosks.test.tsx); here, no kiosk is quiet.
-vi.mock('@/services/kioskPresence', () => ({ subscribeKioskPresence: () => () => {} }));
+// The kiosk line has its own tests (useQuietKiosks.test.tsx); here, no kiosk is quiet.
+vi.mock('@/services/kioskPresence', () => ({
+  subscribeKioskPresence: () => () => {},
+}));
 vi.mock('@/services/functions', () => ({ recordVisitorParent: vi.fn(async () => ({ data: null })) }));
 
 /*
@@ -256,10 +261,28 @@ function open(event: TallyEvent = FRIDAY, attendance: AttendanceRecord[] = [], s
   live.builds.length = 0;
   render(
     <MemoryRouter initialEntries={[{ pathname: '/', state }]}>
-      <CheckInPage />
+      <Shell />
     </MemoryRouter>,
   );
 }
+
+/** The phone's top bar, and the page under it. */
+function Shell() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const bar = useMemo(() => ({ slot, holdError: holdsError }), [slot]);
+  return (
+    <>
+      <div data-testid="bar" ref={setSlot} />
+      <main>
+        <AppBarContext value={bar}>
+          <CheckInPage />
+        </AppBarContext>
+      </main>
+    </>
+  );
+}
+const holdsError = vi.fn();
+const bar = () => within(screen.getByTestId('bar'));
 
 /** The search field, which is the whole of the keystroke path on this page. */
 const searchBox = () => screen.getByLabelText('Search students by name');
@@ -270,6 +293,7 @@ beforeEach(() => {
   live.handed.length = 0;
   live.builds.length = 0;
   live.now = null;
+  live.attendanceError = null;
   live.history = { events: live.nothing, snapshots: live.nothing };
   services.checkIn.mockClear();
   services.swapCheckIn.mockClear();
@@ -857,6 +881,82 @@ describe('a past gathering', () => {
     expect(await screen.findByText('Could not check in Ada Byron. Try again.')).toBeInTheDocument();
     expect(services.checkIn).not.toHaveBeenCalled();
     expect(services.clearSkippedNight).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * A line that appears above the list moves every name on it. What the page has
+ * to say unasked goes in the bar, which is as tall with it as without.
+ */
+describe('what the page says without being asked', () => {
+  const here = () => makeAttendance({ studentId: 'ada', eventId: FRIDAY.id });
+  /** The page round the list, but for the search box's words and the button beside it. */
+  const page = () =>
+    screen
+      .getByRole('main')
+      .innerHTML.replace(/placeholder="[^"]*"/g, '')
+      .replace(/<button type="button" aria-label="Quick add.*?<\/button>/, '');
+
+  it('puts moving a check-in in the bar, and nothing on the page', async () => {
+    open(FRIDAY, [here()]);
+    const before = page();
+    const row = handed().entries.find((entry) => entry.student.id === 'ada')!;
+
+    act(() => handed().onSwap!(row));
+    expect(bar().getByText('Who should this be?')).toBeVisible();
+    expect(handed().mode).toBe('swap');
+    expect(page()).toBe(before);
+    // Typing the right name is what comes next.
+    expect(searchBox()).toHaveFocus();
+
+    await userEvent.click(bar().getByRole('button', { name: 'Cancel' }));
+    expect(bar().queryByRole('status')).toBeNull();
+    expect(handed().mode).toBe('checkin');
+    expect(page()).toBe(before);
+  });
+
+  it('changes the hint over the list while a check-in is moved, and adds none', () => {
+    open(FRIDAY, [here()], { focus: 'checkedIn' });
+    expect(handed().description).toBe('tap the check mark to undo');
+    act(() => handed().onSwap!(handed().entries[0]!));
+    expect(handed().description).toBe('tap the right student');
+  });
+
+  it('says in the bar that check-ins keep being refused, on the third', async () => {
+    const said = vi.spyOn(toast, 'show');
+    services.checkIn.mockImplementation(async () => {
+      throw Object.assign(new Error('no'), { code: 'permission-denied' });
+    });
+    open();
+    const before = page();
+    const row = () => handed().entries.find((entry) => entry.student.id === 'ada')!;
+    for (let tap = 1; tap <= 3; tap += 1) {
+      expect(bar().queryByRole('status')).toBeNull();
+      await act(async () => handed().onPress(row()));
+    }
+
+    expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+    // Each of them as it happened as well, for somebody not looking at the bar.
+    expect(said).toHaveBeenCalledTimes(3);
+    expect(page().replace('Could not check in Ada Byron. Try again.', '')).toBe(before);
+    said.mockRestore();
+  });
+
+  it('puts a dead attendance read in the bar while there are names to keep still', () => {
+    live.attendanceError = 'Could not load check-ins.';
+    open();
+    expect(bar().getByRole('status')).toHaveTextContent('Could not load check-ins.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(holdsError).toHaveBeenLastCalledWith(true);
+  });
+
+  it('explains an empty screen on the screen', () => {
+    data.students = [];
+    live.attendanceError = 'Could not load check-ins.';
+    open();
+    expect(bar().queryByRole('status')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load check-ins.');
+    data.students = STUDENTS;
   });
 });
 

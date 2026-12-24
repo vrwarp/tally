@@ -25,9 +25,10 @@ always the other two added up; it used to be the prediction's own count, and one
 a tab to say 26 over a list of 27. Tapping a row flashes green and buzzes before the write reaches
 the server, and the row stays exactly where it was: with two counselors working one queue, a list
 that re-sorted on every check-in slid the next name out from under a thumb already moving toward it.
-On a phone undo is the check mark, one tap and no dialog. A second tap on the row itself opens the corrections
-that are rarer than a mis-tap but have nowhere else to live: the student's profile, and "Wrong
-person", which hands the check-in to somebody else through the search box that is already there —
+On a phone undo is the check mark, one tap and no dialog. A second tap on the row itself opens a small
+card under it, or over it near the bottom of the screen, with the time, the whole allergy note, and the
+corrections that are rarer than a mis-tap but have nowhere else to live: the student's profile, and
+**Move check-in**, which hands the check-in to somebody else through the search box that is already there —
 the two names that get confused are the ones that look alike — and carries the original minute
 across, because only *who* was wrong. The row holds its place on Recent for the rest of the
 visit even when nothing predicted the student: an undo is usually a mis-tap, and the row wanted next
@@ -53,6 +54,14 @@ open counts), searching or picking a grade. So a child checked in from To come t
 stand, one undone on Here goes gray there, and one collected from the nursery stays in their place
 with the way back beside them. Somebody new, a visitor or a check-in from the other counselor's phone
 or the lobby, goes under everything as **Just added** rather than between two names.
+
+Nothing else moves one either. Opening a name opens a card over the list, and the row stays the height
+it was. While a check-in is being moved, whose it is and the way out are in the app's top bar on a
+phone, in sight however far the list is scrolled, and where the tabs stand on a wide screen. Warnings
+that arrive in the middle of a night (check-ins being refused, a lobby kiosk gone quiet, Planning
+Center or the live reads failing) go in the same bar, or beside the gathering's name on a wide screen:
+two lines, with the whole of it and what to do about it one tap behind. Each takes room that was already
+there. With no names on the screen there is nothing to move, and the explanation is the screen.
 
 **On a computer or a tablet held sideways** the names are tiles, three or four across, A to Z down the
 columns and all one size whatever is on them. A gray tile checks in. A green one opens a small card
@@ -120,7 +129,7 @@ someone's clipboard and someone's cash box, and a half-kept copy in an app is wo
 which makes the roster ternary: absent, in the room, checked out. The header leads with the live room
 count rather than the head count (`12 in room · 18 checked in`), the tabs beside Regulars become "In
 room" and "Checked out", and the one-tap button at the end of a present row changes verb from undo
-to **Out** — undo moves one tap deeper into the action strip, which is the right way round when
+to **Out** — undo moves one tap deeper onto the card, which is the right way round when
 checking children out is the gesture repeated forty times a morning. Both numbers are read off the
 register itself, so a record whose student has since left the roster still counts, and shows as a
 "Former student" row that can be undone, checked out or handed to the right child — exactly as the

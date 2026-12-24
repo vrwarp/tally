@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import { LanguageChoice } from '@/components/LanguageChoice';
@@ -8,6 +8,7 @@ import { useHeightVar } from '@/hooks/useHeightVar';
 import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
 import { cn } from '@/lib/cn';
 import { pageFrameWidth } from '@/components/pageFrameWidth';
+import { AppBarContext } from '@/components/appBar';
 import { Button, ErrorBanner } from '@/components/ui';
 
 /**
@@ -137,6 +138,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const tCommon = useTranslations('Common');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [errorHeld, setErrorHeld] = useState(false);
+  const appBar = useMemo(() => ({ slot: barSlot, holdError: setErrorHeld }), [barSlot]);
 
   /*
    * Every screen scrolls the document, so every screen shares one scroller —
@@ -172,6 +176,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // phone and vanishes at `lg`. Check-in's search box sticks below whatever
   // this comes out to.
   const header = useHeightVar<HTMLElement>('--app-header-h');
+  const tabBar = useHeightVar<HTMLElement>('--app-nav-h');
 
   const items = NAV.filter(
     (item) => !item.core || (item.viewers ? canSee('core') : can('core')),
@@ -298,7 +303,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         // the kiosk screen, and it is in the corner a thumb reaches worst.
         className="flex min-h-11 items-center gap-2 rounded-full bg-ink-900 py-1 pl-3 pr-1 text-xs text-ink-300 ring-1 ring-ink-800 pointer-fine:min-h-8 lg:min-h-12 lg:w-full lg:justify-center lg:rounded-xl lg:p-2 xl:justify-start xl:pr-1 xl:pl-3"
       >
-        <span className="max-w-32 truncate lg:max-xl:sr-only xl:order-2 xl:max-w-none xl:flex-1 xl:text-left">
+        <span className="max-w-32 truncate group-has-data-notice/bar:hidden lg:max-xl:sr-only xl:order-2 xl:max-w-none xl:flex-1 xl:text-left">
           {displayName}
         </span>
         {readOnly ? (
@@ -346,6 +351,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
     </div>
+  );
+
+  /*
+   * The bar's own height is the account button's, whatever is in the slot: what
+   * goes in there is laid over it and not in it. See `appBar`.
+   */
+  const barContents = (
+    <>
+      <Wordmark />
+      <div ref={setBarSlot} className="relative min-w-0 flex-1 self-stretch empty:hidden" />
+      {accountButton(false)}
+    </>
   );
 
   /*
@@ -431,19 +448,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           ref={header}
           className={cn(
-            'sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
+            'group/bar sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
             showNav ? 'flex items-center justify-between gap-3 lg:hidden' : 'px-0',
           )}
         >
           {showNav ? (
-            <>
-              <Wordmark />
-              {accountButton(false)}
-            </>
+            barContents
           ) : (
             <div className={cn(BAR, 'flex items-center justify-between gap-3')}>
-              <Wordmark />
-              {accountButton(false)}
+              {barContents}
             </div>
           )}
         </header>
@@ -461,7 +474,7 @@ export function AppShell({ children }: { children: ReactNode }) {
          * The banner takes itself down when the offending stream delivers again
          * — see `DataProvider` — so this is a permanent fault or nothing.
          */}
-        {error ? (
+        {error && !errorHeld ? (
           <div className="px-4 pt-3">
             <ErrorBanner
               message={error}
@@ -477,11 +490,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* The 96px is the tab bar's, and only the tab bar's. A role with one
             destination gets no bar and was still paying for it — a fifth of a
             phone screen of nothing, on the shortest screens in the app. */}
-        <main className={cn('flex-1', showNav ? 'pb-24 lg:pb-8' : 'pb-8')}>{children}</main>
+        <main className={cn('flex-1', showNav ? 'pb-24 lg:pb-8' : 'pb-8')}>
+          <AppBarContext value={appBar}>{children}</AppBarContext>
+        </main>
 
         {/* Phone: bottom tabs, within thumb reach. */}
         {showNav ? (
-          <nav className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden">
+          <nav
+            ref={tabBar}
+            className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden"
+          >
             <ul className="mx-auto flex max-w-lg">
               {items.map((item) => (
                 <li key={item.to} className="flex-1">
@@ -542,7 +560,10 @@ export function AppShell({ children }: { children: ReactNode }) {
  *  account chip — the way back to check-in when the shell draws no navigation. */
 function Wordmark() {
   return (
-    <NavLink to="/" className="text-sm font-bold uppercase tracking-widest text-brand-400">
+    <NavLink
+      to="/"
+      className="text-sm font-bold uppercase tracking-widest text-brand-400 group-has-data-notice/bar:hidden"
+    >
       Tally
     </NavLink>
   );

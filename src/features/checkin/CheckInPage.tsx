@@ -15,8 +15,8 @@
  * The corrections live here too, because they are what the tap budget is really
  * protecting: a mis-tap that costs a trip to another screen is a mis-tap nobody
  * fixes. On a phone undo is the check mark, one tap, no dialog, and the rest of
- * the row opens a strip holding the rarer ones; on a wide screen a green tile
- * opens a card with all of them. One of them, "Move check-in", turns this whole
+ * the row opens a card holding the rarer ones; on a wide screen a green tile
+ * opens one with all of them. One of them, "Move check-in", turns this whole
  * screen into the person picker rather than inventing a second search box on
  * top of it. See `swapForId`.
  *
@@ -38,13 +38,17 @@ import {
   // same name, and the two are not interchangeable.
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useParams } from 'react-router-dom';
+import { useAppBar, useHoldsAppError } from '@/components/appBar';
 import { pageFrameWidth } from '@/components/pageFrameWidth';
+import { PlanningCenterErrorDetails } from '@/components/PlanningCenterErrorDetails';
 import { RosterErrorBanner } from '@/components/RosterErrorBanner';
-import { EmptyState, ErrorBanner, SkeletonRows } from '@/components/ui';
+import { Button, EmptyState, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
+import { DoorNotices, MovingNotice, type DoorNotice } from '@/features/checkin/BarNotice';
 import { BreakdownBand, BreakdownSheet } from '@/features/checkin/Breakdown';
 import {
   readBandOpen,
@@ -65,6 +69,7 @@ import { RosterList } from '@/features/checkin/RosterList';
 import { SearchBar } from '@/features/checkin/SearchBar';
 import { useGradeSummary } from '@/features/checkin/useGradeSummary';
 import { DOUBLE_TAP_MS } from '@/features/checkin/placeCard';
+import { useQuietKiosks } from '@/features/checkin/useQuietKiosks';
 import { useSteadyList } from '@/features/checkin/useSteadyList';
 import {
   buildRoster,
@@ -79,6 +84,7 @@ import { useAttendance, useRsvps } from '@/hooks/useAttendance';
 import { useBackClearsSearch } from '@/hooks/useBackClearsSearch';
 import { useGradeSpan } from '@/hooks/useGradeSpan';
 import { useHeightVar } from '@/hooks/useHeightVar';
+import { useRosterProblem } from '@/hooks/useRosterProblem';
 import { isWideScreen, useWideScreen } from '@/hooks/useWideScreen';
 import { invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { chainKey } from '@/lib/materialize';
@@ -98,7 +104,6 @@ import { ensureMaterialized } from '@/services/events';
 import { studentFullName, type Grade, type RosterEntry, type TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-import { QuietKiosks } from '@/features/checkin/QuietKiosks';
 
 /**
  * The one left edge this screen has.
@@ -126,9 +131,9 @@ const BAND = pageFrameWidth({ width: '3xl' });
  * How many refused check-ins on one gathering before the page says so.
  *
  * Three, because three refusals cannot be three frozen students. One is a
- * toast, as it always was; the third replaces its toast with a line above the
- * roster that says what the page has seen and nothing more — no reason is
- * inferred from a refusal code, and no callable is asked. The live access
+ * toast, as it always was; the third adds a notice that stays (see `BarNotice`),
+ * and says what the page has seen and nothing more — no reason is inferred from
+ * a refusal code, and no callable is asked. The live access
  * stream flips the page for the ordinary case; this is the cheap, honest
  * remainder for the one it has not caught up with.
  */
@@ -222,6 +227,9 @@ const FOCUS_EMPTY = {
 } as const satisfies Record<RosterFocus, string>;
 
 
+/** The lists whose hint says what a tap does. */
+const TAP_HINTS: ReadonlySet<RosterFocus> = new Set(['checkedIn', 'inRoom', 'checkedOut']);
+
 const ROSTER_FOCUSES: readonly RosterFocus[] = [
   "all",
   "everyone",
@@ -243,13 +251,25 @@ export function CheckInPage() {
   const time = useTimeFormats();
   const t = useTranslations('CheckIn');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
+  const tRoster = useTranslations('Roster');
   const gradeSpan = useGradeSpan();
   const { eventId } = useParams();
   const { event, eventLoading, fromArchive, now, selectableEvents } = useActiveEvent(
     eventId ?? null,
   );
 
-  const { students, settings, loading: dataLoading, rosterError, canWork } = useData();
+  const {
+    students,
+    settings,
+    loading: dataLoading,
+    error: dataError,
+    rosterError,
+    rosterLoading,
+    refreshRoster,
+    canWork,
+  } = useData();
+  const rosterProblem = useRosterProblem();
   const { user } = useAuth();
   const canSee = useCanSee();
   /*
@@ -336,11 +356,7 @@ export function CheckInPage() {
   const [announcement, setAnnouncement] = useState("");
 
   /**
-   * The one row with its action strip open, if any.
-   *
-   * One at a time, screen-wide: a column of open strips would push the queue
-   * off the bottom of a phone, and the strip is a detour from the queue rather
-   * than part of working it.
+   * The one name with its card open, if any.
    */
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -402,7 +418,7 @@ export function CheckInPage() {
    * The "Who's on" sheet, and which gathering it is open for.
    *
    * Lifted out of `EventHeader` because the page opens the same sheet from two
-   * places — the menu behind the gathering's name, and the refusal line below — and a
+   * places — the menu behind the gathering's name, and the notice about refused check-ins — and a
    * gathering chosen from the select's "Not yours" group is not this one.
    */
   const [accessSheet, setAccessSheet] = useState<TallyEvent | null>(null);
@@ -572,8 +588,8 @@ export function CheckInPage() {
     show(t("swapGone"), { tone: "info" });
   }, [swapForId, swapSource, show, t]);
 
-  // The action strip is a check-in's own, so an undo — this counselor's or the
-  // other phone's — takes it away with the check mark it was hanging off.
+  // The card is a check-in's own, so an undo — this counselor's or the
+  // other phone's — takes it away with the check mark.
   useEffect(() => {
     if (!expandedId) return;
     if (!attendance.some((record) => record.studentId === expandedId)) setExpandedId(null);
@@ -828,13 +844,8 @@ export function CheckInPage() {
   const write = useCallback(
     async (
       ids: readonly string[],
-      /*
-       * What to say when it fails: a sentence, or a function of the cause that
-       * may answer `null` — "already said, by something other than a toast" —
-       * which is how the third refused check-in becomes a line rather than a
-       * third toast.
-       */
-      failure: string | ((cause: unknown) => string | null),
+      /** What to say when it fails: a sentence, or a function of the cause. */
+      failure: string | ((cause: unknown) => string),
       work: () => Promise<void>,
     ) => {
       /*
@@ -864,10 +875,8 @@ export function CheckInPage() {
         forgetCachedHistory(attendanceCount);
       } catch (cause) {
         const sentence = typeof failure === 'function' ? failure(cause) : failure;
-        if (sentence !== null) {
-          setAnnouncement(sentence);
-          show(sentence, { tone: "error" });
-        }
+        setAnnouncement(sentence);
+        show(sentence, { tone: "error" });
       } finally {
         for (const id of ids) {
           inFlight.current.delete(id);
@@ -879,24 +888,22 @@ export function CheckInPage() {
   );
 
   /**
-   * A check-in the rules refused. True on the third for this gathering, at
-   * which point the line above the roster says so and the toast is skipped.
+   * A check-in the rules refused. On the third for this gathering a notice says
+   * so and stays. The toast still comes as well: it is what somebody halfway
+   * down the list sees, with the notice at the edge of the screen.
    *
    * It infers nothing from the code beyond "refused": not why, not whether the
    * reader was removed or the gathering narrowed. It says what it saw.
    */
   const noteRefusal = useCallback(
-    (cause: unknown): boolean => {
-      if (!event || !isPermissionDenied(cause)) return false;
+    (cause: unknown): void => {
+      if (!event || !isPermissionDenied(cause)) return;
       const chain = chainKey(event);
       if (refusals.current.chain !== chain) refusals.current = { chain, count: 0 };
       refusals.current.count += 1;
-      if (refusals.current.count !== REFUSALS_BEFORE_BANNER) return false;
-      setRefusedOn(chain);
-      setAnnouncement(t("refusedBanner"));
-      return true;
+      if (refusals.current.count === REFUSALS_BEFORE_BANNER) setRefusedOn(chain);
     },
-    [event, t],
+    [event],
   );
 
   const handleCheckIn = useCallback(
@@ -912,7 +919,10 @@ export function CheckInPage() {
 
         return write(
           [entry.student.id],
-          (cause) => (noteRefusal(cause) ? null : t("errorCheckIn", { name })),
+          (cause) => {
+            noteRefusal(cause);
+            return t("errorCheckIn", { name });
+          },
           async () => {
             // Paint and buzz first — the confirmation must land on the tap, not on
             // the round trip.
@@ -1093,12 +1103,10 @@ export function CheckInPage() {
         return;
       }
       if (entry.attendance) {
-        // The second half of a double tap on a tile that has just gone green.
+        // The second half of a double tap on a name that has just gone green.
         // It was a check-in, not a request to see the card about it.
         const last = lastCheckIn.current;
-        if (last.id === entry.student.id && Date.now() - last.at < DOUBLE_TAP_MS && isWideScreen()) {
-          return;
-        }
+        if (last.id === entry.student.id && Date.now() - last.at < DOUBLE_TAP_MS) return;
         setExpandedId((current) => (current === entry.student.id ? null : entry.student.id));
         return;
       }
@@ -1128,17 +1136,16 @@ export function CheckInPage() {
     setSwapForId(entry.student.id);
     setExpandedId(null);
     setQuery("");
-    searchInput.current?.focus();
   }, []);
 
   /*
-   * Said again on a wide screen, once the card the button was on has gone. While
-   * it is open nothing behind it can take the caret, so the line above asked too
-   * early.
+   * After the render rather than in the handler: the button is on a card, and
+   * while that is open nothing behind it can take the caret. Without scrolling,
+   * because the box is always in sight and the list is not to move.
    */
   useEffect(() => {
-    if (swapForId && wide) searchInput.current?.focus();
-  }, [swapForId, wide]);
+    if (swapForId) searchInput.current?.focus({ preventScroll: true });
+  }, [swapForId]);
 
   const cancelSwap = useCallback(() => {
     setSwapForId(null);
@@ -1155,7 +1162,7 @@ export function CheckInPage() {
    * `RosterList` walks from there.
    *
    * Enter is deliberately left alone. Several results are students who are
-   * already checked in, whose Enter means "open the corrections strip" rather
+   * already checked in, whose Enter means "open the card about it" rather
    * than "check in" — a field that submitted its top match blind would write
    * the wrong thing on the wrong row, quietly, at speed.
    */
@@ -1191,6 +1198,15 @@ export function CheckInPage() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [swapForId, query]);
 
+  const { slot: barSlot } = useAppBar();
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  const quietKiosks = useQuietKiosks(locked || fromArchive ? null : event, now);
+  // With names on the screen every warning is a notice, which takes no room from
+  // them. With none there is nothing to move, and the explanation is the screen.
+  const hasNames =
+    !!event && !fromArchive && !locked && !!roster && !!list && roster.counts.everyone > 0;
+  useHoldsAppError(hasNames);
+
   /* ---- Render ------------------------------------------------------------ */
 
   /*
@@ -1225,6 +1241,60 @@ export function CheckInPage() {
   }
 
   const { counts, focus: appliedFocus } = roster;
+
+  const notices: DoorNotice[] = [];
+  if (hasNames && dataError) {
+    notices.push({
+      id: 'stream',
+      text: dataError,
+      urgent: true,
+      action: () => (
+        <Button variant="secondary" onClick={() => window.location.reload()}>
+          {tCommon('reload')}
+        </Button>
+      ),
+    });
+  }
+  if (hasNames && attendanceError) {
+    notices.push({ id: 'attendance', text: attendanceError, urgent: true });
+  }
+  if (hasNames && rosterProblem) {
+    notices.push({
+      id: 'roster',
+      text: rosterProblem.text,
+      urgent: rosterProblem.failed,
+      action: () => (
+        <>
+          {rosterProblem.failed ? <p className="text-ink-300">{tRoster('staleShowing')}</p> : null}
+          <Button variant="secondary" loading={rosterLoading} onClick={() => void refreshRoster(true)}>
+            {tErrors('tryAgain')}
+          </Button>
+          {rosterError ? <PlanningCenterErrorDetails report={rosterError} /> : null}
+        </>
+      ),
+    });
+  }
+  // Refused three times: see `REFUSALS_BEFORE_BANNER`. The one action opens the
+  // same sheet the header's menu does.
+  if (refusedOn === chainKey(event)) {
+    notices.push({
+      id: 'refused',
+      text: t('refusedBanner'),
+      action: (close) => (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            close();
+            setAccessSheet(event);
+          }}
+        >
+          {t('refusedSee')}
+        </Button>
+      ),
+    });
+  }
+  // What was checked in at a quiet kiosk since is on the tablet, not on this list.
+  for (const [index, text] of quietKiosks.entries()) notices.push({ id: `kiosk-${index}`, text });
 
   /*
    * A list drawn with nobody on it, such as Here before the doors open, has
@@ -1371,8 +1441,42 @@ export function CheckInPage() {
     />
   );
 
+  /*
+   * Where a check-in is being moved, and nobody on this list can take it: they
+   * are all here already. On a wide screen the way back to the others is behind
+   * the notice saying so.
+   */
+  const nobodyToTake =
+    swapSource !== null &&
+    !roster.isFiltered &&
+    [...list.entries, ...list.expected, ...list.late].every((entry) => entry.attendance !== null);
+  const moving = swapSource ? (
+    <MovingNotice
+      name={nameOf(swapSource)}
+      time={time.clock(swapSource.record.checkedInAt)}
+      onCancel={cancelSwap}
+    >
+      {wide && nobodyToTake ? (
+        <button
+          type="button"
+          onClick={() => selectTab(base)}
+          className="h-full shrink-0 rounded-xl px-3.5 text-sm font-semibold text-brand-200 -outline-offset-2 hover:bg-brand-500/20 active:bg-brand-500/20"
+        >
+          {tabs[0]!.label}
+        </button>
+      ) : null}
+    </MovingNotice>
+  ) : null;
+
   return (
     <div className="flex flex-col">
+      {/* The phone's bar is one notice wide, and the one about what a tap does
+          right now goes first. */}
+      {!wide && barSlot
+        ? createPortal(moving ?? <DoorNotices notices={notices} />, barSlot)
+        : null}
+      {wide && headerSlot ? createPortal(<DoorNotices notices={notices} />, headerSlot) : null}
+
       {/* Scrolls away, and is meant to. Which event, what time, how many are
           here — a counselor reads that on arrival and then works the queue for
           an hour without needing it again, so it is the one part of the screen
@@ -1392,33 +1496,8 @@ export function CheckInPage() {
           holdsGenderLine={recordsGender}
           breakdownOpen={breakdownSheet || bandOpen}
           onShowBreakdown={showBreakdown}
+          noticeSlot={setHeaderSlot}
         />
-
-        {/* The third refused check-in, said once, above the roster rather than
-            as a third toast — see `REFUSALS_BEFORE_BANNER`. It reflows the
-            roster by one line, which is fine here: it lands in the header
-            band, not under a thumb already descending on a row. The one
-            action opens the same sheet the header's menu does. */}
-        {refusedOn === chainKey(event) ? (
-          <div
-            role="status"
-            className="mt-2 flex items-center gap-3 rounded-xl bg-warn-500/10 px-3 py-2 ring-1 ring-warn-500/30"
-          >
-            <span className="min-w-0 flex-1 text-sm text-ink-200">{t("refusedBanner")}</span>
-            <button
-              type="button"
-              onClick={() => setAccessSheet(event)}
-              className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-brand-300 ring-1 ring-ink-700 hover:bg-ink-800 active:bg-ink-800 pointer-fine:min-h-9"
-            >
-              {t("refusedSee")}
-            </button>
-          </div>
-        ) : null}
-
-        {/* The lobby kiosk gone quiet on this gathering's day: what was
-            checked in there since is on the tablet, not on this list. In the
-            header band for the same reason as the line above. */}
-        <QuietKiosks event={event} now={now} />
       </div>
 
       {/* The one thing that stays. Search is how a counselor finds the student
@@ -1439,39 +1518,6 @@ export function CheckInPage() {
             full width of the window while everything inside it stopped at a
             centred column. */}
         <div className={cn(BAND, 'lg:border-b lg:border-ink-800 lg:pb-3.5')}>
-          {/* Rides the sticky band rather than sitting above the list, so the
-              question stays on screen for the whole hunt. A counselor who
-              scrolls past it and forgets what a tap now does is the one way
-              this mode can do harm. */}
-          {swapSource ? (
-            <div
-              role="status"
-              className="mb-2 flex items-center gap-3 rounded-xl bg-brand-500/10 px-3 py-2 ring-1 ring-brand-500/30"
-            >
-              {/* Wraps rather than truncating: the half a counselor needs is
-                  the half that was falling off the end — that the correction
-                  keeps the minute the student actually arrived. */}
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-brand-200">
-                  {t("swapPrompt")}
-                </span>
-                <span className="block text-xs leading-snug text-ink-300">
-                  {t('swapBody', {
-                    name: nameOf(swapSource),
-                    time: time.clock(swapSource.record.checkedInAt),
-                  })}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={cancelSwap}
-                className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-ink-300 ring-1 ring-ink-700 hover:bg-ink-800 active:bg-ink-800"
-              >
-                {tCommon('cancel')}
-              </button>
-            </div>
-          ) : null}
-
           <div className="lg:flex lg:items-center lg:gap-6">
             {/* Capped, because it is a name lookup and not prose: two or three
                 letters is the whole query this field was built for, and at the
@@ -1491,7 +1537,12 @@ export function CheckInPage() {
               />
             </div>
 
-            <div className="hidden lg:block lg:min-w-0 lg:flex-1">{tabRow}</div>
+            {/* While a check-in is being moved the notice about it stands where
+                the tabs are. They keep their room, so it is the same height. */}
+            <div className="relative hidden lg:block lg:min-w-0 lg:flex-1">
+              <div className={cn(wide && moving && 'invisible')}>{tabRow}</div>
+              {wide ? moving : null}
+            </div>
           </div>
         </div>
       </div>
@@ -1516,16 +1567,18 @@ export function CheckInPage() {
           </div>
         ) : null}
 
-        {attendanceError ? (
-          <div className="pt-3">
-            <ErrorBanner message={attendanceError} />
-          </div>
-        ) : null}
-
-        {/* Above the roster rather than below it: a counselor who cannot find a
-            student needs to know the list is short before they conclude the
-            student is not on it and quick-add a duplicate. */}
-        <RosterErrorBanner className="mt-3" />
+        {/* Only with nobody on the screen. With names on it these are notices,
+            see `BarNotice`. */}
+        {hasNames ? null : (
+          <>
+            {attendanceError ? (
+              <div className="pt-3">
+                <ErrorBanner message={attendanceError} />
+              </div>
+            ) : null}
+            <RosterErrorBanner className="mt-3" />
+          </>
+        )}
 
         {/* The list, and only the list, waits for the prediction. The header,
             the search box and the quick-add button are all still usable — a
@@ -1612,12 +1665,8 @@ export function CheckInPage() {
                       : shownCount
               }
               description={
-                // While a check-in is being moved the list is a picker, and
-                // what it is filtered to matters less than what a tap now does.
-                swapSource
-                  ? t("hintSwap")
-                  : appliedFocus === "participated"
-                    ? // Says which window, because "participated" is only ever
+                appliedFocus === "participated"
+                  ? // Says which window, because "participated" is only ever
                       // true of what the app loaded — and says which
                       // *question*, because an event with no history of its
                       // own is answering a weaker one. See
@@ -1632,6 +1681,11 @@ export function CheckInPage() {
                       // viewer's taps do nothing.
                       readOnly
                       ? t("hintReadOnly")
+                      : // While a check-in is being moved a tap means something
+                        // else. Said where a hint already stood and nowhere new,
+                        // so the names stay where they are.
+                        swapSource && TAP_HINTS.has(appliedFocus)
+                      ? t("hintSwap")
                       : appliedFocus === "checkedIn"
                         ? wide
                           ? t("hintCheckedInTile")

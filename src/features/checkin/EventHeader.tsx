@@ -101,6 +101,11 @@ export interface EventHeaderProps {
    * and the line under it both call it; without it the count is plain text.
    */
   onShowBreakdown?: () => void;
+  /**
+   * Room for a warning on a wide screen, between the name and the count, where
+   * it takes no height from anything. See `BarNotice`.
+   */
+  noticeSlot?: (element: HTMLElement | null) => void;
 }
 
 /**
@@ -133,6 +138,7 @@ export const EventHeader = memo(function EventHeader({
   holdsGenderLine = false,
   breakdownOpen = false,
   onShowBreakdown,
+  noticeSlot,
 }: EventHeaderProps) {
   const tBreakdown = useTranslations('Breakdown');
   const time = useTimeFormats();
@@ -202,6 +208,19 @@ export const EventHeader = memo(function EventHeader({
   }, [asks.outstanding, asks.settled, show, t, onAccessSheetChange, event]);
 
   const isToday = startOfDay(event.startAt).getTime() === startOfDay(now).getTime();
+
+  /*
+   * Whether this night has a line saying it is not tonight, or that its window
+   * is shut, settled when the night is opened. Check-in opens and closes by the
+   * clock while people are working the list under it, and a line that came or
+   * went then would move every name. One that is no longer true keeps its room;
+   * one that becomes true is said on the line that is already there.
+   */
+  const lines = { id: event.id, day: !isToday, closed: !open };
+  const [atFirst, setAtFirst] = useState(lines);
+  if (atFirst.id !== event.id) setAtFirst(lines);
+  const holds = atFirst.id === event.id ? atFirst : lines;
+  const closedSince = !holds.closed && !open;
 
   // The picker only offers the last month plus everything upcoming, so an event
   // reached by a deep link may not be in the list — its own option must exist or
@@ -310,10 +329,12 @@ export const EventHeader = memo(function EventHeader({
               <span
                 className={cn(
                   'mt-0.5 block truncate text-xs font-normal lg:mt-1 lg:text-sm',
-                  isToday ? 'text-ink-400' : 'text-warn-300',
+                  isToday && !closedSince ? 'text-ink-400' : 'text-warn-300',
                 )}
               >
-                {event.location
+                {closedSince
+                  ? t('windowClosed')
+                  : event.location
                   ? t('whenWithLocation', {
                       when: time.eventDay(event.startAt, now),
                       window: time.eventWindow(event),
@@ -327,6 +348,11 @@ export const EventHeader = memo(function EventHeader({
             </span>
           </button>
         </h1>
+
+        <div
+          ref={noticeSlot}
+          className="relative hidden min-w-0 flex-1 self-stretch lg:block lg:max-w-md lg:empty:hidden"
+        />
 
         {/* The count opens the breakdown by grade. A button only when there
             is one to open, so a caller that passes nothing keeps plain text. */}
@@ -364,14 +390,16 @@ export const EventHeader = memo(function EventHeader({
         worst failure this app has, so that one gets a line of its own that no
         tap is needed to see.
       */}
-      {!isToday || !open ? (
+      {holds.day || holds.closed ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          {!isToday ? (
-            <Badge tone="warn" title={t('notTodayTitle')}>
+          {holds.day ? (
+            <Badge tone="warn" title={t('notTodayTitle')} className={cn(isToday && 'invisible')}>
               {event.startAt < now ? t('pastGathering') : t('notToday')}
             </Badge>
           ) : null}
-          {!open ? <p className="text-xs text-warn-300">{t('windowClosed')}</p> : null}
+          {holds.closed ? (
+            <p className={cn('text-xs text-warn-300', open && 'invisible')}>{t('windowClosed')}</p>
+          ) : null}
         </div>
       ) : null}
 

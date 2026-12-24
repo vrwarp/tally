@@ -500,41 +500,57 @@ test.describe('check-in', () => {
   });
 
   /**
-   * The card a tile opens, on the widths that have tiles.
+   * The card a name opens.
    *
-   * It stands beside its tile rather than inside it, so nothing under it moves,
-   * and a press anywhere else only puts it away: one that also checked in
-   * whoever was underneath would be a check-in nobody meant.
+   * It stands beside the name rather than inside its row, so nothing under it
+   * moves, and a press anywhere else only puts it away: one that also checked in
+   * whoever was underneath would be a check-in nobody meant. Moving a check-in
+   * from it says so in room the screen already had.
    */
-  test('a tile opens a card beside it, and nothing else on the screen moves', async ({ page }) => {
-    test.skip(test.info().project.name.includes('mobile'), 'a phone opens a strip instead');
+  test('a name opens a card beside it, and nothing else on the screen moves', async ({ page }) => {
     const name = await tapFirstRoster(page);
     await expect(checkedIn(page, name)).toBeVisible();
-
+    // The row sits still once its own green has been painted.
     const places = () =>
-      page.locator('[data-tile]').evaluateAll((tiles) =>
-        tiles.map((tile) => {
-          const { top, left, width, height } = tile.getBoundingClientRect();
-          return [top, left, width, height].map(Math.round).join();
+      page.locator('[data-roster-row]').evaluateAll((rows) =>
+        rows.map((row) => {
+          const { top, height } = row.getBoundingClientRect();
+          return `${Math.round(top)},${Math.round(height)}`;
         }),
       );
     const before = await places();
-    // One size for all of them, whatever flags or names are inside.
-    expect(new Set(before.map((place) => place.split(',').slice(2).join())).size).toBe(1);
+    // One height for all of them, whatever flags or names are inside.
+    expect(new Set(before.map((place) => place.split(',')[1])).size).toBe(1);
 
-    await openActions(page, name);
+    const card = await openActions(page, name);
     expect(await places()).toEqual(before);
+    const row = (await checkedIn(page, name).boundingBox())!;
+    const box = (await card.locator('> div').boundingBox())!;
+    expect(box.y >= row.y + row.height || box.y + box.height <= row.y).toBe(true);
+    const { width, height } = page.viewportSize()!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
 
-    const here = (await rosterRows(page)).filter((row) => row.here).length;
+    const here = (await rosterRows(page)).filter((entry) => entry.here).length;
     // The corner of the window, which is nobody's button.
     await page.mouse.click(5, 5);
     await expect(page.getByRole('dialog', { name })).toHaveCount(0);
     expect(await places()).toEqual(before);
-    expect((await rosterRows(page)).filter((row) => row.here)).toHaveLength(here);
+    expect((await rosterRows(page)).filter((entry) => entry.here)).toHaveLength(here);
+
+    await (await openActions(page, name)).getByRole('button', { name: /^Wrong person/ }).click();
+    const moving = page.getByText('Who should this be?');
+    await expect(moving).toBeInViewport();
+    expect(await places()).toEqual(before);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(moving).toHaveCount(0);
+    expect(await places()).toEqual(before);
   });
 
   /**
-   * The correction this whole strip exists for.
+   * The correction this whole card exists for.
    *
    * Two students whose names look the same at arm's length, and the tap went to
    * the wrong one. Undo-and-check-in-again reaches the same roster but not the
@@ -756,6 +772,42 @@ test.describe('on a phone', () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
+  /** The bottom of the screen, on the smallest phone there is. */
+  test('a name low on a small phone opens its card above itself', async ({ page, signedInAs }) => {
+    mobileOnly();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await signedInAs('counselor');
+    await openCheckIn(page);
+    await rosterSettled(page);
+
+    // The lowest name with all of itself showing over the bar at the bottom.
+    const label = await page.locator('[data-roster-row]').evaluateAll((rows) => {
+      const nav = document.documentElement.style.getPropertyValue('--app-nav-h');
+      const floor = window.innerHeight - (Number.parseFloat(nav) || 0);
+      return rows
+        .filter((row) => row.getBoundingClientRect().bottom <= floor)
+        .at(-1)!
+        .getAttribute('aria-label')!;
+    });
+    const name = /^Check in ([^,.]+)/.exec(label)![1]!;
+    await page.getByRole('button', { name: new RegExp(`^Check in ${name}`) }).click();
+
+    const card = (await openActions(page, name)).locator('> div');
+    const row = (await checkedIn(page, name).boundingBox())!;
+    const box = (await card.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(row.y);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    // Every way on is on it, in one row and on the screen.
+    for (const button of await card.getByRole('button', { name: /^(Undo|Wrong person)/ }).all()) {
+      const at = (await button.boundingBox())!;
+      expect(at.height).toBeGreaterThanOrEqual(44);
+      expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
+    }
+  });
+
   test('tap targets are big enough to hit without looking', async ({ page, signedInAs }) => {
     mobileOnly();
     await signedInAs('counselor');
@@ -769,7 +821,7 @@ test.describe('on a phone', () => {
   /**
    * Undo is now a target *inside* a row rather than the whole of one, and it is
    * the correction people make most. A check mark small enough to miss would
-   * put the action strip under a thumb that meant to undo — one extra tap, and
+   * put a card under a thumb that meant to undo — one extra tap, and
    * a moment spent reading a screen instead of the queue.
    */
   test('the check mark is its own tap target, not a glyph', async ({ page, signedInAs }) => {

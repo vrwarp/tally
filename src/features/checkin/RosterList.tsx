@@ -66,7 +66,7 @@ export interface RosterListProps {
   emptyLabel?: string;
   tone?: 'default' | 'present';
   onPress: (entry: RosterEntry) => void;
-  /** The check mark on a checked-in row, and `Undo` in its action strip. */
+  /** The check mark on a checked-in row, and `Undo` on its card. */
   onUndo?: (entry: RosterEntry) => void;
   /** `Wrong person` — hands this check-in to the picker. */
   onSwap?: (entry: RosterEntry) => void;
@@ -80,8 +80,7 @@ export interface RosterListProps {
   /** In `swap` mode, the student whose check-in is being moved. */
   swapSourceId?: string | null;
   /**
-   * The one row whose action strip is open, if any. One at a time screen-wide:
-   * a column of open strips would push the queue off the bottom of the phone.
+   * The one name whose card is open, if any.
    */
   expandedId?: string | null;
   /** Puts an open tile's card away. Only needed where `wide` is. */
@@ -208,7 +207,7 @@ export const RosterList = memo(function RosterList({
 
       const rows = focusableRows(event.currentTarget);
       const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-      // Focus is on the check mark, or inside an open actions strip. Those are
+      // Focus is on the check mark, or somewhere else in the list. Those are
       // Tab's business, and stealing their arrow keys would be a surprise.
       if (at === -1) return;
 

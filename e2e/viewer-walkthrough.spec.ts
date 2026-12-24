@@ -201,8 +201,9 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
       journey: 'Reading the register',
       title: 'Profile, and nothing else',
       caption:
-        'Pressing a child who is here opens the strip a counselor uses for corrections. For a ' +
-        'viewer it holds one thing: Profile. Undo and Wrong person are writes, so they are not drawn.',
+        'Pressing a child who is here opens the card a counselor uses for corrections. For a ' +
+        'viewer it holds the time and one button: Profile. Undo and Move check-in are writes, so ' +
+        'they are not drawn.',
     });
   }
 

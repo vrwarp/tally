@@ -31,7 +31,7 @@ export interface SearchBarProps {
    * the keyboard to the first result. See `CheckInPage`.
    *
    * Deliberately *not* Enter: several results are students who are already
-   * checked in, whose Enter means "open the corrections strip", and a field
+   * checked in, whose Enter means "open the card about it", and a field
    * that submitted its top match blind is how the wrong record gets written.
    */
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;

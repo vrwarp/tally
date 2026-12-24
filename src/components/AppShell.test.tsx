@@ -12,6 +12,7 @@
  */
 import { render, screen, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
+import { createPortal } from 'react-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@/types';
@@ -47,6 +48,7 @@ vi.mock('@/hooks/useKioskParkedCount', () => ({
 }));
 
 const { AppShell } = await import('@/components/AppShell');
+const { useAppBar, useHoldsAppError } = await import('@/components/appBar');
 
 beforeEach(() => {
   dataError = null;
@@ -206,6 +208,38 @@ describe('the shell over a broken stream', () => {
     renderShell('core');
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('what a screen puts in the bar', () => {
+  function Screen({ says }: { says: string | null }) {
+    const { slot } = useAppBar();
+    useHoldsAppError(says !== null);
+    return slot && says ? createPortal(<p data-notice="">{says}</p>, slot) : null;
+  }
+  const shell = (says: string | null) => (
+    <MemoryRouter>
+      <AppShell>
+        <Screen says={says} />
+      </AppShell>
+    </MemoryRouter>
+  );
+
+  it('is drawn in the bar and not on the page, beside the account button', () => {
+    role = 'core';
+    render(shell('No word from Lobby since 9:41.'));
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByText('No word from Lobby since 9:41.')).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: /Sam Whitfield/ })).toBeInTheDocument();
+  });
+
+  it('can say for itself that a stream has died, and hands it back after', () => {
+    role = 'core';
+    dataError = 'Could not load events.';
+    const { rerender } = render(shell('Could not load events.'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(shell(null));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load events.');
   });
 });
 

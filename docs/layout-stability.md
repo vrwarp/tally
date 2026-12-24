@@ -168,8 +168,8 @@ not a gathering this screen can say anything about.
   to one line in a `flex-1 basis-0` lane: the lane never decides where the badge
   line breaks and takes whatever width the chips before it left, and a
   one-line note badge keeps `SHAPE`'s `py-0.5` so it is exactly as tall as the
-  badge it replaces. Opening the row spells the whole note out, which a row
-  already giving up its height for Undo and Profile can afford. Measured across
+  badge it replaces. The whole note is on the card the row opens, which is
+  drawn over the list and takes nothing from it. Measured across
   the answer landing and two check-ins, the list holds at 644px. Nothing is
   hidden while it is clipped: the ellipsis says there is more, the row's own
   label reads the note out in full from the first frame, and a pointer gets it

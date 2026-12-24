@@ -116,7 +116,9 @@ function show({
   access = new Map<string, EventAccess>(),
   locked = [] as string[],
   breakdown = {} as Partial<EventHeaderProps>,
+  now = NOW,
 }: {
+  now?: Date;
   event?: TallyEvent;
   access?: Map<string, EventAccess>;
   locked?: string[];
@@ -134,7 +136,7 @@ function show({
   } as unknown as AuthContextValue;
   const toast: ToastContextValue = { toasts: [], show: toastShown, dismiss: vi.fn() };
 
-  render(
+  const page = (at: Date) => (
     <AuthContext.Provider value={auth}>
       <DataContext.Provider value={data}>
         <ToastContext.Provider value={toast}>
@@ -144,7 +146,7 @@ function show({
                 <EventHeader
                   event={event}
                   selectableEvents={[friday, sunday, wednesday]}
-                  now={NOW}
+                  now={at}
                   present={3}
                   eligible={12}
                   {...breakdown}
@@ -155,8 +157,10 @@ function show({
           </MemoryRouter>
         </ToastContext.Provider>
       </DataContext.Provider>
-    </AuthContext.Provider>,
+    </AuthContext.Provider>
   );
+  const view = render(page(now));
+  return { ...view, at: (later: Date) => view.rerender(page(later)) };
 }
 
 /** What the header asked the toast provider to say. */
@@ -204,6 +208,31 @@ describe('the menu behind the name', () => {
 
     expect(select().value).toBe(friday.id);
     expect(screen.getByRole('link', { name: 'Today’s gatherings' })).toHaveAttribute('href', '/');
+  });
+});
+
+/*
+ * Check-in opens and closes by the clock, with people working the list under
+ * this. A line that came or went then would move every name on it.
+ */
+describe('the line about a shut window', () => {
+  const CLOSED = /^Check-in window is closed/;
+  const before = new Date(friday.checkInOpensAt.getTime() - 60_000);
+  const during = new Date(friday.checkInOpensAt.getTime() + 60_000);
+  const after = new Date(friday.checkInClosesAt.getTime() + 60_000);
+
+  it('keeps its room once check-in has opened', () => {
+    const { at } = show({ now: before });
+    expect(screen.getByText(CLOSED)).not.toHaveClass('invisible');
+    at(during);
+    expect(screen.getByText(CLOSED)).toHaveClass('invisible');
+  });
+
+  it('is said on the line already there when check-in closes', () => {
+    const { at } = show({ now: during });
+    expect(screen.queryByText(CLOSED)).toBeNull();
+    at(after);
+    expect(within(screen.getByRole('heading', { level: 1 })).getByText(CLOSED)).toBeVisible();
   });
 });
 

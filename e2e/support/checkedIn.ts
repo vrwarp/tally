@@ -2,8 +2,8 @@
  * A student who is here, at either width, and how to take that back.
  *
  * A phone draws a line with a check mark at the end of it, and the mark undoes.
- * From `lg` up it is a tile, the mark is only a mark, and Undo is on the card
- * the tile opens. Both call the target that opens the rest "More actions for
+ * From `lg` up it is a tile, the mark is only a mark, and Undo is on the card.
+ * Both open the card from the name, and both call the target that opens the rest "More actions for
  * …", which is what makes "is this child checked in?" one question here.
  */
 import type { Locator, Page } from '@playwright/test';
@@ -20,19 +20,14 @@ async function hasTiles(page: Page): Promise<boolean> {
 }
 
 /**
- * Presses a checked-in student until what it opens is on screen, and hands back
- * the part of the page that holds it.
+ * Presses a checked-in student until their card is on screen, and hands it back.
  *
  * Until, because a second press inside a third of a second of the check-in is
  * taken for the rest of a double tap and does nothing. A person is never that
  * quick on purpose and a test always is.
  */
-export async function openActions(page: Page, name: string): Promise<Page | Locator> {
+export async function openActions(page: Page, name: string): Promise<Locator> {
   await expect(checkedIn(page, name)).toBeVisible();
-  if (!(await hasTiles(page))) {
-    await checkedIn(page, name).click();
-    return page;
-  }
   const card = page.getByRole('dialog', { name });
   await expect(async () => {
     if (!(await card.isVisible())) await checkedIn(page, name).click({ timeout: 2_000 });

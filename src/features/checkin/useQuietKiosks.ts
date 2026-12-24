@@ -1,5 +1,5 @@
 /**
- * The register's one line about the lobby kiosk.
+ * What the register says about a lobby kiosk that has gone quiet.
  *
  * When a kiosk set to this gathering goes quiet on its day, the check-ins and
  * pickups made there since are on the tablet, not on this list — and the
@@ -21,34 +21,33 @@ import { chainKey } from '@/lib/materialize';
 import { subscribeKioskPresence, type KioskPresence } from '@/services/kioskPresence';
 import type { TallyEvent } from '@/types';
 
-export function QuietKiosks({ event, now }: { event: TallyEvent; now: Date }) {
+/** One sentence for each kiosk gone quiet. See `BarNotice` for where they go. */
+export function useQuietKiosks(event: TallyEvent | null, now: Date): string[] {
   const t = useTranslations('CheckIn');
   const time = useTimeFormats();
-  const chain = chainKey(event);
-  const [presence, setPresence] = useState<KioskPresence[]>([]);
+  const chain = event ? chainKey(event) : null;
+  const [presence, setPresence] = useState<{ chain: string | null; kiosks: KioskPresence[] }>({
+    chain: null,
+    kiosks: [],
+  });
 
-  useEffect(() => subscribeKioskPresence(chain, setPresence), [chain]);
+  useEffect(() => {
+    if (chain === null) return;
+    return subscribeKioskPresence(chain, (kiosks) => setPresence({ chain, kiosks }));
+  }, [chain]);
 
-  const quiet = presence.filter((kiosk) => quietOn(kiosk.lastSeenAt, event, now.getTime()));
-  if (quiet.length === 0) return null;
-
-  return (
-    <div role="status" className="mt-2 flex flex-col gap-2">
-      {quiet.map((kiosk) => (
-        <p
-          key={kiosk.deviceId}
-          className="rounded-xl bg-warn-500/10 px-3 py-2 text-sm text-ink-200 ring-1 ring-warn-500/30"
-        >
-          {t('kioskQuiet', {
-            named: kiosk.name ? 'yes' : 'no',
-            kiosk: kiosk.name ?? '',
-            when:
-              kiosk.lastSeenAt!.toDateString() === now.toDateString()
-                ? time.clock(kiosk.lastSeenAt!)
-                : time.weekdayDate(kiosk.lastSeenAt!),
-          })}
-        </p>
-      ))}
-    </div>
-  );
+  // Another gathering's kiosks are not this one's, for the moment before its own arrive.
+  if (!event || presence.chain !== chain) return [];
+  return presence.kiosks
+    .filter((kiosk) => quietOn(kiosk.lastSeenAt, event, now.getTime()))
+    .map((kiosk) =>
+      t('kioskQuiet', {
+        named: kiosk.name ? 'yes' : 'no',
+        kiosk: kiosk.name ?? '',
+        when:
+          kiosk.lastSeenAt!.toDateString() === now.toDateString()
+            ? time.clock(kiosk.lastSeenAt!)
+            : time.weekdayDate(kiosk.lastSeenAt!),
+      }),
+    );
 }

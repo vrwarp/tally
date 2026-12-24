@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeCard } from '@/features/checkin/placeCard';
+import { placeCard, placeCardOnPhone } from '@/features/checkin/placeCard';
 
 const view = { width: 1280, height: 800 };
 const card = { width: 300, height: 280 };
@@ -43,5 +43,52 @@ describe('placeCard', () => {
         }
       }
     }
+  });
+});
+
+describe('placeCardOnPhone', () => {
+  const row = (top: number, height = 76) => ({ top, height });
+  const tall = { top: 0, bottom: 844 };
+  const small = { top: 0, bottom: 568 };
+
+  it('goes under the name while there is room', () => {
+    expect(placeCardOnPhone(row(300), 180, tall)).toEqual({ top: 386, maxHeight: 446 });
+  });
+
+  it('goes over a name near the bottom', () => {
+    expect(placeCardOnPhone(row(700), 180, tall)).toEqual({ top: 510, maxHeight: 678 });
+  });
+
+  it('takes the larger side when a long note fits neither, and lets it scroll', () => {
+    expect(placeCardOnPhone(row(200), 400, small)).toEqual({ top: 286, maxHeight: 270 });
+    expect(placeCardOnPhone(row(320), 400, small)).toEqual({ top: 12, maxHeight: 298 });
+  });
+
+  it('keeps clear of a notch and of the bar along the bottom', () => {
+    const inset = { top: 47, bottom: 810 };
+    expect(placeCardOnPhone(row(700), 700, inset)).toEqual({ top: 59, maxHeight: 631 });
+    expect(placeCardOnPhone(row(590), 134, inset).top).toBe(446);
+  });
+
+  it('never covers the name, nor leaves an upright phone', () => {
+    for (const view of [small, tall]) {
+      for (let top = 120; top <= view.bottom - 76; top += 10) {
+        for (const height of [140, 220, 400, 900]) {
+          const at = placeCardOnPhone(row(top), height, view);
+          const bottom = at.top + Math.min(height, at.maxHeight);
+          expect(at.top).toBeGreaterThanOrEqual(12);
+          expect(bottom).toBeLessThanOrEqual(view.bottom - 12);
+          expect(bottom <= top || at.top >= top + 76).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('stands over the name on a phone lying on its side, and stays on the screen', () => {
+    const side = { top: 0, bottom: 320 };
+    const at = placeCardOnPhone(row(150), 260, side);
+    expect(at.maxHeight).toBe(168);
+    expect(at.top).toBeGreaterThanOrEqual(12);
+    expect(at.top + at.maxHeight).toBeLessThanOrEqual(308);
   });
 });

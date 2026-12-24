@@ -2881,6 +2881,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "CheckIn.swapMoving": {
+    "source": "Moving {name}’s {time} check-in",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "CheckIn.refusedBanner": {
     "source": "This gathering isn't letting you check in — see Who's on",
     "es-MX": "machine",
@@ -2892,6 +2898,18 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "CheckIn.noticesTitle": {
+    "source": "Good to know",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.noticesMore": {
+    "source": "{count, plural, one {and # more} other {and # more}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "CheckIn.kioskQuiet": {
     "source": "No word from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Its check-ins and pickups aren’t listed yet; today’s name tag means checked in.",
@@ -2991,7 +3009,7 @@
     "zh-Hant": "machine"
   },
   "CheckIn.showAllInGrades": {
-    "source": "Show all {count} in {grades}",
+    "source": "Show {grades} from the whole church ({count})",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
