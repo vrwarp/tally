@@ -85,7 +85,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
              be, so a program's first two nights are two bars and not two walls. */
           <ul className="flex items-end justify-end gap-2 lg:gap-5">
             {nights.map((night, index) => (
-              <li key={night.id} className="min-w-0 max-w-20 flex-1">
+              <li key={night.id} className="min-w-0 max-w-14 lg:max-w-20 flex-1">
                 <Link
                   to={`/events/${night.eventIds[0]!}`}
                   aria-label={
@@ -132,7 +132,7 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
              landing paint bars rather than moving what is under this card. */
           <div aria-hidden="true" className="flex items-end justify-end gap-2 lg:gap-5">
             {PLACEHOLDER_BARS.map((bar, index) => (
-              <div key={index} className="flex min-w-0 max-w-20 flex-1 flex-col items-center">
+              <div key={index} className="flex min-w-0 max-w-14 lg:max-w-20 flex-1 flex-col items-center">
                 <span className="text-sm">{'\u00a0'}</span>
                 <div
                   style={{ height: `${bar}px` }}
