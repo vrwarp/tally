@@ -14,7 +14,6 @@
  * A gathering that has stopped meeting has no last week to report. It is a name
  * at the foot, so its history is still a tap away.
  */
-import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui';
 import { NEW_FACES_WEEKS, type AttendancePoint } from '@/features/dashboard/insights';
@@ -59,15 +58,12 @@ function gatheringPath(key: string): string {
 export function GatheringRows({
   rows,
   resting,
-  elsewhere,
   others,
 }: {
   rows: readonly GatheringRow[];
   resting: readonly RestingRow[];
-  /** New faces met somewhere that has no row: a one-off, or a first night. */
-  elsewhere: readonly NewFace[];
-  /** The page for people outside every gathering, and what is on it if anything. */
-  others: { path: string; summary: string };
+  /** Who no gathering can claim, and the page they are on. Null for nobody. */
+  others: { path: string; faces: readonly NewFace[]; summary: string } | null;
 }) {
   const time = useTimeFormats();
   const t = useTranslations('Insights');
@@ -102,18 +98,26 @@ export function GatheringRows({
             </Link>
           </li>
         ))}
-        {elsewhere.length > 0 ? (
+        {others ? (
           <li>
-            <FootLink to={others.path} title={t('elsewhere')}>
-              <Faces faces={elsewhere} opened={false} />
-            </FootLink>
-          </li>
-        ) : null}
-        {others.summary ? (
-          <li>
-            <FootLink to={others.path} title={t('others')}>
-              <span className="text-ink-500">{others.summary}</span>
-            </FootLink>
+            <Link
+              to={others.path}
+              className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 text-sm active:bg-ink-800/50 lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:gap-x-8"
+            >
+              <span className="font-semibold text-ink-300 group-hover:text-brand-300">
+                {t('others')}
+              </span>
+              <span
+                aria-hidden="true"
+                className="row-span-2 text-lg text-ink-600 lg:order-last lg:row-span-1"
+              >
+                ›
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-8 gap-y-0.5">
+                {others.faces.length > 0 ? <Faces faces={others.faces} opened={false} /> : null}
+                {others.summary ? <span className="text-ink-500">{others.summary}</span> : null}
+              </span>
+            </Link>
           </li>
         ) : null}
       </ul>
@@ -139,21 +143,6 @@ export function GatheringRows({
         </div>
       ) : null}
     </Card>
-  );
-}
-
-function FootLink({ to, title, children }: { to: string; title: string; children: ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 text-sm active:bg-ink-800/50 lg:grid-cols-[13rem_minmax(0,1fr)_auto] lg:gap-x-8"
-    >
-      <span className="font-semibold text-ink-300 group-hover:text-brand-300">{title}</span>
-      <span aria-hidden="true" className="row-span-2 text-lg text-ink-600 lg:order-last lg:row-span-1">
-        ›
-      </span>
-      <span>{children}</span>
-    </Link>
   );
 }
 

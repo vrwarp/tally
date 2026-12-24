@@ -259,29 +259,37 @@ And a kiosk cannot write any of it directly: the security rules pin what a lobby
 student document to the eight keys a check-in's date patch touches, which is why registration is a
 callable that decides every field itself.
 
-**Journey 5 — the follow-up list.** Insights opens on every gathering, one line each: how many came
-last time against how many usually do, who has stopped coming and how many are new. On a computer the
-names to call are on the line itself; on a phone it is the count. A line opens
-that gathering's own page, which answers what a leader wants to know a day or two later: how it went,
-who has stopped coming, **which regulars missed the last one**, and who is new. It is split by
-gathering for the same reason prediction is — a student who comes every Sunday and has never been to
-a Friday has missed nothing, and the pooled version phoned their family about it. A ministry with one
-gathering gets that page straight away.
+**Journey 5 — how it has been going, and who is new.** Insights opens on every gathering, one row
+each: how many came to each of its last eight nights, and who is new, by name and by the day they
+first came. A row opens that gathering's own page, which has what whoever runs it does about it: who
+has stopped coming, who is new and how to reach them, and **which regulars missed the last one**. It
+is split by gathering for the same reason prediction is — a student who comes every Sunday and has
+never been to a Friday has missed nothing, and the pooled version phoned their family about it. A
+ministry with one gathering gets that page straight away.
 
-"Usually" is the middle of the nights before the last one, extra dates left out. The bars are those
-nights, and each opens its own event page. **Export attendance** sits beside the number, already set
-to that gathering, because that is where somebody goes looking for the spreadsheet of it. Profiles
-with no contact are a filter on Students, which Insights links to with the count; what a one-off
-event drew is on Events.
+The counts are the counts. Nothing says which way they are going or what is usual, because a youth
+group is twenty-five people and three of them away with a cold would read as a trend. The bars start
+at nought, and on the gathering's page each opens its own event. **Export attendance** sits beside
+them, already set to that gathering, because that is where somebody goes looking for the spreadsheet
+of it. Profiles with no contact are a filter on Students, which Insights links to with the count; what
+a one-off event drew is on Events.
+
+A **new face** is somebody whose first check-in ever, at anything, was in the last eight weeks. It is
+filed under the gathering they walked into, so a Friday regular who turns up on a Sunday is not new.
+It used to be seven days and a setting, which for a weekly gathering means its last meeting, and every
+row said nobody was new. A gathering's own first night is left out while it is mostly people Tally has
+never seen: everybody in a Sunday school that opened that morning is new, and thirty names is a
+register.
 
 Nobody can miss a gathering that is not being held. One that has not met for six weeks (or twice its
-usual gap, if it meets seldom) leaves the lines for a **Not meeting now** row under them, asks for no
+usual gap, if it meets seldom) leaves the rows for a **Not meeting now** line under them, asks for no
 calls, and keeps its page, its bars and its export. Its regulars are asked about only if another
 gathering has met often enough since to have seen them and none has. A summer break is not that: for
 up to sixteen weeks, while a next date is on the calendar, the people who were coming are left alone.
 
-**Not coming to anything** is everybody no gathering has seen lately, newest first. It is a call list,
-so it holds the last six months and shows ten until asked for the rest. A church that brings years of
+**Not at any gathering** is the last row, and a page of its own: people new at a one-off, people met
+once on a retreat, and **Not coming to anything**, which is everybody no gathering has seen lately,
+newest first. That one is a call list, so it holds the last six months and shows ten until asked for the rest. A church that brings years of
 records along has met hundreds of people who left; those are one line under the list that opens to
 their names and dates, with an export of their own.
 

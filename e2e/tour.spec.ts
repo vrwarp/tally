@@ -972,9 +972,9 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       await shoot(page, 'app', {
         act: 'The rest of the week',
         who: 'Core team',
-        title: 'A call list, not a report',
+        title: 'How many came, and who is new',
         caption:
-          'One line for each gathering: how many came last time against how many usually do, how many have stopped coming, how many are new. A line opens that gathering\'s own lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
+          'One row for each gathering: how many came, week by week, and who is new, with the day they first came. A row opens that gathering\'s own page, and its call lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
       });
 
       await gotoReady(page, '/settings');

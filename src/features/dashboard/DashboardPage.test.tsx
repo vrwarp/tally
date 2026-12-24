@@ -433,16 +433,17 @@ describe('DashboardPage', () => {
     ]);
     mount();
 
-    expect(screen.getByRole('link', { name: /^New at other events/ })).toHaveTextContent('Eli Reed');
     expect(screen.queryByRole('heading', { name: /^Not coming to anything/ })).toBeNull();
     const others = screen.getByRole('link', { name: /^Not at any gathering/ });
-    expect(others).toHaveTextContent('1 met once at a one-off event');
+    expect(others).toHaveTextContent('1 newEli Reed');
+    expect(others).toHaveTextContent('1 not coming to anything');
     await userEvent.setup().click(others);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Not at any gathering');
     expect(card('New faces')).toHaveTextContent('Eli Reed');
     expect(card('Not coming to anything')).toHaveTextContent('Dee Reed');
-    expect(card('Met once, never since')).toHaveTextContent('Eli Reed');
+    // Met once as well, and already named above.
+    expect(screen.queryByText('Met once, never since')).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('link', { name: '‹ Insights' }));
     expect(screen.getByRole('link', { name: /^Friday Fellowship/ })).toBeInTheDocument();
   });

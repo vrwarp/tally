@@ -69,7 +69,7 @@
   },
   "Insights": {
     "back": "‹ Insights",
-    "intro": "How many came to each lately, and who is new. Tap one for its calls and the export.",
+    "intro": "How many came each time, and who is new with the day they first came. Tap one for its calls and the export.",
     "rowNobody": "nobody checked in yet",
     "came": "{count} came",
     "reading": "Reading who came…",
@@ -87,7 +87,6 @@
     "facesMore": "and {count} more",
     "facesNone": "Nobody new in {weeks} weeks",
     "facesOpened": "Just started, so everybody was new",
-    "elsewhere": "New at other events",
     "others": "Not at any gathering",
     "othersUnseen": "{count} not coming to anything",
     "othersEarlier": "{count, plural, one {# person who left long ago} other {# people who left long ago}}",

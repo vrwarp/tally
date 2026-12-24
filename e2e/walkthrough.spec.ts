@@ -165,7 +165,7 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     journey: 'Journey 5 — pastoral follow-up',
     title: 'Insights, not a data table',
     caption:
-      'Monday evening. One line for each gathering: how many came last time against how many usually do, how many have stopped coming, and how many are new.',
+      'Monday evening. One row for each gathering: how many came, week by week, and who is new, by name and by the day they first came.',
   });
 
   await page.getByRole('main').getByRole('link', { name: /^Friday Fellowship/ }).click();
@@ -173,15 +173,15 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     journey: 'Journey 5 — pastoral follow-up',
     title: 'One gathering, and who to call',
     caption:
-      'Last Friday against the Fridays before it. Each bar opens that night, and Export attendance is beside the number it exports. “Stopped coming” is students who missed three or more in a row, and every row leads to the family.',
+      'Last Friday, and the Fridays before it. Each bar opens that night, and Export attendance is beside the number it exports. “Stopped coming” is students who missed three or more in a row, and every row leads to the family.',
   });
 
   await page.mouse.wheel(0, 900);
   await capture(page, {
     journey: 'Journey 5 — pastoral follow-up',
-    title: 'Missed last time, and new faces',
+    title: 'New faces, and who missed last time',
     caption:
-      'Regulars who were not at the last one, a week or two before they would reach the call list, and first-timers from the past week. “Copy list” puts names on the clipboard for a group chat, which is what actually happens.',
+      'First-timers from the past eight weeks, and regulars who were not at the last one, a week or two before they would reach the call list. “Copy list” puts names on the clipboard for a group chat, which is what actually happens.',
   });
 
   /* ---- Journey 4: the field trip --------------------------------------- */

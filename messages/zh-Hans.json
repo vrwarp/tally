@@ -69,7 +69,7 @@
   },
   "Insights": {
     "back": "‹ 概览",
-    "intro": "每场聚会最近来了多少人、谁是新来的。点一场，查看要联系的人和导出。",
+    "intro": "每次聚会来了多少人，以及新来的人和他们第一次来的日子。点一场，查看要联系的人和导出。",
     "rowNobody": "还没有人签到",
     "came": "来了 {count} 人",
     "reading": "正在读取谁来了…",
@@ -87,7 +87,6 @@
     "facesMore": "等，另有 {count} 人",
     "facesNone": "{weeks} 周内没有新人",
     "facesOpened": "刚刚开始，所以大家都是新来的",
-    "elsewhere": "其他活动的新人",
     "others": "没有参加任何聚会",
     "othersUnseen": "{count} 人什么聚会都没来",
     "othersEarlier": "{count, plural, other {# 人很久以前就不来了}}",

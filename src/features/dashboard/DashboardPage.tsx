@@ -480,7 +480,8 @@ export function DashboardPage() {
       activeKey
         ? visitorRows.filter((row) => row.gatheringKey === activeKey && !row.atOpening)
         : visitorRows.filter(
-            (row) => !offered.some((gathering) => gathering.key === row.gatheringKey),
+            (row) =>
+              !row.atOpening && !offered.some((gathering) => gathering.key === row.gatheringKey),
           ),
     [visitorRows, activeKey, offered],
   );
@@ -565,7 +566,12 @@ export function DashboardPage() {
     [offered, resting],
   );
 
-  const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);
+  // Somebody new at the retreat is a new face, and is on that list with a name
+  // and a date. Once is enough.
+  const oneOffOnly = useMemo(() => {
+    const fresh = new Set(newVisitors.map((row) => row.student.id));
+    return computeOneOffOnly(students, snapshots).filter((row) => !fresh.has(row.student.id));
+  }, [students, snapshots, newVisitors]);
 
   const outside = awaiting
     ? ''
@@ -683,7 +689,7 @@ export function DashboardPage() {
       ) : active ? (
         /*
          * One column where there is a thumb, in the order the questions come:
-         * how it went, who has stopped, who missed this one, who is new. Two
+         * how it went, who has stopped, who is new, who missed this one. Two
          * where there is a pointer, and the call list keeps the fluid one,
          * because its rows are the wide ones. See `MiaList` for what 28rem and
          * 24rem are measured against.
@@ -723,19 +729,19 @@ export function DashboardPage() {
           </div>
 
           <div className="flex min-w-0 flex-col gap-4">
-            <MissedLastList
-              items={missedLast}
-              gatheringTitle={active.title}
-              loading={awaiting}
-              onContactAdded={adultContact.refresh}
-              exportContext={exportContext}
-            />
             <NewVisitorList
               items={newVisitors}
               justOpened={justOpened}
               loading={awaiting}
               gatheringTitle={active.title}
               reachable={adultContact.reachable}
+              onContactAdded={adultContact.refresh}
+              exportContext={exportContext}
+            />
+            <MissedLastList
+              items={missedLast}
+              gatheringTitle={active.title}
+              loading={awaiting}
               onContactAdded={adultContact.refresh}
               exportContext={exportContext}
             />
@@ -766,8 +772,11 @@ export function DashboardPage() {
         <GatheringRows
           rows={rows}
           resting={restingRows}
-          elsewhere={awaiting ? [] : newVisitors.map(toFace)}
-          others={{ path: OTHERS_PATH, summary: outside }}
+          others={
+            !awaiting && (newVisitors.length > 0 || outside)
+              ? { path: OTHERS_PATH, faces: newVisitors.map(toFace), summary: outside }
+              : null
+          }
         />
       )}
 

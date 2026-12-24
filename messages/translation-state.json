@@ -427,7 +427,7 @@
     "zh-Hant": "machine"
   },
   "Insights.intro": {
-    "source": "How many came to each lately, and who is new. Tap one for its calls and the export.",
+    "source": "How many came each time, and who is new with the day they first came. Tap one for its calls and the export.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -530,12 +530,6 @@
   },
   "Insights.facesOpened": {
     "source": "Just started, so everybody was new",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Insights.elsewhere": {
-    "source": "New at other events",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

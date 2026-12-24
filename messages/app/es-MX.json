@@ -69,7 +69,7 @@
   },
   "Insights": {
     "back": "‹ Resumen",
-    "intro": "Cuántos vinieron últimamente a cada una y quién es nuevo. Toca una para ver a quién llamar y exportar.",
+    "intro": "Cuántos vinieron cada vez, y quién es nuevo con el día en que vino por primera vez. Toca una para ver a quién llamar y exportar.",
     "rowNobody": "todavía nadie registrado",
     "came": "{count, plural, one {Vino #} other {Vinieron #}}",
     "reading": "Leyendo quién vino…",
@@ -87,7 +87,6 @@
     "facesMore": "y {count} más",
     "facesNone": "Ninguna visita nueva en {weeks} semanas",
     "facesOpened": "Acaba de empezar, así que todos eran nuevos",
-    "elsewhere": "Visitas nuevas en otros eventos",
     "others": "No vienen a ninguna reunión",
     "othersUnseen": "{count} no vienen a nada",
     "othersEarlier": "{count, plural, one {# persona que dejó de venir hace mucho} other {# personas que dejaron de venir hace mucho}}",

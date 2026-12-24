@@ -34,10 +34,11 @@ test.describe('dashboard', () => {
     const friday = page.getByRole('main').getByRole('link', { name: /^Friday Fellowship/ });
     await expect(page.getByRole('main').getByRole('link', { name: /^Sunday School/ })).toBeVisible();
 
-    // Not "the line rendered" but "the line has its answer": a head count, the
-    // ordinary one beside it, and somebody to call. The seed always has some.
-    await expect(friday).toContainText(/usually \d+/, { timeout: 20_000 });
-    await expect(friday).toContainText(/[1-9]\d* to call/, { timeout: 20_000 });
+    // Not "the row rendered" but "the row has its answer": the counts, each
+    // with its date, and whether anybody is new. Calls are on the page behind.
+    await expect(friday).toContainText(/\d+[A-Z][a-z]{2} \d+/, { timeout: 20_000 });
+    await expect(friday).toContainText(/[1-9]\d* new|Nobody new/, { timeout: 20_000 });
+    await expect(friday).not.toContainText(/to call|usually/);
 
     await friday.click();
     await expect(page.getByRole('heading', { name: /^\d+ came$/ })).toBeVisible();
@@ -189,13 +190,12 @@ test.describe('dashboard', () => {
      * and pressing it lands somewhere that names the family.
      *
      * The seed puts unreachable first-timers in the visitor window on purpose,
-     * and which gathering they walked into moves with the clock, so this looks
-     * in the list wherever it is: under the gatherings, or on one's own page.
+     * and which gathering they walked into moves with the clock, so this opens
+     * whichever row has somebody new, the one for no gathering included.
      */
-    const rows = page.getByRole('main').getByRole('link', { name: /usually|first one/ });
-    await expect(rows.first()).toContainText(/to call/i, { timeout: 20_000 });
-    const withNew = rows.filter({ hasText: /[1-9]\d* new/ });
-    if ((await withNew.count()) > 0) await withNew.first().click();
+    const withNew = page.getByRole('main').getByRole('link', { name: /[1-9]\d* new/ });
+    await expect(withNew.first()).toBeVisible({ timeout: 20_000 });
+    await withNew.first().click();
 
     // Each of these rows is one Planning Center read, so looking before they
     // land finds nothing, which is a pass-shaped failure. Wait for the first.
