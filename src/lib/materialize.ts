@@ -47,6 +47,7 @@
  * template still ahead of today hiding the weeks before it, a tally that
  * restarted on whichever night was newest.
  */
+import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
 import type { LabelTemplate } from '@/lib/labelTemplate';
 import { recurrenceOccurrences, toDateOnlyValue, type RecurrenceRule } from '@/lib/recurrenceCore';
@@ -89,6 +90,8 @@ export interface OccurrenceSource {
   kioskTheme: KioskTheme | null;
   /** And the photograph it stands behind — a `kioskBackdrops/{id}` id. */
   kioskBackdropId: string | null;
+  /** And the grades it is for. Absent reads as null: every grade. */
+  gradeRange?: GatheringGrades | null;
 }
 
 /**

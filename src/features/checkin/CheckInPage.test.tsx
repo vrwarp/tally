@@ -26,7 +26,7 @@ import { act, render, screen, waitFor } from '@/test/rtl';
 import { CheckInPage } from '@/features/checkin/CheckInPage';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as PredictiveRoster from '@/features/roster/predictiveRoster';
 import type { BuildRosterInput } from '@/features/roster/predictiveRoster';
 import type { AuthContextValue } from '@/context/authContext';
@@ -746,5 +746,81 @@ describe('coming back from a profile', () => {
   it('ignores a filter it does not have', () => {
     open(FRIDAY, [], { focus: 'nonsense' });
     expect(live.builds.at(-1)?.filters?.focus).not.toBe('nonsense');
+  });
+});
+
+describe('a gathering that says which grades it is for', () => {
+  const KIDS = makeEvent({
+    id: 'kids-2026-02-13',
+    title: 'Children’s Friday',
+    seriesId: 'kids-friday',
+    gradeRange: { from: 0, to: 5, includeNoGrade: false },
+  });
+  const students = [
+    makeStudent({ id: 'ada', firstName: 'Ada', lastName: 'Byron', grade: 3 }),
+    makeStudent({ id: 'grace', firstName: 'Grace', lastName: 'Hopper', grade: 10 }),
+  ];
+  const listed = () => handed().entries.map((entry) => entry.student.id);
+
+  beforeEach(() => {
+    data.students = students;
+  });
+  afterEach(() => {
+    data.students = STUDENTS;
+  });
+
+  it('opens on those grades and says so', () => {
+    open(KIDS);
+    expect(listed()).toEqual(['ada']);
+    expect(handed().description).toBe('K to 5th, plus anyone who has been here');
+  });
+
+  it('reaches the whole church and comes back', async () => {
+    const user = userEvent.setup();
+    open(KIDS);
+
+    await user.click(screen.getByRole('button', { name: 'Show all 2 students' }));
+    expect(listed()).toEqual(['ada', 'grace']);
+    expect(screen.queryByRole('button', { name: /^Show all/ })).not.toBeInTheDocument();
+
+    // Drawn once for a phone and once for a laptop; only one is ever visible.
+    await user.click(screen.getAllByRole('button', { name: /Showing everyone/ })[0]!);
+    expect(listed()).toEqual(['ada']);
+  });
+
+  it('does not carry "everyone" to the next gathering', async () => {
+    const user = userEvent.setup();
+    open(KIDS);
+    await user.click(screen.getByRole('button', { name: 'Show all 2 students' }));
+
+    act(() => {
+      live.event.publish({ ...KIDS, id: 'kids-sunday', seriesId: 'kids-sunday' });
+    });
+    expect(listed()).toEqual(['ada']);
+  });
+
+  it('checks in somebody outside the grades, found by name', async () => {
+    const user = userEvent.setup();
+    open(KIDS);
+    await user.type(searchBox(), 'Grace');
+    expect(listed()).toEqual(['grace']);
+  });
+
+  it('steps from who is here, to the gathering, to the church', async () => {
+    const user = userEvent.setup();
+    open(KIDS, [], { focus: 'checkedIn' });
+
+    await user.click(screen.getByRole('button', { name: 'Show all 1 on this gathering’s list' }));
+    expect(listed()).toEqual(['ada']);
+    expect(screen.getByRole('button', { name: 'Show all 2 students' })).toBeInTheDocument();
+  });
+
+  it('leaves a way out when nobody is in those grades', async () => {
+    const user = userEvent.setup();
+    open({ ...KIDS, gradeRange: { from: -1, to: -1, includeNoGrade: false } });
+    expect(handed().emptyLabel).toBe('Nobody in these grades yet.');
+
+    await user.click(screen.getByRole('button', { name: 'Show all 2 students' }));
+    expect(listed()).toEqual(['ada', 'grace']);
   });
 });

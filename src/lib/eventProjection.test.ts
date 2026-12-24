@@ -95,6 +95,16 @@ describe('projectEvents', () => {
     expect(ordinary.find((event) => !event.materialized)?.requiresCheckOut).toBe(false);
   });
 
+  it('inherits the grades, so every week opens on the same list', () => {
+    const gradeRange = { from: 0, to: 5, includeNoGrade: false };
+    const kids = projectEvents([friday({ gradeRange })], FRIDAY);
+    expect(kids.filter((event) => !event.materialized).length).toBeGreaterThan(1);
+    for (const event of kids) expect(event.gradeRange).toEqual(gradeRange);
+
+    const ordinary = projectEvents([friday()], FRIDAY);
+    expect(ordinary.find((event) => !event.materialized)?.gradeRange).toBeNull();
+  });
+
   it('inherits the bookkeeping fields rather than inventing them', () => {
     // `updatedAt` is load-bearing: the editor keys its form reset on it, and a
     // value that moved every render would reset the form under a leader.

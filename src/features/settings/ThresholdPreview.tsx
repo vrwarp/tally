@@ -103,6 +103,7 @@ export function ThresholdPreview({ draft, saved, valid }: ThresholdPreviewProps)
           labelTemplate: null,
           kioskTheme: null,
           kioskBackdropId: null,
+          gradeRange: null,
           status: 'scheduled',
           createdAt: now,
           updatedAt: now,

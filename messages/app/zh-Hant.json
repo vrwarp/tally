@@ -571,7 +571,12 @@
     "swapBody": "點一下正確的學生。{name} 的簽到會移過去，時間仍然是 {time}。",
     "refusedBanner": "此聚會未開放你簽到——查看同工名單",
     "refusedSee": "查看",
-    "kioskQuiet": "{named, select, yes {{kiosk} } other {大廳簽到台}}自 {when} 起沒有消息。那裡的簽到和簽出尚未列出；戴今天名牌的孩子已簽到。"
+    "kioskQuiet": "{named, select, yes {{kiosk} } other {大廳簽到台}}自 {when} 起沒有消息。那裡的簽到和簽出尚未列出；戴今天名牌的孩子已簽到。",
+    "focusEveryone": "所有人",
+    "emptyGrades": "這些年級裡還沒有人。",
+    "hintGrades": "{grades}，以及以前來過這裡的人",
+    "showAllGrades": "顯示這場聚會名單上的全部 {count} 人",
+    "chipEveryoneLabel": "正在顯示所有人。返回這場聚會的名單"
   },
   "PastChange": {
     "titleCheckIn": "要為 {name} 補簽到過去的聚會嗎？",
@@ -1368,7 +1373,8 @@
     "kioskParked": "來自簽到台的 {count, plural, other {# 筆紀錄}}有待決定。",
     "kioskParkedLink": "開啟「待審核」",
     "badgeExtraDate": "額外日期",
-    "addExtraDate": "＋ 新增額外日期"
+    "addExtraDate": "＋ 新增額外日期",
+    "rowGrades": "年級"
   },
   "DangerZone": {
     "heading": "危險操作",
@@ -2386,5 +2392,17 @@
     "noYear": "{date}，沒有年份。Planning Center 不會顯示年齡。",
     "keepingHeldYear": "{date}，沿用 Planning Center 裡已有的年份。",
     "keepingYear": "{date}，沿用 {year}。"
+  },
+  "GradeRange": {
+    "label": "年級",
+    "from": "最低年級",
+    "to": "最高年級",
+    "every": "所有年級",
+    "hint": "簽到名單先列出這些年級的學生，以及最近來過這裡的人。其他人仍然可以搜尋到。",
+    "hintEvery": "簽到時會列出整份名單。選好年級，就只先列出這場聚會對象的學生。",
+    "noGrade": "包括沒有年級的學生",
+    "noGradeHint": "適合幼兒組。成人和資料不完整的人通常也沒有年級。",
+    "span": "{from}到{to}",
+    "withNoGrade": "{grades}，以及無年級"
   }
 }

@@ -27,6 +27,12 @@ export interface FilterBarProps {
   onGradesChange: (grades: readonly Grade[]) => void;
   /** The focus the roster actually applied, not the one that was asked for. */
   focus: RosterFocus;
+  /**
+   * How many the whole church is, while the list is showing all of it on a
+   * gathering with its own grades. Omitted otherwise: the way *to* it is the
+   * button under the list, and this chip is only the way back.
+   */
+  everyoneCount?: number;
   onFocusChange: (focus: RosterFocus) => void;
   /** False when the prediction has nothing to offer, or a search is running. */
   showRecent: boolean;
@@ -134,6 +140,7 @@ export function FilterBar({
   grades,
   onGradesChange,
   focus,
+  everyoneCount,
   onFocusChange,
   showRecent,
   recentCount,
@@ -168,6 +175,12 @@ export function FilterBar({
             being flung 600px away from them. It can still shrink and scroll. */}
         <div className="scroll-touch flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto lg:flex-initial">
           <div role="group" aria-label={t('filterGroup')} className="flex shrink-0 items-center gap-1.5">
+            {everyoneCount !== undefined ? (
+              <Chip active label={t('chipEveryoneLabel')} onPress={() => setFocus('everyone')}>
+                {t('focusEveryone')}
+                <Tally active>{everyoneCount}</Tally>
+              </Chip>
+            ) : null}
             {showRecent ? (
               <Chip
                 active={focus === 'recent'}

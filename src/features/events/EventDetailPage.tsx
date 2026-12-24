@@ -56,6 +56,7 @@ import { buildRegisterCsv, registerRows } from '@/features/events/registerCsv';
 import { shortName, useTeam } from '@/features/events/useTeam';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { useAttendance, useRsvps } from '@/hooks/useAttendance';
+import { useGradeSpan } from '@/hooks/useGradeSpan';
 import { useNow } from '@/hooks/useNow';
 import { exportFilename } from '@/lib/csv';
 import { gatheringOptions } from '@/lib/gatherings';
@@ -84,6 +85,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function EventDetailPage() {
   const time = useTimeFormats();
   const grades = useGrades();
+  const gradeSpan = useGradeSpan();
   const t = useTranslations('EventDetail');
   const tEvents = useTranslations('Events');
   const recurrenceStrings = useRecurrenceStrings();
@@ -327,6 +329,9 @@ export function EventDetailPage() {
                     label={t('rowRepeats')}
                     value={describeRecurrence(recurrenceStrings, event.recurrence, event.startAt)}
                   />
+                ) : null}
+                {event.gradeRange && !event.requiresRsvp ? (
+                  <DetailRow label={t('rowGrades')} value={gradeSpan(event.gradeRange) ?? ''} />
                 ) : null}
                 {event.location ? <DetailRow label={t('rowLocation')} value={event.location} /> : null}
                 <DetailRow

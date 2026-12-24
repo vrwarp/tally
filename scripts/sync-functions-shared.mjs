@@ -40,6 +40,7 @@ export const SHARED_FILES = [
   'kioskTheme.ts',
   'kioskBackdrop.ts',
   'eventIcons.ts',
+  'gatheringGrades.ts',
   'materialize.ts',
   'phoneDigits.ts',
   'registrationFields.ts',

@@ -115,6 +115,19 @@ describe('materializeOccurrence', () => {
     expect(next?.createdBy).toBe(UID);
   });
 
+  it('keeps the grades the gathering is for', async () => {
+    // Dropped here, the check-in list would go back to the whole church at the
+    // moment check-in opened, which is when this runs.
+    const gradeRange = { from: 0, to: 5, includeNoGrade: false };
+    const db = seeded({ gradeRange });
+    await materialize(db);
+    expect(db.get(`${EVENTS}/friday-fellowship-2026-07-31`)?.gradeRange).toEqual(gradeRange);
+
+    const without = seeded();
+    await materialize(without);
+    expect(without.get(`${EVENTS}/friday-fellowship-2026-07-31`)?.gradeRange).toBeNull();
+  });
+
   it('refuses a date the rule does not land on', async () => {
     const db = seeded();
 

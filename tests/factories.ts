@@ -118,6 +118,7 @@ export function makeEvent(overrides: Partial<TallyEvent> = {}): TallyEvent {
     // Only when asked for: absent is what every document written before extra
     // dates existed reads as, and what most fixtures stand in for.
     ...('extra' in overrides ? { extra: overrides.extra } : {}),
+    ...('gradeRange' in overrides ? { gradeRange: overrides.gradeRange } : {}),
   };
 }
 

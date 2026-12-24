@@ -72,6 +72,9 @@ function asEvent(
     kioskTheme: source.kioskTheme,
     // And the photograph, which travels with the look it belongs to.
     kioskBackdropId: source.kioskBackdropId,
+    // The grades, or every Friday but the one somebody edited would list the
+    // whole church again.
+    gradeRange: source.gradeRange ?? null,
     // A projected gathering is on by definition. Calling one off is an act, and
     // an act materialises it.
     status: 'scheduled',

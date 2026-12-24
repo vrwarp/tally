@@ -28,6 +28,7 @@
  * `scripts/sync-functions-shared.mjs`. This file is only the parts that differ
  * on a server: reading the collection, decoding admin `Timestamp`s, and writing.
  */
+import { sanitizeGatheringGrades } from './generated/gatheringGrades.js';
 import { sanitizeKioskBackdropId } from './generated/kioskBackdrop.js';
 import { sanitizeKioskTheme } from './generated/kioskTheme.js';
 import { sanitizeLabelTemplate } from './generated/labelTemplate.js';
@@ -156,6 +157,7 @@ export function toSource(id: string, data: Record<string, unknown>): OccurrenceS
     labelTemplate: sanitizeLabelTemplate(data.labelTemplate),
     kioskTheme: sanitizeKioskTheme(data.kioskTheme),
     kioskBackdropId: sanitizeKioskBackdropId(data.kioskBackdropId),
+    gradeRange: sanitizeGatheringGrades(data.gradeRange),
   };
 }
 
@@ -203,6 +205,9 @@ function payloadFor(
     kioskTheme: source.kioskTheme,
     // The photograph rides with the look it belongs to.
     kioskBackdropId: source.kioskBackdropId,
+    // And the grades. Dropped here, the check-in list would go back to the
+    // whole church the moment the door opened on it.
+    gradeRange: source.gradeRange ?? null,
     status: 'scheduled',
     createdAt: now,
     updatedAt: now,

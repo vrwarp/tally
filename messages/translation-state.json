@@ -3150,6 +3150,36 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "CheckIn.focusEveryone": {
+    "source": "Everyone",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.emptyGrades": {
+    "source": "Nobody in these grades yet.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.hintGrades": {
+    "source": "{grades}, plus anyone who has been here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.showAllGrades": {
+    "source": "Show all {count} on this gathering’s list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.chipEveryoneLabel": {
+    "source": "Showing everyone. Go back to this gathering’s list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "PastChange.titleCheckIn": {
     "source": "Check {name} in to a past gathering?",
     "context": "Title of the confirmation that appears before a check-in is recorded on a gathering from an earlier day. {name} is a student. Asked every time, so it must read as a question about this one student.",
@@ -7836,6 +7866,12 @@
   "EventDetail.addExtraDate": {
     "source": "＋ Add an extra date",
     "context": "Button on a repeating gathering's page that adds one extra date to it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventDetail.rowGrades": {
+    "source": "Grades",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -16113,6 +16149,66 @@
   },
   "Birthday.keepingYear": {
     "source": "{date}, keeping {year}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.label": {
+    "source": "Grades",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.from": {
+    "source": "Youngest grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.to": {
+    "source": "Oldest grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.every": {
+    "source": "Every grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.hint": {
+    "source": "Check-in opens on these grades, plus anyone who has been here recently. Search still finds everybody else.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.hintEvery": {
+    "source": "Check-in lists the whole roster. Pick grades to open it on just the students this gathering is for.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.noGrade": {
+    "source": "Include students with no grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.noGradeHint": {
+    "source": "For a nursery. Adults and unfinished profiles often have no grade either.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.span": {
+    "source": "{from} to {to}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "GradeRange.withNoGrade": {
+    "source": "{grades}, and no grade",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

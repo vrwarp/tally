@@ -12,6 +12,7 @@
  */
 import type { Timestamp } from 'firebase/firestore';
 import { parseStudentId, type BackendId } from '@/lib/backendIds';
+import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
 import type { LabelTemplate } from '@/lib/labelTemplate';
 
@@ -938,6 +939,17 @@ export interface TallyEventDoc {
    * the same reason. See `lib/kioskBackdrop.ts`.
    */
   kioskBackdropId: string | null;
+
+  /**
+   * The grades this gathering is for, or null for every grade.
+   *
+   * Decides whose names the check-in list opens on, and never who may be
+   * checked in. Absent reads as null, which is every document written before
+   * this existed. Carried onto projected occurrences like `requiresCheckOut`:
+   * it is a fact about the gathering, not about one night of it. See
+   * `lib/gatheringGrades.ts`.
+   */
+  gradeRange?: GatheringGrades | null;
 
   status: EventStatus;
 

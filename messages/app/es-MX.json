@@ -571,7 +571,12 @@
     "swapBody": "Toca al estudiante correcto. La entrada de {name} se mueve para allá, y sigue en {time}.",
     "refusedBanner": "Esta reunión no te deja pasar lista — mira Quiénes están",
     "refusedSee": "Ver",
-    "kioskQuiet": "Sin noticias de {named, select, yes {{kiosk}} other {el kiosco del vestíbulo}} desde {when}. Sus entradas y salidas aún no aparecen; la etiqueta de hoy significa que ya llegó."
+    "kioskQuiet": "Sin noticias de {named, select, yes {{kiosk}} other {el kiosco del vestíbulo}} desde {when}. Sus entradas y salidas aún no aparecen; la etiqueta de hoy significa que ya llegó.",
+    "focusEveryone": "Todos",
+    "emptyGrades": "Todavía no hay nadie en estos grados.",
+    "hintGrades": "{grades}, más quienes ya han venido aquí",
+    "showAllGrades": "Ver los {count} de la lista de esta reunión",
+    "chipEveryoneLabel": "Se muestran todos. Volver a la lista de esta reunión"
   },
   "PastChange": {
     "titleCheckIn": "¿Registrar la llegada de {name} a una reunión pasada?",
@@ -1368,7 +1373,8 @@
     "kioskParked": "{count, plural, one {1 registro del kiosco necesita} other {# registros del kiosco necesitan}} una decisión.",
     "kioskParkedLink": "Abrir «Por revisar»",
     "badgeExtraDate": "Fecha extra",
-    "addExtraDate": "＋ Agregar una fecha extra"
+    "addExtraDate": "＋ Agregar una fecha extra",
+    "rowGrades": "Grados"
   },
   "DangerZone": {
     "heading": "Zona de peligro",
@@ -2386,5 +2392,17 @@
     "noYear": "{date}, sin año. Planning Center no mostrará ninguna edad.",
     "keepingHeldYear": "{date}, conservando el año que tiene Planning Center.",
     "keepingYear": "{date}, conservando {year}."
+  },
+  "GradeRange": {
+    "label": "Grados",
+    "from": "Grado menor",
+    "to": "Grado mayor",
+    "every": "Todos los grados",
+    "hint": "El registro abre con estos grados y con quienes han venido aquí últimamente. La búsqueda encuentra a todos los demás.",
+    "hintEvery": "El registro muestra la lista completa. Elige los grados para que abra solo con los estudiantes de esta reunión.",
+    "noGrade": "Incluir a los estudiantes sin grado",
+    "noGradeHint": "Para la guardería. Los adultos y los perfiles incompletos muchas veces tampoco tienen grado.",
+    "span": "{from} a {to}",
+    "withNoGrade": "{grades}, y sin grado"
   }
 }
