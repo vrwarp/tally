@@ -511,7 +511,13 @@
     "zh-Hant": "machine"
   },
   "Insights.rowCalls": {
-    "source": "{count} to call:",
+    "source": "{count} to call",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Insights.rowNames": {
+    "source": ": {names}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

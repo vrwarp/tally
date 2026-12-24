@@ -593,25 +593,26 @@ export function DashboardPage() {
           </Link>
         ) : null}
         <h1 className="text-xl font-bold text-ink-50">{active?.title ?? t('Dashboard.title')}</h1>
-        {/* A line the answer has to fit in, reserved because this sits above
-            everything else on the screen. */}
-        <p className="mt-0.5 min-h-5 text-sm text-ink-500">
-          {active
-            ? offered.length > 1
-              ? null
-              : t('Dashboard.title')
-            : offered.length > 0
-              ? t('Insights.intro')
-              : null}
-        </p>
         {restingHere ? (
-          <p className="mt-1 max-w-prose text-sm text-ink-400">
+          <p className="mt-0.5 max-w-prose text-sm text-ink-400">
             {t(restingHere.nextAt ? 'Insights.restingBreak' : 'Insights.restingEnded', {
               date: time.weekdayDate(restingHere.lastHeldAt),
               next: restingHere.nextAt ? time.weekdayDate(restingHere.nextAt) : '',
             })}
           </p>
-        ) : null}
+        ) : (
+          /* A line the answer has to fit in, reserved because this sits above
+             everything else on the screen. */
+          <p className="mt-0.5 min-h-5 text-sm text-ink-500">
+            {active
+              ? offered.length > 1
+                ? null
+                : t('Dashboard.title')
+              : offered.length > 0
+                ? t('Insights.intro')
+                : null}
+          </p>
+        )}
         {active && !restingHere && skipped > 0 ? (
           <p className="mt-1 text-xs text-ink-600">
             {t('Dashboard.skippedGatherings', { count: skipped })}

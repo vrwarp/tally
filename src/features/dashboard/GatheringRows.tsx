@@ -146,8 +146,7 @@ function FollowUp({ calls, fresh }: { calls: readonly string[]; fresh: number })
         <>
           <span className="text-ink-200">{t('rowCalls', { count: calls.length })}</span>
           <span className="hidden lg:inline">
-            {' '}
-            {calls.slice(0, NAMES_SHOWN).join(', ')}
+            {t('rowNames', { names: calls.slice(0, NAMES_SHOWN).join(', ') })}
             {more > 0 ? t('rowMoreNames', { count: more }) : ''}
           </span>
         </>
