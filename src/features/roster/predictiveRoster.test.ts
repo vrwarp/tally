@@ -1380,6 +1380,24 @@ describe('buildRoster: participation without a gathering', () => {
   });
 
   /**
+   * But it is not where that first night opens. The children a new program is
+   * for have been to nothing yet, so the fallback lists everybody except them.
+   */
+  it('opens a new weekly gathering on the whole roster, not on who has been elsewhere', () => {
+    const view = roster({ students, filters: { focus: 'recent' } });
+
+    expect(view.focus).toBe('all');
+    expect(view.entries).toHaveLength(students.length);
+  });
+
+  it('still opens a one-off with no gathering behind it on who has been before', () => {
+    const trip = makeOneOff({ id: 'retreat' });
+    const view = roster({ event: trip, students, filters: { focus: 'recent' } });
+
+    expect(view.focus).toBe('participated');
+  });
+
+  /**
    * An RSVP roster is already the curated list. Filtering it again could only
    * hide a student who said yes, so the filter opts out entirely.
    */

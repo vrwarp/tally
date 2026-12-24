@@ -52,6 +52,7 @@ import { OneOffOnlyList, OneOffRecapList } from '@/features/dashboard/OneOffInsi
 import { ReleaseDialog, type ReleaseTarget } from '@/features/dashboard/ReleaseDialog';
 import { TransitionLedger, type LedgerRow } from '@/features/dashboard/TransitionLedger';
 import {
+  INSIGHTS_WINDOW,
   computeIncompleteProfiles,
   computeMiaByGathering,
   computeNewVisitors,
@@ -63,6 +64,7 @@ import {
   isInertRelease,
   mergeMia,
   seenAt,
+  selectInsightsWindow,
 } from '@/features/dashboard/insights';
 import { chainKey } from '@/lib/materialize';
 import { presumedCancelled } from '@/lib/sessionHistory';
@@ -71,27 +73,6 @@ import { cn } from '@/lib/cn';
 import { releaseStudent, undoRelease } from '@/services/transitions';
 import { studentFullName, type MiaStudent, type TallyEvent, type Transition, type TransitionReason } from '@/types';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-
-/**
- * How many past nights of *each* gathering the dashboard reasons over.
- *
- * Per gathering rather than across the calendar, which is the whole point of
- * the split: a pooled window of ten covering both Fridays and Sundays gave each
- * of them five, and a five-night window can barely hold a three-miss streak.
- * Eight is about two months of one weekly gathering — long enough to see a
- * drift, short enough that somebody who left in the autumn does not haunt it.
- */
-const PER_GATHERING_WINDOW = 8;
-
-/** Recent one-offs to recap. A ministry runs a handful a year, not a term of them. */
-const ONE_OFF_WINDOW = 4;
-
-/**
- * A hard ceiling on the attendance reads one dashboard load costs, whatever the
- * calendar looks like. Newest first, so what falls off the end is the oldest
- * night of whichever gathering has the most of them.
- */
-const MAX_EVENTS = 24;
 
 const ALL = 'all';
 
@@ -159,29 +140,7 @@ export function DashboardPage() {
   const lastWindow = useRef<TallyEvent[]>([]);
 
   const recentEvents = useMemo(() => {
-    const finished = events
-      .filter((event) => event.status !== 'cancelled' && event.checkInClosesAt < now)
-      .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
-
-    const takenPerGathering = new Map<string, number>();
-    let oneOffs = 0;
-    const picked: TallyEvent[] = [];
-
-    for (const event of finished) {
-      if (picked.length >= MAX_EVENTS) break;
-
-      if (event.mode === 'oneoff') {
-        if (oneOffs >= ONE_OFF_WINDOW) continue;
-        oneOffs += 1;
-      } else {
-        const key = chainKey(event);
-        const taken = takenPerGathering.get(key) ?? 0;
-        if (taken >= PER_GATHERING_WINDOW) continue;
-        takenPerGathering.set(key, taken + 1);
-      }
-
-      picked.push(event);
-    }
+    const picked = selectInsightsWindow(events, now);
 
     if (!sameItems(lastWindow.current, picked)) lastWindow.current = picked;
     return lastWindow.current;
@@ -198,10 +157,10 @@ export function DashboardPage() {
    * under the tabs.
    */
   const workable = useMemo(() => recentEvents.filter(canWork), [recentEvents, canWork]);
-  const { snapshots, loading: snapshotsLoading, error } = useEventSnapshots(workable);
+  const { snapshots, denied, loading: snapshotsLoading, error } = useEventSnapshots(workable);
   /**
-   * No register has come back yet, so nothing on this screen that is counted
-   * from one can be drawn. Declared up here rather than beside its two
+   * The registers have not all come back yet, so nothing on this screen that is
+   * counted from them can be drawn. Declared up here rather than beside its two
    * siblings below because the tabs consult it, and they are settled before
    * anything is rendered.
    *
@@ -214,11 +173,19 @@ export function DashboardPage() {
    * once, what is in flight is a revalidation with nothing to correct until it
    * comes back different.
    */
+  /*
+   * Every register, not the first few. They are cached for the session, so
+   * arriving here from a roster means one gathering's nights are already in
+   * hand while the others are still being read, and lists computed from that
+   * said every child of the other gatherings had not been seen anywhere.
+   */
+  const everyRegisterIn =
+    snapshots.length > 0 && snapshots.length + denied.size >= workable.length;
   const sawHistory = useRef(false);
   useEffect(() => {
-    if (snapshots.length > 0) sawHistory.current = true;
-  }, [snapshots]);
-  const awaitingHistory = snapshotsLoading && snapshots.length === 0 && !sawHistory.current;
+    if (everyRegisterIn) sawHistory.current = true;
+  }, [everyRegisterIn]);
+  const awaitingHistory = snapshotsLoading && !everyRegisterIn && !sawHistory.current;
 
   /** The gatherings excluded from every number on this screen, by title. */
   const excluded = useMemo(() => {
@@ -527,7 +494,7 @@ export function DashboardPage() {
   );
 
   const oneOffRecaps = useMemo(
-    () => computeOneOffRecaps(snapshots, { limit: ONE_OFF_WINDOW }),
+    () => computeOneOffRecaps(snapshots, { limit: INSIGHTS_WINDOW.oneOffs }),
     [snapshots],
   );
   const oneOffOnly = useMemo(() => computeOneOffOnly(students, snapshots), [students, snapshots]);

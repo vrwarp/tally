@@ -515,6 +515,8 @@ function resolveFocus(
     participated: number;
     eligible: number;
     tracksCheckOut: boolean;
+    /** A repeating gathering with none of its own nights behind it. */
+    firstNight: boolean;
   },
 ): RosterFocus {
   let wanted = requested;
@@ -523,6 +525,16 @@ function resolveFocus(
 
   if (wanted === 'recent') {
     if (!context.isFiltered && context.recent > 0) return 'recent';
+    /*
+     * A new gathering's first night opens on the whole roster.
+     *
+     * The step below would offer "been before", and with no nights of this
+     * gathering to read, that means "been to anything". On the first night of
+     * a children's program it listed the youth group and the nursery, who
+     * already come to something, and hid every child the program is for. The
+     * filter is still there for somebody who picks it.
+     */
+    if (context.firstNight) return 'all';
     wanted = 'participated';
   }
 
@@ -754,6 +766,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     participated: participatedTotal,
     eligible,
     tracksCheckOut: event.requiresCheckOut,
+    firstNight: event.mode === 'recurring' && source === 'ever',
   });
 
   /*

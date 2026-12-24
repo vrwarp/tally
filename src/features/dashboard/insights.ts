@@ -35,6 +35,84 @@ import type {
   Transition,
 } from '@/types';
 
+/**
+ * How much of the calendar one load of the insights screen reads.
+ *
+ * `perGathering` is the number that matters: a call list that asks "missed
+ * three in a row, after being a regular" cannot be answered from a handful of
+ * nights. `max` only stops a very full calendar from costing an unbounded
+ * number of register reads.
+ */
+export interface InsightsWindow {
+  perGathering: number;
+  oneOffs: number;
+  max: number;
+}
+
+/**
+ * What Insights and the threshold preview on Settings both read, so the two
+ * cannot disagree about how many people have stopped coming.
+ *
+ * Eight nights is about two months of a weekly gathering: long enough to see a
+ * drift, short enough that somebody who left in the autumn does not haunt it.
+ * Taken per gathering, because Fridays and Sundays pooled gave each of them a
+ * handful of nights that could barely hold a three-miss streak. Four one-offs,
+ * because a ministry runs a handful a year. Sixty in all covers seven weekly
+ * gatherings and the one-offs at full depth.
+ */
+export const INSIGHTS_WINDOW: InsightsWindow = { perGathering: 8, oneOffs: 4, max: 60 };
+
+/**
+ * The finished nights the insights screen reasons over, newest first.
+ *
+ * Only finished events. A night still in progress would count as a miss for
+ * every student who has not walked in yet.
+ *
+ * The ceiling is shared evenly. It used to be a plain cut-off on the newest
+ * nights across the whole calendar, which was invisible with two gatherings and
+ * wrong with five: twenty-four reads came to four or five nights each, so
+ * somebody who stopped coming five weeks ago had no visit left in the window
+ * and dropped off their own gathering's list. Now a gathering gives up its
+ * oldest nights only once every gathering has been read to the same depth.
+ */
+export function selectInsightsWindow(
+  events: readonly TallyEvent[],
+  now: Date,
+  window: InsightsWindow = INSIGHTS_WINDOW,
+): TallyEvent[] {
+  const finished = events
+    .filter((event) => event.status !== 'cancelled' && event.checkInClosesAt < now)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+
+  const takenPerGathering = new Map<string, number>();
+  let oneOffs = 0;
+  // `depth` is how many newer nights of the same gathering were taken first.
+  const picked: Array<{ event: TallyEvent; depth: number }> = [];
+
+  for (const event of finished) {
+    if (event.mode === 'oneoff') {
+      if (oneOffs >= window.oneOffs) continue;
+      picked.push({ event, depth: oneOffs });
+      oneOffs += 1;
+      continue;
+    }
+    const key = chainKey(event);
+    const taken = takenPerGathering.get(key) ?? 0;
+    if (taken >= window.perGathering) continue;
+    picked.push({ event, depth: taken });
+    takenPerGathering.set(key, taken + 1);
+  }
+
+  if (picked.length <= window.max) return picked.map(({ event }) => event);
+
+  // Stable, so two nights at the same depth keep their newest-first order.
+  return picked
+    .sort((a, b) => a.depth - b.depth)
+    .slice(0, window.max)
+    .map(({ event }) => event)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+}
+
 /** Newest-first ordering, which every function below assumes. */
 export function orderSnapshotsNewestFirst(
   snapshots: readonly EventAttendanceSnapshot[],

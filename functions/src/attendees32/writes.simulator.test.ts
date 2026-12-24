@@ -381,14 +381,14 @@ describe('updateStudentProfile', () => {
   });
 
   /**
-   * The band decides who is on the roster, not what grade a child is in.
+   * The band is not what grade a child may be in.
    *
    * This used to refuse any grade outside the configured 6–12, so a nursery
    * child's Pre-K or a fifth-grader with an older sibling could never be
    * corrected from Tally on this backend — while Planning Center's adapter
-   * saved it and said what would happen next.
+   * saved it.
    */
-  it('saves a grade outside the band with a warning rather than refusing it', async () => {
+  it('saves a grade outside the band, and says nothing about the roster', async () => {
     const salote = idOf('Salote');
     db.seed(`students/a32_${salote}`, { status: 'active' });
 
@@ -403,8 +403,8 @@ describe('updateStudentProfile', () => {
 
     expect(result.status).toBe('updated');
     expect(result.wrote).toEqual(['grade']);
-    // The consequence nobody would guess, said once: they will drop off the roster.
-    expect(result.message).toMatch(/outside the 6-12 band/);
+    // The roster is picked by hand, so a grade never takes anybody off it.
+    expect(result.message).toBe('Saved grade to Attendees.');
     expect((store.attendees.get(salote)!.infos.fixed as Record<string, unknown>).grade).toBe(store.gradeIndex(-1));
   });
 

@@ -23,6 +23,7 @@ import {
   orderSnapshotsNewestFirst,
   recurringSnapshots,
   seenAt,
+  selectInsightsWindow,
   standingIn,
 } from '@/features/dashboard/insights';
 import { pcoStudentId, studentIdFor } from '@/types';
@@ -2378,5 +2379,76 @@ describe('extra dates', () => {
 
     expect(groupByGathering(snapshots).map((gathering) => gathering.key)).toEqual([FRIDAY]);
     expect(computeOneOffRecaps(snapshots)).toEqual([]);
+  });
+});
+
+/**
+ * Which finished nights the screen reads at all, decided before any register is
+ * fetched. Everything above trusts it: a gathering read too shallowly loses
+ * exactly the people who stopped coming first.
+ */
+describe('selectInsightsWindow', () => {
+  const WINDOW = { perGathering: 8, oneOffs: 4, max: 60 };
+  const CHAINS = ['youth-fri', 'kids-fri', 'nursery', 'kids-sun', 'youth-sun'];
+  const nightsOf = (events: readonly TallyEvent[], seriesId: string) =>
+    events.filter((event) => event.seriesId === seriesId).length;
+
+  it('reads every gathering to the same depth when a ministry runs five', () => {
+    const events = CHAINS.flatMap((seriesId) => makeWeeklyEvents({ count: 12, seriesId }));
+
+    const picked = selectInsightsWindow(events, NOW, WINDOW);
+
+    for (const chain of CHAINS) expect(nightsOf(picked, chain)).toBe(8);
+  });
+
+  it('keeps somebody who stopped five weeks ago on their own gathering’s list', () => {
+    const events = CHAINS.flatMap((seriesId) => makeWeeklyEvents({ count: 9, seriesId }));
+    const drifted = makeStudent({ id: 'drifted', createdAt: LONG_AGO });
+    const steady = makeStudent({ id: 'steady', createdAt: LONG_AGO });
+    const picked = selectInsightsWindow(events, NOW, WINDOW);
+    const snapshots = picked.map((event) => {
+      const depth = picked.filter(
+        (other) => other.seriesId === event.seriesId && other.startAt > event.startAt,
+      ).length;
+      return makeSnapshot(event, depth >= 5 ? ['drifted', 'steady'] : ['steady']);
+    });
+
+    const rows = computeMiaByGathering([drifted, steady], snapshots, makeSettings());
+
+    expect(new Set(rows.map((row) => row.gatheringKey))).toEqual(new Set(CHAINS));
+    expect(rows.every((row) => row.student.id === 'drifted')).toBe(true);
+    expect(rows.every((row) => row.consecutiveMisses === 5)).toBe(true);
+  });
+
+  it('takes the oldest nights off every gathering together once it is over the ceiling', () => {
+    const events = CHAINS.flatMap((seriesId) => makeWeeklyEvents({ count: 8, seriesId }));
+
+    const picked = selectInsightsWindow(events, NOW, { ...WINDOW, max: 20 });
+
+    expect(picked).toHaveLength(20);
+    for (const chain of CHAINS) expect(nightsOf(picked, chain)).toBe(4);
+    const times = picked.map((event) => event.startAt.getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
+  it('leaves out cancelled nights, nights still open, and one-offs past their own limit', () => {
+    const past = makeWeeklyEvents({ count: 1, seriesId: FRIDAY })[0]!;
+    const cancelled = { ...past, id: 'cancelled', status: 'cancelled' as const };
+    const stillOpen = { ...past, id: 'open', checkInClosesAt: new Date(NOW.getTime() + 60_000) };
+    const trips = Array.from({ length: 6 }, (_, index) =>
+      makeOneOff({
+        id: `trip-${index}`,
+        startAt: past.startAt,
+        endAt: past.endAt,
+        checkInClosesAt: past.checkInClosesAt,
+      }),
+    );
+
+    const picked = selectInsightsWindow([past, cancelled, stillOpen, ...trips], NOW, WINDOW);
+
+    expect(picked.filter((event) => event.mode === 'oneoff')).toHaveLength(4);
+    expect(picked.filter((event) => event.mode === 'recurring').map((event) => event.id)).toEqual([
+      past.id,
+    ]);
   });
 });

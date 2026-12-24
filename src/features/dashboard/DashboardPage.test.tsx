@@ -14,7 +14,7 @@ import { render, screen } from '@/test/rtl';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
-import { makeEvent, makeSettings } from '../../../tests/factories';
+import { makeEvent, makeSettings, makeStudent } from '../../../tests/factories';
 
 const useData = vi.hoisted(() => vi.fn());
 const useEventSnapshots = vi.hoisted(() => vi.fn());
@@ -213,6 +213,43 @@ describe('DashboardPage', () => {
     mount();
 
     expect(screen.queryByRole('button', { name: 'Sunday School' })).not.toBeInTheDocument();
+  });
+
+  /*
+   * Registers are cached for the session, so arriving from a Friday roster
+   * means Friday is in hand and Sunday is still being read. Naming people from
+   * that half said nobody had seen any of the Sunday children anywhere.
+   */
+  it('names nobody while only some of the registers are in', () => {
+    twoGatherings({
+      students: [
+        makeStudent({
+          id: 'sunday-child',
+          firstName: 'Ava',
+          lastName: 'Ito',
+          createdAt: new Date('2025-09-01T12:00:00'),
+          lastAttendedAt: new Date('2026-01-01T10:00:00'),
+        }),
+      ],
+      settings: makeSettings({ miaConsecutiveMisses: 1 }),
+    });
+    const friday = {
+      event: makeEvent({ id: 'friday', seriesId: 'friday-fellowship', title: 'Friday Fellowship' }),
+      presentStudentIds: new Set(['student-1']),
+      checkedOutStudentIds: new Set<string>(),
+      held: true,
+    };
+    useEventSnapshots.mockReturnValue({
+      snapshots: [friday],
+      denied: new Set(),
+      loading: true,
+      error: null,
+    });
+
+    mount();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading attendance history');
+    expect(screen.queryByText('Not seen at any gathering')).not.toBeInTheDocument();
   });
 
   /*

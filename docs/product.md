@@ -29,7 +29,9 @@ the two names that get confused are the ones that look alike — and carries the
 across, because only *who* was wrong. The row holds its place on Recent for the rest of the
 visit even when nothing predicted the student: an undo is usually a mis-tap, and the row wanted next
 is the one that just disappeared. Nothing is written to keep it there — reload and the list is the
-prediction's again. The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
+prediction's again. A new gathering has no regulars yet, so its first night opens on the whole roster:
+"been before" could only mean been to some *other* gathering, which would hide the very children a new
+program is for. The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
 behind a skeleton for it rather than showing all 43 names and then taking 18 away. Search reaches the
 whole roster as you type and stands the Recent filter down while it runs.
 
