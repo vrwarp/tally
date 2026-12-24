@@ -536,7 +536,7 @@
     "swapMoving": "Moviendo la entrada de {name} ({time})",
     "refusedBanner": "Esta reunión no te deja pasar lista — mira Quiénes están",
     "refusedSee": "Ver",
-    "noticesTitle": "Para tener en cuenta",
+    "noticesTitle": "Avisos",
     "noticesMore": "{count, plural, one {y # más} other {y # más}}",
     "kioskQuiet": "Sin noticias de {named, select, yes {{kiosk}} other {el kiosco del vestíbulo}} desde {when}. Sus entradas y salidas aún no aparecen; la etiqueta de hoy significa que ya llegó.",
     "focusEveryone": "Todos",

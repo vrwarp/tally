@@ -536,7 +536,7 @@
     "swapMoving": "Moving {name}’s {time} check-in",
     "refusedBanner": "This gathering isn't letting you check in — see Who's on",
     "refusedSee": "See",
-    "noticesTitle": "Good to know",
+    "noticesTitle": "Notices",
     "noticesMore": "{count, plural, one {and # more} other {and # more}}",
     "kioskQuiet": "No word from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Its check-ins and pickups aren’t listed yet; today’s name tag means checked in.",
     "focusEveryone": "Everyone",

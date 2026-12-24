@@ -536,7 +536,7 @@
     "swapMoving": "正在移动 {name} {time} 的签到",
     "refusedBanner": "此聚会暂未开放你的签到权限——请查看参与同工",
     "refusedSee": "查看",
-    "noticesTitle": "请留意",
+    "noticesTitle": "提醒",
     "noticesMore": "{count, plural, other {另有 # 条}}",
     "kioskQuiet": "{named, select, yes {{kiosk} } other {大堂签到台}}自 {when} 起没有消息。那里的签到和签出尚未列出；戴今天名牌的孩子已签到。",
     "focusEveryone": "所有人",
