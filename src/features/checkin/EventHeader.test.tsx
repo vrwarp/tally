@@ -176,12 +176,41 @@ function asking(rows: Record<string, unknown>[]) {
   );
 }
 
-const select = () => screen.getByRole('combobox', { name: 'Switch event' }) as HTMLSelectElement;
-const dialog = () => document.querySelector('dialog')!;
+const select = () =>
+  screen.getByRole('combobox', { name: 'Go to another date or gathering' }) as HTMLSelectElement;
+/** The dialog that is up. The access sheet is mounted shut, so there can be two. */
+const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]')!;
+/**
+ * The gathering's name, which is the menu.
+ *
+ * Pressed well away from the corner jsdom puts everything in: a dialog that
+ * closed on a press swallows the next click in the same spot, and that dialog
+ * may have been the last test's.
+ */
+const openMenu = () =>
+  fireEvent.click(screen.getByRole('button', { name: /^Friday Fellowship/ }), {
+    clientX: 200,
+    clientY: 200,
+  });
 
-describe('the chip', () => {
+describe('the menu behind the name', () => {
+  it('keeps everything about choosing a gathering off the screen until it is asked for', () => {
+    show();
+
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Who's on/)).not.toBeInTheDocument();
+
+    openMenu();
+
+    expect(select().value).toBe(friday.id);
+    expect(screen.getByRole('link', { name: 'Today’s gatherings' })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('who is on the gathering', () => {
   it('names the sheet it opens, and says "everyone" on an open gathering', () => {
     show();
+    openMenu();
 
     expect(screen.getByRole('button', { name: /everyone on the team/ })).toHaveTextContent(
       "Who's on · everyone",
@@ -191,16 +220,17 @@ describe('the chip', () => {
   it('counts the people on a narrowed gathering, leaving the suspended out', () => {
     // Three on the list; Dana is suspended and cannot take attendance.
     show({ access: new Map([list('friday-fellowship', ['miriam', 'sam', 'dana'])]) });
+    openMenu();
 
     expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent("Who's on · 2");
   });
 
   it('carries a dot while somebody is asking, and no word and no target', async () => {
     /*
-     * Eight pixels after the text is the whole of how the roster says this.
-     * A strip above the first row would push every name down under a thumb
-     * already descending, which is the mechanism Journey 1 was rebuilt to
-     * prevent; the sheet behind the chip is where the ask actually lives.
+     * Eight pixels after the gathering's name is the whole of how the roster
+     * says this. A strip above the first row would push every name down under
+     * a thumb already descending, which is the mechanism Journey 1 was rebuilt
+     * to prevent. The menu carries it on to Who's on, where the ask lives.
      */
     asking([
       {
@@ -215,9 +245,14 @@ describe('the chip', () => {
     ]);
     show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
 
-    const chip = await screen.findByRole('button', { name: /asking to be added/ });
-    expect(chip).toHaveTextContent("Who's on · 1");
-    expect(within(chip).getByTestId('ask-waiting')).toBeInTheDocument();
+    const name = screen.getByRole('button', { name: /^Friday Fellowship/ });
+    expect(within(name).getByTestId('ask-waiting')).toBeInTheDocument();
+    expect(name).toHaveAccessibleDescription('Somebody is asking to be added');
+
+    openMenu();
+    expect(screen.getByRole('button', { name: /asking to be added/ })).toHaveTextContent(
+      "Who's on · 1",
+    );
   });
 
   it('announces an ask that lands while the roster is open, with one way to see it', async () => {
@@ -265,10 +300,12 @@ describe('the chip', () => {
   it('opens the sheet for this gathering', async () => {
     const user = userEvent.setup();
     show();
+    openMenu();
 
     await user.click(screen.getByRole('button', { name: /everyone on the team/ }));
 
-    expect(dialog()).toHaveAttribute('open');
+    // The menu has gone, and the sheet it named is the one that is up.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(dialog()).getByText('Friday Fellowship')).toBeInTheDocument();
   });
 });
@@ -276,6 +313,7 @@ describe('the chip', () => {
 describe('the select', () => {
   it('keeps the gatherings the reader is not on, under "Not yours", with a lock', () => {
     show({ locked: [sunday.id] });
+    openMenu();
 
     const group = screen.getByRole('group', { name: 'Not yours' });
     expect(within(group).getByRole('option', { name: /🔒 .*Sunday School/ })).toBeInTheDocument();
@@ -288,16 +326,19 @@ describe('the select', () => {
 
   it('has no group at all when everything is the reader\'s', () => {
     show();
+    openMenu();
 
     expect(screen.queryByRole('group', { name: 'Not yours' })).not.toBeInTheDocument();
   });
 
   it('navigates when an own gathering is chosen', () => {
     show({ locked: [sunday.id] });
+    openMenu();
 
     fireEvent.change(select(), { target: { value: wednesday.id } });
 
     expect(navigate).toHaveBeenCalledWith(`/event/${wednesday.id}`);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
   it('opens the sheet for a demoted gathering instead of going there', () => {
@@ -305,14 +346,14 @@ describe('the select', () => {
       locked: [sunday.id],
       access: new Map([list('sunday-school', ['sam'])]),
     });
+    openMenu();
 
     fireEvent.change(select(), { target: { value: sunday.id } });
 
     expect(navigate).not.toHaveBeenCalled();
-    // The select goes on reading the night being worked.
-    expect(select().value).toBe(friday.id);
+    // The screen goes on saying which night is being worked.
+    expect(screen.getByRole('button', { name: /^Friday Fellowship/ })).toBeInTheDocument();
     // And the sheet is open on the other one — who can add you.
-    expect(dialog()).toHaveAttribute('open');
     expect(within(dialog()).getByText('Sunday School')).toBeInTheDocument();
     expect(within(dialog()).getByText('Ask one of these to add you')).toBeInTheDocument();
     expect(within(dialog()).getByText('Sam Okafor')).toBeInTheDocument();

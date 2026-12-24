@@ -65,6 +65,15 @@ export type RosterFocus =
    */
   | 'everyone'
   | 'recent'
+  /**
+   * The list the screen opens on, less everybody who is here: who the door is
+   * still waiting for. A search stands it down, like the prediction, and so
+   * does a gathering with no list worth waiting on (see `offersToCome`).
+   *
+   * Tapped down like any other list, so somebody checked in while it is on
+   * screen stays where they are, green. See `settled`.
+   */
+  | 'toCome'
   | 'participated'
   | 'checkedIn'
   /**
@@ -165,6 +174,11 @@ export interface RosterView {
    * never show an active filter that is not doing anything.
    */
   focus: RosterFocus;
+  /**
+   * The list this gathering opens on, search aside: the regulars, or whatever
+   * stands in for them. The screen's first tab.
+   */
+  base: 'recent' | 'participated' | 'all';
   /** True when a search query is narrowing the list. */
   isFiltered: boolean;
   /**
@@ -213,6 +227,21 @@ export interface RosterView {
     historyWindow: number;
     /** Eligible students the prediction expects, before search filtering. */
     recent: number;
+    /**
+     * How many rows the Regulars list holds: the prediction's, and anybody else
+     * who is here or was a moment ago. The number to print beside its name.
+     *
+     * `recent` is not that number, and printing it was a sum that did not come
+     * out: with one visitor in, a tab read 26 over a list of 27, and 16 to come
+     * plus 11 here made 27 as well. `regulars` is always `toCome + present`.
+     */
+    regulars: number;
+    /**
+     * Still to come, before search filtering. `null` where the question has no
+     * honest answer: a list of everybody the church knows is not a list of who
+     * is expected.
+     */
+    toCome: number | null;
     /** Of `expected`, the ones still not checked in. */
     expectedAbsent: number;
     /**
@@ -489,6 +518,15 @@ export interface BuildRosterInput {
    * drops it when the filter changes or the page reloads.
    */
   held?: ReadonlySet<string>;
+  /**
+   * Who was already here when the To come list was opened.
+   *
+   * They are what that list leaves out. Somebody who arrives while it is on
+   * screen, by this phone or another, is not in here and so keeps their row and
+   * turns green in it: the rule that a tap never moves a row holds on every
+   * list, and a second counselor's tap is still a tap.
+   */
+  settled?: ReadonlySet<string>;
 }
 
 /** Shared so an unpinned call allocates nothing per render. */
@@ -516,9 +554,12 @@ function arrivalOrder(a: RosterEntry, b: RosterEntry): number {
  * come to anything. So a stood-down `recent` lands on `participated` first and
  * only reaches `all` when that has nothing to offer either.
  *
- * A search is a direct lookup and stands *both* of them down: the student in
- * front of the counselor may well be somebody this gathering has never seen, and
- * a search box that cannot find them is worse than a long list.
+ * A search is a direct lookup and stands every list down, the ones of who is here
+ * included: the student in front of the counselor may well be somebody this
+ * gathering has never seen, and a search box that cannot find them is worse than
+ * a long list. On a nursery, which opens on In room, the child being looked up is
+ * usually the one who has just arrived; a search held to the room answered "No
+ * match" and offered to add them a second time.
  *
  * `participated` is also stood down when it would not narrow anything. A filter
  * that selects the entire roster is a chip that lies about what it is doing.
@@ -539,9 +580,13 @@ function resolveFocus(
     hasGrades: boolean;
     /** A repeating gathering with none of its own nights behind it. */
     firstNight: boolean;
+    /** Whether "who is still to come" means anything here. */
+    offersToCome: boolean;
   },
 ): RosterFocus {
   let wanted = requested;
+
+  if (context.isFiltered && wanted !== 'everyone') return 'all';
 
   if ((wanted === 'inRoom' || wanted === 'checkedOut') && !context.tracksCheckOut) return 'all';
 
@@ -549,8 +594,12 @@ function resolveFocus(
   // gathering that does have grades falls back to.
   if (wanted === 'everyone' && !context.hasGrades) return 'all';
 
+  // A filter left over from a gathering that could answer it.
+  if (wanted === 'toCome' && !context.offersToCome) wanted = 'recent';
+  if (wanted === 'toCome') return 'toCome';
+
   if (wanted === 'recent') {
-    if (!context.isFiltered && context.recent > 0) return 'recent';
+    if (context.recent > 0) return 'recent';
     /*
      * A new gathering's first night opens on the whole roster.
      *
@@ -566,8 +615,7 @@ function resolveFocus(
   }
 
   if (wanted === 'participated') {
-    if (!context.isFiltered && context.participated > 0 && context.participated < context.eligible)
-      return 'participated';
+    if (context.participated > 0 && context.participated < context.eligible) return 'participated';
     return 'all';
   }
 
@@ -661,6 +709,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   const filters = input.filters ?? {};
   const pinned = input.pinned ?? EMPTY_PINNED;
   const held = input.held ?? EMPTY_PINNED;
+  const settled = input.settled ?? EMPTY_PINNED;
 
   const attendanceByStudent = new Map(attendance.map((record) => [record.studentId, record]));
   const rsvpByStudent = new Map(rsvps.map((record) => [record.studentId, record]));
@@ -700,6 +749,11 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   let presentTotal = 0;
   let checkedOutTotal = 0;
   let recentTotal = 0;
+  // Before the grade filter too, for the one question that must not turn on it:
+  // whether this gathering has regulars at all.
+  let anyRecent = 0;
+  let regularsTotal = 0;
+  let regularsAbsent = 0;
   let participatedTotal = 0;
   const byGrade = new Map<Grade | null, GradeBreakdown>();
 
@@ -721,6 +775,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     // does not depend on which slice is on screen.
     const recentHits = countRecentHits(student.id, history);
     const isRecent = recentHits >= threshold;
+    if (isRecent) anyRecent += 1;
 
     const participationHits =
       source === 'gathering' ? countRecentHits(student.id, chainHistory) : 0;
@@ -785,6 +840,10 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     if (record) presentTotal += 1;
     if (record?.checkedOutAt) checkedOutTotal += 1;
     if (isRecent) recentTotal += 1;
+    if (isRecent || record !== null || isPinned) {
+      regularsTotal += 1;
+      if (record === null) regularsAbsent += 1;
+    }
     if (hasParticipated && belongs) participatedTotal += 1;
 
     if (!matcher.matches(student.searchName)) return;
@@ -816,15 +875,29 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     if (!known.has(record.studentId)) consider(formerStudent(record), true);
   }
 
-  const focus = resolveFocus(filters.focus ?? 'all', {
+  const context = {
     isFiltered,
-    recent: recentTotal,
+    // Narrowed to a grade with no regulars in it, the list is empty and says so.
+    // Standing the prediction down instead answered "which 1st graders do we
+    // expect?" with forty 1st graders who have never been.
+    recent: anyRecent,
     participated: participatedTotal,
     eligible,
     tracksCheckOut: event.requiresCheckOut,
     hasGrades: range !== null,
     firstNight: event.mode === 'recurring' && source === 'ever',
-  });
+    offersToCome: false,
+  };
+  const base = resolveFocus('recent', { ...context, isFiltered: false }) as RosterView['base'];
+  /*
+   * Only over a list of people somebody expects: the regulars, or the ones who
+   * said yes to a trip. "To come" over the whole church would be four hundred
+   * names nobody is waiting for. A gathering that hands children back asks it
+   * under In room instead, see `expected`.
+   */
+  context.offersToCome =
+    !event.requiresCheckOut && (base === 'recent' || (base === 'all' && event.requiresRsvp));
+  const focus = resolveFocus(filters.focus ?? 'all', context);
 
   /*
    * The second list, and what it takes out of the first.
@@ -842,6 +915,9 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     : [];
   const heldHere = new Set(expected.map((entry) => entry.student.id));
 
+  const onRegulars = (entry: RosterEntry): boolean =>
+    entry.isRecent || entry.attendance !== null || pinned.has(entry.student.id);
+
   const entries = matched.filter((entry) => {
     if (heldHere.has(entry.student.id)) return false;
     // A search is a lookup and reaches the whole church; so does `everyone`.
@@ -851,8 +927,11 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     if (focus === 'checkedIn') return entry.attendance !== null;
     if (focus === 'inRoom') return entry.attendance !== null && entry.attendance.checkedOutAt === null;
     if (focus === 'checkedOut') return entry.attendance?.checkedOutAt != null;
-    if (focus === 'recent')
-      return entry.isRecent || entry.attendance !== null || pinned.has(entry.student.id);
+    if (focus === 'recent') return onRegulars(entry);
+    if (focus === 'toCome') {
+      if (entry.attendance !== null && settled.has(entry.student.id)) return false;
+      return base !== 'recent' || onRegulars(entry);
+    }
     if (focus === 'participated')
       return entry.hasParticipated || pinned.has(entry.student.id);
     return true;
@@ -889,6 +968,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     entries,
     expected,
     focus,
+    base,
     isFiltered,
     gradesPresent: [...gradesSeen].sort((a, b) => a - b),
     breakdown: [...byGrade.values()].sort(byGradeOrder),
@@ -902,6 +982,12 @@ export function buildRoster(input: BuildRosterInput): RosterView {
       absent: Math.max(0, eligible - presentTotal),
       historyWindow,
       recent: recentTotal,
+      regulars: regularsTotal,
+      toCome: context.offersToCome
+        ? base === 'recent'
+          ? regularsAbsent
+          : Math.max(0, eligible - presentTotal)
+        : null,
       expectedAbsent: expected.filter((entry) => entry.attendance === null).length,
       participated: participatedTotal,
       participationWindow,

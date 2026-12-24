@@ -525,7 +525,6 @@
     "quickAddAria": "Agregar rápido una visita",
     "listAria": "{title}, {count}",
     "allGrades": "Todos los grados",
-    "gradeChipShort": "Grado",
     "someGrades": "{count} grados",
     "gradeFilterAria": "Filtrar por grado, {summary}",
     "backToCheckIn": "‹ Lista",
@@ -541,7 +540,11 @@
     "emptyGrades": "Todavía no hay nadie en estos grados.",
     "hintGrades": "{grades}, más quienes ya han venido aquí",
     "showAllGrades": "Ver los {count} de la lista de esta reunión",
-    "chipEveryoneLabel": "Se muestran todos. Volver a la lista de esta reunión"
+    "focusToCome": "Faltan",
+    "tabHere": "Llegaron",
+    "emptyToCome": "Ya llegaron todos los de esta lista.",
+    "chipToComeLabel": "Mostrar a quienes faltan por llegar",
+    "chipAllLabel": "Mostrar toda la lista de esta reunión"
   },
   "PastChange": {
     "titleCheckIn": "¿Registrar la llegada de {name} a una reunión pasada?",
@@ -624,10 +627,10 @@
     "whoEveryone": "Quiénes están en esta reunión — todo el equipo",
     "whosOnCount": "Quiénes están · {count, number}",
     "whosOnEveryone": "Quiénes están · todos",
-    "switchEvent": "Cambiar de evento",
+    "switchEvent": "Ir a otra fecha o reunión",
     "notYoursGroup": "No es tuya",
     "windowClosed": "El registro ya cerró — aún puedes anotar la asistencia.",
-    "change": "Cambiar",
+    "change": "Reuniones de hoy",
     "notTodayTitle": "Esta reunión no es la de hoy",
     "somebodyAsking": "{name} está pidiendo que lo agreguen",
     "see": "Ver",

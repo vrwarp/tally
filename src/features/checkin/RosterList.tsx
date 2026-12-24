@@ -29,6 +29,16 @@ import { useTranslations } from 'use-intl';
 
 export interface RosterListProps {
   title: string;
+  /**
+   * Whether to print the title and its count. Off when a lit tab above already
+   * says both: the same list under two names, with two numbers beside them that
+   * did not always agree, is what this heading used to add to the screen.
+   *
+   * Always on for a list no tab names (a search, the wider lists) and for one
+   * narrowed to a grade, because the heading is what stays on screen while the
+   * tabs scroll away, and a short list has to go on saying that it is short.
+   */
+  showTitle?: boolean;
   entries: readonly RosterEntry[];
   /**
    * The number beside the title, when it is not simply how many rows there
@@ -103,6 +113,7 @@ function focusableRows(list: HTMLUListElement): HTMLButtonElement[] {
  */
 export const RosterList = memo(function RosterList({
   title,
+  showTitle = true,
   entries,
   count,
   description,
@@ -182,13 +193,13 @@ export const RosterList = memo(function RosterList({
   );
 
   return (
-    <section className="pb-3" aria-label={t('listAria', { title, count: count ?? entries.length })}>
-      {/* `px-3` matches a row's own inner padding, not the page's gutter — that
-          is the page's job now — so the heading's words sit over the names
-          below them rather than 12px to their left. */}
+    <section className="pb-4" aria-label={t('listAria', { title, count: count ?? entries.length })}>
+      {/* Without a title there is only the hint, and it is a sentence about the
+          rows below rather than something to carry down the page. */}
+      {showTitle ? (
       <h2
         style={{ top: 'calc(var(--app-header-h, 0px) + var(--checkin-search-h, 0px))' }}
-        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 px-3 py-2 text-xs font-bold uppercase tracking-wider backdrop-blur"
+        className="sticky z-10 flex items-baseline gap-2 bg-ink-950/95 pt-3 pb-2 text-xs font-bold uppercase tracking-wider backdrop-blur"
       >
         {/* The title and its count never give way — the hint beside them does.
             Left to share the line, a two-digit count was enough to break
@@ -215,15 +226,21 @@ export const RosterList = memo(function RosterList({
           </span>
         ) : null}
       </h2>
+      ) : (
+        <>
+          <h2 className="sr-only">{title}</h2>
+          {description ? <p className="pt-2.5 pb-1.5 text-xs text-ink-400 first-letter:uppercase">{description}</p> : null}
+        </>
+      )}
 
       {entries.length === 0 ? (
-        <p className="px-3 py-3 text-sm text-ink-500">{emptyLabel ?? t('emptyAll')}</p>
+        <p className="py-6 text-sm text-ink-400">{emptyLabel ?? t('emptyAll')}</p>
       ) : (
-        /* The hairline is for the first row's ring, which is painted outside its
-           card and therefore in the last pixel of the heading above it — and the
-           heading is a near-opaque sticky band, so it covered it. Every row but
-           the first drew a whole outline and the one at the top of the list drew
-           three sides of one. */
+        /*
+          Out to the edges of the page, past the gutter everything above it
+          keeps, so a row that turns green turns green from one side of a phone
+          to the other. The rows put the gutter back for their own words.
+        */
         /*
           Two columns at `lg`, filled downwards.
 
@@ -242,7 +259,7 @@ export const RosterList = memo(function RosterList({
           onKeyDown={onKeyDown}
           style={{ '--roster-rows': String(Math.ceil(entries.length / 2)) } as CSSProperties}
           className={
-            'flex flex-col gap-2 pt-px lg:grid lg:grid-flow-col lg:grid-cols-2 lg:items-start ' +
+            '-mx-4 flex flex-col lg:grid lg:grid-flow-col lg:grid-cols-2 lg:items-start lg:gap-x-6 ' +
             'lg:[grid-template-rows:repeat(var(--roster-rows),auto)]'
           }
         >

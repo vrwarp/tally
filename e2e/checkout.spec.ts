@@ -96,7 +96,7 @@ async function openNursery(page: Page, child?: string): Promise<string> {
 }
 
 test.describe('check-out', () => {
-  test('offers who is here and who has gone, in place of the checked-in chip', async ({
+  test('offers who is here and who has gone, in place of the checked-in tab', async ({
     page,
     signedInAs,
   }) => {
@@ -104,7 +104,7 @@ test.describe('check-out', () => {
     await openNursery(page, COLLECTED);
 
     // The two questions a nursery volunteer has all morning. They take the slot
-    // `Checked in` holds elsewhere — only two chips fit on a phone.
+    // `To come` and `Here` hold elsewhere.
     await expect(
       page.getByRole('button', { name: /show students still in the room/i }),
     ).toBeVisible();
@@ -241,7 +241,7 @@ test.describe('check-out', () => {
     await signedInAs('counselor');
     await openCheckIn(page);
 
-    // The chips a check-out roster spends its two slots on are simply not here,
+    // The tabs a check-out roster has in their place are simply not here,
     // and no row offers to check anybody out.
     await expect(page.getByRole('button', { name: /show students still in the room/i })).toHaveCount(
       0,

@@ -17,9 +17,12 @@ gatherings are you at? Usually there is one, as a card the size of the answer, w
 ringed. Tap it and you are on the roster. Tally used to skip that tap and pick from the clock, which
 was faster and could be confidently, silently wrong on a night with two things on — and forty
 check-ins filed against the wrong gathering is the worst failure this app has. There is one roster
-list, sorted A–Z, and it opens filtered to "Recent" — the
-students who attended at least two of the last three Friday Fellowships — with "Show all" underneath
-and a "Checked in" chip beside it. Tapping a row flashes green and buzzes before the write reaches
+list, sorted A–Z, and it opens on **Regulars** — the
+students who attended at least two of the last three Friday Fellowships, and anybody else who is here
+— with "Show all" underneath. Two more tabs are the halves of it: **To come**, the ones the door is
+still waiting for, and **Here**. Every number on a tab is the number of rows behind it, so the first is
+always the other two added up; it used to be the prediction's own count, and one visitor was enough for
+a tab to say 26 over a list of 27. Tapping a row flashes green and buzzes before the write reaches
 the server, and the row stays exactly where it was: with two counselors working one queue, a list
 that re-sorted on every check-in slid the next name out from under a thumb already moving toward it.
 Undo is the check mark, one tap and no dialog. A second tap on the row itself opens the corrections
@@ -33,7 +36,15 @@ prediction's again. A new gathering has no regulars yet, so its first night open
 "been before" could only mean been to some *other* gathering, which would hide the very children a new
 program is for. (A gathering that says which grades it is for opens on those instead; see Journey 2c.) The list will not narrow under a reader either — the prediction is a one-shot read, so the rows wait
 behind a skeleton for it rather than showing all 43 names and then taking 18 away. Search reaches the
-whole roster as you type and stands the Recent filter down while it runs.
+whole roster as you type, whichever tab it is started from: held to the list on screen, it answered "No
+match" about a child who had just walked up and offered to add them a second time.
+
+What is not the queue is out of its way. Changing the date, the other gatherings and **Who's on** are
+behind the gathering's name at the top, and the grades are behind the filter mark at the end of the
+tabs, which says which grade once one is picked. The rows are flat and tall, because each one is a target
+hit at arm's length with a child in front of it; a list that fitted more names was tried first, and
+turned down for looking cramped. To come is tapped down like any other list: somebody checked in from
+it, by either phone, turns green where they stand and leaves when another tab is pressed.
 
 **Journey 2 — Sunday School.** Prediction is per-series: Friday history never leaks into Sunday's
 regulars, because they are different crowds. A counselor who wants a slice of the roster narrows it
@@ -92,9 +103,8 @@ someone's clipboard and someone's cash box, and a half-kept copy in an app is wo
 
 **Journey 4b — the nursery, where children are checked out.** A gathering can turn on **check-out**,
 which makes the roster ternary: absent, in the room, checked out. The header leads with the live room
-count rather than the head count (`12 in room · 18 checked in`), the "Checked in" chip becomes "In
-room" and "Checked out" beside Regulars (the grade filter moves into the search band on a phone to
-make room), and the one-tap button at the end of a present row changes verb from undo
+count rather than the head count (`12 in room · 18 checked in`), the tabs beside Regulars become "In
+room" and "Checked out", and the one-tap button at the end of a present row changes verb from undo
 to **Out** — undo moves one tap deeper into the action strip, which is the right way round when
 checking children out is the gesture repeated forty times a morning. Both numbers are read off the
 register itself, so a record whose student has since left the roster still counts, and shows as a
@@ -384,7 +394,7 @@ than *Nothing on today* — the difference between an app that is empty and one 
 
 Adding somebody is open to anybody already on the gathering, which is the case that matters most:
 Priya is on Friday Fellowship, a new volunteer turns up at the door beside her, and she adds them
-from the header chip in three taps without going to find an admin. Handing out access you already
+from the gathering's name at the top of the roster, without going to find an admin. Handing out access you already
 hold is not an escalation. Removing somebody, and reopening a gathering, are core team.
 
 The mistake this makes easiest is one core member restricting Friday Fellowship — the gathering the
@@ -408,9 +418,9 @@ afterwards says so and says what to do with their feet: the people named will se
 notified, nothing waits on it, and nobody is obliged to answer — the words never say "request" or
 "pending", because a status is a promise this design does not make.
 
-On the other side it is one dot. While somebody is asking, the **Who's on · 3** chip on the roster
-carries an eight-pixel mark, and the sheet behind it leads with the ask and its two verbs, Add and
-Clear. The dot costs the chip no width and cannot push a roster row under a descending thumb,
+On the other side it is one dot. While somebody is asking, the gathering's name on the roster
+carries an eight-pixel mark, and so does **Who's on · 3** in the menu behind it; the sheet that opens
+leads with the ask and its two verbs, Add and Clear. The dot has no target of its own and cannot push a roster row under a descending thumb,
 which is what ruled out every louder version. Clearing *marks* rather than deletes, so the asker's
 own screen can say "Miriam cleared this at 7:01 — ask her in person": without that they cannot tell
 being answered from being unread, and press again next week instead of walking over. Asks live a

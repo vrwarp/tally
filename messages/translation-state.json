@@ -2833,13 +2833,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "CheckIn.gradeChipShort": {
-    "source": "Grade",
-    "context": "Label of the narrow grade-filter chip beside the check-in search box while no grade is picked; opens a checklist of grades. One short word, the same meaning as CheckIn.allGrades but shorter.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "CheckIn.someGrades": {
     "source": "{count} grades",
     "es-MX": "machine",
@@ -2931,8 +2924,32 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "CheckIn.chipEveryoneLabel": {
-    "source": "Showing everyone. Go back to this gathering’s list",
+  "CheckIn.focusToCome": {
+    "source": "To come",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.tabHere": {
+    "source": "Here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.emptyToCome": {
+    "source": "Everybody on this list is here.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.chipToComeLabel": {
+    "source": "Show who is still to come",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "CheckIn.chipAllLabel": {
+    "source": "Show this gathering’s whole roster",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3343,7 +3360,7 @@
     "zh-Hant": "machine"
   },
   "EventHeader.unitPresent": {
-    "source": "present",
+    "source": "here",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3385,7 +3402,7 @@
     "zh-Hant": "reviewed"
   },
   "EventHeader.switchEvent": {
-    "source": "Switch event",
+    "source": "Go to another date or gathering",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3403,7 +3420,7 @@
     "zh-Hant": "machine"
   },
   "EventHeader.change": {
-    "source": "Change",
+    "source": "Today’s gatherings",
     "context": "Link in the check-in header back to the gathering chooser: pick a different gathering to take attendance for.",
     "es-MX": "machine",
     "zh-Hans": "machine",

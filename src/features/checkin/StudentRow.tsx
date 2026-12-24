@@ -247,48 +247,27 @@ export const StudentRow = memo(function StudentRow({
 
   const actionsId = `row-actions-${student.id}`;
 
-  /*
-   * Which corners of the card each button actually owns.
-   *
-   * The card draws the rounded shape and clips to it, so a square-cornered
-   * button inside it looks right at rest and wrong the moment it is focused: a
-   * focus ring is an outline, an outline traces the *button's* radius, and the
-   * card's curve then cuts the corners off it. The ring ran straight, stopped
-   * short at each curve and picked up again after it.
-   *
-   * It cannot be a flat `rounded-xl`, because the row changes shape under it. A
-   * checked-in row hands its right-hand side to the undo button; an expanded
-   * one hands its bottom edge to the actions strip. Rounding a corner another
-   * control owns would put a curve in the middle of the card.
-   */
-  const undoBeside = here && !swapping;
-  const rowCorners = cn(
-    'rounded-tl-xl',
-    !open && 'rounded-bl-xl',
-    !undoBeside && 'rounded-tr-xl',
-    !undoBeside && !open && 'rounded-br-xl',
-  );
-
   return (
     <li>
       {/*
-        The card is the container now, not the button.
+        A line of a list, not a card in a stack.
 
-        A checked-in row holds two independent targets — the row and the check
-        mark — and a button cannot live inside a button. So the surface, the
-        ring and the flash sit out here, and the buttons on top of it are
-        transparent until they are hovered or pressed.
+        The surface and the flash sit out here rather than on a button, because
+        a checked-in row holds two independent targets — the row and the check
+        mark — and a button cannot live inside a button. The rule along the
+        bottom is drawn in from the edges, under the words, while the green runs
+        the whole width.
+
+        The height is the point of the row. A counselor taps it at arm's length
+        with a child in front of them and another behind, so the target is
+        generous and the same on every row, whether or not there is a second
+        line on it. A pointer needs less.
       */}
       <div
         className={cn(
-          'overflow-hidden rounded-xl ring-1 transition-colors',
-          gone
-            ? 'bg-ink-900 ring-ink-800'
-            : here
-              ? 'bg-present-500/10 ring-present-500/30'
-              : swapping
-                ? 'bg-ink-900 ring-brand-500/30'
-                : 'bg-ink-900 ring-ink-800',
+          'relative transition-colors after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-ink-800',
+          here && !gone && 'bg-present-500/10',
+          swapping && !here && 'bg-brand-500/5',
           // Neutral and spent rather than an error colour. A checked-out child is
           // the happy ending, and a student with no pickup recorded has done
           // nothing wrong either — see the badge below.
@@ -312,8 +291,9 @@ export const StudentRow = memo(function StudentRow({
             aria-expanded={here && !swapping && hasActions ? open : undefined}
             aria-controls={open ? actionsId : undefined}
             className={cn(
-              'flex min-h-16 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left',
-              rowCorners,
+              'flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-4 py-3 pl-4 text-left lg:min-h-16 lg:py-2',
+              // Puts the ring on the same centre as the check mark it becomes.
+              here && !swapping ? 'pr-2' : 'pr-8',
               'disabled:cursor-default',
               // Hover is the pointer's version of the press state. Without it the
               // roster was the one list in the app that gave a mouse nothing back —
@@ -323,13 +303,13 @@ export const StudentRow = memo(function StudentRow({
                 !inert &&
                 (here
                   ? 'hover:bg-present-500/10 active:bg-present-500/10'
-                  : 'hover:bg-ink-800 active:bg-ink-800'),
+                  : 'hover:bg-ink-900 active:bg-ink-900'),
             )}
           >
             <span
               aria-hidden="true"
               className={cn(
-                'flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-bold',
+                'flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold',
                 here ? 'bg-present-500/20 text-present-400' : 'bg-ink-800 text-ink-300',
               )}
             >
@@ -374,9 +354,9 @@ export const StudentRow = memo(function StudentRow({
                 // `items-start`, because an expanded row lets the allergy badge
                 // be several lines tall: everything beside it should sit at its
                 // first line rather than halfway down it.
-                <span className="mt-1 flex flex-wrap items-start gap-1">
+                <span className="mt-0.5 flex flex-wrap items-start gap-x-2.5 gap-y-0.5">
                   {unavailable ? (
-                    <span className="text-[11px] font-medium text-ink-400">
+                    <span className="text-xs leading-4 text-ink-400">
                       {isSwapSource ? t('chipSwapSource') : t('chipAlreadyCheckedIn')}
                     </span>
                   ) : null}
@@ -386,7 +366,7 @@ export const StudentRow = memo(function StudentRow({
                     error, because a missed check-out is not one.
                   */}
                   {gone ? (
-                    <span className="text-[11px] font-medium tabular-nums text-ink-400">
+                    <span className="text-xs leading-4 tabular-nums text-ink-400">
                       {t('checkedOutAt', { time: outClock })}
                     </span>
                   ) : null}
@@ -437,10 +417,11 @@ export const StudentRow = memo(function StudentRow({
                           warning={warning}
                           detail={here ? allergyNote : undefined}
                           oneLine={!open}
+                          plain
                         />
                       </span>
                     ) : (
-                      <WarningBadge key={warning} warning={warning} />
+                      <WarningBadge key={warning} warning={warning} plain />
                     ),
                   )}
                 </span>
@@ -490,37 +471,32 @@ export const StudentRow = memo(function StudentRow({
               The two targets on a checked-in row do opposite things: the row
               body opens the corrections strip, which is recoverable, and this
               one deletes the check-in, which is not. They used to share an
-              edge — a 1px `border-l` and nothing else — with the destructive
-              one owning the trailing edge of the card, where a right thumb
-              lands most easily. An 8px overshoot from the row body landed
-              inside the delete, for the whole height of the row.
+              edge, with the destructive one owning the trailing side of the
+              row, where a right thumb lands most easily. An 8px overshoot from
+              the row body landed inside the delete, for the whole height of the
+              row.
 
               A confirmation is not the fix: on the night undo is one tap and
               never a dialog, which is the whole reason a mis-tap is cheap here
-              (a past gathering asks — see `PastChangeDialog`). So the divider
-              stays exactly where it was, drawn by this slot, and the button
-              inside it starts 8px further right. An overshoot now lands on the
-              slot, which is not a button and does nothing. The target keeps its
-              full row height and 55px of width, well clear of the 44px floor.
+              (a past gathering asks — see `PastChangeDialog`). So the button
+              inside the slot starts 8px in from where the slot does. An
+              overshoot lands on the slot, which is not a button and does
+              nothing. The target keeps its full row height and 88px of width,
+              out to the edge of the screen, well clear of the 44px floor.
             */
-            <div
-              className={cn(
-                'flex w-16 shrink-0 border-l',
-                gone ? 'border-ink-800' : 'border-present-500/20',
-              )}
-            >
+            <div className="flex w-24 shrink-0">
               {readOnly ? (
                 /* The same mark and clock, as a fact rather than a target: the
                    row body's label already says both aloud. */
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'ml-2 flex flex-1 flex-col items-center justify-center gap-0.5 px-1',
+                    'ml-2 flex flex-1 flex-col items-center justify-center gap-1 px-1',
                     gone ? 'text-ink-400' : 'text-present-400',
                   )}
                 >
                   <span className="text-xl leading-none">{gone ? '↺' : '✓'}</span>
-                  <span className="text-[11px] tabular-nums text-ink-500">
+                  <span className="text-[11px] tabular-nums text-ink-400">
                     {gone ? outClock : inClock}
                   </span>
                 </span>
@@ -542,13 +518,8 @@ export const StudentRow = memo(function StudentRow({
                   className={cn(
                     // `ml-2` is the dead strip: a transparent margin inside the
                     // slot, so the hit region starts where the eye already reads
-                    // the button as starting. `px-1` gives the clock back the
-                    // 47px it had between the old padding.
-                    'ml-2 flex flex-1 flex-col items-center justify-center gap-0.5 px-1',
-                    // The right-hand end of the card, minus its bottom corner
-                    // whenever the actions strip is open underneath. See `rowCorners`.
-                    'rounded-tr-xl',
-                    !open && 'rounded-br-xl',
+                    // the button as starting.
+                    'ml-2 flex flex-1 flex-col items-center justify-center gap-1 px-1',
                     'disabled:opacity-60',
                     gone
                       ? 'text-ink-400 hover:bg-ink-800/60 active:bg-ink-800/60'
@@ -564,7 +535,7 @@ export const StudentRow = memo(function StudentRow({
                   >
                     {gone ? '↺' : tracksCheckOut ? 'Out' : '✓'}
                   </span>
-                  <span aria-hidden="true" className="text-[11px] tabular-nums text-ink-500">
+                  <span aria-hidden="true" className="text-[11px] tabular-nums text-ink-400">
                     {gone ? outClock : inClock}
                   </span>
                 </button>
@@ -576,10 +547,7 @@ export const StudentRow = memo(function StudentRow({
         {open ? (
           <div
             id={actionsId}
-            className={cn(
-              'flex gap-2 border-t px-3 py-2',
-              gone ? 'border-ink-800' : 'border-present-500/20',
-            )}
+            className="flex gap-2 px-4 pb-4 lg:pb-3"
           >
             {/*
               Undo the *check-in*, in both states. On a checked-out row that

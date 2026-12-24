@@ -15,7 +15,7 @@ const countsLine = (page: Page) => page.getByText(/^\d+ of \d+ students checked 
 
 /** The one roster list, whichever filter it is currently showing. */
 const rosterList = (page: Page) =>
-  page.getByRole('region', { name: /^(Regulars|Been before|Roster|Checked in|Results),/ });
+  page.getByRole('region', { name: /^(Regulars|To come|Been before|Roster|Checked in|Results),/ });
 
 /**
  * Presses the widen button until the list is the whole ministry.
@@ -238,9 +238,16 @@ test.describe('check-in', () => {
      * warning rather than a repetition.
      */
     await expect(page.getByText(/^Today · /)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Change' })).toBeVisible();
-    await expect(page.getByLabel(/switch event/i)).toBeVisible();
     await expect(page.getByLabel(/search students by name/i)).toBeVisible();
+
+    // Everything about being on the wrong one is behind the name.
+    await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+    const menu = page.getByRole('dialog');
+    await expect(menu.getByRole('link', { name: /today.s gatherings/i })).toBeVisible();
+    await expect(menu.getByLabel(/go to another date or gathering/i)).toBeVisible();
+    await expect(menu.getByRole('button', { name: /who's on this gathering/i })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
   });
 
   test('opens on the regulars, with the whole roster one tap away', async ({ page }) => {
@@ -328,7 +335,34 @@ test.describe('check-in', () => {
     expect(after.find((row) => row.name === target)?.here).toBe(true);
   });
 
-  test('the checked-in chip narrows the list to who is actually here', async ({ page }) => {
+  /**
+   * The two halves of the list the screen opens on.
+   *
+   * To come is tapped down like any other list, so the row a tap turns green
+   * stays where the thumb is, and only the number beside the tab moves.
+   */
+  test('who is still to come, tapped down without the list moving', async ({ page }) => {
+    await settledOnRecent(page);
+    const tab = page.getByRole('button', { name: /show who is still to come/i });
+    await tab.click();
+    const list = page.getByRole('region', { name: /^To come,/ });
+    await expect(list).toBeVisible();
+
+    const before = await rosterRows(page);
+    test.skip(before.length < 2, 'nobody on this roster is still to come');
+    expect(before.every((row) => !row.here)).toBe(true);
+    await expect(tab).toContainText(String(before.length));
+
+    const name = before[1]!.name;
+    await list.getByRole('button', { name: new RegExp(`^Check in ${name},`) }).first().click();
+    await expect(
+      list.getByRole('button', { name: new RegExp(`^Undo check-in for ${name}`) }),
+    ).toBeVisible();
+    expect((await rosterRows(page)).map((row) => row.name)).toEqual(before.map((row) => row.name));
+    await expect(tab).toContainText(String(before.length - 1));
+  });
+
+  test('the checked-in tab narrows the list to who is actually here', async ({ page }) => {
     const name = await tapFirstRoster(page);
 
     await page.getByRole('button', { name: /show checked-in students only/i }).click();

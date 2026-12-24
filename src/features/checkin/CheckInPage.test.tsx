@@ -421,7 +421,7 @@ describe('a gathering that tracks check-out', () => {
     return new Map(recent.map((props) => [props.title, props]));
   }
 
-  it('offers the Regulars chip beside In room and Checked out', () => {
+  it('offers the Regulars tab beside In room and Checked out', () => {
     withRegulars();
     open(KIDS);
 
@@ -467,6 +467,98 @@ describe('a gathering that tracks check-out', () => {
 
     expect(lists().has('Regulars not here yet')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Show likely regulars only' })).toBeNull();
+  });
+});
+
+/*
+ * The numbers over the list, which a counselor counts heads against.
+ *
+ * Regulars used to print how many the prediction expected while the list under
+ * it also held whoever else had walked in, so one visitor was enough for the
+ * tab, the heading and the head count to say three different things.
+ */
+describe('the tabs', () => {
+  beforeEach(() => {
+    // Ada is a regular; Grace has never been.
+    const past = makeWeeklyEvents({ count: 3, seriesId: 'friday-fellowship' });
+    live.history = {
+      events: past,
+      snapshots: past.map((event) => makeSnapshot(event, ['ada'])),
+    };
+  });
+  const here = (studentId: string) => makeAttendance({ studentId, eventId: FRIDAY.id });
+  const listed = () => handed().entries.map((entry) => entry.student.id);
+  /** Drawn once for a phone and once for a laptop; only one is ever visible. */
+  const tab = (name: string) => screen.getAllByRole('button', { name })[0]!;
+  const REGULARS = 'Show likely regulars only';
+  const TO_COME = 'Show who is still to come';
+  const HERE = 'Show checked-in students only';
+
+  it('count rows, so the first is the other two added up, visitors included', () => {
+    open(FRIDAY, [here('grace')]);
+
+    expect(tab(REGULARS)).toHaveTextContent('Regulars2');
+    expect(tab(TO_COME)).toHaveTextContent('To come1');
+    expect(tab(HERE)).toHaveTextContent('Here1');
+    expect(handed().entries).toHaveLength(2);
+  });
+
+  it('name the list, so it is not named twice', async () => {
+    const user = userEvent.setup();
+    open();
+    expect(handed()).toMatchObject({ title: 'Regulars', showTitle: false });
+
+    // A list no tab names says what it is itself.
+    await user.type(searchBox(), 'gra');
+    expect(handed()).toMatchObject({ title: 'Results', showTitle: true });
+  });
+
+  it('list who is still to come, and hold a row that goes green on it', async () => {
+    const user = userEvent.setup();
+    data.students = [...STUDENTS, makeStudent({ id: 'zoe', firstName: 'Zoe', lastName: 'Abel' })];
+    live.history.snapshots = live.history.events.map((event) => makeSnapshot(event, ['ada', 'zoe']));
+    open(FRIDAY, [here('zoe')]);
+    await user.click(tab(TO_COME));
+    expect(listed()).toEqual(['ada']);
+
+    // By either phone: a row that left would move the next one under a thumb.
+    act(() => live.attendance.publish([here('zoe'), here('ada')]));
+    expect(listed()).toEqual(['ada']);
+    expect(handed().count).toBe(0);
+    expect(tab(TO_COME)).toHaveTextContent('To come0');
+
+    // Undone and checked in again, somebody who was here first stays put too.
+    act(() => live.attendance.publish([here('ada')]));
+    expect(listed()).toEqual(['ada', 'zoe']);
+    act(() => live.attendance.publish([here('ada'), here('zoe')]));
+    expect(listed()).toEqual(['ada', 'zoe']);
+
+    // Another tab and back is what tidies the list.
+    await user.click(tab(HERE));
+    await user.click(tab(TO_COME));
+    expect(listed()).toEqual([]);
+    data.students = STUDENTS;
+  });
+
+  it('lead out of a search, which is on none of them', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(searchBox(), 'gra');
+    expect(listed()).toEqual(['grace']);
+    expect(tab(REGULARS)).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(tab(REGULARS));
+    expect(searchBox()).toHaveValue('');
+    expect(listed()).toEqual(['ada']);
+    expect(tab(REGULARS)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('do not ask who is to come on a night nobody is expected yet', () => {
+    live.history = { events: live.nothing, snapshots: live.nothing };
+    open();
+
+    expect(tab('Show this gathering’s whole roster')).toHaveTextContent('Roster2');
+    expect(screen.queryByRole('button', { name: TO_COME })).toBeNull();
   });
 });
 
@@ -784,7 +876,7 @@ describe('a gathering that says which grades it is for', () => {
     expect(screen.queryByRole('button', { name: /^Show all/ })).not.toBeInTheDocument();
 
     // Drawn once for a phone and once for a laptop; only one is ever visible.
-    await user.click(screen.getAllByRole('button', { name: /Showing everyone/ })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Show this gathering’s whole roster' })[0]!);
     expect(listed()).toEqual(['ada']);
   });
 

@@ -1,11 +1,15 @@
 /**
- * Grade narrowing, in the width of one chip.
+ * Grade narrowing, in the width of one button.
  *
  * Seven grades laid out as seven chips ate most of the scope bar and pushed the
  * filters people actually reach for off the right-hand edge of a phone. A
- * single chip that opens a checklist costs one extra tap and buys back the
+ * single button that opens a checklist costs one extra tap and buys back the
  * room — and it can express "8th and 9th", which a row of one-at-a-time chips
  * never could.
+ *
+ * On a phone it is the filter mark alone until a grade is picked, and then it
+ * says which, in the brand colour: a list with children missing from it must
+ * not look like a whole one. A laptop has room for the words throughout.
  *
  * The panel is a plain absolutely-positioned div rather than a modal: picking
  * two grades is a two-tap job, and a full-screen sheet for it would be heavier
@@ -13,7 +17,8 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
-import { gradeDescription, gradeName, type GradeStrings } from '@/lib/grades';
+import { useGradeSummary } from '@/features/checkin/useGradeSummary';
+import { gradeDescription } from '@/lib/grades';
 import { useGrades } from '@/hooks/usePureStrings';
 import { GRADES, type Grade } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -37,40 +42,13 @@ export interface GradeFilterProps {
    * all", which is what a caller with nothing to narrow by should do.
    */
   available?: readonly Grade[];
-  /** Placement only — which breakpoints draw it. */
-  className?: string;
-  /**
-   * The narrow chip that rides the search band on a check-out gathering's
-   * phone: "Grade" rather than "All grades" while nothing is picked, so the
-   * search field beside it keeps room for its placeholder. A picked grade
-   * still says which.
-   */
-  compact?: boolean;
 }
 
-/** The three keys the chip's summary needs, as a narrow function type. */
-type GradeFilterTranslator = (
-  key: 'allGrades' | 'someGrades',
-  values?: Record<string, number>,
-) => string;
-
-function summarise(
-  t: GradeFilterTranslator,
-  names: GradeStrings,
-  grades: readonly Grade[],
-): string {
-  if (grades.length === 0) return t('allGrades');
-  if (grades.length === 1) return gradeDescription(names, grades[0]!);
-  // Past two, the ordinals are longer than the chip and get truncated to
-  // something unreadable ("6th, 7th, 9…"), so the count carries it instead.
-  if (grades.length === 2) return grades.map((grade) => gradeName(names, grade)).join(', ');
-  return t('someGrades', { count: grades.length });
-}
-
-export function GradeFilter({ grades, onChange, available, className, compact = false }: GradeFilterProps) {
+export function GradeFilter({ grades, onChange, available }: GradeFilterProps) {
   const tCommon = useTranslations('Common');
   const t = useTranslations('CheckIn');
   const names = useGrades();
+  const summary = useGradeSummary(grades);
   /*
    * Always in `GRADES` order, and always including anything already selected —
    * a chip that is on must stay switchable off even if the roster moved out
@@ -147,33 +125,37 @@ export function GradeFilter({ grades, onChange, available, className, compact = 
 
   const active = grades.length > 0;
 
+  // A nursery's children have no grade, and a button that opens onto nothing
+  // but "All grades" is a button that does nothing.
+  if (offered.length === 0) return null;
+
   return (
-    <div ref={container} className={cn('relative shrink-0', className)}>
+    <div ref={container} className="relative flex shrink-0 items-center">
       <button
         ref={trigger}
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={t('gradeFilterAria', { summary: summarise(t, names, grades).toLowerCase() })}
-        /* Inset, like the chips beside it — the sticky search band ends flush
-           with the top of this row and painted over an outside ring. */
+        aria-label={t('gradeFilterAria', { summary: summary.toLowerCase() })}
+        /* Pulled out by its own padding while it is only the mark, so the mark
+           lines up with the right-hand edge everything else here ends at. */
         className={cn(
-          'flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full text-xs font-semibold inset-ring-1 transition-colors pointer-fine:min-h-9',
-          compact ? 'px-3' : 'px-3.5',
+          '-mr-3 flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition-colors pointer-fine:min-h-9',
           active
-            ? 'bg-brand-500/20 text-brand-200 inset-ring-brand-500/40'
-            : 'bg-ink-900 text-ink-400 inset-ring-ink-800 hover:bg-ink-800 active:bg-ink-800',
+            ? 'text-brand-300 hover:bg-brand-500/10 active:bg-brand-500/10'
+            : 'text-ink-400 hover:bg-ink-900 active:bg-ink-900',
         )}
       >
-        {compact && grades.length === 0 ? t('gradeChipShort') : summarise(t, names, grades)}
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-3.5">
+        <span className={active ? undefined : 'hidden lg:inline'}>
+          {summary}
+        </span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
           <path
-            d="m5 8 5 5 5-5"
+            d="M3 5h14M6 10h8M8.5 15h3"
             stroke="currentColor"
-            strokeWidth="2.5"
+            strokeWidth="2"
             strokeLinecap="round"
-            strokeLinejoin="round"
           />
         </svg>
       </button>

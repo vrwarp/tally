@@ -525,7 +525,6 @@
     "quickAddAria": "快速添加新朋友",
     "listAria": "{title}，{count}",
     "allGrades": "全部年级",
-    "gradeChipShort": "年级",
     "someGrades": "{count} 个年级",
     "gradeFilterAria": "按年级筛选，{summary}",
     "backToCheckIn": "‹ 签到",
@@ -541,7 +540,11 @@
     "emptyGrades": "这些年级里还没有人。",
     "hintGrades": "{grades}，以及以前来过这里的人",
     "showAllGrades": "显示这场聚会名单上的全部 {count} 人",
-    "chipEveryoneLabel": "正在显示所有人。返回这场聚会的名单"
+    "focusToCome": "未到",
+    "tabHere": "已到",
+    "emptyToCome": "这份名单上的人都到了。",
+    "chipToComeLabel": "只显示还没到的人",
+    "chipAllLabel": "显示这次聚会的完整名单"
   },
   "PastChange": {
     "titleCheckIn": "要为 {name} 补签到过去的聚会吗？",
@@ -624,10 +627,10 @@
     "whoEveryone": "这场聚会有谁——团队所有人",
     "whosOnCount": "参与同工 · {count, number}",
     "whosOnEveryone": "参与同工 · 所有人",
-    "switchEvent": "切换活动",
+    "switchEvent": "前往其他日期或聚会",
     "notYoursGroup": "非你负责",
     "windowClosed": "签到时段已结束——你仍然可以补记出席。",
-    "change": "更换",
+    "change": "今天的聚会",
     "notTodayTitle": "这场聚会不是今天的",
     "somebodyAsking": "{name} 申请加入",
     "see": "查看",

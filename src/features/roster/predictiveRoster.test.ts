@@ -742,6 +742,20 @@ describe('buildRoster: one-off events', () => {
     expect(view.counts).toMatchObject({ present: 1, eligible: 2 });
   });
 
+  it('knows who is still to get on the bus', () => {
+    const view = roster({
+      event: retreat,
+      students: [yes, maybe, no],
+      rsvps,
+      attendance: [makeAttendance({ studentId: yes.id, eventId: retreat.id })],
+      settled: new Set([yes.id]),
+      filters: { focus: 'toCome' },
+    });
+
+    expect(ids(view.entries)).toEqual([maybe.id]);
+    expect(view.counts).toMatchObject({ eligible: 2, toCome: 1, present: 1 });
+  });
+
   it('includes a student who declined but was checked in anyway', () => {
     const view = roster({
       event: retreat,
@@ -1063,6 +1077,91 @@ describe('buildRoster: focus', () => {
     // Still not here, and still not a regular — only still on screen.
     expect(view.entries[1]).toMatchObject({ isRecent: false, attendance: null });
     expect(view.counts).toMatchObject({ present: 0, recent: 1 });
+  });
+
+  /**
+   * The three numbers a counselor can check against the room.
+   *
+   * `recent` is the prediction's own count and stops at it, so printed over a
+   * list that also holds a visitor it is one short: 26 over 27 rows, with 16
+   * still to come and 11 here.
+   */
+  it('counts the Regulars list as its two halves, whoever is on it', () => {
+    const undone = makeStudent({ id: 'undone', lastName: 'Dale' });
+    const view = roster({
+      students: [...students, undone],
+      history,
+      attendance,
+      pinned: new Set([visitor.id, undone.id]),
+      filters: { focus: 'recent' },
+    });
+
+    expect(view.base).toBe('recent');
+    expect(view.counts).toMatchObject({ recent: 1, regulars: 3, toCome: 2, present: 1 });
+    expect(view.entries).toHaveLength(view.counts.regulars);
+  });
+
+  it('lists who is to come, and keeps whoever arrives while it is on screen', () => {
+    const toCome = (settled: readonly string[]) =>
+      ids(
+        roster({
+          students,
+          history,
+          attendance,
+          settled: new Set(settled),
+          filters: { focus: 'toCome' },
+        }).entries,
+      );
+
+    expect(toCome([visitor.id])).toEqual([regular.id]);
+    expect(toCome([])).toEqual([regular.id, visitor.id]);
+  });
+
+  it('searches everybody from a list of who is here', () => {
+    // Otherwise a child who has just walked up is "No match", and gets added
+    // to the church's records a second time.
+    const nursery = { ...tonight, requiresCheckOut: true };
+    for (const [event, focus] of [
+      [tonight, 'checkedIn'],
+      [nursery, 'inRoom'],
+      [nursery, 'checkedOut'],
+    ] as const) {
+      const view = roster({ event, students, history, filters: { focus, query: 'brook' } });
+      expect(view.focus).toBe('all');
+      expect(ids(view.entries)).toEqual([stranger.id]);
+    }
+  });
+
+  it('stays on the regulars for a grade that has none', () => {
+    const view = roster({
+      students: [{ ...regular, grade: 8 }, { ...stranger, grade: 6 }],
+      history,
+      filters: { focus: 'recent', grades: [6] },
+    });
+
+    expect(view.focus).toBe('recent');
+    expect(view.base).toBe('recent');
+    expect(view.entries).toEqual([]);
+    expect(view.counts).toMatchObject({ regulars: 0, toCome: 0, eligible: 1 });
+  });
+
+  it('has nobody to wait for where nobody is expected', () => {
+    const view = roster({ students, filters: { focus: 'toCome' } });
+
+    expect(view.base).toBe('all');
+    expect(view.focus).toBe('all');
+    expect(view.counts.toCome).toBeNull();
+  });
+
+  it('stands To come down for a search, which reaches everybody', () => {
+    const view = roster({
+      students,
+      history,
+      filters: { focus: 'toCome', query: 'brook' },
+    });
+
+    expect(view.focus).toBe('all');
+    expect(ids(view.entries)).toEqual([stranger.id]);
   });
 
   it('drops a pinned student from Checked in, which is about right now', () => {
