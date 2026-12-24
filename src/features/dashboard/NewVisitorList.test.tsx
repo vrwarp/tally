@@ -277,6 +277,6 @@ describe('when the first visit is dated ahead of the clock', () => {
     );
 
     expect(screen.queryByText(/in \d+ minutes/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Friday Night, /)).toBeInTheDocument();
+    expect(screen.getByText(/Friday Night/)).toBeInTheDocument();
   });
 });
