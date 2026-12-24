@@ -136,6 +136,7 @@ export function NewVisitorList({
             <NewVisitorRow
               key={visitor.student.id}
               visitor={visitor}
+              gatheringTitle={gatheringTitle}
               reachable={reachable ? reachableFor(visitor.student, reachable) : undefined}
               onContactAdded={onContactAdded}
             />
@@ -148,10 +149,13 @@ export function NewVisitorList({
 
 function NewVisitorRow({
   visitor,
+  gatheringTitle,
   reachable,
   onContactAdded,
 }: {
   visitor: NewVisitor;
+  /** The page's own gathering, which a row on it has no need to repeat. */
+  gatheringTitle: string | null;
   /** Planning Center's answer for this student, or undefined if unasked. */
   reachable: boolean | undefined;
   onContactAdded?: () => void;
@@ -197,7 +201,10 @@ function NewVisitorRow({
             {/* A first visit is dated to the gathering's start, and a child
                 tapped in during the hour before it is on this list already —
                 "in 14 minutes" is not when anybody met them. */}
-            {firstEventTitle ?? t('unknownEvent')} · {time.shortDate(firstAttendedAt)}
+            {gatheringTitle !== null && firstEventTitle === gatheringTitle
+              ? null
+              : `${firstEventTitle ?? t('unknownEvent')} · `}
+            {time.shortDate(firstAttendedAt)}
             {firstAttendedAt > now ? null : `, ${time.relative(firstAttendedAt)}`}
           </span>
         </ProfileLink>
