@@ -183,9 +183,11 @@ export const EventHeader = memo(function EventHeader({
    * acceptable — a place for things that have just happened is not a place for
    * an outstanding item. Keyed on the row id so a re-render never re-announces,
    * and only for rows that arrive *after* the screen settled, so opening a
-   * roster does not greet somebody with a week of history.
+   * roster does not greet somebody with a week of history. Kept per gathering,
+   * because the header stays mounted when the night in it is changed.
    */
-  const announced = useRef<Set<string> | null>(null);
+  const asksFor = chainKey(event);
+  const announced = useRef<{ chain: string; ids: Set<string> } | null>(null);
   useEffect(() => {
     /*
      * The baseline is the first *snapshot*, not the first ask. Taking it from
@@ -194,18 +196,21 @@ export const EventHeader = memo(function EventHeader({
      * would look like history and be silently added to the set.
      */
     if (!asks.settled) return;
-    if (announced.current === null) {
-      announced.current = new Set(asks.outstanding.map((row) => row.id));
+    if (announced.current?.chain !== asksFor) {
+      announced.current = {
+        chain: asksFor,
+        ids: new Set(asks.outstanding.map((row) => row.id)),
+      };
       return;
     }
     for (const row of asks.outstanding) {
-      if (announced.current.has(row.id)) continue;
-      announced.current.add(row.id);
+      if (announced.current.ids.has(row.id)) continue;
+      announced.current.ids.add(row.id);
       show(t('somebodyAsking', { name: row.name }), {
         action: { label: t('see'), onPress: () => onAccessSheetChange(event) },
       });
     }
-  }, [asks.outstanding, asks.settled, show, t, onAccessSheetChange, event]);
+  }, [asks.outstanding, asks.settled, asksFor, show, t, onAccessSheetChange, event]);
 
   const isToday = startOfDay(event.startAt).getTime() === startOfDay(now).getTime();
 

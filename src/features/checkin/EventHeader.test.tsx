@@ -136,7 +136,7 @@ function show({
   } as unknown as AuthContextValue;
   const toast: ToastContextValue = { toasts: [], show: toastShown, dismiss: vi.fn() };
 
-  const page = (at: Date) => (
+  const page = (at: Date, on: TallyEvent = event) => (
     <AuthContext.Provider value={auth}>
       <DataContext.Provider value={data}>
         <ToastContext.Provider value={toast}>
@@ -144,7 +144,7 @@ function show({
             <Harness>
               {(sheet) => (
                 <EventHeader
-                  event={event}
+                  event={on}
                   selectableEvents={[friday, sunday, wednesday]}
                   now={at}
                   present={3}
@@ -160,7 +160,11 @@ function show({
     </AuthContext.Provider>
   );
   const view = render(page(now));
-  return { ...view, at: (later: Date) => view.rerender(page(later)) };
+  return {
+    ...view,
+    at: (later: Date) => view.rerender(page(later)),
+    goTo: (next: TallyEvent) => view.rerender(page(now, next)),
+  };
 }
 
 /** What the header asked the toast provider to say. */
@@ -317,6 +321,43 @@ describe('who is on the gathering', () => {
       'Sam Whitfield is asking to be added',
       expect.objectContaining({ action: expect.objectContaining({ label: 'See' }) }),
     );
+  });
+
+  it('does not announce what was already waiting on the next gathering opened', () => {
+    // The header stays mounted while the night in it changes, and an ask from
+    // Tuesday on the second gathering is history there as much as on the first.
+    toastShown.mockClear();
+    subscribeChainRequests.mockImplementation(
+      (chain: string, onChange: (next: unknown[]) => void) => {
+        onChange(
+          chain === 'sunday-school'
+            ? [
+                {
+                  id: 'sunday-school__sam',
+                  chainKey: 'sunday-school',
+                  uid: 'sam',
+                  name: 'Sam Whitfield',
+                  askedAt: new Date('2026-02-10T18:40:00'),
+                  clearedAt: null,
+                  clearedBy: null,
+                },
+              ]
+            : [],
+        );
+        return () => {};
+      },
+    );
+    const { goTo } = show({
+      access: new Map([
+        list('friday-fellowship', ['miriam']),
+        list('sunday-school', ['miriam']),
+      ]),
+    });
+
+    goTo(sunday);
+
+    expect(screen.getByTestId('ask-waiting')).toBeInTheDocument();
+    expect(toastShown).not.toHaveBeenCalled();
   });
 
   it('draws no dot on an open gathering, where nobody would ask', () => {
