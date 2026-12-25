@@ -313,7 +313,14 @@ describe('AuthGate — let in before the answer arrives', () => {
     </MemoryRouter>
   );
   function admit() {
-    useAuth.mockReturnValue({ ...(useAuth() as object), status: 'ready' });
+    useAuth.mockReturnValue({
+      status: 'ready',
+      stage: null,
+      user: { uid: 'uid-jo', email: 'jo.smith@gmail.com' },
+      signOut,
+      refreshProfile,
+      can: () => true,
+    });
   }
 
   it('still says which gathering was skipped, and opens on a press', async () => {
