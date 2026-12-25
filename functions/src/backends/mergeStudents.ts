@@ -117,7 +117,7 @@ export async function mergeStudents(options: {
 
   const keeperRef = db.doc(`${PATHS.students}/${keeperId}`);
   const foldRef = db.doc(`${PATHS.students}/${foldId}`);
-  const [keeperSnapshot, foldSnapshot] = [await keeperRef.get(), await foldRef.get()];
+  const [keeperSnapshot, foldSnapshot] = await Promise.all([keeperRef.get(), foldRef.get()]);
   if (!keeperSnapshot.exists) return refuse(keeperId, foldId, 'The student to keep is not on the roster.');
   if (!foldSnapshot.exists) return refuse(keeperId, foldId, 'The duplicate is not on the roster.');
 
@@ -195,7 +195,11 @@ export async function mergeStudents(options: {
   }
 
   const at = Timestamp.fromDate(now);
-  await foldRef.set(
+  // Both rows in one commit: one round trip rather than two, and no moment
+  // when the duplicate is gone and the keeper does not say why.
+  const batch = db.batch();
+  batch.set(
+    foldRef,
     {
       status: 'inactive',
       // A merged-away duplicate is not waiting for anything. Both flags come
@@ -226,7 +230,8 @@ export async function mergeStudents(options: {
     { merge: true },
   );
 
-  await keeperRef.set(
+  batch.set(
+    keeperRef,
     {
       /*
        * A list, because a keeper can absorb more than one duplicate and the
@@ -243,6 +248,7 @@ export async function mergeStudents(options: {
     },
     { merge: true },
   );
+  await batch.commit();
 
   // The folded row must leave the lobby search within a poll: a kiosk still
   // offering the duplicate would write attendance against a student that no
@@ -304,9 +310,11 @@ export async function unmergeStudents(options: {
   const at = Timestamp.fromDate(now);
   const keeperRef = db.doc(`${PATHS.students}/${keeperId}`);
   const keeperSnapshot = await keeperRef.get();
+  const batch = db.batch();
   if (keeperSnapshot.exists) {
     const remaining = mergedFromOf(keeperSnapshot.data() ?? {}).filter((id) => id !== foldId);
-    await keeperRef.set(
+    batch.set(
+      keeperRef,
       {
         mergedFromStudentIds: remaining,
         // Kept in step with the list rather than left pointing at a row that is
@@ -332,7 +340,8 @@ export async function unmergeStudents(options: {
     typeof fold.mergeGraft === 'object' && fold.mergeGraft !== null
       ? (fold.mergeGraft as Record<string, unknown>)
       : null;
-  await foldRef.set(
+  batch.set(
+    foldRef,
     {
       status: 'active',
       mergedIntoStudentId: null,
@@ -352,6 +361,7 @@ export async function unmergeStudents(options: {
     },
     { merge: true },
   );
+  await batch.commit();
 
   // The reactivated row is a student the lobby kiosks have dropped from their
   // search since the merge; they must pick it up within a poll, not a TTL.
