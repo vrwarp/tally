@@ -50,7 +50,12 @@ import {
   type OccurrenceSource,
 } from '../generated/materialize.js';
 import { EVERY_WEEKDAY, type RecurrenceRule } from '../generated/recurrenceCore.js';
-import { toDateOrNull, type FirestoreLike, type FunctionLogger } from '../firestore.js';
+import {
+  toDateOrNull,
+  type DocumentSnapshotLike,
+  type FirestoreLike,
+  type FunctionLogger,
+} from '../firestore.js';
 import type { PcoClient } from './client.js';
 import type { JsonApiResource } from './types.js';
 
@@ -844,9 +849,8 @@ export async function executeImport(args: {
   /** first-attended instant per student, as the write will leave it. */
   const effectiveFirst = new Map<string, number>();
 
-  for (const student of plan.students) {
+  const settleStudent = (student: PlannedStudent, snapshot: DocumentSnapshotLike): void => {
     const path = `students/${student.studentId}`;
-    const snapshot = await db.doc(path).get();
 
     if (!snapshot.exists) {
       writer.set(path, {
@@ -865,7 +869,7 @@ export async function executeImport(args: {
       });
       studentsAdded += 1;
       effectiveFirst.set(student.studentId, student.firstAttendedAt.getTime());
-      continue;
+      return;
     }
 
     studentsExisting += 1;
@@ -928,7 +932,13 @@ export async function executeImport(args: {
     // `status` is deliberately absent: a student somebody removed from the
     // roster stays removed, history import or no history import.
     if (Object.keys(patch).length > 0) writer.set(path, patch, { merge: true });
-  }
+  };
+  await readInWaves(
+    plan.students,
+    DOCUMENT_READ_WAVE,
+    (student) => db.doc(`students/${student.studentId}`).get(),
+    settleStudent,
+  );
 
   /* ---- attendance --------------------------------------------------------- */
 
