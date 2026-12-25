@@ -129,8 +129,16 @@ describe('users', () => {
   it('lets a user stamp their own lastSeenAt', async () => {
     const db = asUser(env, UID.counselor);
     await assertSucceeds(
-      updateDoc(doc(db, paths.user(UID.counselor)), { lastSeenAt: new Date() }),
+      updateDoc(doc(db, paths.user(UID.counselor)), { lastSeenAt: serverTimestamp() }),
     );
+  });
+
+  it('takes a heartbeat of now, and no other date', async () => {
+    const own = doc(asUser(env, UID.counselor), paths.user(UID.counselor));
+    await assertFails(updateDoc(own, { lastSeenAt: new Date('2025-01-05T09:00:00Z') }));
+    await assertFails(updateDoc(own, { lastSeenAt: new Date('2099-01-05T09:00:00Z') }));
+    await assertFails(updateDoc(own, { lastSeenAt: 'now' }));
+    await assertFails(updateDoc(own, { lastSeenAt: deleteField() }));
   });
 
   it('rejects a counselor touching a field outside the heartbeat', async () => {
@@ -201,6 +209,12 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db, paths.user(UID.counselor)), { role: 'superuser' }));
   });
 
+  it('is deleted by nobody: a suspended person would be let back in by their invitation', async () => {
+    const db = asUser(env, UID.admin);
+    await assertFails(deleteDoc(doc(db, paths.user(UID.inactive))));
+    await assertFails(deleteDoc(doc(db, paths.user(UID.counselor))));
+  });
+
   it('rejects an admin changing their own role or active flag', async () => {
     const db = asUser(env, UID.admin);
     await assertFails(updateDoc(doc(db, paths.user(UID.admin)), { role: 'counselor' }));
@@ -220,7 +234,7 @@ describe('users', () => {
 describe('invitations', () => {
   const key = 'newcomer@example,org';
   /** A link's id is the hash of its token; the token itself is never stored. */
-  const linkKey = 'link_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd';
+  const linkKey = 'link_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
   it('lets an admin invite somebody', async () => {
     const db = asUser(env, UID.admin);
@@ -260,7 +274,12 @@ describe('invitations', () => {
   it('lets an admin change the role on an address already invited', async () => {
     const db = asUser(env, UID.admin);
     await assertSucceeds(setDoc(doc(db, paths.invitation(key)), invitationDoc()));
-    await assertSucceeds(setDoc(doc(db, paths.invitation(key)), invitationDoc({ role: 'core' })));
+    await assertSucceeds(
+      setDoc(doc(db, paths.invitation(key)), {
+        ...invitationDoc({ role: 'core' }),
+        sentBy: UID.admin,
+      }),
+    );
   });
 
   it('still admits a document carrying the retired active flag', async () => {
@@ -362,12 +381,27 @@ describe('invitations', () => {
         role: 'core',
         active: deleteField(),
         invitedAt: serverTimestamp(),
+        sentBy: UID.admin,
         gatherings: [],
       };
       await assertFails(
         setDoc(doc(admin, paths.invitation(key)), { ...reinvite, invitedBy: UID.admin }, { merge: true }),
       );
       await assertSucceeds(setDoc(doc(admin, paths.invitation(key)), reinvite, { merge: true }));
+    });
+
+    it('can be filled in on a row that never had one, as the person re-inviting', async () => {
+      // `inviteToTally` names the writer when the row names nobody; reading the
+      // missing field raised, so that re-invite could never land.
+      await env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore() as unknown as Firestore;
+        const { invitedBy: _none, ...unattributed } = invitationDoc();
+        await setDoc(doc(db, paths.invitation(key)), unattributed);
+      });
+      const admin = doc(asUser(env, UID.admin), paths.invitation(key));
+      const raised = { role: 'core', sentBy: UID.admin };
+      await assertFails(updateDoc(admin, { ...raised, invitedBy: UID.core }));
+      await assertSucceeds(updateDoc(admin, { ...raised, invitedBy: UID.admin }));
     });
 
     it('must be somebody on a create, so no row arrives unattributed', async () => {
@@ -377,7 +411,84 @@ describe('invitations', () => {
     });
   });
 
+  describe('whose an invitation is now', () => {
+    const reinvite = (over: Record<string, unknown> = {}) => ({
+      email: 'newcomer@example.org',
+      role: 'counselor',
+      invitedAt: serverTimestamp(),
+      gatherings: [],
+      ...over,
+    });
+    const at = (uid: string) => doc(asUser(env, uid), paths.invitation(key));
+    const seedMiriams = () =>
+      assertSucceeds(
+        setDoc(at(UID.core), { ...invitationDoc({ invitedBy: UID.core }), sentBy: UID.core }),
+      );
+
+    it('is only ever the person writing it', async () => {
+      await assertFails(setDoc(at(UID.admin), { ...invitationDoc(), sentBy: UID.core }));
+      await seedMiriams();
+      await assertFails(
+        setDoc(at(UID.admin), reinvite({ sentBy: UID.outsiderCore }), { merge: true }),
+      );
+      await assertFails(updateDoc(at(UID.admin), { sentBy: deleteField() }));
+      await assertSucceeds(
+        setDoc(at(UID.outsiderCore), reinvite({ sentBy: UID.outsiderCore }), { merge: true }),
+      );
+    });
+
+    it('is whoever gives a role above counselor, so it stops when they do', async () => {
+      await seedMiriams();
+      for (const role of ['core', 'admin']) {
+        await assertFails(updateDoc(at(UID.admin), { role }));
+      }
+      await assertSucceeds(updateDoc(at(UID.admin), { role: 'admin', sentBy: UID.admin }));
+    });
+
+    it('cannot be left off an invitation written in somebody else’s name', async () => {
+      // Which an admin may do, to put a withdrawn one back.
+      await assertFails(setDoc(at(UID.admin), invitationDoc({ invitedBy: UID.core })));
+      await assertSucceeds(
+        setDoc(at(UID.admin), { ...invitationDoc({ invitedBy: UID.core }), sentBy: UID.admin }),
+      );
+    });
+
+    it('may be left alone by a browser from before it was kept', async () => {
+      await seedMiriams();
+      await assertSucceeds(setDoc(at(UID.admin), reinvite(), { merge: true }));
+    });
+  });
+
   describe('the gatherings an invitation is for', () => {
+    it('are not a core member’s to hand out in an admin’s name', async () => {
+      // A redemption places people on the inviter's standing, and an admin's
+      // passes every gathering: naming one was a way onto a list this core
+      // member is not on.
+      const outsider = asUser(env, UID.outsiderCore);
+      const invitation = { gatherings: [ID.restrictedSeries] };
+      await assertFails(
+        setDoc(
+          doc(outsider, paths.invitation(key)),
+          invitationDoc({ ...invitation, invitedBy: UID.admin }),
+        ),
+      );
+      await assertSucceeds(
+        setDoc(
+          doc(outsider, paths.invitation(key)),
+          invitationDoc({ ...invitation, invitedBy: UID.outsiderCore }),
+        ),
+      );
+    });
+
+    it('come back under the original inviter when an admin undoes a withdrawal', async () => {
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.admin), paths.invitation(key)),
+          { ...invitationDoc({ invitedBy: UID.core }), sentBy: UID.admin },
+        ),
+      );
+    });
+
     it('are the inviter’s to set', async () => {
       await assertSucceeds(
         setDoc(
@@ -385,6 +496,31 @@ describe('invitations', () => {
           invitationDoc({ invitedBy: UID.core, gatherings: [ID.restrictedSeries] }),
         ),
       );
+    });
+
+    it('grow, on somebody else’s invitation, only by what the writer is on', async () => {
+      // The row is placed on its original inviter's standing — here an admin's,
+      // which passes every gathering — so whoever adds a gathering to it has to
+      // be on that gathering themselves.
+      await assertSucceeds(
+        setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), invitationDoc()),
+      );
+      const add = (uid: string, gatherings: string[]) =>
+        setDoc(
+          doc(asUser(env, uid), paths.invitation(key)),
+          { email: 'newcomer@example.org', role: 'counselor', gatherings },
+          { merge: true },
+        );
+      await assertFails(add(UID.outsiderCore, [ID.restrictedSeries]));
+      await assertFails(add(UID.outsiderCore, [ID.series, ID.restrictedSeries]));
+      // An open gathering is anybody's to name, and core is on the narrowed one.
+      await assertSucceeds(add(UID.outsiderCore, [ID.series]));
+      // Five at once is the most, and has to fit the rules' expression limit.
+      const five = ['a', 'b', 'c', 'd', ID.restrictedSeries];
+      await assertFails(add(UID.outsiderCore, five));
+      await assertSucceeds(add(UID.core, five));
+      // What is already there is not being handed out again.
+      await assertSucceeds(add(UID.outsiderCore, five));
     });
 
     it('are capped, so one invitation cannot name the whole calendar', async () => {
@@ -451,6 +587,44 @@ describe('invitations', () => {
           { merge: true },
         ),
       );
+    });
+
+    it('cannot be minted from a browser under a link’s own id', async () => {
+      // A link is addressed by the hash of its token, and one with no
+      // `tokenExpiresAt` never expires: an address invitation written at that id
+      // was a permanent link nobody could see was one.
+      for (const uid of [UID.core, UID.admin]) {
+        await assertFails(
+          setDoc(
+            doc(asUser(env, uid), paths.invitation(linkKey)),
+            invitationDoc({ invitedBy: uid }),
+          ),
+        );
+      }
+      // An address that merely starts the same way is still an address.
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.core), paths.invitation('link_smith@example,org')),
+          invitationDoc({ email: 'link_smith@example.org', invitedBy: UID.core }),
+        ),
+      );
+    });
+
+    it('cannot have a link rewritten under it, spent or not', async () => {
+      await env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore() as unknown as Firestore;
+        await setDoc(doc(db, paths.invitation(linkKey)), {
+          ...invitationDoc({ invitedBy: UID.core }),
+          ...serverHalf,
+        });
+      });
+      for (const uid of [UID.core, UID.admin]) {
+        await assertFails(
+          updateDoc(doc(asUser(env, uid), paths.invitation(linkKey)), {
+            email: 'somebody-else@example.org',
+          }),
+        );
+      }
     });
 
     it('is kept: a redeemed invitation is the record of who arrived', async () => {
@@ -1240,6 +1414,34 @@ describe('check-out', () => {
       updateDoc(doc(asUser(env, UID.core), paths.attendance(ID.event, ID.student)), {
         checkedOutAt: serverTimestamp(),
         checkedOutBy: UID.counselor,
+      }),
+    );
+  });
+
+  it('refuses the same from whoever made the check-in, and on a new record', async () => {
+    // The seeded arrival is this counselor's own, which is what used to let the
+    // pickup through as an ordinary update of the record.
+    const db = asUser(env, UID.counselor);
+    const forged = { checkedOutAt: serverTimestamp(), checkedOutBy: UID.core };
+    await assertFails(updateDoc(doc(db, paths.attendance(ID.event, ID.student)), forged));
+    await assertFails(
+      setDoc(doc(db, paths.attendance(ID.event, ID.otherStudent)), {
+        ...attendanceDoc({ studentId: ID.otherStudent }),
+        ...forged,
+      }),
+    );
+  });
+
+  it('lets a check-in be rewritten around a pickup somebody else recorded', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asUser(env, UID.core), paths.attendance(ID.event, ID.student)), {
+        checkedOutAt: serverTimestamp(),
+        checkedOutBy: UID.core,
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(asUser(env, UID.counselor), paths.attendance(ID.event, ID.student)), {
+        method: 'manual',
       }),
     );
   });
@@ -2621,6 +2823,12 @@ describe('asking to be added', () => {
   async function seedAsk(
     chainKey: string = ID.restrictedSeries,
     uid: string = UID.outsider,
+    answer: {
+      askedAt?: Timestamp;
+      clearedBy?: string;
+      clearedAt?: Timestamp;
+      added?: boolean;
+    } = {},
   ): Promise<void> {
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore() as unknown as Firestore;
@@ -2629,9 +2837,16 @@ describe('asking to be added', () => {
         uid,
         name: 'Sam Whitfield',
         askedAt: Timestamp.fromDate(new Date('2026-02-13T19:00:00Z')),
+        ...answer,
       });
     });
   }
+
+  const hoursAgo = (hours: number) => Timestamp.fromMillis(Date.now() - hours * 3_600_000);
+
+  /** Sam's ask, cleared by a leader on the gathering that many hours ago. */
+  const seedCleared = (hours: number, chainKey?: string, uid?: string) =>
+    seedAsk(chainKey, uid, { clearedBy: UID.counselor, clearedAt: hoursAgo(hours) });
 
   it('is written by the person asking, about a gathering they are not on', async () => {
     await assertSucceeds(setDoc(at(asUser(env, UID.outsider)), ask()));
@@ -2676,7 +2891,9 @@ describe('asking to be added', () => {
     await assertFails(getDoc(at(asUser(env, UID.inactive))));
   });
 
-  it('is cleared by somebody on the gathering, or by the asker taking it back', async () => {
+  it('is cleared by somebody on the gathering, and not by the asker', async () => {
+    // Taking it back would let them ask all evening with nobody answering, and
+    // put their own name where a leader's no was.
     await seedAsk();
     await assertSucceeds(
       updateDoc(at(asUser(env, UID.counselor)), {
@@ -2686,7 +2903,7 @@ describe('asking to be added', () => {
     );
 
     await seedAsk(ID.restrictedSeries, UID.outsiderCore);
-    await assertSucceeds(
+    await assertFails(
       updateDoc(at(asUser(env, UID.outsiderCore), ID.restrictedSeries, UID.outsiderCore), {
         clearedBy: UID.outsiderCore,
         clearedAt: serverTimestamp(),
@@ -2719,6 +2936,135 @@ describe('asking to be added', () => {
         name: 'Somebody else',
       }),
     );
+  });
+
+  /** Asking again: the moment moves, and the answer stays on the row. */
+  const again = (over: Record<string, unknown> = {}) => ({
+    name: 'Sam Whitfield',
+    askedAt: serverTimestamp(),
+    ...over,
+  });
+
+  it('can be made again once an answer has stood for eight hours, and not before', async () => {
+    const sam = asUser(env, UID.outsider);
+    await seedCleared(7.9);
+    await assertFails(updateDoc(at(sam), again()));
+
+    await seedCleared(8.1);
+    await assertSucceeds(updateDoc(at(sam), again()));
+    // Once, until somebody answers that one too.
+    await assertFails(updateDoc(at(sam), again()));
+  });
+
+  it('does not lose the answer to the last one', async () => {
+    // Priya, who sees the new ask, is the one who needs to know Miriam said no.
+    const sam = asUser(env, UID.outsider);
+    await seedCleared(24);
+    await assertFails(setDoc(at(sam), ask()));
+    await assertFails(updateDoc(at(sam), again({ clearedBy: null, clearedAt: null })));
+    await assertFails(
+      updateDoc(at(sam), { clearedBy: UID.outsider, clearedAt: serverTimestamp() }),
+    );
+  });
+
+  it('is answered again once it has been made again', async () => {
+    await seedCleared(24);
+    await assertSucceeds(updateDoc(at(asUser(env, UID.outsider)), again()));
+    await assertSucceeds(
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
+        clearedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(updateDoc(at(asUser(env, UID.outsider)), again()));
+  });
+
+  it('keeps nobody waiting whose answer was a yes', async () => {
+    // Added on Friday and taken off since: that was never a no.
+    await seedAsk();
+    await assertSucceeds(
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
+        clearedAt: serverTimestamp(),
+        added: true,
+      }),
+    );
+    await assertSucceeds(updateDoc(at(asUser(env, UID.outsider)), again()));
+  });
+
+  it('does not take the asker’s word that they were added', async () => {
+    await seedAsk();
+    await assertFails(
+      updateDoc(at(asUser(env, UID.outsider)), {
+        clearedBy: UID.outsider,
+        clearedAt: serverTimestamp(),
+        added: true,
+      }),
+    );
+  });
+
+  it('waits the same eight hours when nobody has answered it', async () => {
+    const sam = asUser(env, UID.outsider);
+    await seedAsk(undefined, undefined, { askedAt: hoursAgo(7.9) });
+    await assertFails(updateDoc(at(sam), again()));
+
+    await seedAsk(undefined, undefined, { askedAt: hoursAgo(8.1) });
+    await assertFails(setDoc(at(sam), { ...ask(), clearedBy: null }));
+    await assertFails(updateDoc(at(sam), again({ askedAt: hoursAgo(9) })));
+    await assertSucceeds(updateDoc(at(sam), again()));
+    await assertFails(updateDoc(at(sam), again()));
+  });
+
+  it('is cleared at the moment it is cleared, whoever does it', async () => {
+    // A backdated clear is a wait already served.
+    await seedAsk();
+    await assertFails(
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
+        clearedAt: hoursAgo(24),
+      }),
+    );
+  });
+
+  it('is stamped with the moment it was made, the first time and again', async () => {
+    const sam = asUser(env, UID.outsider);
+    await assertFails(setDoc(at(sam), { ...ask(), askedAt: hoursAgo(-24) }));
+
+    await seedCleared(24);
+    await assertFails(updateDoc(at(sam), again({ askedAt: hoursAgo(-24) })));
+    await assertFails(updateDoc(at(sam), again({ name: 'x'.repeat(121) })));
+  });
+
+  it('is asked again only by the person it is about', async () => {
+    await seedCleared(24);
+    for (const uid of [UID.admin, UID.counselor, UID.outsiderCore]) {
+      await assertFails(updateDoc(at(asUser(env, uid)), again()));
+    }
+    await assertFails(
+      updateDoc(at(asUser(env, UID.outsider)), again({ uid: UID.outsiderCore })),
+    );
+  });
+
+  it('is not asked again by somebody who has been put on the gathering since', async () => {
+    await seedCleared(24, ID.restrictedSeries, UID.counselor);
+    await assertFails(
+      updateDoc(at(asUser(env, UID.counselor), ID.restrictedSeries, UID.counselor), again()),
+    );
+  });
+
+  it('is not asked again by somebody whose access has ended', async () => {
+    await seedCleared(24, ID.restrictedSeries, UID.inactive);
+    await assertFails(
+      updateDoc(at(asUser(env, UID.inactive), ID.restrictedSeries, UID.inactive), again()),
+    );
+  });
+
+  it('is not edited after the fact, however long the answer has stood', async () => {
+    // Asking again is not a way to edit what was said the first time.
+    await seedCleared(24);
+    const sam = asUser(env, UID.outsider);
+    await assertFails(updateDoc(at(sam), { name: 'Somebody else' }));
+    await assertFails(setDoc(at(sam), { ...ask(), clearedBy: UID.core }));
   });
 
   it('is deleted by nobody: a clear that leaves no trace is what the mark prevents', async () => {
@@ -2813,6 +3159,47 @@ describe('working a restricted gathering', () => {
       // they are entitled to through the nested rule.
       await assertSucceeds(
         getDocs(collection(asUser(env, UID.counselor), paths.attendanceCollection(locked))),
+      );
+    });
+  });
+
+  describe('a night of the repeat that has no document yet', () => {
+    // Projected, as every week ahead is: only its id says whose night it is.
+    const night = `${ID.restrictedSeries}-2026-02-22`;
+    const record = (eventId: string, checkedInBy: string) =>
+      attendanceDoc({ eventId, seriesId: null, checkedInBy });
+
+    it('keeps its register and its RSVPs to the people on the gathering', async () => {
+      const outsider = asUser(env, UID.outsider);
+      await assertFails(
+        setDoc(doc(outsider, paths.attendance(night, ID.student)), record(night, UID.outsider)),
+      );
+      await assertFails(getDocs(collection(outsider, paths.attendanceCollection(night))));
+      await assertFails(getDocs(collection(outsider, paths.rsvpCollection(night))));
+      await assertFails(
+        setDoc(
+          doc(asUser(env, UID.outsiderCore), paths.rsvp(night, ID.student)),
+          rsvpDoc({ eventId: night, updatedBy: UID.outsiderCore }),
+        ),
+      );
+    });
+
+    it('is open to somebody on it, and an open gathering’s night to everybody', async () => {
+      await assertSucceeds(
+        getDocs(collection(asUser(env, UID.counselor), paths.attendanceCollection(night))),
+      );
+      const friday = `${ID.series}-2026-02-20`;
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.outsider), paths.attendance(friday, ID.student)),
+          record(friday, UID.outsider),
+        ),
+      );
+    });
+
+    it('still gives a kiosk nothing, even the one bound to the gathering', async () => {
+      await assertFails(
+        getDocs(collection(asKioskDevice(env, DEVICE.elsewhere), paths.attendanceCollection(night))),
       );
     });
   });
@@ -2917,6 +3304,29 @@ describe('working a restricted gathering', () => {
       await assertSucceeds(
         setDoc(doc(asUser(env, UID.outsiderCore), paths.event('event-new')), eventDoc()),
       );
+    });
+
+    it('refuses an outsider’s gathering put at the id of the repeat’s next night', async () => {
+      // `materializeOccurrence` finds a document there and calls it the night, so
+      // the team would file its register under a gathering everybody can read.
+      const night = paths.event(`${ID.restrictedSeries}-2026-02-22`);
+      const oneOff = eventDoc({ mode: 'oneoff', seriesId: null, recurrence: null });
+      await assertFails(setDoc(doc(asUser(env, UID.outsiderCore), night), oneOff));
+      await assertFails(setDoc(doc(asUser(env, UID.outsiderCore), night), eventDoc()));
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.core), night),
+          eventDoc({ seriesId: ID.restrictedSeries }),
+        ),
+      );
+    });
+
+    it('refuses an outsider renaming or deleting its series', async () => {
+      const at = (uid: string) => doc(asUser(env, uid), paths.series(ID.restrictedSeries));
+      await assertSucceeds(setDoc(at(UID.core), { title: 'Sunday School', order: 1 }));
+      await assertFails(updateDoc(at(UID.outsiderCore), { title: 'Closed' }));
+      await assertFails(deleteDoc(at(UID.outsiderCore)));
+      await assertSucceeds(updateDoc(at(UID.admin), { title: 'Sunday School, 9am' }));
     });
   });
 
@@ -3650,6 +4060,15 @@ describe('kiosk', () => {
       );
     });
 
+    it('keeps who retired it, and when: a second Retire does not sign it again', async () => {
+      await assertFails(
+        updateDoc(doc(asUser(env, UID.core), paths.kioskDevice(DEVICE.retired)), {
+          retiredAt: serverTimestamp(),
+          retiredBy: UID.core,
+        }),
+      );
+    });
+
     it('stays retired: nobody un-retires from a client — pairing again is the server\'s to do', async () => {
       await assertFails(
         updateDoc(doc(asUser(env, UID.admin), paths.kioskDevice(DEVICE.retired)), {
@@ -3754,8 +4173,31 @@ describe('the viewer role', () => {
 
   it('stamps its own heartbeat, and cannot promote itself', async () => {
     const db = viewer();
-    await assertSucceeds(updateDoc(doc(db, paths.user(UID.viewer)), { lastSeenAt: new Date() }));
+    await assertSucceeds(updateDoc(doc(db, paths.user(UID.viewer)), { lastSeenAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db, paths.user(UID.viewer)), { role: 'counselor' }));
+  });
+
+  it('clears nobody’s ask, its own included', async () => {
+    const ask = (chainKey: string, uid: string) => ({
+      chainKey,
+      uid,
+      name: 'Sam Whitfield',
+      askedAt: Timestamp.fromDate(new Date('2026-02-13T19:00:00Z')),
+    });
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as Firestore;
+      // On a gathering that has since been opened, so the fence admits anybody.
+      await setDoc(doc(db, paths.accessRequest(ID.series, UID.outsider)), ask(ID.series, UID.outsider));
+      await setDoc(
+        doc(db, paths.accessRequest(ID.restrictedSeries, UID.viewer)),
+        ask(ID.restrictedSeries, UID.viewer),
+      );
+    });
+    const clear = { clearedBy: UID.viewer, clearedAt: serverTimestamp() };
+    await assertFails(updateDoc(doc(viewer(), paths.accessRequest(ID.series, UID.outsider)), clear));
+    await assertFails(
+      updateDoc(doc(viewer(), paths.accessRequest(ID.restrictedSeries, UID.viewer)), clear),
+    );
   });
 
   it('may ask to be added to a gathering it is not on', async () => {

@@ -85,7 +85,7 @@ function auth(role: Who): AuthContextValue {
  * in, and the thing most of this file is about.
  */
 function data(canWork: (event: TallyEvent) => boolean = () => true): DataContextValue {
-  return { access: new Map(), canWork } as unknown as DataContextValue;
+  return { access: new Map(), students: [], canWork } as unknown as DataContextValue;
 }
 
 function wrap(
@@ -362,8 +362,65 @@ describe('a gathering the counselor is not on', () => {
 });
 
 describe('when nothing is on', () => {
-  it('points the core team at the calendar', async () => {
+  it.each(['viewer', 'counselor', 'core'] as const)(
+    'does not tell a %s nothing is on when the calendar could not be read',
+    async (role) => {
+      render(
+        <AuthContext.Provider value={auth(role)}>
+          <DataContext.Provider
+            value={{ ...data(), streamErrors: { events: 'Could not load events: refused' } }}
+          >
+            <MemoryRouter>
+              <ChooseEvent events={[]} now={NOW} />
+            </MemoryRouter>
+          </DataContext.Provider>
+        </AuthContext.Provider>,
+      );
+
+      expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing on today')).not.toBeInTheDocument();
+      expect(screen.queryByText(/nothing is scheduled/i)).not.toBeInTheDocument();
+      await settle();
+    },
+  );
+
+  it('walks whoever set Tally up through what comes first', async () => {
     show([], 'core');
+    await settle();
+
+    const steps = within(screen.getByRole('list', { name: 'Set Tally up' }));
+    expect(steps.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/events',
+      '/students',
+      '/team',
+      '/pair-kiosk',
+    ]);
+  });
+
+  it.each(['viewer', 'counselor'] as const)('offers a %s none of those steps', async (role) => {
+    show([], role);
+    await settle();
+
+    expect(screen.queryByRole('list', { name: 'Set Tally up' })).not.toBeInTheDocument();
+  });
+
+  it('does not take a history it could not read for a new install', async () => {
+    fetchPastEvents.mockRejectedValue(new Error('offline'));
+    show([], 'core');
+    await settle();
+
+    expect(screen.queryByRole('list', { name: 'Set Tally up' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to events/i })).toBeInTheDocument();
+  });
+
+  it('points the core team of a ministry between seasons at the calendar', async () => {
+    fetchPastEvents.mockResolvedValue({
+      events: [event({ startAt: at(1, 19), endAt: at(1, 21) })],
+      cursor: null,
+      hasMore: false,
+    });
+    show([], 'core');
+    await settle();
 
     expect(screen.getByText('Nothing on today')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /go to events/i })).toHaveAttribute('href', '/events');

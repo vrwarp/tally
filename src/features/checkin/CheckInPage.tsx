@@ -441,6 +441,14 @@ export function CheckInPage() {
    */
   const refusals = useRef({ chain: '', count: 0 });
   const [refusedOn, setRefusedOn] = useState<string | null>(null);
+  /**
+   * A write that landed is the gathering letting them in, whatever it said a
+   * minute ago: somebody added them, or the refusals were about something else.
+   */
+  const noteLanded = useCallback(() => {
+    refusals.current = { chain: '', count: 0 };
+    setRefusedOn(null);
+  }, []);
 
   /**
    * The last event this page had a roster mounted for.
@@ -889,6 +897,7 @@ export function CheckInPage() {
          * attended as an absence for every student, for good.
          */
         forgetCachedHistory(attendanceCount);
+        noteLanded();
       } catch (cause) {
         const sentence = typeof failure === 'function' ? failure(cause) : failure;
         setAnnouncement(sentence);
@@ -900,7 +909,7 @@ export function CheckInPage() {
         }
       }
     },
-    [setBusy, show, forgetCachedHistory],
+    [setBusy, show, forgetCachedHistory, noteLanded],
   );
 
   /**
@@ -921,6 +930,9 @@ export function CheckInPage() {
     },
     [event],
   );
+
+  /** How many were here when the last quick add was pressed. */
+  const countBeforeAdd = useRef(0);
 
   const handleCheckIn = useCallback(
     async (entry: RosterEntry) => {
@@ -1229,6 +1241,16 @@ export function CheckInPage() {
   /* ---- Render ------------------------------------------------------------ */
 
   /*
+   * Before everything else, the archive included. There is no honest roster to
+   * draw, and drawing one anyway would offer forty rows whose every tap is
+   * refused; nor is there an honest record, because a locked night's register
+   * was never asked for and would read as a night nobody came to.
+   */
+  if (event && locked) {
+    return <LockedGathering event={event} now={now} justRemoved={hadRoster.current === event.id} />;
+  }
+
+  /*
    * A night from before the loaded calendar: a record, not a roster.
    *
    * This is checked before the roster branch below, because `roster` is built
@@ -1237,15 +1259,6 @@ export function CheckInPage() {
    */
   if (event && fromArchive) {
     return <ArchivedNight event={event} attendance={attendance} students={students} now={now} />;
-  }
-
-  /*
-   * Checked before the roster branch for the same reason the archive is: there
-   * is no honest roster to draw, and drawing one anyway would offer forty rows
-   * whose every tap is refused.
-   */
-  if (event && locked) {
-    return <LockedGathering event={event} now={now} justRemoved={hadRoster.current === event.id} />;
   }
 
   if (!event || !roster || !list) {
@@ -1874,7 +1887,17 @@ export function CheckInPage() {
             setAnnouncement(t("announceAdded", { name }));
             // The register as it stands before this visitor's own record
             // arrives, which is the count `forgetCachedHistory` asks about.
-            forgetCachedHistory(attendance.length);
+            countBeforeAdd.current = attendance.length;
+          }}
+          // As for a tap: a refused visitor proves nothing about the night, and
+          // counts towards saying the gathering isn't letting them check in.
+          onSettled={(failure) => {
+            if (failure) {
+              noteRefusal(failure.cause);
+              return;
+            }
+            forgetCachedHistory(countBeforeAdd.current);
+            noteLanded();
           }}
         />
       ) : null}

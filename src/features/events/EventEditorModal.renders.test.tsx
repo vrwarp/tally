@@ -25,6 +25,7 @@ vi.mock('@/services/events', () => ({
   updateEvent: vi.fn(),
   ensureMaterialized: vi.fn(),
 }));
+vi.mock('@/services/eventAccess', () => ({ restrictChain: vi.fn() }));
 vi.mock('@/services/kioskBackdrops', () => ({
   putKioskBackdrop: vi.fn(),
   fetchKioskBackdrop: vi.fn(async () => null),

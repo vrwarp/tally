@@ -67,7 +67,9 @@ import {
   type RecurrenceProblem,
 } from '@/lib/recurrence';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { addMinutes, fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/time';
+import { restrictChain } from '@/services/eventAccess';
 import { createEvent, ensureMaterialized, updateEvent, type EventDraft } from '@/services/events';
 import { putKioskBackdrop } from '@/services/kioskBackdrops';
 import type { EventMode, RecurrenceRule, TallyEvent } from '@/types';
@@ -437,9 +439,10 @@ const EventEditorDialog = memo(EventEditorForm, (was, is) => !was.open && !is.op
 function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEditorModalProps) {
   const t = useTranslations('EventEditor');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const locale = useLocale();
   const time = useTimeFormats();
-  const { events, series } = useData();
+  const { events, series, access, canWork } = useData();
   const { user } = useAuth();
   const { show } = useToast();
 
@@ -447,6 +450,9 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
   const [form, setForm] = useState<EditorForm>(() => buildForm(event ?? null, defaults, new Date()));
   const [errors, setErrors] = useState<EditorErrors>({});
   const [saving, setSaving] = useState(false);
+  // Said in the footer, not a toast: a modal dialog is drawn over every toast,
+  // so a failed save used to look like a button that did nothing.
+  const [saveError, setSaveError] = useState<string | null>(null);
   /*
    * How many times the button has been pressed and refused.
    *
@@ -477,6 +483,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
     if (!open) return;
     setForm(buildForm(event ?? null, defaults, new Date()));
     setErrors({});
+    setSaveError(null);
     setRefusals(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, seedKey]);
@@ -673,6 +680,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
     };
 
     setSaving(true);
+    setSaveError(null);
     try {
       /*
        * The photograph first, so the event never points at pixels that are
@@ -691,6 +699,22 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
         // about yet: there is no document to update until this returns. The id
         // does not change, so nothing below has to know which it was.
         eventId = await ensureMaterialized(event);
+        /*
+         * A night made into a one-off leaves its repeat, and the list of who is
+         * on it is filed under the repeat. Without a list of its own the night
+         * would open, register and all, to the whole team. Written first, so
+         * there is no moment between the two writes when it is open.
+         */
+        const from = chainKey(event);
+        const to = chainKey({
+          id: eventId,
+          seriesId: draft.seriesId ?? null,
+          recurrenceRootId: draft.recurrenceRootId ?? null,
+        });
+        const team = access.get(from);
+        if (to !== from && team?.restricted && !access.get(to)?.restricted) {
+          await restrictChain(to, [...team.members], user.uid, access.get(to)?.members);
+        }
         await updateEvent(eventId, draft, user.uid);
       } else {
         eventId = await createEvent(draft, user.uid);
@@ -699,8 +723,8 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
       show(event ? t('saved') : t('scheduled', { title: draft.title }), { tone: 'success' });
       onSaved?.(eventId);
       onClose();
-    } catch {
-      show(t('saveFailed'), { tone: 'error' });
+    } catch (cause) {
+      setSaveError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -731,9 +755,16 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
 
   // Only while writing a new one-off: an existing trip has its own history and
   // turning it into a night of something else is a different act.
-  const extraSuggestion =
+  const suggested =
     !isEditing && form.mode === 'oneoff'
       ? suggestedExtraChain(form, chains)
+      : null;
+  // Dropped after the match rather than before it, so a gathering this reader
+  // is not on never sends their event to a shorter-named one instead. The rules
+  // would refuse the night anyway: only somebody on a gathering adds to it.
+  const extraSuggestion =
+    suggested && canWork({ id: suggested.key, seriesId: null, recurrenceRootId: null })
+      ? suggested
       : null;
 
   /*
@@ -787,7 +818,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           upcomingExtras.map((extra) => time.shortDate(extra.startAt)),
         )
       : '';
-  const summary = summariseErrors(t, errors, form);
+  const summary = summariseErrors(t, errors, form) ?? saveError;
   // The section draws sentences, and is memoised: one object per change.
   const windowErrors = useMemo(
     () => ({

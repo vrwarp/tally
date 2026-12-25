@@ -16,9 +16,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
   ACCESS_REQUEST_LIFE_MS,
+  ACCESS_REQUEST_SWEEP_LAG_MS,
+  askAgain,
   askToBeAdded,
   clearAccessRequest,
   isOutstanding,
+  markAskAdded,
   subscribeChainRequests,
 } from '@/services/accessRequests';
 import type { AccessRequest } from '@/types';
@@ -45,6 +48,7 @@ vi.mock('firebase/firestore', () => ({
   }),
   where: (field: string, op: string, value: unknown) => ({ field, op, value }),
   serverTimestamp: () => 'server-timestamp',
+  deleteField: () => 'delete-field',
   onSnapshot,
   setDoc,
   updateDoc,
@@ -99,6 +103,29 @@ describe('askToBeAdded', () => {
   });
 });
 
+describe('askAgain', () => {
+  it('moves the moment and leaves the last answer on the row', async () => {
+    await askAgain('sunday-school', 'uid-sam', 'Sam Whitfield');
+
+    expect(written(updateDoc)).toEqual({
+      path: 'accessRequests/sunday-school__uid-sam',
+      data: { name: 'Sam Whitfield', askedAt: 'server-timestamp' },
+    });
+  });
+});
+
+describe('markAskAdded', () => {
+  it('says the answer was a yes, so that nobody later reads it as a no', async () => {
+    await markAskAdded('sunday-school', 'uid-sam', 'uid-miriam');
+
+    expect(written(updateDoc).data).toEqual({
+      clearedBy: 'uid-miriam',
+      clearedAt: 'server-timestamp',
+      added: true,
+    });
+  });
+});
+
 describe('clearAccessRequest', () => {
   it('marks the row rather than deleting it, in the clearer’s own name', async () => {
     await clearAccessRequest('sunday-school', 'uid-sam', 'uid-miriam');
@@ -107,6 +134,7 @@ describe('clearAccessRequest', () => {
     expect(written(updateDoc).data).toEqual({
       clearedBy: 'uid-miriam',
       clearedAt: 'server-timestamp',
+      added: 'delete-field',
     });
   });
 });
@@ -201,6 +229,40 @@ describe('subscribeChainRequests', () => {
     });
   });
 
+  it('reads an ask made since the last answer as unanswered, and keeps that answer', () => {
+    let held: AccessRequest[] = [];
+    subscribeChainRequests('sunday-school', (next) => {
+      held = next;
+    });
+    const [, onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snapshot: { docs: { id: string; data: () => Record<string, unknown> }[] }) => void,
+    ];
+
+    onNext({
+      docs: [
+        {
+          id: 'sunday-school__uid-sam',
+          data: () => ({
+            chainKey: 'sunday-school',
+            uid: 'uid-sam',
+            name: 'Sam Whitfield',
+            askedAt: new Timestamp(1_767_650_000, 0),
+            clearedBy: 'uid-miriam',
+            clearedAt: new Timestamp(1_767_610_800, 0),
+          }),
+        },
+      ],
+    });
+
+    expect(held[0]).toMatchObject({
+      clearedBy: null,
+      clearedAt: null,
+      earlier: { clearedBy: 'uid-miriam', clearedAt: new Date(1_767_610_800_000) },
+    });
+    expect(isOutstanding(held[0], 1_767_650_000_000)).toBe(true);
+  });
+
   it('answers the defaults for a field stored as the wrong type', () => {
     let held: AccessRequest[] = [];
     subscribeChainRequests('sunday-school', (next) => {
@@ -256,22 +318,21 @@ describe('isOutstanding', () => {
     ).toBe(false);
   });
 
-  it('is false for an ask about a night that has passed', () => {
-    // An ask is about tonight. The nightly sweep removes these, but a roster
-    // open across the boundary must not show one in the meantime.
-    const stale = new Date(nowMs - ACCESS_REQUEST_LIFE_MS - 1);
-    expect(isOutstanding(request({ askedAt: stale }), nowMs)).toBe(false);
+  /** When a row is past both its week and the nightly sweep that ends it. */
+  const goneMs = ACCESS_REQUEST_LIFE_MS + ACCESS_REQUEST_SWEEP_LAG_MS;
+
+  it('still lists last week’s ask at this week’s gathering, until the sweep has run', () => {
+    // Asked at Friday's door at 18:00; the next Friday at 19:00 the row is over
+    // a week old and the asker's own page still says it is on the Add list.
+    const lastWeek = new Date(nowMs - ACCESS_REQUEST_LIFE_MS - 3_600_000);
+    expect(isOutstanding(request({ askedAt: lastWeek }), nowMs)).toBe(true);
   });
 
-  it('is false exactly at the week, and true a millisecond inside it', () => {
-    // The boundary is the whole of what the constant means: `<=` would keep an
-    // ask alive for one more millisecond than the sweep that deletes it does.
-    expect(
-      isOutstanding(request({ askedAt: new Date(nowMs - ACCESS_REQUEST_LIFE_MS) }), nowMs),
-    ).toBe(false);
-    expect(
-      isOutstanding(request({ askedAt: new Date(nowMs - ACCESS_REQUEST_LIFE_MS + 1) }), nowMs),
-    ).toBe(true);
+  it('is false for an ask the sweep should have taken', () => {
+    // A roster open across the boundary, or a sweep that did not run, must not
+    // go on showing one.
+    expect(isOutstanding(request({ askedAt: new Date(nowMs - goneMs) }), nowMs)).toBe(false);
+    expect(isOutstanding(request({ askedAt: new Date(nowMs - goneMs + 1) }), nowMs)).toBe(true);
   });
 
   it('trusts a row whose moment has not landed yet', () => {

@@ -34,16 +34,19 @@ import {
   readInvitation,
   redeemInvitation,
   type InvitationPreview,
+  type LinkStatus,
   type ProvisionAccessResult,
 } from '@/services/functions';
 import { useServerText } from '@/hooks/useServerText';
+import { googleSignInStrategy, isEmbeddedBrowser } from '@/lib/embeddedBrowser';
+import { firebaseApp } from '@/lib/firebase';
 import { GoogleMark } from '@/components/GoogleMark';
+import { LanguageChoice } from '@/components/LanguageChoice';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
 import { PlacementNotes } from '@/features/auth/placement';
 import { forgetJoinToken, rememberJoinToken, rememberedJoinToken } from '@/features/auth/joinToken';
 
 /** What a token is worth right now. The server's word, either call. */
-type LinkStatus = 'ok' | 'expired' | 'spent' | 'not-found';
 
 /**
  * What the server said the link opens. The callable's own shape, so the two
@@ -59,9 +62,16 @@ const NOTHING: Invitation = { status: 'not-found', invitedByName: null, gatherin
 type Phase =
   | { kind: 'reading' }
   | { kind: 'readFailed'; message: string }
-  | { kind: 'invitation'; invitation: Invitation }
+  /*
+   * `failure` is a Join that did not go through. It is said on the confirm
+   * step rather than on a screen of its own, because everything that step
+   * offers is still the answer: the account it named, another try, and another
+   * account.
+   */
+  | { kind: 'invitation'; invitation: Invitation; failure?: string }
   | { kind: 'joined'; invitation: Invitation; result: RedeemResult }
-  | { kind: 'joinFailed'; invitation: Invitation; message: string };
+  /** This account is switched off. Nothing was spent, so it is about the uid. */
+  | { kind: 'inactive'; invitation: Invitation; uid: string | null };
 
 export function JoinPage() {
   const t = useTranslations('Join');
@@ -71,6 +81,19 @@ export function JoinPage() {
   const tAccount = useTranslations('Account');
   const locale = useLocale();
   const serverText = useServerText();
+  /*
+   * Our own sentence unless the server wrote one, which it marks with
+   * `details` — see `ServerText`. A call that never reached
+   * the server still carries a `message` — the SDK's own "internal" — and that
+   * is what the person at the door was shown instead of "Check the wifi".
+   */
+  const failureText = useCallback(
+    (cause: unknown, fallback: string) =>
+      typeof (cause as { details?: { code?: unknown } } | null)?.details?.code === 'string'
+        ? serverText(cause, fallback)
+        : fallback,
+    [serverText],
+  );
   const navigate = useNavigate();
   const { status, user, error: signInError, signInWithGoogle, signOut, refreshProfile } = useAuth();
 
@@ -89,6 +112,15 @@ export function JoinPage() {
   const [signingIn, setSigningIn] = useState(false);
   /** Set by "Use a different account", so the screen says why it came back. */
   const [switching, setSwitching] = useState(false);
+  /*
+   * The sign-in screen's two warnings, which matter more here: an invitation is
+   * a link in a message, so the messaging app's own browser is where it opens.
+   * Neither changes while the page is open. See `LoginPage`.
+   */
+  const [inAppBrowser] = useState(() => isEmbeddedBrowser());
+  const [googleUnavailable] = useState(
+    () => googleSignInStrategy(firebaseApp.options.authDomain) === 'unavailable',
+  );
   /* Which token has been looked up, so a re-render does not ask twice.
      `undefined` rather than null to start, because null is a real answer here
      — "there is no token" — and a null sentinel would swallow it. */
@@ -112,9 +144,9 @@ export function JoinPage() {
       const response = await readInvitation({ token });
       setPhase({ kind: 'invitation', invitation: response.data });
     } catch (cause) {
-      setPhase({ kind: 'readFailed', message: serverText(cause, t('readFailed')) });
+      setPhase({ kind: 'readFailed', message: failureText(cause, t('readFailed')) });
     }
-  }, [token, serverText, t]);
+  }, [token, failureText, t]);
 
   useEffect(() => {
     if (asked.current === token) return;
@@ -153,6 +185,8 @@ export function JoinPage() {
    */
   const switchAccount = async () => {
     setSwitching(true);
+    // What went wrong for the last account is not news about the next one.
+    setPhase((now) => (now.kind === 'invitation' ? { ...now, failure: undefined } : now));
     await signOut();
   };
 
@@ -162,6 +196,14 @@ export function JoinPage() {
     try {
       const response = await redeemInvitation({ token });
       const result = response.data;
+
+      // Refused before the link was touched, so the token is kept: it still
+      // opens for this person once they are let back in, or for the account
+      // they meant to use.
+      if (result.status === 'inactive') {
+        setPhase({ kind: 'inactive', invitation, uid: user?.uid ?? null });
+        return;
+      }
 
       // Spent, and never worth offering again — including when the answer is
       // that somebody else got there first.
@@ -173,7 +215,16 @@ export function JoinPage() {
          * the screen sat open, or it was redeemed on another phone. Told as the
          * same three screens a dead link gets on arrival, keeping the inviter's
          * name this screen already knows.
+         *
+         * Or it was redeemed on *this* phone, by a Join whose answer never
+         * arrived: the wifi dropped after the server had written the profile,
+         * and "Try again" finds the link spent. So the profile is looked for
+         * before anybody is told to go and ask for another link — the listener
+         * may have given up while there was nothing to see. A link that has
+         * stopped can hide the same thing: a Join cut off after the profile and
+         * before the link was marked, whose maker was suspended in between.
          */
+        if (result.linkStatus === 'spent' || result.linkStatus === 'stopped') await refreshProfile();
         setPhase({
           kind: 'invitation',
           invitation: { ...invitation, status: result.linkStatus, gatherings: [] },
@@ -189,9 +240,9 @@ export function JoinPage() {
        * land in the app rather than on the holding screen that would then ask
        * the server the same question again.
        */
-      if (result.status === 'granted') void refreshProfile();
+      void refreshProfile();
     } catch (cause) {
-      setPhase({ kind: 'joinFailed', invitation, message: serverText(cause, t('joinFailed')) });
+      setPhase({ kind: 'invitation', invitation, failure: failureText(cause, t('joinFailed')) });
     } finally {
       setJoining(false);
     }
@@ -235,6 +286,56 @@ export function JoinPage() {
   const askLine = (invitation: Invitation): string =>
     invitation.invitedByName ? t('askByName', { name: invitation.invitedByName }) : t('ask');
 
+  /* One way to Google, wherever this page asks for it. */
+  const signIn = (
+    <>
+      {/* Google's own mark, and here it is doing most of the work: an
+          unmarked "continue with Google" on a page you arrived at from a
+          text message is exactly what a phishing page looks like. */}
+      <Button
+        size="lg"
+        fullWidth
+        disabled={googleUnavailable}
+        loading={signingIn}
+        leading={<GoogleMark />}
+        onClick={() => void startSignIn()}
+      >
+        {inAppBrowser && !googleUnavailable ? tLogin('tryGoogleAnyway') : t('continueWithGoogle')}
+      </Button>
+      {googleUnavailable || inAppBrowser ? (
+        <p className="text-center text-xs leading-relaxed text-warn-400">
+          {googleUnavailable ? tLogin('googleUnavailable') : tLogin('inAppBrowserWarning')}
+        </p>
+      ) : null}
+      {switching ? (
+        <p className="text-center text-xs leading-relaxed text-ink-300">
+          {tLogin('pickOtherAccount')}
+        </p>
+      ) : null}
+    </>
+  );
+
+  /*
+   * The question, moved to where a screen reader is.
+   *
+   * The heading sits outside the live region, and on the confirm step it is the
+   * one place the account is named: "Tally identifies you by this address" was
+   * announced without the address. The button that was just pressed has also
+   * gone, taking the focus with it.
+   */
+  const heading = useRef<HTMLHeadingElement>(null);
+  const step =
+    phase.kind === 'invitation' && phase.invitation.status === 'ok'
+      ? status === 'signedOut'
+        ? 'signIn'
+        : user
+          ? `confirm:${user.uid}`
+          : 'waiting'
+      : phase.kind;
+  useEffect(() => {
+    if (step !== 'reading' && step !== 'waiting') heading.current?.focus();
+  }, [step]);
+
   if (phase.kind === 'reading') return <LoadingScreen message={t('reading')} />;
 
   let eyebrow: ReactNode = null;
@@ -243,17 +344,12 @@ export function JoinPage() {
   let title: string;
   let body: ReactNode;
 
-  if (phase.kind === 'readFailed' || phase.kind === 'joinFailed') {
+  if (phase.kind === 'readFailed') {
     title = tAuth('errorTitle');
     body = (
       <>
         <ErrorBanner message={phase.message} />
-        <Button
-          fullWidth
-          onClick={() =>
-            phase.kind === 'joinFailed' ? void join(phase.invitation) : void read()
-          }
-        >
+        <Button fullWidth onClick={() => void read()}>
           {tErrors('tryAgain')}
         </Button>
       </>
@@ -261,45 +357,53 @@ export function JoinPage() {
   } else if (phase.kind === 'joined') {
     const { result, invitation } = phase;
 
-    if (result.status === 'granted') {
-      title = tAuth('grantedTitle');
-      body = (
-        <>
-          {/* The address, said back to them: a volunteer who signed in with
-              whichever account the phone offered has no other way to find out
-              which one Tally now knows them by. */}
-          <p className="text-sm text-ink-300">
-            {t('doneAccount', { email: user?.email ?? '' })}
-          </p>
-          <PlacementNotes
-            placed={result.placed}
-            skipped={result.skipped}
-            invitedByName={invitation.invitedByName}
-          />
-          <Button fullWidth onClick={() => navigate('/', { replace: true })}>
-            {t('openTally')}
-          </Button>
-        </>
-      );
-    } else {
-      // Suspended, and redeeming a link does not undo that — the same screen
-      // the refusal path shows, because it is the same fact and the same way
-      // back in.
-      title = tAuth('inactiveTitle');
-      body = (
-        <>
-          <p className="text-sm text-ink-300">{tAuth('inactiveBody')}</p>
-          <p className="text-sm text-ink-500">{tAuth('inactiveHelp')}</p>
-          <Button variant="ghost" fullWidth onClick={() => void signOut()}>
-            {tAccount('signOut')}
-          </Button>
-        </>
-      );
-    }
+    title = tAuth('grantedTitle');
+    body = (
+      <>
+        {/* The address, said back to them: a volunteer who signed in with
+            whichever account the phone offered has no other way to find out
+            which one Tally now knows them by. */}
+        <p className="text-sm text-ink-300">{t('doneAccount', { email: user?.email ?? '' })}</p>
+        <PlacementNotes
+          placed={result.placed}
+          skipped={result.skipped}
+          invitedByName={invitation.invitedByName}
+        />
+        <Button fullWidth onClick={() => navigate('/', { replace: true })}>
+          {t('openTally')}
+        </Button>
+      </>
+    );
+  } else if (phase.kind === 'inactive' && status !== 'ready' && user?.uid === phase.uid) {
+    /*
+     * Suspended, and redeeming a link does not undo that — the same screen the
+     * refusal path shows, because it is the same fact and the same way back in.
+     *
+     * Only while it is still true of whoever is signed in. An admin switching
+     * the account back on, or a sign-out to use another, falls through to the
+     * invitation below, which nobody has spent.
+     */
+    title = tAuth('inactiveTitle');
+    body = (
+      <>
+        <p className="text-sm text-ink-300">{tAuth('inactiveBody')}</p>
+        <p className="text-sm text-ink-500">{tAuth('inactiveHelp')}</p>
+        <Button variant="ghost" fullWidth onClick={() => void signOut()}>
+          {tAccount('signOut')}
+        </Button>
+      </>
+    );
   } else if (phase.invitation.status === 'ok') {
     const { invitation } = phase;
+    const failure = phase.kind === 'invitation' ? phase.failure : undefined;
 
-    if (status === 'loading') {
+    /*
+     * Waiting on the *session*, never on the profile. Joining needs an account
+     * and nothing else — most people here have no profile to wait for — and the
+     * profile arrives on a stream that some church networks hold open and never
+     * answer, where the Join call itself still goes through.
+     */
+    if (status === 'loading' && !user) {
       title = invitationLine(invitation);
       body = (
         <div className="flex items-center gap-3 text-sm text-ink-400">
@@ -316,23 +420,7 @@ export function JoinPage() {
               volunteer's Tally account is their personal Gmail, and most of
               them do not know that is allowed. */}
           <p className="text-sm text-ink-300">{t('anyAccountHelp')}</p>
-          {/* Google's own mark, and here it is doing most of the work: an
-              unmarked "continue with Google" on a page you arrived at from a
-              text message is exactly what a phishing page looks like. */}
-          <Button
-            size="lg"
-            fullWidth
-            loading={signingIn}
-            leading={<GoogleMark />}
-            onClick={() => void startSignIn()}
-          >
-            {t('continueWithGoogle')}
-          </Button>
-          {switching ? (
-            <p className="text-center text-xs leading-relaxed text-ink-300">
-              {tLogin('pickOtherAccount')}
-            </p>
-          ) : null}
+          {signIn}
         </>
       );
     } else {
@@ -348,9 +436,10 @@ export function JoinPage() {
       body = (
         <>
           {signInError ? <ErrorBanner message={signInError} /> : null}
+          {failure ? <ErrorBanner message={failure} /> : null}
           <p className="text-sm text-ink-300">{t('confirmBody')}</p>
           <Button fullWidth loading={joining} onClick={() => void join(invitation)}>
-            {t('join')}
+            {failure ? tErrors('tryAgain') : t('join')}
           </Button>
           <Button
             variant="secondary"
@@ -370,19 +459,57 @@ export function JoinPage() {
     // not.
     const alreadyIn = status === 'ready';
 
+    /** The way in, for somebody who does not need the link to have one. */
+    const openTally = alreadyIn ? (
+      <Button fullWidth onClick={() => navigate('/', { replace: true })}>
+        {t('openTally')}
+      </Button>
+    ) : null;
+
     if (invitation.status === 'spent') {
       title = t('spentTitle');
       body = alreadyIn ? (
         <>
           <p className="text-sm text-ink-300">{t('spentAlreadyIn')}</p>
-          <Button fullWidth onClick={() => navigate('/', { replace: true })}>
-            {t('openTally')}
-          </Button>
+          {openTally}
+        </>
+      ) : status === 'loading' ? (
+        // Whether this is their own link is not known yet, and "ask for a new
+        // one" is the wrong thing to flash at somebody whose it is.
+        <>
+          <div className="flex items-center gap-3 text-sm text-ink-400">
+            <Spinner label={tAuth('checkingAria')} />
+            <span>{tAuth('signingIn')}</span>
+          </div>
+          {/* Some networks never answer for the profile. The app's own door
+              says when that is happening; this screen does not. */}
+          {user ? (
+            <Button variant="secondary" fullWidth onClick={() => navigate('/', { replace: true })}>
+              {t('openTally')}
+            </Button>
+          ) : null}
         </>
       ) : (
         <>
           <p className="text-sm text-ink-300">{t('spentBody')}</p>
-          <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {/* No name means whoever sent it has left the team, and "the leader
+              who invited you" would send this person to them all the same. */}
+          <p className="text-sm text-ink-500">
+            {invitation.invitedByName ? askLine(invitation) : t('stoppedBody')}
+          </p>
+          {/* The commonest holder of a used link is the person who used it: the
+              text message is where they look for Tally next Sunday. */}
+          {status === 'signedOut' ? (
+            <>
+              <p className="text-sm text-ink-300">{t('spentByYou')}</p>
+              {signInError ? <ErrorBanner message={signInError} /> : null}
+              {signIn}
+            </>
+          ) : (
+            <Button variant="secondary" fullWidth onClick={() => void switchAccount()}>
+              {t('useDifferentAccount')}
+            </Button>
+          )}
         </>
       );
     } else if (invitation.status === 'expired') {
@@ -391,14 +518,30 @@ export function JoinPage() {
         <>
           <p className="text-sm text-ink-300">{t('expiredBody')}</p>
           <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {openTally}
+        </>
+      );
+    } else if (invitation.status === 'stopped') {
+      /*
+       * Whoever made it is no longer on the team. It names nobody: they cannot
+       * send another, and why is not this person's news. The same is true when
+       * it stopped between the read and the press, with a name in hand.
+       */
+      title = t('stoppedTitle');
+      body = (
+        <>
+          <p className="text-sm text-ink-300">{t('stoppedBody')}</p>
+          {openTally}
         </>
       );
     } else {
       title = t('notFoundTitle');
       body = (
         <>
+          {/* Also what the first link says once somebody has extended it. */}
           <p className="text-sm text-ink-300">{t('notFoundBody')}</p>
-          <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          <p className="text-sm text-ink-500">{t('stoppedBody')}</p>
+          {openTally}
         </>
       );
     }
@@ -409,12 +552,23 @@ export function JoinPage() {
       <div className="w-full max-w-sm">
         <p className="text-sm font-bold uppercase tracking-widest text-brand-400">Tally</p>
         {eyebrow}
-        <h1 className="mt-2 text-xl font-semibold text-ink-50">{title}</h1>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-2 text-xl font-semibold text-ink-50 outline-none"
+        >
+          {title}
+        </h1>
         {/* One node across every phase, so the outcome is announced rather than
             silently swapped underneath somebody. */}
         <div className="mt-5 flex flex-col gap-3" aria-live="polite">
           {body}
         </div>
+        {/* For the reason the sign-in screen has it, and here first: this is the
+            first of Tally a newcomer sees, and the account menu's switcher is on
+            the far side of the button they cannot read. Outside the live region,
+            which is for what happened. */}
+        {status === 'ready' ? null : <LanguageChoice className="mt-10" />}
       </div>
     </div>
   );

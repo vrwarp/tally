@@ -20,7 +20,7 @@ import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventEditorModal } from '@/features/events/EventEditorModal';
 // Type-only, so it survives the module mock below untouched.
 import type { EventDraft } from '@/services/events';
-import type { EventSeries, TallyEvent } from '@/types';
+import type { EventAccess, EventSeries, TallyEvent } from '@/types';
 import { makeEvent, makeSettings } from '../../../tests/factories';
 
 const createEvent = vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'new-event');
@@ -30,6 +30,11 @@ vi.mock('@/services/events', () => ({
   createEvent: (...args: unknown[]) => createEvent(...args),
   updateEvent: (...args: unknown[]) => updateEvent(...args),
   ensureMaterialized: async (event: TallyEvent) => event.id,
+}));
+
+const restrictChain = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+vi.mock('@/services/eventAccess', () => ({
+  restrictChain: (...args: unknown[]) => restrictChain(...args),
 }));
 
 // The backdrop service reaches for the live Firestore on import; the field it
@@ -72,7 +77,11 @@ const calendar: TallyEvent[] = [
   }),
 ];
 
-function show(event: TallyEvent | null = null, defaults?: Partial<EventDraft>) {
+function show(
+  event: TallyEvent | null = null,
+  defaults?: Partial<EventDraft>,
+  overrides: Partial<DataContextValue> = {},
+) {
   const data: DataContextValue = {
     students: [],
     events: calendar,
@@ -92,6 +101,7 @@ function show(event: TallyEvent | null = null, defaults?: Partial<EventDraft>) {
     refreshRoster: async () => {},
     applyRosterPerson: () => {},
     upstreamEdits: [],
+    ...overrides,
   };
 
   const auth = {
@@ -120,6 +130,17 @@ function show(event: TallyEvent | null = null, defaults?: Partial<EventDraft>) {
   return render(
     wrap(<EventEditorModal open onClose={() => {}} event={event} defaults={defaults} />),
   );
+}
+
+function limited(chain: string): EventAccess {
+  return {
+    id: chain,
+    chainKey: chain,
+    restricted: true,
+    members: new Set(['core-1', 'jo']),
+    updatedAt: null,
+    updatedBy: 'core-1',
+  };
 }
 
 const typeSelect = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
@@ -470,6 +491,29 @@ describe('EventEditorModal: the chain an edit belongs to', () => {
       mode: 'oneoff',
       recurrenceRootId: null,
     });
+    // An open gathering stays open: no list is invented for it.
+    expect(restrictChain).not.toHaveBeenCalled();
+  });
+
+  it('takes the team with it when the gathering it leaves was limited', async () => {
+    const user = userEvent.setup();
+    show(saturday, undefined, { access: new Map([['saturday-root', limited('saturday-root')]]) });
+
+    await user.selectOptions(typeSelect('Type'), 'oneoff');
+    updateEvent.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(updateEvent).toHaveBeenCalled());
+    expect(restrictChain).toHaveBeenCalledWith(
+      saturday.id,
+      ['core-1', 'jo'],
+      'core-1',
+      undefined,
+    );
+    // First, so the register is never open to the whole team in between.
+    expect(restrictChain.mock.invocationCallOrder[0]!).toBeLessThan(
+      updateEvent.mock.invocationCallOrder[0]!,
+    );
   });
 });
 
@@ -557,5 +601,43 @@ describe('EventEditorModal: an extra date', () => {
       seriesId: FRIDAY,
       requiresRsvp: false,
     });
+  });
+
+  it('does not point at a gathering the reader is not on, where the save would be refused', async () => {
+    const user = userEvent.setup();
+    show(null, undefined, { canWork: (candidate) => candidate.id !== FRIDAY });
+
+    await user.selectOptions(typeSelect('Type'), 'oneoff');
+    await user.type(screen.getByLabelText(/^Title/), 'Friday Fellowship Christmas Party');
+
+    expect(screen.queryByRole('button', { name: 'Make it an extra date' })).not.toBeInTheDocument();
+  });
+});
+
+describe('EventEditorModal: a save that fails', () => {
+  it('names access as the likely reason when the rules refused it', async () => {
+    const user = userEvent.setup();
+    updateEvent.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'permission-denied' }),
+    );
+    show(calendar[1]!);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/You may be off this gathering/)).toBeInTheDocument();
+    expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
+  });
+
+  it('says so inside the dialog, which covers any toast', async () => {
+    const user = userEvent.setup();
+    updateEvent.mockRejectedValueOnce(new Error('offline'));
+    show(calendar[1]!);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      await within(dialog).findByText('Could not save this event. Try again.'),
+    ).toBeInTheDocument();
   });
 });

@@ -65,6 +65,7 @@ import {
   isCheckInOpen,
 } from '@/lib/time';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { gradeLabel } from '@/lib/grades';
 import { ensureMaterialized, setEventStatus } from '@/services/events';
 import { studentFullName, type AttendanceRecord, type Student } from '@/types';
@@ -141,6 +142,7 @@ export function EventDetailPage() {
   const gradeSpan = useGradeSpan();
   const t = useTranslations('EventDetail');
   const tEvents = useTranslations('Events');
+  const tErrors = useTranslations('Errors');
   const recurrenceStrings = useRecurrenceStrings();
   const { eventId } = useParams();
   const { events, series, students, loading, canWork, access, rosterBackends } = useData();
@@ -164,9 +166,11 @@ export function EventDetailPage() {
   // argument — hooks cannot be skipped, so the way to not mount one is to give
   // it nothing.
   const locked = event ? !canWork(event) : false;
-  const { attendance, error: attendanceError } = useAttendance(
-    locked ? null : (event?.id ?? null),
-  );
+  const {
+    attendance,
+    loading: attendanceLoading,
+    error: attendanceError,
+  } = useAttendance(locked ? null : (event?.id ?? null));
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
@@ -288,7 +292,11 @@ export function EventDetailPage() {
    * see `src/lib/sessionHistory.ts` — so this page says so rather than leaving a
    * leader to wonder why the night is missing from the trend strip.
    */
-  const readsAsCancelled = !cancelled && event.checkInClosesAt < now && attendance.length === 0;
+  // An empty list is only an empty register once it has been read: the access
+  // stream fails open, so a register can be refused on a page that is not locked.
+  const registerRead = !attendanceLoading && !attendanceError;
+  const readsAsCancelled =
+    registerRead && !cancelled && event.checkInClosesAt < now && attendance.length === 0;
 
   /*
    * Whether Attendance has anything to say yet, and therefore where it goes.
@@ -332,8 +340,10 @@ export function EventDetailPage() {
       show(cancelled ? t('backOn', { title: event.title }) : t('cancelled', { title: event.title }), {
         tone: 'success',
       });
-    } catch {
-      show(t('changeFailed'), { tone: 'error' });
+    } catch (cause) {
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('changeFailed'), {
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -625,7 +635,7 @@ export function EventDetailPage() {
           {readOnly ? null : (
             <EventDangerZone
               event={event}
-              checkedIn={attendance.length}
+              checkedIn={registerRead ? attendance.length : null}
               gatheringTitle={
                 event.extra
                   ? (chainTemplate(events, chainKey(event))?.title ?? event.title)

@@ -17,7 +17,9 @@
  *
  * Who sees what:
  *
- * - **Anybody active** gets the code field, the reasons a paired kiosk might
+ * - **A viewer** is told that pairing is not theirs, and whose it is. The app
+ *   never links one here, but the kiosk's own screen names this page.
+ * - **Counselors and up** get the code field, the reasons a paired kiosk might
  *   still be waiting, and the footnotes. A kiosk gets an identity of its own
  *   rather than the approver's, so approving asks nothing of the approver's
  *   rank — and the person setting up the lobby screen on a Friday evening is
@@ -59,6 +61,17 @@ const COPY_FEEDBACK_MS = 2000;
 /** The length of a pairing code, and the only thing that enables the button. */
 const CODE_LENGTH = 6;
 
+/**
+ * The code out of whatever was typed or pasted: no spaces, in capitals.
+ *
+ * Trimmed here rather than by `maxLength`, which counts the spaces: a code
+ * texted as "K7M Q2X" was cut to "K7M Q2", enabled the button, and was refused
+ * as a code no kiosk is showing.
+ */
+function typedCode(raw: string): string {
+  return raw.replace(/[\s-]+/g, '').toUpperCase().slice(0, CODE_LENGTH);
+}
+
 type CopyState = 'idle' | 'copied' | 'failed';
 
 type Outcome = 'approved' | 'not-found' | 'expired' | 'failed' | null;
@@ -87,6 +100,9 @@ export function KioskPage() {
   const t = useTranslations('KioskPair');
   const { can } = useAuth();
   const core = can('core');
+  // Pairing is a write: `approveKioskPairing` refuses a viewer, so the field
+  // would only ever answer that the server could not be reached.
+  const pairs = can('counselor');
   const signing = useSigningStatus(core);
 
   return (
@@ -101,13 +117,15 @@ export function KioskPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-bold text-ink-50">{t('title')}</h1>
         <p className="max-w-prose text-sm text-ink-300">
-          {t.rich('intro', {
-            mono: (chunks) => <span className="font-mono text-ink-100">{chunks}</span>,
-          })}
+          {pairs
+            ? t.rich('intro', {
+                mono: (chunks) => <span className="font-mono text-ink-100">{chunks}</span>,
+              })
+            : t('viewerCannotPair')}
         </p>
       </header>
 
-      <PairForm blocked={signing.status?.state === 'denied'} />
+      {pairs ? <PairForm blocked={signing.status?.state === 'denied'} /> : null}
 
       {core ? <KioskList /> : null}
 
@@ -134,9 +152,9 @@ export function KioskPage() {
             <PhoneSearchSection />
           </div>
         </div>
-      ) : (
+      ) : pairs ? (
         <StuckKioskSection granted className="border-t border-ink-800 pt-6" />
-      )}
+      ) : null}
 
       <div className="flex flex-col gap-2 border-t border-ink-800 pt-6">
         <p className="max-w-prose text-xs leading-relaxed text-ink-500">
@@ -320,12 +338,11 @@ function PairForm({ blocked }: { blocked: boolean }) {
               id={id}
               aria-describedby={`${id}-hint`}
               value={code}
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              onChange={(event) => setCode(typedCode(event.target.value))}
               autoCapitalize="characters"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              maxLength={CODE_LENGTH}
               placeholder={'•'.repeat(CODE_LENGTH)}
               className="w-full rounded-xl bg-ink-800 px-4 py-3 text-center font-mono text-3xl tracking-[0.2em] indent-[0.2em] text-ink-50 ring-1 ring-ink-600 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400 focus:outline-none disabled:opacity-50 lg:max-w-[7em]"
             />
@@ -397,9 +414,9 @@ function PairForm({ blocked }: { blocked: boolean }) {
  * staging tablets is their job and this page is already dense for everyone
  * else.
  *
- * The link is held in state and never anywhere else. It is a credential: it
- * signs a kiosk in as whoever pressed the button, and the warning under it says
- * so in those words rather than in security language nobody reads.
+ * The link is held in state and never anywhere else. It is a credential: any
+ * device that opens it becomes a kiosk, and the warning under it says so in
+ * those words rather than in security language nobody reads.
  */
 function StagingLinkSection() {
   const t = useTranslations('KioskPair');

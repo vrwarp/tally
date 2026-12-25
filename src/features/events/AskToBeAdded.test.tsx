@@ -9,7 +9,7 @@
  * cannot tell "nobody looked" from "somebody said no", and presses again next
  * week instead of walking across the lobby.
  */
-import { render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
@@ -19,16 +19,19 @@ import { makeUser } from '../../../tests/factories';
 import type { AccessRequest, UserProfile } from '@/types';
 
 const askToBeAdded = vi.hoisted(() => vi.fn(async () => {}));
+const askAgain = vi.hoisted(() => vi.fn(async () => {}));
 const subscribeChainRequests = vi.hoisted(() =>
   vi.fn((_chain: string, _onChange: (next: AccessRequest[]) => void) => () => {}),
 );
 
 vi.mock('@/services/accessRequests', () => ({
   askToBeAdded,
+  askAgain,
   subscribeChainRequests,
   clearAccessRequest: vi.fn(async () => {}),
   isOutstanding: () => true,
   ACCESS_REQUEST_LIFE_MS: 7 * 86_400_000,
+  ASK_AGAIN_AFTER_MS: 8 * 3_600_000,
 }));
 
 let roster: UserProfile[] = [];
@@ -120,14 +123,14 @@ describe('pressing it', () => {
 });
 
 describe('once it is on the list', () => {
-  it('offers no second press, because a second press is the same document', async () => {
+  it('offers no second press the same evening, because it is the same document', async () => {
     publish([
       {
         id: 'sunday-school__sam',
         chainKey: 'sunday-school',
         uid: 'sam',
         name: 'Sam Whitfield',
-        askedAt: new Date('2026-09-06T18:00:00'),
+        askedAt: new Date(Date.now() - 60 * 60_000),
         clearedBy: null,
         clearedAt: null,
       },
@@ -143,7 +146,49 @@ describe('once it is on the list', () => {
     expect(
       screen.getByText(/Nobody is told\. Miriam Achebe and Dana Ruiz will see it/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ask/ })).not.toBeInTheDocument();
+  });
+
+  it('lets somebody nobody answered ask again, under what they did last time', async () => {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 9 * 3_600_000),
+        clearedBy: null,
+        clearedAt: null,
+      },
+    ]);
+    show();
+
+    expect(await screen.findByText(/Your name went on the Add list 9 hours ago/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    expect(askAgain).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
+    expect(askToBeAdded).not.toHaveBeenCalled();
+  });
+
+  it('does not say the name is on the list before the server has it', async () => {
+    // The local echo of a write that has not landed: no server time yet. With
+    // no signal it can stand for minutes, and nobody else can see the row.
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: null,
+        clearedBy: null,
+        clearedAt: null,
+      },
+    ]);
+    show();
+
+    expect(screen.queryByText(/on the Add list/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/will see it/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ask to be added/ })).toBeDisabled();
   });
 
   it('offers no press until the list has said whether there is one', async () => {
@@ -165,7 +210,7 @@ describe('once it is on the list', () => {
         name: 'Sam Whitfield',
         askedAt: new Date('2026-09-06T18:00:00'),
         clearedBy: 'miriam',
-        clearedAt: new Date('2026-09-06T19:01:00'),
+        clearedAt: new Date(),
       },
     ]);
     show();
@@ -174,6 +219,94 @@ describe('once it is on the list', () => {
       await screen.findByText(/Miriam Achebe cleared this at .* — ask them in person/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+  });
+
+  it('does not pass off an answer from another day as one from tonight', async () => {
+    // The row stands for a week, so a clear on Friday is read on Sunday, where
+    // a bare "at 7:01 PM" is a time that has not happened yet.
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 2 * 86_400_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(Date.now() - 2 * 86_400_000),
+      },
+    ]);
+    show();
+
+    expect(
+      await screen.findByText('Miriam Achebe cleared this 2 days ago — ask them in person.'),
+    ).toBeInTheDocument();
+  });
+
+  function clearedAgo(ms: number) {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - ms - 60_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(Date.now() - ms),
+      },
+    ]);
+  }
+
+  it('lets somebody ask again the next morning, under the answer they were given', async () => {
+    clearedAgo(11 * 3_600_000);
+    show();
+
+    expect(await screen.findByText(/Miriam Achebe cleared this/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    // Not a first ask over the top of it, which would lose the answer.
+    expect(askAgain).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
+  });
+
+  it('says nothing of a clear to somebody who was added, and has come off since', async () => {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 60_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(),
+        added: true,
+      },
+    ]);
+    show();
+
+    expect(await screen.findByRole('button', { name: 'Ask to be added' })).toBeEnabled();
+    expect(screen.queryByText(/cleared this/)).not.toBeInTheDocument();
+  });
+
+  it('does not send somebody to find a leader whose access has ended', async () => {
+    roster = [SAM, { ...MIRIAM, active: false }, DANA];
+    clearedAgo(60_000);
+    show();
+
+    expect(await screen.findByText(/Somebody cleared this at/)).toBeInTheDocument();
+  });
+
+  it('brings the button back on a phone left on the gathering, without a reload', () => {
+    vi.useFakeTimers();
+    try {
+      clearedAgo(8 * 3_600_000 - 60_000);
+      show();
+      expect(screen.queryByRole('button', { name: 'Ask again' })).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(90_000));
+
+      expect(screen.getByRole('button', { name: 'Ask again' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('still says it was answered when the directory cannot name who did it', async () => {
@@ -185,7 +318,7 @@ describe('once it is on the list', () => {
         name: 'Sam Whitfield',
         askedAt: new Date('2026-09-06T18:00:00'),
         clearedBy: 'somebody-who-left',
-        clearedAt: new Date('2026-09-06T19:01:00'),
+        clearedAt: new Date(),
       },
     ]);
     show();

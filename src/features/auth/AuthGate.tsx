@@ -20,24 +20,54 @@
  * counselors. It is a UX affordance only — Firestore rules are the real fence.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useCanSee, useReadOnly, type AuthStage } from '@/context/authContext';
 import { provisionAccess, type ProvisionAccessResult } from '@/services/functions';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
+import { loginPathFor } from '@/features/auth/loginNext';
 import { PlacementNotes } from '@/features/auth/placement';
 import type { Role } from '@/types';
 import { useTranslations } from 'use-intl';
 
 export function AuthGate({ children }: { children: ReactNode }): ReactNode {
+  const t = useTranslations('Auth');
   const { status, stage } = useAuth();
+  const location = useLocation();
+
+  /*
+   * Whether anybody has been signed in under this gate. The page somebody
+   * signed out on is not where the next person to use the device was going, so
+   * only an arrival with no session carries its address through sign-in.
+   */
+  const hadSession = useRef(false);
+  useEffect(() => {
+    if (status === 'ready' || status === 'pending') hadSession.current = true;
+  }, [status]);
+
+  /*
+   * Whether the pending screen still has something to say after the profile
+   * lands.
+   *
+   * `provisionAccess` writes `users/{uid}` first and answers last, so the live
+   * listener lets a new counselor in *before* the screen has been told which
+   * gatherings their invitation could not put them on — and that answer is
+   * given once. Without this it went to an unmounted component, and the person
+   * found out at a door on Sunday.
+   */
+  const [held, setHeld] = useState(false);
+  if (held && (status === 'signedOut' || status === 'loading')) setHeld(false);
+
+  // One return for both statuses, so the screen that asked is the one that
+  // hears the answer rather than a fresh one that would ask again.
+  if (status === 'pending' || (status === 'ready' && held)) {
+    return <PendingScreen admitted={status === 'ready'} onHold={setHeld} />;
+  }
 
   switch (status) {
     case 'loading':
-      return <RestoringSession stage={stage} />;
+      return <RestoringSession stage={stage} message={t('signingIn')} />;
     case 'signedOut':
-      return <Navigate to="/login" replace />;
-    case 'pending':
-      return <PendingScreen />;
+      return <Navigate to={hadSession.current ? '/login' : loginPathFor(location)} replace />;
     case 'ready':
       return children;
   }
@@ -56,8 +86,9 @@ const SLOW_RESTORE_MS = 8000;
  * forever, which is the single worst thing to hand a volunteer with a queue at
  * the door: nothing to read, nothing to press, no way to tell broken from slow.
  */
-function RestoringSession({ stage }: { stage: AuthStage }) {
+export function RestoringSession({ stage, message }: { stage: AuthStage; message: string }) {
   const t = useTranslations('Auth');
+  const { signOut } = useAuth();
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -65,7 +96,7 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!slow) return <LoadingScreen message={t('signingIn')} />;
+  if (!slow) return <LoadingScreen message={message} />;
 
   /*
    * Two different waits, two different pieces of advice.
@@ -74,6 +105,11 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
    * network problem, and "check the wifi" is the right thing to say. `profile`
    * means the session is fine and Firestore has not delivered the document that
    * says what this person may do, which reloading rarely fixes.
+   *
+   * "Sign in again" is a sign-out, and only offered on `profile`. It used to be
+   * a link to /login, which waits on this same status — a second spinner with
+   * nothing to press. On `session` a sign-out would queue behind the very
+   * restore that is stuck, so reloading is the only honest offer.
    *
    * The `data-stage` attribute is not decoration: a stuck app is the hardest
    * thing to diagnose from a volunteer's description, and it is what a failing
@@ -88,18 +124,15 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
       <Spinner className="size-8" />
       <div>
         <p className="font-medium text-ink-200">{t('slowTitle')}</p>
-        <p className="mt-1 max-w-sm text-sm text-ink-500">{t('slowBody')}</p>
+        <p className="mt-1 max-w-sm text-sm text-ink-500">{stage === 'profile' ? t('slowBody') : t('slowBodySession')}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button variant="secondary" onClick={() => window.location.reload()}>
           {t('reload')}
         </Button>
-        <Link
-          to="/login"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white"
-        >
-          {t('signInAgain')}
-        </Link>
+        {stage === 'profile' ? (
+          <Button onClick={() => void signOut()}>{t('signInAgain')}</Button>
+        ) : null}
       </div>
     </div>
   );
@@ -122,6 +155,8 @@ export function RequireRole({
   children: ReactNode;
 }): ReactNode {
   const t = useTranslations('Auth');
+  const tAccount = useTranslations('Account');
+  const tErrors = useTranslations('Errors');
   const { can } = useAuth();
   const canSee = useCanSee();
   // "Checking students in is all yours" is the one thing untrue of a viewer.
@@ -138,22 +173,41 @@ export function RequireRole({
    * when what actually happened is that their access changed under them a
    * second ago. The app knows which, because it rendered the screen.
    */
-  const wasAllowed = useRef(allowed);
-  const demoted = wasAllowed.current && !allowed;
-  useEffect(() => {
-    wasAllowed.current = allowed;
-  }, [allowed]);
+  const { pathname } = useLocation();
+  const [openedAt, setOpenedAt] = useState(allowed ? pathname : null);
+  // Kept while the path is: the profile stream delivers again a moment after
+  // the change, and the explanation has to outlive that. Kept per path because
+  // the router reuses this component from one guarded screen to the next, and
+  // having had the dashboard is not having had Settings.
+  if (allowed && openedAt !== pathname) setOpenedAt(pathname);
+  const demoted = !allowed && openedAt === pathname;
 
   if (allowed) return children;
+
+  /*
+   * A screen open to every counselor refuses one kind of person, and "core
+   * team only" would send a viewer to ask for more than the screen needs.
+   */
+  const viewOnly = readOnly && role === 'counselor';
 
   return (
     <div className="px-4 py-10">
       <div className="mx-auto flex max-w-sm flex-col items-center gap-3 rounded-2xl bg-ink-900 px-6 py-8 text-center ring-1 ring-ink-800">
         <p className="text-base font-semibold text-ink-100">
-          {demoted ? t('roleChangedTitle') : t('coreOnlyTitle')}
+          {demoted
+            ? t('roleChangedTitle')
+            : viewOnly
+              ? tAccount('viewOnlyBadge')
+              : t('coreOnlyTitle')}
         </p>
         <p className="text-sm text-ink-500">
-          {demoted ? t('roleChangedBody') : readOnly ? t('coreOnlyBodyViewer') : t('coreOnlyBody')}
+          {viewOnly
+            ? tErrors('auth.readOnly')
+            : readOnly
+              ? t('coreOnlyBodyViewer')
+              : demoted
+                ? t('roleChangedBody')
+                : t('coreOnlyBody')}
         </p>
         <Link
           to="/"
@@ -226,18 +280,33 @@ const OPENING_RETRIES = [300, 1200, 3000, 6000];
 const OPENING_GRACE_MS = 3000;
 const OPENING_GIVE_UP_MS = Math.max(...OPENING_RETRIES) + OPENING_GRACE_MS;
 
+/** How long somebody already let in waits to hear what their invitation did. */
+const ADMITTED_WAIT_MS = 4000;
+
 /** How long the Copy button reads "Copied" before it is a Copy button again. */
 const COPIED_FEEDBACK_MS = 2000;
 
-function PendingScreen() {
+function PendingScreen({
+  admitted,
+  onHold,
+}: {
+  /** The profile has landed; the app is open behind this screen. */
+  admitted: boolean;
+  /** Keep this screen up past that moment, or stop keeping it. */
+  onHold: (held: boolean) => void;
+}) {
   const t = useTranslations('Auth');
   const tErrors = useTranslations('Errors');
   const tAccount = useTranslations('Account');
+  const tJoin = useTranslations('Join');
+  const tPco = useTranslations('Pco');
   const { user, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const [phase, setPhase] = useState<ProvisionPhase>({ kind: 'checking' });
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyBlocked, setCopyBlocked] = useState(false);
+  const addressRef = useRef<HTMLSpanElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Provisioning is a server-side write, so it must not fire twice on the
   // double mount React StrictMode performs in development.
@@ -251,19 +320,32 @@ function PendingScreen() {
 
   const check = useCallback(async () => {
     setPhase({ kind: 'checking' });
+    onHold(true);
     try {
-      const response = await provisionAccess();
-      setPhase({ kind: 'result', result: response.data });
+      const { data } = await provisionAccess();
+      setPhase({ kind: 'result', result: data });
+      // Only a skip is worth a press: it is the one thing here somebody has
+      // to act on. Everybody else goes straight in, as they always did.
+      onHold(data.status === 'granted' && (data.skipped?.length ?? 0) > 0);
     } catch (cause) {
       setPhase({ kind: 'error', error: describeProvisionError(cause) });
+      onHold(false);
     }
-  }, []);
+  }, [onHold]);
 
   useEffect(() => {
     if (requested.current) return;
     requested.current = true;
     void check();
   }, [check]);
+
+  // Let in, and the answer is not coming. The queue at the door matters more.
+  const waiting = admitted && phase.kind === 'checking';
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => onHold(false), ADMITTED_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, onHold]);
 
   const granted = phase.kind === 'result' && phase.result.status === 'granted';
 
@@ -283,7 +365,7 @@ function PendingScreen() {
    * component unmounts and the timers go with it.
    */
   useEffect(() => {
-    if (!granted) return;
+    if (!granted || admitted) return;
 
     const timers = OPENING_RETRIES.map((delay) =>
       setTimeout(() => void refreshProfile(), delay),
@@ -294,7 +376,7 @@ function PendingScreen() {
       for (const timer of timers) clearTimeout(timer);
       clearTimeout(giveUp);
     };
-  }, [granted, refreshProfile]);
+  }, [granted, admitted, refreshProfile]);
 
   const email = user?.email ?? null;
   const signOutButton = (
@@ -309,19 +391,20 @@ function PendingScreen() {
    * The only useful next act on the refusal screen is telling somebody the
    * exact address, and until now it was read off the glass into a text message
    * — where `jo.smith` becomes `josmith` and the leader adds the wrong one. A
-   * clipboard that refuses (http origins, some in-app browsers) changes
-   * nothing visible: the address is on screen and selectable, which is the
-   * fallback there always was.
+   * clipboard that refuses (http origins, some in-app browsers) says so and
+   * selects the address, so the next press is the phone's own Copy.
    */
   const copyAddress = async () => {
     if (!email) return;
     try {
       await navigator.clipboard.writeText(email);
       setCopied(true);
+      setCopyBlocked(false);
       if (copyTimer.current) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
     } catch {
-      /* No clipboard here. The address stays where it is, selectable. */
+      setCopyBlocked(true);
+      if (addressRef.current) window.getSelection()?.selectAllChildren(addressRef.current);
     }
   };
 
@@ -339,6 +422,30 @@ function PendingScreen() {
     await signOut();
     navigate('/login?switch=1', { replace: true });
   };
+
+  /* Which account this is about. A phone holds more than one, and a church that
+     moved everybody to new addresses switches the old ones off. */
+  const addressCard = email ? (
+    <>
+      <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
+        <p className="min-w-0 flex-1">
+          <span className="block text-xs uppercase tracking-wide text-ink-500">
+            {t('signedInAs')}
+          </span>
+          {/* `select-text` opts back out of the app-wide selection lock
+              in src/index.css: this is the one string on the screen that
+              exists to be carried somewhere else. */}
+          <span ref={addressRef} className="mt-0.5 block select-text break-all font-medium text-ink-100">
+            {email}
+          </span>
+        </p>
+        <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
+          {copied ? t('copied') : t('copy')}
+        </Button>
+      </div>
+      {copyBlocked ? <p className="text-sm text-warn-400">{tPco('copyBlocked')}</p> : null}
+    </>
+  ) : null;
 
   let title = t('checkingTitle');
   let body: ReactNode = (
@@ -384,7 +491,11 @@ function PendingScreen() {
               became of it. Absent on every sign-in that redeemed nothing,
               which is every sign-in after the first. */}
           <PlacementNotes placed={phase.result.placed} skipped={phase.result.skipped} />
-          {stuck ? (
+          {admitted ? (
+            <Button fullWidth onClick={() => onHold(false)}>
+              {tJoin('openTally')}
+            </Button>
+          ) : stuck ? (
             <>
               {/* Access exists; only this tab has failed to see it. Reloading
                   rebuilds the Firestore client from nothing, which is the one
@@ -408,24 +519,7 @@ function PendingScreen() {
       body = (
         <>
           <p className="text-sm text-ink-300">{t('notFoundBody')}</p>
-          {email ? (
-            <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
-              <p className="min-w-0 flex-1">
-                <span className="block text-xs uppercase tracking-wide text-ink-500">
-                  {t('signedInAs')}
-                </span>
-                {/* `select-text` opts back out of the app-wide selection lock
-                    in src/index.css: this is the one string on the screen that
-                    exists to be carried somewhere else. */}
-                <span className="mt-0.5 block select-text break-all font-medium text-ink-100">
-                  {email}
-                </span>
-              </p>
-              <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
-                {copied ? t('copied') : t('copy')}
-              </Button>
-            </div>
-          ) : null}
+          {addressCard}
           <p className="text-sm text-ink-500">{t('notFoundHelp')}</p>
           <p className="text-xs text-ink-500">{t('notFoundLinkHint')}</p>
           {/* The wrong-account fix is the primary act; "Try again" is for the
@@ -447,7 +541,11 @@ function PendingScreen() {
       body = (
         <>
           <p className="text-sm text-ink-300">{t('inactiveBody')}</p>
+          {addressCard}
           <p className="text-sm text-ink-500">{t('inactiveHelp')}</p>
+          <Button variant="secondary" fullWidth onClick={() => void switchAccount()}>
+            {t('useDifferentAccount')}
+          </Button>
           {signOutButton}
         </>
       );

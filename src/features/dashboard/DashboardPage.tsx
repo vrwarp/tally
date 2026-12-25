@@ -89,6 +89,7 @@ export function DashboardPage() {
     rosterSettled,
     rosterBackends,
     canWork,
+    streamErrors,
   } = useData();
   const now = useNow(60_000);
   // In the address rather than in state, so Back leaves a gathering for the list
@@ -692,7 +693,31 @@ export function DashboardPage() {
 
       {offered.length === 0 ? (
         <Card>
-          <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
+          {streamErrors?.events !== undefined ? (
+            /* A refused calendar arrives as an empty one. */
+            <EmptyState
+              title={t('Errors.calendarUnreadTitle')}
+              description={t('Errors.calendarUnreadBody')}
+            />
+          ) : excluded.length > 0 ? (
+            /* "No gatherings on record" under a line naming the ones left out
+               would contradict it: they were held, and this reader is not on
+               them. The page an event opens to names who can change that. */
+            <EmptyState
+              title={t('Dashboard.emptyLockedTitle')}
+              description={t('Dashboard.emptyLockedBody')}
+              action={
+                <Link
+                  to="/events"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-ink-800 px-4 text-sm font-semibold text-ink-100 ring-1 ring-ink-700 hover:bg-ink-700"
+                >
+                  {t('ChooseEvent.goToEvents')}
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
+          )}
         </Card>
       ) : active && restingHere ? (
         /* What it was, and nothing asked about it: nobody can miss a gathering

@@ -28,7 +28,7 @@
 import { useMemo } from 'react';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
-import { approvers, approversFallback } from '@/features/events/approvers';
+import { approvers, approversFallback, rankApprovers } from '@/features/events/approvers';
 import { useTeam } from '@/features/events/useTeam';
 import { chainKey } from '@/lib/materialize';
 import type { TallyEvent } from '@/types';
@@ -86,9 +86,6 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
   if (chains.length === 0 || can('admin')) return null;
 
   const titles = [...new Set(chains.map(({ event }) => event.title))];
-  // Once for the notice rather than once per chain: an admin passes every
-  // gate, so the same person is the fallback for all of them.
-  const fallback = approversFallback(t, team);
   const now = new Date();
 
   return (
@@ -121,10 +118,23 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
       <ul className="flex shrink-0 flex-col gap-1 pl-7 pt-2 text-xs lg:pl-8 lg:pt-0">
         {chains.map(({ key, event }) => {
           const who = approvers(t, event, access, byUid, { now });
+          // Per chain, because it is whoever this line has not just named.
+          const named = rankApprovers(access.get(key)?.members ?? [], byUid, now).slice(0, 2);
+          const fallback = approversFallback(t, team, { now, named });
           return (
-            <li key={key} className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 font-semibold text-ink-400 lg:min-w-32">{event.title}</span>
-              <span className="min-w-0 truncate text-ink-200">
+            /*
+             * Running text on a phone, a row of two where there is a pointer.
+             *
+             * As one truncated line, "Friday Fellowship · Miriam or Dana can
+             * add you" was the width of the phone, and what fell off the end
+             * was the admin; under a longer title it was everybody. The names
+             * are the reason this line exists, so they wrap instead.
+             */
+            <li key={key} className="min-w-0 break-words lg:flex lg:items-baseline lg:gap-2">
+              <span className="font-semibold text-ink-400 lg:min-w-32 lg:shrink-0">
+                {event.title}
+              </span>{' '}
+              <span className="text-ink-200 lg:min-w-0 lg:truncate">
                 {who ?? t('askAnAdmin')}
                 {/* Always, after the names — see `approversFallback`. Its own
                     span, quieter, so the person on the list stays the bright

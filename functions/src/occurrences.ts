@@ -20,8 +20,8 @@
  * start time and *nothing else*: the id comes from `occurrenceId`, the payload
  * comes from the chain's own template, and both are refused outright unless the
  * projection agrees that the occurrence exists. This cannot bring into being a
- * gathering no rule already described, which is what makes it safe to let any
- * active member call it.
+ * gathering no rule already described, which is what makes it safe to let
+ * anybody who checks in call it. The entry point keeps viewers out.
  *
  * The projection is not reimplemented here. `./generated/materialize.js` is a
  * mechanical copy of the module the app uses, kept honest by a test — see

@@ -552,6 +552,21 @@ describe('a kiosk retired with records on it', () => {
   });
 });
 
+describe('a kiosk retired while it is on no gathering', () => {
+  it('shows its pairing code instead of blaming the network', async () => {
+    standing = 'retired';
+    vi.mocked(services.listEvents).mockRejectedValueOnce(
+      Object.assign(new Error('retired'), { code: 'functions/permission-denied' }),
+    );
+    await reload();
+    await wait(1_000);
+
+    expect(screen.getByTestId('kiosk-pairing-code')).toHaveTextContent('HJ4K2P');
+    expect(screen.getByText(/This kiosk was retired in Tally/)).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t load the calendar/)).toBeNull();
+  });
+});
+
 describe('the old retry queue', () => {
   it('becomes records on the first boot, and goes to Tally', async () => {
     localStorage.setItem(

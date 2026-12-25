@@ -428,6 +428,25 @@ once and the message goes away for good:
 npx firebase functions:artifacts:setpolicy --project tally-76406
 ```
 
+### The first admin, and the first evening
+
+A fresh install has nobody in it and nobody who could invite anybody, so the first admin comes from
+the deployment:
+
+1. In the Firebase console, **Authentication → Sign-in method**, enable **Google**. It is the only
+   provider Tally accepts.
+2. Put the first admin's Google address in `TALLY_ADMIN_EMAILS` — in the `FUNCTIONS_ENV`
+   [secret](#repository-secrets) when CI deploys, or in `functions/.env.<project id>` when you deploy
+   by hand — and deploy the functions. Several addresses are separated by commas or spaces; name two
+   people if you can, because this list is also the way back in when the team locks itself out.
+3. That person opens Tally and presses **Continue with Google** with that account. They arrive as an
+   admin. A refusal here means the address on the variable is not the one the account carries, or the
+   functions have not been deployed since it changed.
+4. From there it is all in the app: **Events → New event** for the first gathering, **Students** to
+   put people on the roster, account menu → **Team** to invite everybody else, and account menu →
+   **Kiosk** if there is a tablet for the lobby. Nobody else belongs in `TALLY_ADMIN_EMAILS`: an
+   address there is an admin again at every sign-in, whatever the Team screen says.
+
 ### The first deploy needs a second run
 
 The very first 2nd-gen deploy usually leaves `onStudentCreated` behind, because its Eventarc trigger
@@ -467,7 +486,7 @@ once per project.
   | `roles/datastore.indexAdmin` | Deploys `firestore.indexes.json`. Indexes are a Firestore resource rather than a rules one, so `firebaserules.admin` does not reach them: without this a deploy uploads the rules and then 403s on the first index. **Do not** reach for `roles/datastore.owner` to fix that — it would hand the CI key read and write access to the roster itself. `indexAdmin` can manage indexes and cannot touch a document. |
   | `roles/iam.serviceAccountUser` | Lets the deploy act as the functions' own runtime service account. |
   | `roles/artifactregistry.writer` | Holds the container image each function is built into. |
-  | `roles/cloudscheduler.admin` | Creates and updates the Cloud Scheduler job behind `rebuildKioskPhoneIndex`, the one scheduled function. Without it a deploy gets all the way through the functions themselves and then 403s on `cloudscheduler.jobs.update` — see [the kiosk grants](#the-kiosk-needs-two-one-time-grants). Enabling the Cloud Scheduler API does not imply it. |
+  | `roles/cloudscheduler.admin` | Creates and updates the Cloud Scheduler jobs behind the scheduled functions (`rebuildKioskPhoneIndex`, `rebuildKioskParticipation`, `sweepOldAccessRequests` and `drainUpstreamEdits`). Without it a deploy gets all the way through the functions themselves and then 403s on `cloudscheduler.jobs.update` — see [the kiosk grants](#the-kiosk-needs-two-one-time-grants). Enabling the Cloud Scheduler API does not imply it. |
   | `roles/secretmanager.viewer` | Reads `PCO_APP_ID` and `PCO_SECRET` to bind them to the deployed functions. `secretAccessor` is the obvious guess and the wrong one — it grants `versions.access`, the payload, but not `secrets.get`, so the deploy fails looking up the very secret it is about to bind. The deploy never needs the payload itself; the functions' runtime account reads that — see [the secret bindings](#the-secret-bindings) above. |
 
   `roles/firebase.admin` covers all of these in one grant and is what most guides suggest. It also

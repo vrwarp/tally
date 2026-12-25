@@ -579,15 +579,20 @@ flowchart LR
 2. **An existing `users/{uid}` profile** — somebody who has signed in before. Their role is whatever
    an admin has since made it, so this path deliberately does *not* reset it from the invitation they
    originally arrived on.
-3. **`invitations/{emailKey}`** — an admin said this address may sign in, and with what starting
-   role. Read on first sign-in and never again.
+3. **`invitations/{emailKey}`** — an admin, or a core member inviting a counselor, said this address
+   may sign in, and with what starting role. An invite *link* takes the other door,
+   `redeemInvitation`; see [data-model.md](./data-model.md#invitationsemailkey--link_hash). Read on
+   first sign-in and never again. A new account for a mailbox that already had a profile stays
+   suspended if that profile is, and gets no higher role than it held: deleting an account and signing
+   in again is not a way round an admin's decision.
 
 Anything else is "not on the roster", reported as a refusal rather than an error: a volunteer who has
 not been added yet is a normal thing to be.
 
 ### Inviting and revoking
 
-**Team** (admin only, reached from the account menu). Invite a Google address with a role; they
+**Team** (reached from the account menu). An admin invites anybody, with any role; a core member
+invites counselors; a viewer reads the team list. Invite by link or by Google address; they
 appear in the "Signed in" list the first time they use it, and drop off "Invited" at the same
 moment — the invitation document stays as the record of who invited whom, but the card is about
 addresses that have *not* been used yet and lists only those.
@@ -600,8 +605,9 @@ The two lists do different jobs, and the difference matters when somebody has to
   operation, not at their next sign-in, because the security rules read that document on every
   request.
 
-The invitation list is admin-only to read as well as to write: it is a list of church staff email
-addresses, and a counselor's phone has no reason to hold one.
+The invitation list is read by core team and up: it is a list of church staff email addresses, and a
+counselor's phone has no reason to hold one. A core member may withdraw only the counselor
+invitations they sent and nobody has used.
 
 ### Role mapping
 
@@ -611,8 +617,9 @@ roster of minors.
 
 | Role | Gets |
 | --- | --- |
+| `viewer` | Reads the core team's screens, except Review and Settings, and changes nothing. |
 | `counselor` | Check-in. The door volunteer. |
-| `core` | Counselor, plus the dashboard, roster management, events, RSVPs and settings. |
+| `core` | Counselor, plus the dashboard, roster management, events, RSVPs, settings, and inviting counselors. |
 | `admin` | Core, plus granting access: invitations, roles, and deactivation. |
 
 ## 7. What Tally reads, and when

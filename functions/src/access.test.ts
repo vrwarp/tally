@@ -12,7 +12,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 import { isGoogleSignIn, provisionAccessForCaller, redeemLinkForCaller } from './access.js';
 import { ChainAccessReader, partitionStudentHistory } from './eventAccess.js';
-import { createLink, mintToken } from './invitations.js';
+import { createLink, mintToken, refreshLink } from './invitations.js';
 import { PATHS } from './firestore.js';
 import { emailKey } from './pco/mapping.js';
 import { FakeFirestore } from './testing/fakeFirestore.js';
@@ -33,6 +33,31 @@ function invitationPath(email: string): string {
 
 function userPath(uid = CALLER.uid): string {
   return `${PATHS.users}/${uid}`;
+}
+
+/** Lands an admin's change right after the first read of a profile. */
+function suspendAfterRead(
+  db: FakeFirestore,
+  path: string,
+  change: Record<string, unknown>,
+): void {
+  const original = db.doc.bind(db);
+  let landed = false;
+  db.doc = (asked: string) => {
+    const ref = original(asked);
+    if (asked !== path) return ref;
+    return {
+      ...ref,
+      get: async () => {
+        const snapshot = await ref.get();
+        if (!landed) {
+          landed = true;
+          db.seed(path, { ...db.get(path), ...change });
+        }
+        return snapshot;
+      },
+    };
+  };
 }
 
 describe('isGoogleSignIn', () => {
@@ -380,6 +405,18 @@ describe('provisionAccessForCaller', () => {
       expect((await provisionAccessForCaller(db, CALLER, NOW, [])).status).toBe('granted');
     });
 
+    it('does not undo a suspension that lands while the sign-in is running', async () => {
+      // The app asks on every open. An admin suspending and demoting somebody
+      // between this call's read and its write must win.
+      const db = new FakeFirestore();
+      db.seed(userPath(), { email: CALLER.email, role: 'admin', active: true });
+      suspendAfterRead(db, userPath(), { role: 'counselor', active: false });
+
+      await provisionAccessForCaller(db, CALLER, NOW, []);
+
+      expect(db.get(userPath())).toMatchObject({ role: 'counselor', active: false });
+    });
+
     it('does not reset "member since"', async () => {
       const joined = Timestamp.fromDate(new Date('2025-09-01T00:00:00Z'));
       const db = new FakeFirestore();
@@ -504,6 +541,27 @@ describe('an invitation that says what it is for', () => {
     expect(db.get(invitationPath(JO.email))!.skipped).toEqual(['sunday-school']);
   });
 
+  it('finishes the invitation on the next try when putting them on it failed', async () => {
+    const db = ministry();
+    db.seed(invitationPath(JO.email), {
+      email: JO.email,
+      role: 'counselor',
+      invitedBy: 'uid-miriam',
+      gatherings: ['sunday-school'],
+    });
+    // Each gathering is placed in a transaction of its own.
+    const original = db.runTransaction.bind(db);
+    db.runTransaction = () => Promise.reject(new Error('UNAVAILABLE'));
+
+    await expect(provisionAccessForCaller(db, JO, NOW, [])).rejects.toThrow('UNAVAILABLE');
+    db.runTransaction = original;
+    const result = await provisionAccessForCaller(db, JO, NOW, []);
+
+    expect(result.placed).toEqual([{ title: 'Sunday School', oneOffAt: null }]);
+    expect(db.get('eventAccess/sunday-school')!.members).toContain('uid-jo');
+    expect(db.get(invitationPath(JO.email))!.placed).toEqual(['sunday-school']);
+  });
+
   it('says nothing about gatherings on an invitation that named none', async () => {
     const db = ministry();
     db.seed(invitationPath(JO.email), { email: JO.email, role: 'counselor', invitedBy: 'uid-miriam' });
@@ -511,6 +569,167 @@ describe('an invitation that says what it is for', () => {
     const result = await provisionAccessForCaller(db, JO, NOW, []);
     expect(result.placed).toEqual([]);
     expect(result.skipped).toEqual([]);
+  });
+});
+
+describe('an invitation by address, and what became of its writer', () => {
+  function invitedAs(
+    role: string,
+    inviter: Record<string, unknown>,
+    row: Record<string, unknown> = {},
+  ): FakeFirestore {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', ...inviter });
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    db.seed(invitationPath(JO.email), { email: JO.email, role, invitedBy: 'uid-ada', ...row });
+    return db;
+  }
+  const join = (db: FakeFirestore) => provisionAccessForCaller(db, JO, NOW, []);
+
+  it.each(['viewer', 'counselor', 'core', 'admin'])(
+    'lets nobody in as %s once the writer has been suspended, until they are back',
+    async (role) => {
+      const db = invitedAs(role, { role: 'admin', active: false });
+
+      expect(await join(db)).toMatchObject({ status: 'not-on-roster', role: null });
+      expect(db.get(userPath('uid-jo'))).toBeUndefined();
+
+      db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });
+      expect(await join(db)).toMatchObject({ status: 'granted', role });
+    },
+  );
+
+  it('stands on whoever invited the address last, and the profile names them both', async () => {
+    const db = invitedAs('core', { role: 'core', active: false }, { sentBy: 'uid-ruth' });
+
+    expect(await join(db)).toMatchObject({ status: 'granted', role: 'core' });
+    expect(db.get(userPath('uid-jo'))).toMatchObject({
+      invitedBy: 'uid-ada',
+      extendedBy: 'uid-ruth',
+    });
+  });
+
+  it('stops with an admin who raised somebody else’s invitation', async () => {
+    // The way back in: Marcus makes Ruth's counselor invitation an admin's,
+    // and Ruth, whose name is still on it, is not the one suspended.
+    const db = invitedAs('admin', { role: 'admin', active: false }, {
+      invitedBy: 'uid-ruth',
+      sentBy: 'uid-ada',
+    });
+
+    expect((await join(db)).status).toBe('not-on-roster');
+  });
+
+  it('grants counselor when whoever gave the role is no longer an admin', async () => {
+    const db = invitedAs('admin', { role: 'core', active: true }, { sentBy: 'uid-ada' });
+
+    expect((await join(db)).role).toBe('counselor');
+  });
+
+  it('grants what an admin raised a core member’s invitation to', async () => {
+    // A row from before `sentBy`: it names only the core member.
+    const db = invitedAs('core', { role: 'core', active: true });
+
+    expect((await join(db)).role).toBe('core');
+  });
+
+  it('goes on being the record of somebody who had already arrived on it', async () => {
+    // Under a new account now, the inviter having left in between.
+    const db = invitedAs(
+      'admin',
+      { role: 'admin', active: false },
+      { resolvedAt: Timestamp.fromDate(new Date('2026-01-01T00:00:00Z')) },
+    );
+
+    expect(await join(db)).toMatchObject({ status: 'granted', role: 'counselor' });
+  });
+});
+
+describe('a new account for a mailbox that was here before', () => {
+  // Deleting your own Firebase account and signing in again is a new uid with
+  // no profile, while the invitation it first arrived on is still there.
+  function returning(profile: Record<string, unknown>, members = ['uid-miriam']): FakeFirestore {
+    const db = ministry();
+    db.seed('eventAccess/sunday-school', {
+      chainKey: 'sunday-school',
+      restricted: true,
+      members,
+    });
+    db.seed(invitationPath(JO.email), {
+      email: JO.email,
+      role: 'admin',
+      invitedBy: 'uid-miriam',
+      gatherings: ['sunday-school'],
+      resolvedAt: Timestamp.fromDate(new Date('2026-01-01T00:00:00Z')),
+      redeemedBy: 'uid-jo-before',
+    });
+    db.seed(userPath('uid-jo-before'), {
+      email: 'josmith84@gmail.com',
+      lastSeenAt: Timestamp.fromDate(new Date('2026-03-01T00:00:00Z')),
+      ...profile,
+    });
+    return db;
+  }
+
+  it('is not a way back in for somebody suspended', async () => {
+    const db = returning({ role: 'admin', active: false });
+
+    expect((await provisionAccessForCaller(db, JO, NOW, [])).status).toBe('inactive');
+    expect(db.get(userPath('uid-jo'))).toBeUndefined();
+
+    const { token, id } = await createLink(db, {
+      invitedBy: 'uid-miriam',
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+    expect((await redeemLinkForCaller(db, JO, token, NOW, [])).status).toBe('inactive');
+    expect(db.get(userPath('uid-jo'))).toBeUndefined();
+    expect(db.get(`invitations/${id}`)!.resolvedAt).toBeUndefined();
+  });
+
+  it('does not restore a role or a gathering an admin has since taken away', async () => {
+    const db = returning({ role: 'counselor', active: true });
+
+    const result = await provisionAccessForCaller(db, JO, NOW, []);
+
+    expect(result).toMatchObject({ status: 'granted', role: 'counselor', placed: [] });
+    expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-miriam']);
+  });
+
+  it('does not let a link restore a role an admin has since taken away', async () => {
+    const db = returning({ role: 'viewer', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-miriam',
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+
+    expect((await redeemLinkForCaller(db, JO, token, NOW, [])).role).toBe('viewer');
+    expect(db.get(userPath('uid-jo'))).toMatchObject({ role: 'viewer' });
+  });
+
+  it('puts them back on a gathering the earlier account is still on', async () => {
+    const db = returning({ role: 'counselor', active: true }, ['uid-miriam', 'uid-jo-before']);
+
+    await provisionAccessForCaller(db, JO, NOW, []);
+
+    expect(db.get('eventAccess/sunday-school')!.members).toContain('uid-jo');
+  });
+
+  it('listens to the account used last, not a suspended leftover', async () => {
+    const db = returning({ role: 'counselor', active: true });
+    db.seed(userPath('uid-jo-first'), {
+      email: JO.email,
+      role: 'counselor',
+      active: false,
+      lastSeenAt: Timestamp.fromDate(new Date('2025-03-01T00:00:00Z')),
+    });
+
+    expect((await provisionAccessForCaller(db, JO, NOW, [])).status).toBe('granted');
   });
 });
 
@@ -624,6 +843,23 @@ describe('redeemLinkForCaller', () => {
     expect(db.get(userPath('uid-jo'))).toMatchObject({ role: 'counselor' });
   });
 
+  it('keeps a viewer link a viewer link when its maker is no longer an admin', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'core', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-ada',
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+      role: 'viewer',
+    });
+
+    const result = await redeemLinkForCaller(db, JO, token, NOW, []);
+
+    expect(result).toMatchObject({ status: 'granted', role: 'viewer' });
+  });
+
   it('does not promote an existing member through an elevated link', async () => {
     const db = ministry();
     db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });
@@ -653,6 +889,94 @@ describe('redeemLinkForCaller', () => {
     // And the link is not burnt by the attempt: whoever it was for can use it.
     expect(db.get(`invitations/${id}`)!.resolvedAt).toBeUndefined();
   });
+
+  it('lets nobody in on a link whose maker has been suspended, and does not spend it', async () => {
+    const db = ministry();
+    const { token, id } = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+
+    expect(await redeemLinkForCaller(db, JO, token, NOW, [])).toMatchObject({
+      status: 'not-on-roster',
+      role: null,
+      linkStatus: 'stopped',
+    });
+    expect(db.get(userPath('uid-jo'))).toBeUndefined();
+    expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-miriam']);
+    expect(db.get(`invitations/${id}`)!.resolvedAt).toBeUndefined();
+
+    // Undone, or given back later: the text Jo was sent works again.
+    await db.doc(userPath('uid-miriam')).update({ active: true });
+    expect((await redeemLinkForCaller(db, JO, token, NOW, [])).status).toBe('granted');
+  });
+
+  it('is no way back in for the person who made it, on another of their accounts', async () => {
+    const db = ministry();
+    const { token } = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+
+    const another = { uid: 'uid-m2', email: 'miriam.at.home@gmail.com', displayName: 'Miriam' };
+    expect((await redeemLinkForCaller(db, another, token, NOW, [])).status).toBe('not-on-roster');
+    expect(db.get(userPath('uid-m2'))).toBeUndefined();
+  });
+
+  it('goes by the admin who extended a link, not by whoever first made it', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    const first = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+    const extended = await refreshLink(db, {
+      id: first.id,
+      mintedBy: 'uid-ruth',
+      life: 'link',
+      now: NOW,
+    });
+
+    const result = await redeemLinkForCaller(db, JO, extended!.token, NOW, []);
+
+    // Miriam can put nobody on Sunday School now. Ruth can, and Ruth pressed
+    // Extend, so the list says Ruth added them.
+    expect(result.placed).toEqual([{ title: 'Sunday School', oneOffAt: null }]);
+    expect(db.get('eventAccess/sunday-school')).toMatchObject({
+      members: ['uid-miriam', 'uid-jo'],
+      updatedBy: 'uid-ruth',
+    });
+    // And Jo's own record names both: Miriam's access had ended by then.
+    expect(db.get(userPath('uid-jo'))).toMatchObject({
+      invitedBy: 'uid-miriam',
+      extendedBy: 'uid-ruth',
+    });
+  });
+
+  it('grants the role an admin has vouched for since, where its first maker no longer could', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    const adas = await createLink(db, {
+      invitedBy: 'uid-ada',
+      label: 'Jo, new coordinator',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+      role: 'core',
+    });
+    await db.doc(userPath('uid-ada')).update({ role: 'core' });
+    const extend = (id: string, mintedBy: string) =>
+      refreshLink(db, { id, mintedBy, life: 'link', now: NOW });
+
+    // Extended by Ada again, it grants what Ada may grant now, and no more.
+    const again = await extend(adas.id, 'uid-ada');
+    expect(await grants(db, again!.token)).toBe('counselor');
+
+    const ruths = await extend(again!.id, 'uid-ruth');
+    expect(await grants(db, ruths!.token)).toBe('core');
+  });
+
+  /** What a link would make somebody new, asked without spending it for real. */
+  async function grants(db: FakeFirestore, token: string) {
+    const copy = new FakeFirestore();
+    for (const [path, data] of db.data) copy.seed(path, data);
+    return (await redeemLinkForCaller(copy, JO, token, NOW, [])).role;
+  }
 
   it('still provisions a seeded admin as an admin', async () => {
     const db = ministry();
@@ -707,6 +1031,23 @@ describe('who let somebody in, stamped once', () => {
     await redeemLinkForCaller(db, JO, token, NOW, []);
 
     expect(db.get(userPath('uid-jo'))).toMatchObject({ invitedBy: 'uid-dana' });
+    expect(db.get(userPath('uid-jo'))).not.toHaveProperty('extendedBy');
+  });
+
+  it('does not name the maker of a link a long-standing member followed', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-jo'), { email: JO.email, role: 'counselor', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-miriam',
+      label: 'Jo',
+      gatherings: ['sunday-school'],
+      life: 'link',
+      now: NOW,
+    });
+
+    await redeemLinkForCaller(db, JO, token, NOW, []);
+
+    expect(db.get(userPath('uid-jo'))).not.toHaveProperty('invitedBy');
   });
 
   it('leaves it absent for somebody who was already here, rather than guessing', async () => {

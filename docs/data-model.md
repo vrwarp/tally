@@ -213,15 +213,21 @@ The authorisation table. Document id is the Firebase Auth uid.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `email` | string | The verified address the session signed in with. |
-| `displayName` | string \| null | From the auth token, else from the access roster. |
+| `displayName` | string \| null | From the auth token, else whatever the profile already held. |
 | `role` | `'viewer' \| 'counselor' \| 'core' \| 'admin'` | Ranked; see above. `viewer` is read-only. |
 | `active` | boolean | The switch. `false` means signed in but not admitted. |
 | `createdAt` | Timestamp | Preserved across re-provisioning, so "member since" does not reset on every sign-in. |
-| `lastSeenAt` | Timestamp \| null | Bumped by the app itself. |
-| `pcoPersonId` | string \| null | The Planning Center person this counselor was matched to, by email. |
+| `lastSeenAt` | Timestamp \| null | Bumped by the app itself, always to the server's time — the rules take no other value from the person. |
+| `pcoPersonId` | string \| null | The Planning Center person this counselor was matched to, by email. A leftover of the Planning Center allowlist: nothing writes it any more. |
+| `invitedBy` | string, or absent | Who let them in: the inviter's uid, or `'deployment'` for an address in `TALLY_ADMIN_EMAILS`. Stamped once, on the sign-in that first admitted them. Absent on a profile older than the stamp whose invitation did not survive. |
+| `accessEndedAt`, `accessEndedBy` | Timestamp, string, or absent | When somebody was last suspended, and by whom. Kept when they are let back in. |
+| `accessRestoredAt` | Timestamp, or absent | When they were let back in. |
 
-**Who writes:** created only by the `provisionAccess` Cloud Function (Admin SDK). Admins may update
-and delete other people's documents. A user may update **only** `lastSeenAt` on their own.
+**Who writes:** created by the `provisionAccess` Cloud Function, or by `redeemInvitation` when
+somebody arrives on an invite link (both Admin SDK). An admin changes other people's `role` and
+`active` from the Team screen; the rules would also let one create somebody else's document, and no
+screen does. Nobody deletes one: access ends with `active: false`, because the invitation still
+standing would re-create a deleted profile at the next sign-in. A user may update **only** `lastSeenAt` on their own.
 
 Nobody, not even an admin, may write `role` or `active` on their **own** document. Those two fields
 are all that stand between a signed-in stranger and the whole ministry's data, so granting a role is
@@ -393,7 +399,8 @@ partial copy of both was worse than neither. See
 Reference data. Series carry `title`, `dayOfWeek`, `startTime` / `endTime` as local `"HH:mm"`,
 `checkInOpensMinutesBefore` / `checkInClosesMinutesAfter`, `active` and `order`.
 
-**Who writes:** core and up. Readable by anyone active.
+**Who writes:** core and up, and on a restricted gathering only core who are on it — the id is the
+chain key. Readable by anyone active.
 
 Nothing in the app writes one, though — `scripts/seed.ts` is the only writer in the repository, so a
 deployment that was never seeded has none of these documents at all, permanently. That is worth
@@ -555,19 +562,30 @@ the design does not make.
 | --- | --- |
 | `chainKey`, `uid` | The pair. The document id is `{chainKey}__{uid}`, so pressing twice addresses the row that already exists rather than stacking a second claim on somebody else's screen. |
 | `name` | Denormalised, so a roster can name the asker without reading `users`. |
-| `askedAt` | Written once: the rules refuse the asker a second write of their own row, and the button is not offered while a row exists or before the listener has said whether one does. |
-| `clearedBy`, `clearedAt` | Set when somebody answers it. |
+| `askedAt` | When they asked, by the server's clock. The rules refuse the asker a second write of their own row until it, or the answer to it, has stood for eight hours, and the button is not offered then, or before the listener has said whether a row exists. |
+| `clearedBy`, `clearedAt` | Set when somebody answers it, by the server's clock. An answer older than `askedAt` is to the ask before this one. |
+| `added` | `true` when the answer was a yes. Somebody added, and since taken off, was never refused: no wait, and nobody is shown a clear. |
 
 **Clearing marks; it does not delete.** Without the mark the asker cannot tell "nobody has looked"
 from "somebody has said no", and presses again next week — so their own screen reads it back as
 "Miriam cleared this at 7:01 — ask her in person". The rules therefore refuse every client delete,
 and the ageing-out is a nightly job (`sweepOldAccessRequests`, 03:10) that removes anything older
-than seven days, cleared or not: an ask is about tonight.
+than seven days, cleared or not: an ask is about tonight. The Add list shows an unanswered row
+until that job has had its night to run, because the asker's own screen does too.
+
+**An answer stands for eight hours.** After that the asker's screen offers the button again under
+the same sentence, and pressing it moves `askedAt` past the answer. The answer stays on the row, so
+whoever sees the new ask reads "Miriam Achebe cleared an earlier ask 13 hours ago": the person
+holding the roster this time may not be the one who said no. Eight, because a no then lasts the
+evening it was given on, and a clear on Saturday night has let go by Sunday morning. An ask nobody
+answered can be made again after the same eight hours, so being missed is never worse than a no.
 
 **Who writes:** the asker, as themselves, and only about a gathering they cannot already work — a
 row from somebody who can work it is noise on somebody else's screen. Clearing is anybody on the
-gathering (admins included, as everywhere) or the asker taking it back, and may touch only the two
-clearing fields, so a clear can never quietly rewrite who asked. **Who reads:** any active member.
+gathering who could add them (admins included, as everywhere; a viewer not), and may touch only the
+clearing fields, so a clear can never quietly rewrite who asked. The asker cannot take an ask back:
+that would be answering themselves. `name` is what the asker's own browser wrote, so
+no screen shows it: a leader reads the directory's name for `uid`. **Who reads:** any active member.
 That is wider than who may act on one, on purpose: the asker has to be able to read their own row
 back to learn it was answered.
 
@@ -582,6 +600,9 @@ A fence whose gaps are undocumented is worse than none, so:
   working surface, not the fact that a given student was somewhere on a given evening.
 - **Orphan ACLs.** Deleting a one-off leaves `eventAccess/{eventId}` behind. Left deliberately —
   "delete and recreate to unlock" would be worse than an orphan, and a recreated event gets a new id.
+- **A night that leaves its chain takes the list with it.** Turning one night of a limited gathering
+  into a one-off keys it on its own id, so the event editor first writes that id a copy of the
+  chain's list. The rules do not enforce this; a client that skipped it would leave the night open.
 - **Not a data-protection boundary.** The problem being solved is clutter on a nursery volunteer's
   screen, not secrecy. Anything that genuinely must not be seen by part of the team does not belong
   in Tally.
@@ -677,13 +698,17 @@ chooser rather than a gathering that finished last week.
 | --- | --- | --- |
 | `secretHash` | string | SHA-256 of the kiosk-held secret. The plaintext never touches Firestore — the code is public by design (it is on a screen in a lobby), and the secret is what stops a bystander who saw it from racing the kiosk for the token. |
 | `status` | `'pending' \| 'approved'` | |
-| `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. Copied onto the device row at claim time; nothing about the kiosk's session reads their profile afterwards. |
-| `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime; expired documents are swept opportunistically by the next `startKioskPairing` call. |
+| `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. They must still be active and more than a viewer when the kiosk first claims, or the pairing answers as expired. Copied onto the device row at claim time; from then on nothing about the kiosk's session reads their profile. |
+| `link` | bool | `true` for a staging link, made by a leader for a tablet, rather than a code a kiosk is showing. The two are counted apart. |
+| `claimedBy` | string or null | The device id the first claim came from. A retry is answered to that device only, so one approval — or one staging link — stands up one kiosk. |
+| `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime (an hour for a staging link); expired documents are swept opportunistically by the next `startKioskPairing` call. |
 
 **Who writes: nobody, from a client.** The rules deny every read and write; the three pairing
 callables and the Admin SDK are the only parties. Claiming is idempotent while the pairing lives —
-a kiosk whose claim response is lost to a wifi blip retries the same call — and the guardrails on
-the unauthenticated ends are a cap on live pairings, the expiry, and the fact that no token exists
+a kiosk whose claim response is lost to a wifi blip retries the same call, and only the device that
+claimed first may; a retry never brings back a kiosk retired since its first claim — and the guardrails on
+the unauthenticated ends are a cap on waiting pairings (twenty codes, and separately twenty links, so
+strangers reloading `/kiosk` cannot stop a leader making one; a collected pairing no longer counts), the expiry, and the fact that no token exists
 until an authenticated approval does.
 
 The `kiosk: true` claim narrows the session rather than widening it: a kiosk may *create* an
@@ -713,7 +738,7 @@ person who approved the pairing touches nothing.
 | `waitingCount`, `waitingSinceAt`, `allInAt` | number / timestamp, or absent | What the kiosk said, on its last call to `landKioskRecords`, was still on the tablet: how many, and since when the oldest. `allInAt` is when a tablet that held records reported none; it held them if an earlier call said so, or this call brought records over ten minutes old (`HELD_LATE_MS`). Written only by the callable; absent on a kiosk that has never sent one. |
 | `waitingReportedAt` | timestamp, or absent | When the report behind those counts was made. The callable writes them in a transaction and ignores a report older than the one it holds, so a call that times out and finishes after its retry cannot put an older count back. |
 | `firstLandingAt` | timestamp, or absent | When this tablet first sent a record through `landKioskRecords`. **Once set, the rules refuse the tablet's own attendance and student writes** — the road the kiosk bundle before `landKioskRecords` used, which dropped a refused check-in behind a green tick. A tablet that has never spoken through the callable keeps that road, so one that was switched off all week and boots last month's bundle on Sunday still records; see [kiosk-offline-recovery.md, Phase 2](./kiosk-offline-recovery.md#phase-2--tally-says-what-it-knows). |
-| `retiredAt`, `retiredBy` | — | Set by core and up, in their own name. Never cleared from a client: pairing again is how a retired tablet comes back, and the claim resets the row's standing — who approved it, when, its binding, its retirement and its battery — while keeping its name (unless the pairing gave it a new one), its counts and `firstLandingAt`. |
+| `retiredAt`, `retiredBy` | — | Set by core and up, in their own name, once: a second retirement is refused rather than signed over the first. Never cleared from a client: pairing again is how a retired tablet comes back, and the claim resets the row's standing — who approved it, when, its binding, its retirement and its battery — while keeping its name (unless the pairing gave it a new one), its counts and `firstLandingAt`. |
 
 **Who writes: the server, at claim time.** The kiosk may update only `lastSeenAt`,
 `boundTo` and `boundChain` on its own row, and only while the row is not retired. Core and up may
@@ -732,7 +757,8 @@ pairing that sends them. The Team page counts a bound kiosk live for twelve minu
 report (`KIOSK_LIVE_WITHIN_MS`): two missed polls and some slack.
 
 **Migration.** A token minted before kiosks had identities is the approver's uid with no device
-claim. The kiosk compares its restored session's uid against `kiosk_<its own id>` at boot, signs a
+claim. Neither the rules nor the callables take it for that person: it reads as nobody until the
+tablet is paired again. The kiosk compares its restored session's uid against `kiosk_<its own id>` at boot, signs a
 mismatch out once, and pairs again with its own sentence ("Tally was updated…") — see
 [deployment-setup.md](./deployment-setup.md#after-the-kiosk-identity-update-every-kiosk-pairs-once).
 
@@ -1117,6 +1143,8 @@ Tally creates gets pushed. Absent means Planning Center, which is what keeps eve
 before this document existed behaving identically. Core-writable, closed shape, enum-checked. A
 student already linked ignores it — writes dispatch to the backend that holds them.
 
+### `invitations/{emailKey | link_hash}`
+
 The allowlist, in two kinds — an address, and a link.
 
 **An address invitation** is somebody saying "this Google address may sign in, as this", keyed by
@@ -1132,30 +1160,37 @@ SHA-256 — *as the document id*, `link_<hash>`, so redeeming is one `get()` at 
 than a scan an unauthenticated caller could provoke — and hands over `/join/<token>` as a link to
 send or a QR to hold up. A link is **single-use**, lives fourteen days (ten minutes when re-minted
 as a QR, whose whole safety property is that both people are in the room), and grants **counselor**
-whoever minted it: a core-team link that leaked in a screenshot would open Insights, Students and
-Settings. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
+unless an admin picked another role when minting it: a core-team link that leaked in a screenshot
+would open Insights, Students and Settings. Redeeming checks that whoever made the token is still on
+the team, and refuses if not; and, for an elevated link, that they are still an admin, and grants
+counselor if not. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
 dead, the row moved to the new id with `label`, `gatherings`, `invitedBy` and `invitedAt` carried
-across. At most twenty unredeemed links exist at once.
+across. At most twenty links that still open exist at once; extending one that has expired or stopped takes a
+place like minting does.
 
 | Field | Meaning |
 | --- | --- |
 | `email` | The address as typed. Absent on a link until somebody redeems it. |
-| `role` | What they arrive as. A link is always `counselor`. |
-| `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. |
+| `role` | What they arrive as. A link is `counselor` unless an admin chose otherwise. |
+| `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. A core member can only write their own; an admin putting a withdrawn invitation back may name the original inviter. |
+| `sentBy` | Who last invited an address, always the person writing. The invitation lets somebody in only while they are on the team, and a core or admin role only while they are an admin. Absent on rows older than the field, which stand on `invitedBy`. |
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |
+| `mintedBy` | Who made the token now in circulation: the inviter, or whoever last pressed Extend or QR. The link opens only while they are on the team. Absent on links older than the field, which stand on `invitedBy`. |
 | `tokenExpiresAt` | When the token stops opening it. |
-| `gatherings` | Chain keys to put them on at first sign-in, at most twenty. |
+| `gatherings` | Chain keys to put them on at first sign-in, at most twenty. On a row somebody else wrote, a core member may add only gatherings they can work themselves, five at a time. |
+| `claimedBy`, `claimedAt` | Whoever is joining on a link at this moment, for a minute at most, so that two phones pressing **Join** together admit one person. Written only by `redeemInvitation`. |
 | `resolvedAt`, `redeemedBy`, `redeemedEmail`, `redeemedName` | Who arrived on it, under which address, and when. |
 | `placed`, `skipped` | Which of `gatherings` the redemption managed, and which it could not. |
 
 **What an invitation is for, and what it did.** `gatherings` is the inviter's decision on Tuesday;
 carrying it out happens at the one moment Tally can confirm it, which is when the person signs in.
 `provisionAccess` (address) and `redeemInvitation` (link) both re-check that the inviter is *still*
-an admin or *still* on each chain — handing out access you no longer hold is the one way this could
+an admin, or *still* on each chain as counselor or above — handing out access you no longer hold is the one way this could
 become an escalation — and add the new uid to `eventAccess.members`. A chain nobody has restricted
-counts as placed, because "you're on Sunday School" is true. Then the outcome is stamped back onto
+counts as placed, because "you're on Sunday School" is true. An unused address invitation stops
+with whoever last sent it, as a link does, and works again if they are restored. Then the outcome is stamped back onto
 the invitation, which stops being a credential and becomes the record: the pending card reads it as
 **Arrived this week**, and a skip sits there as an outstanding item until somebody resolves it.
 
@@ -1183,10 +1218,12 @@ has no business holding staff addresses; `users` is already listable by every ac
 was only ever true of *pending* invitations, and core-yes-counselor-no is where it belongs.
 
 The shape is closed (`hasOnly`), so nothing unvalidated can be smuggled into an access decision —
-and it is closed twice. Every field a link or a redemption owns (`kind`, `label`, `tokenExpiresAt`,
+and it is closed twice. Every field a link or a redemption owns (`kind`, `label`, `mintedBy`, `tokenExpiresAt`,
 `resolvedAt`, `placed`, `skipped`, `redeemed*`) is refused on a client create and unchangeable on a
 client update: a browser that could write `resolvedAt` could quietly cancel an invitation, and one
-that could write `tokenExpiresAt` could extend somebody else's link.
+that could write `tokenExpiresAt` could extend somebody else's link. A link's own document is refused
+whole, create and update alike: it is found by its id, so an address invitation written there would
+be a link that never expires.
 
 This collection used to be a Planning Center List. A List is generated from filter rules, so "these
 particular twelve adults" was only expressible by inventing a custom field on every person in the

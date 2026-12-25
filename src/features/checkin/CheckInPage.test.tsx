@@ -91,6 +91,8 @@ const live = vi.hoisted(() => {
     /** The page's clock. Moved forward to make a gathering past. */
     now: null as Date | null,
     attendanceError: null as string | null,
+    /** Whether the chosen night is older than the loaded calendar. */
+    fromArchive: false,
     /** Past instances and their registers, for the tests that need a prediction. */
     history: { events: [] as TallyEvent[], snapshots: [] as EventAttendanceSnapshot[] },
   };
@@ -123,7 +125,7 @@ vi.mock('@/hooks/useActiveEvent', async () => {
     useActiveEvent: () => ({
       event: useSyncExternalStore(live.event.subscribe, live.event.read),
       eventLoading: false,
-      fromArchive: false,
+      fromArchive: live.fromArchive,
       now: live.now ?? NOW,
       selectableEvents: live.nothing,
     }),
@@ -303,6 +305,7 @@ beforeEach(() => {
   live.builds.length = 0;
   live.now = null;
   live.attendanceError = null;
+  live.fromArchive = false;
   live.history = { events: live.nothing, snapshots: live.nothing };
   services.checkIn.mockClear();
   services.swapCheckIn.mockClear();
@@ -900,6 +903,24 @@ describe('a past gathering', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
+  it('leaves the skipped-night entry alone when a quick-added visitor is refused', async () => {
+    const user = userEvent.setup();
+    services.quickAddAndCheckIn.mockImplementationOnce(async () => {
+      throw new Error('refused');
+    });
+    live.now = NEXT_FRIDAY;
+    open();
+
+    await user.click(screen.getByRole('button', { name: 'Quick add a visitor' }));
+    await user.type(screen.getByLabelText(/^first name/i), 'Robin');
+    await user.type(screen.getByLabelText(/^last name/i), 'Fields');
+    await user.click(screen.getByRole('button', { name: 'Save & check in' }));
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+
+    expect(services.quickAddAndCheckIn).toHaveBeenCalledTimes(1);
+    expect(services.clearSkippedNight).not.toHaveBeenCalled();
+  });
+
   /*
    * A finished night with nobody in it is written down as skipped, and every
    * profile reads it from that one entry. Back-filling the register has to
@@ -1022,6 +1043,50 @@ describe('what the page says without being asked', () => {
     said.mockRestore();
   });
 
+  describe('after refusals', () => {
+    const refuse = async () => {
+      throw Object.assign(new Error('no'), { code: 'permission-denied' });
+    };
+    const land = async () => {};
+    const tap = async (answer: () => Promise<void>) => {
+      services.checkIn.mockImplementation(answer);
+      const row = handed().entries.find((entry) => entry.student.id === 'ada')!;
+      await act(async () => handed().onPress(row));
+    };
+
+    it('stops saying so once a check-in lands', async () => {
+      open();
+      for (let refused = 0; refused < 3; refused += 1) await tap(refuse);
+      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+
+      // Somebody added them, and the next tap works.
+      await tap(land);
+      expect(bar().queryByRole('status')).toBeNull();
+    });
+
+    it('counts a visitor it refused to add', async () => {
+      const user = userEvent.setup();
+      open();
+      await tap(refuse);
+      await tap(refuse);
+      services.quickAddAndCheckIn.mockImplementationOnce(refuse as () => Promise<never>);
+      await user.click(screen.getByRole('button', { name: 'Quick add a visitor' }));
+      await user.type(screen.getByLabelText(/^first name/i), 'Robin');
+      await user.type(screen.getByLabelText(/^last name/i), 'Fields');
+      await user.click(screen.getByRole('button', { name: 'Save & check in' }));
+      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+    });
+
+    it('does not add up refusals with check-ins landing between them', async () => {
+      open();
+      await tap(refuse);
+      await tap(refuse);
+      await tap(land);
+      await tap(refuse);
+      expect(bar().queryByRole('status')).toBeNull();
+    });
+  });
+
   it('puts a dead attendance read in the bar while there are names to keep still', () => {
     live.attendanceError = 'Could not load check-ins.';
     open();
@@ -1037,6 +1102,24 @@ describe('what the page says without being asked', () => {
     expect(bar().queryByRole('status')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load check-ins.');
     data.students = STUDENTS;
+  });
+});
+
+describe('a night from before the loaded calendar', () => {
+  afterEach(() => {
+    data.canWork = () => true;
+    data.access = new Map();
+  });
+
+  it('is the locked page for somebody who is not on the gathering', () => {
+    live.fromArchive = true;
+    data.canWork = () => false;
+    data.access = new Map();
+    open(FRIDAY);
+
+    expect(screen.getByText('Only people added to this gathering can take attendance for it.', { exact: false })).toBeInTheDocument();
+    // Its register was never read, so there is nothing to say about who came.
+    expect(screen.queryByText('Nobody was checked in')).not.toBeInTheDocument();
   });
 });
 

@@ -11,7 +11,7 @@
  * test says the server decided; `useAuth` is a stub the way the Team screen's
  * tests stub it, so nothing here touches Firebase.
  */
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,6 +138,20 @@ describe('AuthGate — not on the team', () => {
     expect(screen.queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
   });
 
+  it('says the clipboard refused, with the address selected for them', async () => {
+    renderPending(NOT_ON_ROSTER);
+    const copy = await screen.findByRole('button', { name: 'Copy' });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+
+    await userEvent.click(copy);
+
+    expect(await screen.findByText(/Copying is blocked on this device/)).toBeInTheDocument();
+    expect(window.getSelection()?.toString()).toBe('jo.smith@gmail.com');
+  });
+
   it('makes switching Google account the primary act', async () => {
     renderPending(NOT_ON_ROSTER);
 
@@ -181,6 +195,19 @@ describe('AuthGate — switched off', () => {
     expect(screen.getByText(/Any admin can switch it back on from Team/)).toBeInTheDocument();
     expect(screen.queryByText(INACTIVE.message)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+});
+
+describe('AuthGate — switched off, on the wrong account', () => {
+  it('says which account it is about, and offers another', async () => {
+    // Jo's church moved to new addresses; this is the old one, switched off.
+    renderPending(INACTIVE);
+
+    expect(await screen.findByText('jo.smith@gmail.com')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a different Google account' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login?switch=1', { replace: true }));
+    expect(signOut).toHaveBeenCalled();
   });
 });
 
@@ -230,8 +257,8 @@ describe('AuthGate — let in', () => {
     // this screen cannot name the inviter the way the join screen can.
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — the leader who invited you is no longer on it. " +
-          'Ask that leader, or an admin, to add you.',
+        "Sunday School couldn't be added — the leader who invited you can no longer add people to it. " +
+          'Ask an admin, or somebody on it, to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -247,8 +274,8 @@ describe('AuthGate — let in', () => {
 
     expect(
       await screen.findByText(
-        "Sunday School and Nursery couldn't be added — the leader who invited you is no longer " +
-          'on them. Ask that leader, or an admin, to add you.',
+        "Sunday School and Nursery couldn't be added — the leader who invited you can no longer " +
+          'add people to them. Ask an admin, or somebody on them, to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -269,6 +296,61 @@ describe('AuthGate — let in', () => {
     // anyway, because one stalled stream must not strand somebody under
     // "Opening Tally…" with a queue at the door.
     await waitFor(() => expect(refreshProfile).toHaveBeenCalled());
+  });
+});
+
+describe('AuthGate — let in before the answer arrives', () => {
+  /*
+   * `provisionAccess` writes the profile and only then answers, so the live
+   * listener usually flips the status to `ready` first. The answer is the only
+   * time anybody is told their invitation left a gathering out.
+   */
+  const gate = () => (
+    <MemoryRouter>
+      <AuthGate>
+        <p>the app</p>
+      </AuthGate>
+    </MemoryRouter>
+  );
+  function admit() {
+    useAuth.mockReturnValue({
+      status: 'ready',
+      stage: null,
+      user: { uid: 'uid-jo', email: 'jo.smith@gmail.com' },
+      signOut,
+      refreshProfile,
+      can: () => true,
+    });
+  }
+
+  it('still says which gathering was skipped, and opens on a press', async () => {
+    let answer: (value: unknown) => void = () => {};
+    provisionAccess.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(gate());
+
+    admit();
+    view.rerender(gate());
+    answer({
+      data: { status: 'granted', role: 'counselor', message: '', skipped: [gathering('Friday Night')] },
+    });
+
+    expect(await screen.findByText(/Friday Night couldn't be added/)).toBeInTheDocument();
+    expect(screen.queryByText('the app')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open Tally' }));
+    expect(screen.getByText('the app')).toBeInTheDocument();
+  });
+
+  it('goes straight in when nothing was skipped', async () => {
+    let answer: (value: unknown) => void = () => {};
+    provisionAccess.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(gate());
+
+    admit();
+    view.rerender(gate());
+    answer({ data: { status: 'granted', role: 'counselor', message: '' } });
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
   });
 });
 
@@ -320,6 +402,45 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.queryByText(/Checking students in is all yours/)).not.toBeInTheDocument();
   });
 
+  it('does not promise check-in to somebody just made a viewer', () => {
+    const tree = () => (
+      <MemoryRouter>
+        <RequireRole role="core">
+          <p>The settings</p>
+        </RequireRole>
+      </MemoryRouter>
+    );
+    allow(true);
+    const view = render(tree());
+
+    useAuth.mockReturnValue({ can: () => false, profile: { role: 'viewer', active: true } });
+    view.rerender(tree());
+
+    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.queryByText(/You can still check students in/)).not.toBeInTheDocument();
+  });
+
+  it('tells a viewer a counselor screen is closed because they only read', () => {
+    useAuth.mockReturnValue({
+      can: (required: string) => required === 'viewer',
+      profile: { role: 'viewer', active: true },
+    });
+    render(
+      <MemoryRouter>
+        <RequireRole role="counselor">
+          <p>The pairing form</p>
+        </RequireRole>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('The pairing form')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('This account can look but not change anything.'),
+    ).toBeInTheDocument();
+    // Not true of this screen: every counselor may open it.
+    expect(screen.queryByText(/core team/i)).not.toBeInTheDocument();
+  });
+
   it('says the role changed to somebody who had the screen open', () => {
     allow(true);
     const view = render(
@@ -343,6 +464,58 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
     expect(screen.getByText(/Your role changed and you no longer have access/)).toBeInTheDocument();
     expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
+  });
+
+  const settings = () => (
+    <MemoryRouter>
+      <RequireRole role="core">
+        <p>The settings</p>
+      </RequireRole>
+    </MemoryRouter>
+  );
+
+  it('keeps saying so when the profile is delivered again', () => {
+    allow(true);
+    const view = render(settings());
+    allow(false);
+    view.rerender(settings());
+    view.rerender(settings());
+
+    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
+  });
+
+  it('does not claim a change when they walk on to a screen they never had', async () => {
+    // One guard is reused from route to route: somebody goes from a screen they
+    // may open to one they may not, and nothing about their role has moved.
+    useAuth.mockReturnValue({ can: (role: string) => role === 'viewer' });
+    render(
+      <MemoryRouter initialEntries={['/events']}>
+        <Routes>
+          <Route
+            path="/events"
+            element={
+              <RequireRole role="viewer">
+                <Link to="/review">Review</Link>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/review"
+            element={
+              <RequireRole role="core">
+                <p>The families</p>
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole('link', { name: 'Review' }));
+
+    expect(screen.getByText('Core team only')).toBeInTheDocument();
+    expect(screen.queryByText('This was open to you a minute ago')).not.toBeInTheDocument();
   });
 });
 

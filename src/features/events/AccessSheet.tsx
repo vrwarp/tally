@@ -85,11 +85,12 @@ import { useToast } from '@/context/toastContext';
 import { approversFallback, rankApprovers } from '@/features/events/approvers';
 import { AskToBeAdded } from '@/features/events/AskToBeAdded';
 import { useChainRequests } from '@/features/events/useAccessRequests';
-import { fullName, useTeam } from '@/features/events/useTeam';
+import { askerName, fullName, useTeam } from '@/features/events/useTeam';
 import { chainKey } from '@/lib/materialize';
 import { isPermissionDenied } from '@/lib/permissionDenied';
 import { cn } from '@/lib/cn';
 import { recentChainInstances } from '@/lib/time';
+import { normalizeForSearch } from '@/lib/utils';
 import {
   addChainMembers,
   recentRegisterTakers,
@@ -97,7 +98,7 @@ import {
   reopenChain,
   restrictChain,
 } from '@/services/eventAccess';
-import { clearAccessRequest } from '@/services/accessRequests';
+import { clearAccessRequest, markAskAdded } from '@/services/accessRequests';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import type { AccessRequest, Role, TallyEvent, UserProfile } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -109,14 +110,6 @@ import { useTranslations } from 'use-intl';
  * the sheet opens while somebody is looking at it.
  */
 const PREFILL_NIGHTS = 3;
-
-/**
- * What the preview says when the directory could not be read. Not "would keep
- * nobody": the ticks are resolved through the directory, so without it the
- * sheet does not know who it would keep. English, awaiting its key in the
- * catalogue.
- */
-const TEAM_UNREAD = "Couldn't read the team — can't show who would be kept.";
 
 const ROLE_LABEL = {
   viewer: 'roleViewer',
@@ -147,6 +140,26 @@ interface Prefill {
 }
 
 const byName = (a: UserProfile, b: UserProfile) => fullName(a).localeCompare(fullName(b));
+
+/**
+ * Whether what was typed finds this person: by name with accents, spacing and
+ * punctuation forgiven, the way the roster's own search forgives them, or by
+ * the address they sign in with — which is all a core member may have for
+ * somebody she invited, and the only thing that tells two Sams apart.
+ *
+ * No typos, unlike the roster: a near miss here puts a different adult on a
+ * roster of minors. And only the part before the @ until an @ is typed, or
+ * "gmail" would find the whole ministry.
+ */
+function foundBy(member: UserProfile, query: string): boolean {
+  const gapless = (value: string) => normalizeForSearch(value).replace(/ /g, '');
+  const name = gapless(query);
+  if (name.length > 0 && gapless(fullName(member)).includes(name)) return true;
+  const typed = query.trim().toLowerCase();
+  const address = member.email.toLowerCase();
+  const searched = typed.includes('@') ? address : (address.split('@')[0] ?? '');
+  return typed.length > 0 && searched.includes(typed);
+}
 
 /**
  * One of the two states, drawn as a choice rather than as an availability.
@@ -269,6 +282,8 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
   /* Which ask's Clear has been pressed once. One at a time, like the
      suspension on the Team screen: arming a second disarms the first. */
   const [clearing, setClearing] = useState<string | null>(null);
+  /** The search field, so focus can go back to it after an add. */
+  const searchField = useRef<HTMLInputElement>(null);
   /** Whether the press that widens the gathering has been made once. */
   const [reopening, setReopening] = useState(false);
   const [prefill, setPrefill] = useState<Prefill>(() => ({ status: 'idle', uids: [] }));
@@ -337,6 +352,18 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
     setSeenAtOpen(new Set(source.current.access.get(chain)?.members ?? []));
   }, [open, chain]);
 
+  /*
+   * An armed press belongs to the sheet it was armed on. The sheet stays
+   * mounted while it is shut, and the header hands the same one to another
+   * gathering — so an arm left standing would come back as a confirm nobody
+   * asked for, under a different title. A change of state disarms it too:
+   * somebody else has already answered the question.
+   */
+  useEffect(() => {
+    setReopening(false);
+    setClearing(null);
+  }, [open, chain, restricted]);
+
   useEffect(() => {
     // Not for a counselor: they see the state as a sentence and have no switch
     // to press, and three register reads at a door is three reads for nothing.
@@ -389,6 +416,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
     [prefill.uids, byUid, uid, list],
   );
   const you = uid ? byUid.get(uid) : undefined;
+  const whoAsks = (request: AccessRequest) => askerName(request, byUid) ?? tTeam('somebody');
 
   /**
    * On the document, and not there when the sheet opened: somebody else added
@@ -418,14 +446,16 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
     willKeep.takers.filter((member) => member.active).length + (youOnDocument ? 0 : youCounts);
   const written = keptCount + takersCount;
 
-  /** Active people on the list, once the directory can say who is active. */
-  const onList = teamLoading && current.length === 0
+  /** Active people on the list, or everybody on it while the directory cannot say who is active. */
+  const onList = (teamLoading || teamFailed) && current.length === 0
     ? (list?.members.size ?? 0)
     : current.filter((member) => member.active).length;
 
+  /* Not the viewers: they can open the register and cannot take it. */
+  const takeAttendance = activeTeam.filter((member) => member.role !== 'viewer').length;
   const openDetail =
-    activeTeam.length > 0
-      ? t('openDetail', { count: activeTeam.length })
+    takeAttendance > 0
+      ? t('openDetail', { count: takeAttendance })
       : teamLoading
         ? t('counting')
         : t('openToAnyone');
@@ -447,13 +477,19 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
   const restrictedDetail = (() => {
     if (restricted) return t('restrictedDetail', { count: onList });
     if (workingOut) return t('workingOut');
-    if (teamUnread) return TEAM_UNREAD;
+    if (teamUnread) return t('teamUnreadKept');
     if (prefill.status === 'failed') {
       return keptCount > 0
         ? t('couldNotReadRegistersKept', { kept: keptCount })
         : t('couldNotReadRegisters');
     }
-    const losing = Math.max(0, activeTeam.length - written);
+    /*
+     * Admins pass every gathering whatever its list says, so an admin who is
+     * not ticked is losing nothing — counting them made the number the press
+     * decides on wrong by however many admins the ministry has.
+     */
+    const staying = new Set([uid, ...[...willKeep.kept, ...willKeep.takers].map((member) => member.id)]);
+    const losing = activeTeam.filter((member) => member.role !== 'admin' && !staying.has(member.id)).length;
     return list
       ? t('wouldKeepGroups', { kept: keptCount, takers: takersCount, count: losing })
       : t('wouldKeepTakers', { takers: takersCount, count: losing });
@@ -467,20 +503,27 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
    * exist. This is what tells them apart.
    */
   const alreadyOn = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (needle.length === 0) return [];
+    if (query.trim().length === 0) return [];
     return team
       .filter((member) => list?.members.has(member.id) === true)
-      .filter((member) => fullName(member).toLowerCase().includes(needle))
+      .filter((member) => foundBy(member, query))
       .slice(0, 6);
   }, [team, query, list]);
 
   const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (needle.length === 0) return [];
+    if (query.trim().length === 0) return [];
     return team
       .filter((member) => member.active && !list?.members.has(member.id))
-      .filter((member) => fullName(member).toLowerCase().includes(needle))
+      .filter((member) => foundBy(member, query))
+      .slice(0, 6);
+  }, [team, query, list]);
+
+  /** Found, and suspended: they have an account, and adding them would let nobody in. */
+  const suspendedMatches = useMemo(() => {
+    if (query.trim().length === 0) return [];
+    return team
+      .filter((member) => !member.active && !list?.members.has(member.id))
+      .filter((member) => foundBy(member, query))
       .slice(0, 6);
   }, [team, query, list]);
 
@@ -561,12 +604,16 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
   async function answerAsk(request: AccessRequest, alsoAdd: boolean) {
     setBusy(true);
     try {
-      if (alsoAdd) await addChainMembers(chain, [request.uid], uid);
-      await clearAccessRequest(chain, request.uid, uid);
+      if (alsoAdd) {
+        await addChainMembers(chain, [request.uid], uid);
+        await settleAsk(request.uid);
+      } else {
+        await clearAccessRequest(chain, request.uid, uid);
+      }
       show(
         alsoAdd
-          ? t('addedFromAsk', { name: request.name })
-          : t('cleared', { name: request.name }),
+          ? t('addedFromAsk', { name: whoAsks(request) })
+          : t('cleared', { name: whoAsks(request) }),
         { tone: 'success' },
       );
     } catch (cause) {
@@ -576,12 +623,35 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
     }
   }
 
+  /**
+   * Marks an ask answered once its asker is on the gathering.
+   *
+   * Its own failure is swallowed: the person *is* on, and "could not save
+   * that" would send somebody to do again what has already been done. The row
+   * stays, and its Clear still works.
+   */
+  async function settleAsk(memberUid: string) {
+    if (!asks.outstanding.some((request) => request.uid === memberUid)) return;
+    await markAskAdded(chain, memberUid, uid).catch(() => {});
+  }
+
   async function add(member: UserProfile) {
     setBusy(true);
     try {
       await addChainMembers(chain, [member.id], uid);
       setQuery('');
-      show(t('memberAdded', { name: fullName(member) }), { tone: 'success' });
+      /* The row that was pressed has just gone, and focus with it. Back to the
+         field, because a team is added one after another. */
+      searchField.current?.focus();
+      // Found by name rather than from their ask, which is answered all the same.
+      await settleAsk(member.id);
+      show(
+        /* A viewer who is added can see this register and still not take it. */
+        member.role === 'viewer'
+          ? t('addedFromAsk', { name: fullName(member) })
+          : t('memberAdded', { name: fullName(member) }),
+        { tone: 'success' },
+      );
     } catch (cause) {
       failed(cause);
     } finally {
@@ -621,7 +691,15 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
   };
 
   /** Who could add a reader the gathering refuses, and the admin fallback. */
-  const asks = useChainRequests(restricted ? chain : null, open);
+  const asks = useChainRequests(restricted ? chain : null, open, list?.members);
+  const earlierAnswer = ({ clearedBy, clearedAt }: NonNullable<AccessRequest['earlier']>) => {
+    const who = clearedBy ? byUid.get(clearedBy) : undefined;
+    const when = time.relative(clearedAt);
+    return who
+      ? t('askEarlier', { name: fullName(who), when })
+      : t('askEarlierNoName', { when });
+  };
+
   const canAdd = !onIt ? rankApprovers(list?.members ?? [], byUid, now) : [];
   const fallback = !onIt ? approversFallback(tEvents, team) : null;
 
@@ -679,16 +757,24 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                   key={request.id}
                   className="rounded-xl px-3 py-2.5 ring-1 ring-ink-800"
                 >
-                  <p className="text-sm text-ink-100">{request.name}</p>
+                  <p className="text-sm text-ink-100">{whoAsks(request)}</p>
                   {request.askedAt ? (
                     <p className="text-xs text-ink-500">
                       {t('askRowWhen', { when: time.relative(request.askedAt) })}
                     </p>
                   ) : null}
+                  {/* A no does not travel with the person asking again: whoever
+                      is holding the roster this time may not be who gave it.
+                      One they took back themselves is not a no. */}
+                  {request.earlier && request.earlier.clearedBy !== request.uid ? (
+                    <p className="text-xs text-warn-400">
+                      {earlierAnswer(request.earlier)}
+                    </p>
+                  ) : null}
                   {clearing === request.id ? (
                     <>
                       <p role="alert" className="mt-1.5 text-xs leading-snug text-ink-300">
-                        {t('clearAsk', { name: request.name })}
+                        {t('clearAsk', { name: whoAsks(request) })}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Button variant="ghost" onClick={() => setClearing(null)}>
@@ -758,10 +844,12 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
               />
               {/*
                 * Armed, because the two directions are not symmetrical.
-                * Narrowing shows a kept list before it writes anything and can
-                * be undone by adding somebody back; widening throws the list
-                * away, on every gathering in the repeat, and there is no undo
-                * for a list. It sat eight pixels above the option a thumb aims
+                * Narrowing shows a kept list before it writes anything;
+                * widening shows every register in the repeat to the whole team
+                * the moment it lands. The list itself is kept — `reopenChain`
+                * leaves `members` alone — and the sentence says so, because a
+                * person who believes it is thrown away will not reopen for the
+                * summer. It sat eight pixels above the option a thumb aims
                 * at to leave things as they are — and it renders under both
                 * options rather than between them, so the safe one does not
                 * move sixty pixels while a thumb is already travelling to it.
@@ -816,7 +904,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
             {workingOut ? (
               <p className="pt-2 text-sm text-ink-500">{t('workingOut')}</p>
             ) : teamUnread ? (
-              <p className="pt-2 text-sm text-ink-500">{TEAM_UNREAD}</p>
+              <p className="pt-2 text-sm text-ink-500">{t('teamUnreadKept')}</p>
             ) : (
               <ul className="flex flex-col pt-1">
                 {you ? (
@@ -870,6 +958,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
             {mayAdd ? (
               <section>
                 <TextField
+                  inputRef={searchField}
                   label={t('addSomebody')}
                   value={query}
                   onChange={(next) => setQuery(next.target.value)}
@@ -886,14 +975,30 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                           disabled={busy}
                           className="flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-left text-sm text-ink-200 hover:bg-ink-800"
                         >
-                          <span className="truncate">{fullName(member)}</span>
-                          <span className="text-xs uppercase tracking-wider text-ink-600">
+                          <span className="min-w-0">
+                            <span className="block truncate">{fullName(member)}</span>
+                            {/* The address, because it may be what was typed,
+                                and two people can share a name. */}
+                            {fullName(member) !== member.email ? (
+                              <span className="block truncate text-xs text-ink-500">
+                                {member.email}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="shrink-0 pl-2 text-xs uppercase tracking-wider text-ink-600">
                             {tTeam(ROLE_LABEL[member.role])}
                           </span>
                         </button>
                       </li>
                     ))}
                   </ul>
+                ) : team.length === 0 && (teamLoading || teamFailed) ? (
+                  /* No answer is not the answer "nobody": told that nobody
+                     matches, a person goes off to invite somebody who already
+                     has an account. */
+                  <p className="px-2 pt-2 text-sm text-ink-400">
+                    {teamLoading ? t('loadingTeam') : t('teamUnread')}
+                  </p>
                 ) : alreadyOn.length > 0 ? (
                   <p className="px-2 pt-2 text-sm text-ink-400">
                     {t('alreadyOn', {
@@ -901,10 +1006,31 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                       names: nameList(t, alreadyOn.map((member) => fullName(member))),
                     })}
                   </p>
+                ) : suspendedMatches.length > 0 ? (
+                  /* Named, not offered. "Nobody matches" sent the reader to
+                     invite somebody whose account is there and switched off. */
+                  <ul className="flex flex-col pt-1">
+                    {suspendedMatches.map((member) => (
+                      <li
+                        key={member.id}
+                        className="flex min-h-11 items-center justify-between gap-2 px-2 text-sm text-ink-400"
+                      >
+                        <span className="truncate">{fullName(member)}</span>
+                        <SuspendedBadge />
+                      </li>
+                    ))}
+                  </ul>
                 ) : (
-                  <p className="px-2 pt-2 text-sm text-ink-400">
-                    {t('noTeamMatch', { query: query.trim() })}
-                  </p>
+                  /* Two facts, because the person may exist and not be here
+                     yet: an invitation makes nobody a profile until they
+                     sign in, and "nobody matches" alone reads as "go and
+                     invite them again". */
+                  <div className="flex flex-col gap-1 px-2 pt-2">
+                    <p className="text-sm text-ink-400">
+                      {t('noTeamMatch', { query: query.trim() })}
+                    </p>
+                    <p className="text-xs leading-snug text-ink-500">{t('noTeamMatchNext')}</p>
+                  </div>
                 )}
               </section>
             ) : null}
@@ -915,6 +1041,8 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
               </h3>
               {teamLoading && current.length === 0 ? (
                 <p className="pt-2 text-sm text-ink-500">{t('loadingTeam')}</p>
+              ) : teamFailed && current.length === 0 ? (
+                <p className="pt-2 text-sm text-ink-500">{t('teamUnread')}</p>
               ) : (
                 <ul className="flex flex-col pt-1">
                   {current.map((member) => (
@@ -931,9 +1059,11 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                             survives the suspension. */}
                         {!member.active ? <SuspendedBadge /> : null}
                       </span>
-                      {member.role === 'admin' ? (
+                      {member.role === 'admin' && member.active ? (
                         /* Admins pass the gate whatever this list says, so a
-                           Remove here would be a control that does nothing. */
+                           Remove here would be a control that does nothing. A
+                           suspended one passes nothing, and is a name on the
+                           list like any other. */
                         <span className="text-xs uppercase tracking-wider text-ink-600">
                           {t('always')}
                         </span>

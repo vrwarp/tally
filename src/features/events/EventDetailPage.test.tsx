@@ -29,13 +29,14 @@ const NOW = new Date('2026-02-13T12:00:00');
 
 let event: TallyEvent = makeEvent();
 let attendance: AttendanceRecord[] = [];
+let attendanceError: string | null = null;
 
 vi.mock('@/hooks/useEvent', () => ({
   useEvent: () => ({ event, loading: false }),
 }));
 
 vi.mock('@/hooks/useAttendance', () => ({
-  useAttendance: () => ({ attendance, error: null }),
+  useAttendance: () => ({ attendance, loading: false, error: attendanceError }),
   useRsvps: () => ({ rsvps: [], loading: false, error: null }),
 }));
 
@@ -203,6 +204,19 @@ describe('a gathering that has happened', () => {
     // stop saying anything about which card the name turned up in.
     const card = register.closest('section') as HTMLElement;
     expect(within(card).getByText('Ada Lovelace')).toBeInTheDocument();
+  });
+
+  it('does not call a register it was refused an empty one', () => {
+    attendanceError = 'Missing or insufficient permissions.';
+    try {
+      show(finished);
+
+      expect(screen.queryByText('Counted as a cancelled gathering.')).not.toBeInTheDocument();
+      // The one-tap delete is for a gathering nobody came to, which this may not be.
+      expect(screen.queryByText(/Nobody has been checked in/)).not.toBeInTheDocument();
+    } finally {
+      attendanceError = null;
+    }
   });
 
   it('still says why an empty finished gathering reads as cancelled', () => {

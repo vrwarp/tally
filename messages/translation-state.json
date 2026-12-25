@@ -390,6 +390,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Dashboard.emptyLockedTitle": {
+    "source": "Nothing on record for your gatherings yet.",
+    "context": "Insights, title of the empty state when gatherings have been held but the reader is on none of them. Not the same as nothing recorded at all.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Dashboard.emptyLockedBody": {
+    "source": "Insights only counts gatherings you are on. Open one on the Events tab to see who can add you.",
+    "context": "Under \"Nothing on record for your gatherings yet\". Followed by a Go to events button.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Dashboard.releaseFailed": {
     "source": "Could not save that. They are still expected — try again in a moment.",
     "es-MX": "machine",
@@ -702,6 +716,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Errors.changeRefused": {
+    "source": "Tally did not allow that. You may be off this gathering, or your role may have changed — ask an admin.",
+    "context": "Error shown when somebody edits, cancels, deletes or changes the RSVPs of a gathering and the server refuses. \"off this gathering\" means no longer on the list of people who may work it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Errors.theBackend": {
     "source": "your church directory",
     "es-MX": "machine",
@@ -734,6 +755,20 @@
   },
   "Errors.olderGatherings": {
     "source": "Could not load older gatherings.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.calendarUnreadTitle": {
+    "source": "The calendar did not load",
+    "context": "Title where the calendar would be, when the list of gatherings could not be read. Stands in for \"Nothing on today\", which would be untrue.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.calendarUnreadBody": {
+    "source": "There may be gatherings that are not shown here. Check the connection, then reload the page.",
+    "context": "Under \"The calendar did not load\", on the check-in chooser, Events and Insights.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1507,6 +1542,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Auth.slowBodySession": {
+    "source": "Restoring your session is taking longer than expected. Check your connection, then reload.",
+    "context": "slowBody for the case where Google sign-in itself has not answered yet, so Reload is the only button beside it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Auth.reload": {
     "source": "Reload",
     "es-MX": "machine",
@@ -1611,13 +1653,13 @@
     "zh-Hant": "reviewed"
   },
   "Auth.skipped": {
-    "source": "{count, plural, one {{gatherings} couldn't be added — the leader who invited you is no longer on it. Ask that leader, or an admin, to add you.} other {{gatherings} couldn't be added — the leader who invited you is no longer on them. Ask that leader, or an admin, to add you.}}",
+    "source": "{count, plural, one {{gatherings} couldn't be added — the leader who invited you can no longer add people to it. Ask an admin, or somebody on it, to add you.} other {{gatherings} couldn't be added — the leader who invited you can no longer add people to them. Ask an admin, or somebody on them, to add you.}}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Auth.skippedByName": {
-    "source": "{count, plural, one {{gatherings} couldn't be added — {name} is no longer on it. Ask {name}, or an admin, to add you.} other {{gatherings} couldn't be added — {name} is no longer on them. Ask {name}, or an admin, to add you.}}",
+    "source": "{count, plural, one {{gatherings} couldn't be added — {name} can no longer add people to it. Ask an admin, or somebody on it, to add you.} other {{gatherings} couldn't be added — {name} can no longer add people to them. Ask an admin, or somebody on them, to add you.}}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -1899,10 +1941,18 @@
     "zh-Hant": "reviewed"
   },
   "Join.spentAlreadyIn": {
-    "source": "You're already on the team with this account, so there's nothing left to do.",
+    "source": "You're already on the team with this account. If the link was for a gathering you're not on yet, ask anybody already on it to add you.",
+    "context": "On a used invitation link, to somebody signed in and already on the team. The link may have been used by somebody else.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Join.spentByYou": {
+    "source": "If you're the one who used it, sign in with the same Google account.",
+    "context": "On a used invitation link, signed out, above the Continue with Google button. \"It\" is the link; the reader may be the volunteer who joined with it last week.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Join.expiredTitle": {
     "source": "That invitation has expired",
@@ -1916,6 +1966,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Join.stoppedTitle": {
+    "source": "That invitation link has stopped working",
+    "context": "Heading for a newcomer whose link was made by somebody no longer on the team. Say only that the link stopped. Never hint that anybody was suspended, or that the church took the invitation back.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Join.stoppedBody": {
+    "source": "Ask an admin or somebody on the core team for a new one.",
+    "context": "Whom a newcomer holding a dead link should ask, when Tally has nobody to name. The reader has never used the app. Do not point to whoever sent the link.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Join.notFoundTitle": {
     "source": "This invitation link doesn't work",
     "es-MX": "machine",
@@ -1923,7 +1987,7 @@
     "zh-Hant": "reviewed"
   },
   "Join.notFoundBody": {
-    "source": "Check that the whole link came through — a message sometimes cuts a long one in half.",
+    "source": "Check that the whole link came through, or look for a newer message — a new link replaces the one before it.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -3407,6 +3471,48 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "ChooseEvent.startBody": {
+    "source": "Tally has no gatherings yet. Start with these.",
+    "context": "Check-in chooser on a brand new install, core team and admins only: no gathering has ever been held or scheduled. Followed by the list of set-up steps.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startAria": {
+    "source": "Set Tally up",
+    "context": "Accessible name of the list of set-up steps on a brand new install. Not visible.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startGathering": {
+    "source": "Add your first gathering",
+    "context": "Set-up step, a link to the Events tab, where New event is.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startStudents": {
+    "source": "Add your students",
+    "context": "Set-up step, a link to the Students tab. Shown only while the roster is empty.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startTeam": {
+    "source": "Invite your team",
+    "context": "Set-up step, a link to the Team screen, where other volunteers are invited.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startKiosk": {
+    "source": "Pair a lobby kiosk, if you have one",
+    "context": "Set-up step, a link to the kiosk pairing screen. Optional: check-in works from a phone without one.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "ChooseEvent.emptyBody": {
     "source": "Nothing is scheduled for today. Ask the core team if a gathering is missing.",
     "es-MX": "machine",
@@ -4843,6 +4949,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.onlyAdmin": {
+    "source": "You are the only admin who can change the team. Promote somebody before you hand this over.",
+    "context": "Warning under the Team screen heading, shown only to an admin when no other active admin exists. Nobody can change their own role, so they must make somebody else an admin before leaving. \"Promote\" means give the admin role.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.invitesNotLoaded": {
     "source": "Not loaded",
     "es-MX": "machine",
@@ -4988,7 +5101,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkForHint": {
-    "source": "Only you see this. A link has no address on it, so this is the only thing naming the row afterwards.",
+    "source": "The core team and admins see this too, so use a name they would know. A link has no address on it, so this is the only thing naming the row afterwards.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5022,6 +5135,20 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.linkRole": {
+    "source": "It lets them in as {role}.",
+    "context": "Under a new link, only when it gives a role above counselor.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkReplacesOld": {
+    "source": "Any link they were sent before has stopped working.",
+    "context": "Shown with a new link or QR code made from an existing invitation by Extend or QR. Making it ended the previous one, which may already be in somebody's messages. \"Them\" is the one person invited.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.linkShownOnce": {
     "source": "This link is only shown once. Send it now, or generate a new one later.",
@@ -5131,6 +5258,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.linkUsedNow": {
+    "source": "{name} has joined with this link. It works once, so it cannot be used again.",
+    "context": "Replaces the link and its QR on the inviter's screen the moment somebody joins with it. {name} is the person who joined, by name or address. Links work once.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkRanOut": {
+    "source": "This link has stopped working. Press QR or Extend on its row for a new one.",
+    "context": "Replaces the link and its QR on the inviter's screen when it expires while being shown. QR and Extend are the buttons Team.qr and Team.extend on the invitation's row, lower on the same card.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.noteLabel": {
     "source": "Note (optional)",
     "es-MX": "machine",
@@ -5149,11 +5290,46 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.alreadySuspended": {
+    "source": "{name}’s access has ended, and an invitation would not bring it back. An admin can restore it on their row.",
+    "context": "Under the invite form, when the address typed belongs to somebody whose access was ended. Followed by the link Team.showTheirRow. An invitation would do nothing: only restoring the profile lets them back in.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.showTheirRow": {
     "source": "Show their row",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.alreadyInvited": {
+    "source": "{address} is already invited as {role} and has not signed in yet.",
+    "context": "Under the invite form, when the address typed already has an invitation nobody has used. {address} is an email address, {role} a role name. May be followed by Team.putsThemOn.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInviteExplain": {
+    "source": "Replacing it gives them the role and gatherings chosen here instead.",
+    "context": "Follows Team.alreadyInvited, above the button Team.replaceInvite. \"Here\" is the invite form on the same card, with its role select and gathering tick-boxes.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInvite": {
+    "source": "Replace the invitation",
+    "context": "Button. Overwrites an unused invitation with the role and gatherings on the form.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInviteAdminOnly": {
+    "source": "Only an admin can change this invitation.",
+    "context": "Shown to a core member in place of Team.replaceInvite, when the existing invitation grants more than counselor and they may not change it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.putThemOn": {
     "source": "Put them on",
@@ -5203,6 +5379,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.extendedBy": {
+    "source": "new link from {name}",
+    "context": "After \"Invited by …\" on a link's row, and after the inviter's name on the panel of whoever joined. {name} pressed Extend or QR, and either one makes a new link.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.reinvitedBy": {
+    "source": "invited again by {name}",
+    "context": "After \"Invited by …\" on an address's row, and after the inviter's name on the panel of whoever joined. {name} invited them again, or made them a new link.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.somebody": {
     "source": "somebody",
     "es-MX": "machine",
@@ -5222,10 +5412,45 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkExpired": {
-    "source": "Expired {when} — extend it to make it work again",
+    "source": "Expired {when} — extend it for a new link",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.linkExpiredNotYours": {
+    "source": "Expired {when} — whoever created it, or an admin, can extend it",
+    "context": "On an invite link's row, where the reader may not extend it: a core member looking at a link somebody else created. {when} is a day. Only the person who made the link, or an admin, can extend it. Counterpart of Team.linkExpired.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkStopped": {
+    "source": "Stopped working when {name}’s access ended — extend it for a new link",
+    "context": "On an invitation link's row, for a reader who may extend it. {name} made the link now in use. Extend makes a new link to send; the old one does not come back.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkStoppedNotYours": {
+    "source": "Stopped working when {name}’s access ended — make a new one above, or ask an admin to extend it",
+    "context": "As Team.linkStopped, for a core member who may not extend this link but can make a new one with the form above the list.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addressStopped": {
+    "source": "Stopped working when {name}’s access ended — invite them again above",
+    "context": "On the row of an unused invitation by email address, for a reader who may send it again with the form above the list. {name} sent it last.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addressStoppedNotYours": {
+    "source": "Stopped working when {name}’s access ended — ask an admin to invite them again",
+    "context": "As Team.addressStopped, for a core member looking at a core or admin invitation, which only an admin may send.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.extend": {
     "source": "Extend",
@@ -5238,6 +5463,13 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.finishLinkFirst": {
+    "source": "Press Done on the link above before extending another. It can only be shown once.",
+    "context": "Above the list of pending invitations while a new link is on screen higher up the card. Extend and QR on the other rows are switched off until then, because pressing one would replace a link that cannot be shown again. \"Done\" is Common.done.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.withdrawLinkWarning": {
     "source": "Withdraws the link for {label}. Anybody holding it can no longer use it, and Tally cannot bring it back — you would create a new one.",
@@ -5294,7 +5526,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.skipDetail": {
-    "source": "{gathering} wasn’t added: {inviter} was no longer on it.",
+    "source": "{gathering} wasn’t added: {inviter} could no longer add people to it.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5371,6 +5603,62 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.armSuspendLinks": {
+    "source": "{count, plural, one {Their invitation link for {links} will stop working.} other {Their invitation links for {links} will stop working.}}",
+    "context": "One sentence of the paragraph that asks an admin to confirm ending somebody's access. The links belong to the person named at its start. {links} is a list of names in quotation marks.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkLabel": {
+    "source": "“{label}”",
+    "context": "One name inside {links}: what the inviter typed to say who the link is for. Use the language's own quotation marks.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreLinks": {
+    "source": "{count} more",
+    "context": "Ends the list in {links} after three names: how many more people.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendByAddress": {
+    "source": "{count, plural, one {Their email invitation to {names} will stop working.} other {Their email invitations to {names} will stop working.}}",
+    "context": "Follows Team.armSuspendLinks. {names} is a list of email addresses; {count} is how many.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendUnchecked": {
+    "source": "The invitations they sent could not be checked.",
+    "context": "In the same paragraph as Team.armSuspendLinks, when the list of invitations could not be read or has not arrived.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendKiosks": {
+    "source": "{count, plural, one {The kiosk they paired ({kiosks}) stays connected. To disconnect it, open their row and press Retire.} other {The kiosks they paired ({kiosks}) stay connected. To disconnect one, open their row and press Retire.}}",
+    "context": "In the paragraph that asks an admin to confirm ending somebody's access, after what stops. {kiosks} is a list of tablet names. These do not stop. Retire is the button Team.retireKiosk.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendKiosksUnchecked": {
+    "source": "The kiosks they paired could not be checked.",
+    "context": "In place of Team.armSuspendKiosks, when the list of kiosks could not be read or has not arrived.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreKiosks": {
+    "source": "{count} more",
+    "context": "Ends the list in {kiosks} after three names: how many more tablets.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.armRestore": {
     "source": "Restores {name} as {role}.",
     "es-MX": "machine",
@@ -5382,6 +5670,20 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.armRestoreLinks": {
+    "source": "{count, plural, one {Their invitation link for {links} will work again.} other {Their invitation links for {links} will work again.}}",
+    "context": "The counterpart of Team.armSuspendLinks, in the paragraph that asks before giving access back.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armRestoreByAddress": {
+    "source": "{count, plural, one {Their email invitation to {names} will work again.} other {Their email invitations to {names} will work again.}}",
+    "context": "The counterpart of Team.armSuspendByAddress, in the paragraph that asks before giving access back.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.leaveItAsIs": {
     "source": "Leave it",
@@ -5479,11 +5781,39 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.gatheringsScopeViewer": {
+    "source": "Only gatherings somebody has limited are listed. {name} is a viewer, so they can see every other one but not work it.",
+    "context": "Under the Gatherings heading on one person's panel on Team, when that person's role is Viewer. Replaces gatheringsScope, which says they can work every other gathering.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.gatheringsSuspended": {
+    "source": "{name}’s access has ended, so they can’t work any gathering. The lists they are on count again if access is restored.",
+    "context": "Under the Gatherings heading on one person's panel on Team, when their access has been ended (suspended). 'Lists' are the lists of who may work a limited gathering.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.panelNothingNarrowed": {
     "source": "Nothing is limited, so everybody on the team can work every gathering.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.nothingNarrowedViewer": {
+    "source": "Nothing is limited. {name} is a viewer, so they can see every gathering but not work it.",
+    "context": "On one person's panel on Team when no gathering is limited and that person's role is Viewer. Replaces panelNothingNarrowed.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.gatheringsNotLoaded": {
+    "source": "Couldn’t check which gatherings are limited.",
+    "context": "On one person's panel on Team, under Gatherings, when the lists of who may work each limited gathering could not be read. Said instead of 'Nothing is limited'.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.onGathering": {
     "source": "On it",
@@ -5509,11 +5839,25 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.addNamed": {
+    "source": "Add {name} to {gathering}",
+    "context": "Accessible name of the Add button (addToGathering) beside one gathering on a person's panel on Team. Starts with the same word the button shows.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.removedFromGathering": {
     "source": "{name} is off {gathering}.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.removeNamed": {
+    "source": "Remove {name} from {gathering}",
+    "context": "Accessible name of the Remove button (Common.remove) beside one gathering on a person's panel on Team. Starts with the same word the button shows.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.removeFromGatheringFailed": {
     "source": "Could not take them off. Try again in a moment.",
@@ -5767,6 +6111,13 @@
   },
   "KioskPair.intro": {
     "source": "On the kiosk device, open <mono>/kiosk</mono>. It shows a six-character code — type it here to let that kiosk in.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "KioskPair.viewerCannotPair": {
+    "source": "This account can look but not change anything, so it can’t pair a kiosk. Ask a leader to choose Kiosk in Tally and type the code.",
+    "context": "The Kiosk page, for a viewer who opened it because a kiosk's screen named it. Stands in place of the introduction and the code field. Kiosk is the item in the account menu; the code is the one on the kiosk's screen.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6065,14 +6416,14 @@
     "zh-Hant": "machine"
   },
   "KioskPair.stagingShownOnce": {
-    "source": "Shown once, and good for an hour. It signs a kiosk in as you, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
+    "source": "Shown once, and good for an hour. Any device that opens it becomes one of your church’s kiosks, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
     "context": "Warning under a freshly created pairing link. It is a credential; the point is that it will not be shown again and should not be stored anywhere but the tablet policy.",
-    "es-MX": "reviewed",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "KioskPair.stagingBusy": {
-    "source": "Too many pairings are open at the moment. Try again in a few minutes.",
+    "source": "Twenty links are already waiting for a tablet. Each makes room when a tablet uses it, or within the hour.",
     "context": "Shown when the server refuses because too many pairings are already open. Not an error the reader caused.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
@@ -7286,6 +7637,20 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Access.teamUnread": {
+    "source": "Couldn't read the team. Close this and open it again.",
+    "context": "Shown where a list of team members, or a search of them, would be, when the list could not be read at all. 'This' is the sheet the reader has open.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.teamUnreadKept": {
+    "source": "Couldn't read the team, so there is no saying who would be kept. Close this and open it again.",
+    "context": "Under the option that limits a gathering, when the team list could not be read, so the app cannot say who would keep access.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.appliesToThis": {
     "source": "This applies to this gathering only.",
     "es-MX": "machine",
@@ -7310,6 +7675,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Access.noTeamMatchNext": {
+    "source": "Somebody who has been invited has to sign in to Tally once before you can add them. If they haven't been invited, the core team or an admin can do that on the Team screen.",
+    "context": "Second line under 'Nobody on the team matches', in the search for somebody to add to a gathering. An invited person only appears in the search after their first sign-in. 'Team' is the name of the screen.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askHeading": {
     "source": "Asking to be added",
     "es-MX": "machine",
@@ -7322,6 +7694,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Access.askAgain": {
+    "source": "Ask again",
+    "context": "The button under \"{name} cleared this …\", once somebody may ask a second time.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askFailed": {
     "source": "Could not put your name on the list. Ask a leader instead.",
     "es-MX": "machine",
@@ -7330,12 +7709,6 @@
   },
   "Access.askedAlready": {
     "source": "Your name went on the Add list {when}.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.askedAlreadyUndated": {
-    "source": "Your name is on the Add list.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -7366,11 +7739,39 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Access.askClearedEarlier": {
+    "source": "{name} cleared this {when} — ask them in person.",
+    "context": "On the page of a gathering the reader is not on, after somebody dismissed their request to be added on an earlier day. {when} is relative: \"2 days ago\", \"yesterday\". The same-day version gives a clock time.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.askClearedEarlierNoName": {
+    "source": "Somebody cleared this {when} — ask a leader in person.",
+    "context": "As askClearedEarlier, when the person who dismissed it cannot be named. {when} is relative: \"2 days ago\".",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askRowWhen": {
     "source": "asked {when}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Access.askEarlier": {
+    "source": "{name} cleared an earlier ask {when}",
+    "context": "On the leader's list of people asking to be added, under somebody who asked before and was told no. {when} is relative: \"14 hours ago\".",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.askEarlierNoName": {
+    "source": "An earlier ask was cleared {when}",
+    "context": "As Access.askEarlier, when whoever cleared it cannot be named.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Access.clear": {
     "source": "Clear",
@@ -7379,7 +7780,7 @@
     "zh-Hant": "reviewed"
   },
   "Access.clearAsk": {
-    "source": "Clear {name}’s ask? They will see it was answered, and that it was you.",
+    "source": "Clear {name}’s ask? They will see it was answered, and that it was you. They can ask again after eight hours.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -7397,10 +7798,10 @@
     "zh-Hant": "reviewed"
   },
   "Access.armReopen": {
-    "source": "Opens {title} to everybody on the team. The {count, plural, one {# person} other {# people}} on it now stop being a list, so limiting it again later means adding them one at a time.",
+    "source": "Opens {title} to everybody on the team. {count, plural, one {The # person on it now is kept} other {The # people on it now are kept}} for when you limit it again.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Access.armReopenYes": {
     "source": "Yes, open it to everyone",
@@ -15808,8 +16209,15 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Pairing.full": {
+    "source": "Too many kiosks are asking for a code right now, so this one is waiting for its turn. To pair it sooner, somebody on the core team can open Tally, tap their name, choose Kiosk and make a link for it.",
+    "context": "On an unpaired lobby tablet, in place of the code, when too many tablets hold one. Read by whoever is setting it up. Tally is reachable: do not suggest a connection problem.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Pairing.stuck": {
-    "source": "This kiosk has its code, but the pairing isn’t completing. If a leader has already approved it, they should open Tally, tap their name and choose Check-in kiosk, which will say whether anything needs fixing.",
+    "source": "This kiosk has its code, but the pairing isn’t completing. If a leader has already approved it, they should open Tally, tap their name and choose Kiosk, which will say whether anything needs fixing.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"

@@ -257,8 +257,8 @@ function renderTeam() {
 }
 
 /** The team list, delivered, so what follows is about invitations. */
-function settleUsers() {
-  act(() => usersListener([ADMIN, MATE]));
+function settleUsers(others: UserProfile[] = []) {
+  act(() => usersListener([ADMIN, MATE, ...others]));
 }
 
 function deliverInvitations(invitations: Invitation[]) {
@@ -629,9 +629,23 @@ describe('TeamPage — the way back from a delete', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() =>
-      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, []),
+      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, [], ADMIN.id),
     );
     expect(await screen.findByText(`${invitation.email} invited again`)).toBeInTheDocument();
+  });
+
+  it('offers no Undo on one that had stopped, which putting back would start again', async () => {
+    const gone = makeUser({ id: 'gone-1', email: 'gone@example.org', active: false });
+    const user = userEvent.setup();
+    renderTeam();
+    settleUsers([gone]);
+    const invitation = makeInvitation({ invitedBy: gone.id });
+    deliverInvitations([invitation]);
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
+
+    expect(await screen.findByText(`${invitation.email} withdrawn`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   it('says so when the restore fails, rather than nothing', async () => {
@@ -847,6 +861,46 @@ describe('TeamPage — the list folds its leavers', () => {
 });
 
 /*
+ * Nobody may change their own role, so the only way out of being the last
+ * admin is somebody else's row — and the person it matters to is the one told.
+ */
+describe('TeamPage — the only admin', () => {
+  const LINE =
+    'You are the only admin who can change the team. Promote somebody before you hand this over.';
+  const KIM = makeUser({
+    id: 'user-4',
+    email: 'kim@example.org',
+    displayName: 'Kim Park',
+    role: 'admin',
+  });
+
+  it('tells the only admin, and not before the list has arrived', () => {
+    renderTeam();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+    settleUsers();
+    expect(screen.getByText(LINE)).toBeInTheDocument();
+  });
+
+  it('does not count an admin whose access has ended', () => {
+    renderTeam();
+    act(() => usersListener([ADMIN, MATE, { ...KIM, active: false }]));
+    expect(screen.getByText(LINE)).toBeInTheDocument();
+    act(() => usersListener([ADMIN, MATE, KIM]));
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+
+  it('says nothing about it to a core reader', () => {
+    useAuth.mockReturnValue({
+      profile: { ...MATE, role: 'core' },
+      can: (role: Role) => role !== 'admin',
+    });
+    renderTeam();
+    settleUsers();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+});
+
+/*
  * Find by name — and the fold is part of what it searches, because the person a
  * director most often looks for by name is the one who left in June.
  */
@@ -904,6 +958,70 @@ describe('TeamPage — finding somebody', () => {
     // Nobody active matches, so the working list says so rather than going
     // silent above an answer sitting folded underneath.
     expect(screen.getByText('Nobody on the team matches “Marcus”.')).toBeInTheDocument();
+  });
+
+  it('folds the leavers away again when the search is cleared', async () => {
+    const user = arrive();
+    const field = screen.getByPlaceholderText('Find by name');
+    const fold = () => screen.getByText('No longer on the team · 1').closest('details');
+
+    await user.type(field, 'Marcus');
+    expect(fold()).toHaveAttribute('open');
+    // The browser reports the opening a task later, as it would a press.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await user.clear(field);
+    expect(fold()).not.toHaveAttribute('open');
+
+    // A press is still a choice, and survives a search.
+    await user.click(screen.getByText('No longer on the team · 1'));
+    await waitFor(() => expect(fold()).toHaveAttribute('open'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await user.type(field, 'Marcus');
+    await user.clear(field);
+    expect(fold()).toHaveAttribute('open');
+  });
+
+  it('does not find everybody because the church is in their address', async () => {
+    const at = (id: string, email: string, displayName: string) =>
+      makeUser({ id, email, displayName });
+    const user = arrive([
+      ...crowd(),
+      at('g-1', 'gwong@gracechurch.org', 'Grace Wong'),
+      at('g-2', 'ben@gracechurch.org', 'Ben Ortiz'),
+      at('g-3', 'gail.price@example.org', 'Gail Price'),
+      at('g-4', 'tomas@gmail.com', 'Tomas Reyes'),
+    ]);
+    const field = screen.getByPlaceholderText('Find by name');
+
+    await user.type(field, 'Grace');
+    expect(screen.getByText('Grace Wong')).toBeInTheDocument();
+    expect(screen.queryByText('Ben Ortiz')).not.toBeInTheDocument();
+
+    // One slip from "gmail", which is not a reason to list everybody on it.
+    await user.clear(field);
+    await user.type(field, 'Gail');
+    expect(screen.getByText('Gail Price')).toBeInTheDocument();
+    expect(screen.queryByText('Tomas Reyes')).not.toBeInTheDocument();
+  });
+
+  it('still finds somebody by their mailbox, or by the whole address', async () => {
+    const user = arrive([
+      ...crowd(),
+      makeUser({ id: 'g-5', email: 'jo.smith@gmail.com', displayName: 'Joanna S' }),
+    ]);
+    const field = screen.getByPlaceholderText('Find by name');
+
+    for (const typed of ['jo.smith', 'smith@gmail', 'josmith@googlemail.com']) {
+      await user.clear(field);
+      await user.type(field, typed);
+      expect(screen.getByText('Joanna S')).toBeInTheDocument();
+      expect(screen.queryByText('Sam Counselor')).not.toBeInTheDocument();
+    }
   });
 
   it('does not redraw the invitations for a letter typed over the roster', async () => {
@@ -1000,6 +1118,122 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the invitation links that stop with them, and only those that still open', async () => {
+    const user = arrive();
+    const made = (id: string, overrides: Partial<Invitation> = {}) =>
+      makeInvitation({
+        id,
+        kind: 'link',
+        email: undefined,
+        label: id,
+        invitedBy: MARCUS.id,
+        tokenExpiresAt: new Date(Date.now() + 86_400_000),
+        ...overrides,
+      });
+    deliverInvitations([
+      made('one'),
+      made('two', { invitedBy: ADMIN.id, mintedBy: MARCUS.id }),
+      made('taken-over', { mintedBy: ADMIN.id }),
+      made('expired', { tokenExpiresAt: new Date(Date.now() - 86_400_000) }),
+      made('used', { resolvedAt: new Date() }),
+      makeInvitation({ email: 'second@example.org', invitedBy: MARCUS.id }),
+    ]);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    // Named, because the next thing to do is send those people another.
+    expect(
+      screen.getByText(/Their invitation links for “one” and “two” will stop working\./),
+    ).toBeInTheDocument();
+    // Named as well: it may be this person's own second address.
+    expect(
+      screen.getByText(/Their email invitation to second@example\.org will stop working\./),
+    ).toBeInTheDocument();
+  });
+
+  it('names the kiosks that stay connected, and how to disconnect one', async () => {
+    const device = (id: string, overrides: Partial<KioskDevice> = {}) =>
+      ({ id, name: null, approvedBy: MARCUS.id, retiredAt: null, ...overrides }) as KioskDevice;
+    subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
+      next([
+        device('kiosk-1', { name: 'Marcus’s iPad' }),
+        device('kiosk-2', { name: 'Lobby' }),
+        device('kiosk-3', { name: 'Old', retiredAt: new Date() }),
+        device('kiosk-4', { name: 'Hall', approvedBy: ADMIN.id }),
+      ]);
+      return () => {};
+    });
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/The kiosks they paired \(Lobby and Marcus’s iPad\) stay connected/),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when the kiosks could not be read, rather than nothing', async () => {
+    subscribeKioskDevices.mockImplementation((_next: unknown, onError: () => void) => {
+      onError();
+      return () => {};
+    });
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(screen.getByText(/The kiosks they paired could not be checked\./)).toBeInTheDocument();
+  });
+
+  it('says a restored person’s link opens again', async () => {
+    const user = arrive({ ...MARCUS, active: false });
+    deliverInvitations([
+      makeInvitation({
+        id: 'link_one',
+        kind: 'link',
+        label: 'Jo',
+        invitedBy: MARCUS.id,
+        tokenExpiresAt: new Date(Date.now() + 86_400_000),
+      }),
+      makeInvitation({ email: 'ben@example.org', invitedBy: ADMIN.id, sentBy: MARCUS.id }),
+    ]);
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(screen.getByText(/Their invitation link for “Jo” will work again\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Their email invitation to ben@example\.org will work again\./),
+    ).toBeInTheDocument();
+  });
+
+  it('never reads out a document id for a gathering that has left the calendar', async () => {
+    narrowTwo();
+    for (const id of ['8f2c1ade', '03bb77e1']) {
+      narrowed.access.set(id, { id, restricted: true, members: new Set([MARCUS.id, MATE.id]) });
+    }
+    const user = arrive();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/They are on Nursery, Sunday School, and a gathering\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/8f2c1ade|03bb77e1/)).not.toBeInTheDocument();
+  });
+
+  it('does not call one unnamed gathering \u201cthem\u201d when it stands for two', async () => {
+    narrowTwo();
+    narrowed.access = new Map(
+      ['8f2c1ade', '03bb77e1'].map((id) => [
+        id,
+        { id, restricted: true, members: new Set([MARCUS.id]) },
+      ]),
+    );
+    const user = arrive();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/left on a gathering, so afterwards only an admin could put anybody on it\./),
+    ).toBeInTheDocument();
+  });
+
   it('says nothing about kiosks, because suspending stops none of them', async () => {
     narrowTwo();
     const user = arrive();
@@ -1019,6 +1253,8 @@ describe('TeamPage — ending and restoring access', () => {
 
     expect(setAccessActive).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toBeChecked();
+    // The button that was focused has gone; the reader keeps their place.
+    expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toHaveFocus();
   });
 
   it('ends access on the confirming press, and stamps who did it', async () => {
@@ -1059,6 +1295,33 @@ describe('TeamPage — ending and restoring access', () => {
 
     await user.click(screen.getByRole('button', { name: 'Yes, restore' }));
     await waitFor(() => expect(setAccessActive).toHaveBeenCalledWith(MARCUS.id, true, ADMIN.id));
+  });
+
+  it('takes the question back when the row turns out to be pinned', async () => {
+    // The lookup is a callable and can be slower than a thumb.
+    let answer: (response: unknown) => void = () => {};
+    listPinnedAdmins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    expect(screen.getByRole('button', { name: 'Yes, end access' })).toBeInTheDocument();
+
+    await act(async () => answer({ data: { emails: [MARCUS.email] } }));
+
+    expect(screen.getByText('Pinned by the deployment')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
+  });
+
+  it('takes the question back when another admin has already answered it', async () => {
+    const user = arrive();
+    const toggle = () => screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' });
+    await user.click(toggle());
+
+    act(() => usersListener([ADMIN, MATE, { ...MARCUS, active: false }]));
+    expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
+
+    // And the next press asks the question that now makes sense.
+    await user.click(toggle());
+    expect(screen.getByRole('button', { name: 'Yes, restore' })).toBeInTheDocument();
   });
 
   it('says so when the write fails, rather than nothing', async () => {
@@ -1107,6 +1370,22 @@ describe('TeamPage — changing a role', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => expect(setRole).toHaveBeenLastCalledWith(MATE.id, 'counselor'));
+  });
+
+  it('keeps one Undo per person, for the change just made', async () => {
+    const user = userEvent.setup();
+    renderTeam();
+    settleUsers();
+    const select = () => screen.getByRole('combobox', { name: 'Role for Sam Counselor' });
+
+    await user.selectOptions(select(), 'admin');
+    await screen.findByText('Sam Counselor is now Admin');
+    act(() => usersListener([ADMIN, { ...MATE, role: 'admin' }]));
+    await user.selectOptions(select(), 'core');
+    await screen.findByText('Sam Counselor is now Core team');
+
+    expect(screen.queryByText('Sam Counselor is now Admin')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
   });
 });
 

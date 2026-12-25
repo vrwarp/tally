@@ -1,14 +1,14 @@
 # Team management and event access — the journeys, and a proposal
 
-**Status: proposal, for review.** Nothing in this document is built. It is the record of a design
-campaign run the way the ones in [refinements.md](refinements.md) were run, but at design time
-rather than against rendered frames: the journeys were walked, argued over by three consultants
-until a round produced nothing above `minor`, and the proposal below is what survived — then
-revised once more after the owner's review (section 7). Every claim
-about today's behaviour was checked against `src/`, `firestore.rules` and `functions/src` rather
-than against the walkthrough, and three of them turned out to be worse than the walkthrough says.
+**Status: built.** P1, P2 and P4 to P17 have shipped; P3 was dropped, and section 5 is what was
+decided against and still is. This is the record of the design campaign behind them, kept because it
+holds the reasons: the journeys were walked, argued over by three consultants until a round produced
+nothing above `minor`, and the proposal below is what survived — then revised once more after the
+owner's review (section 7) and again over real screens (section 8). It is written in the tense it was
+argued in, so "today" in sections 1 and 2 means *before any of this was built*, and the defects listed
+there are the ones it fixed.
 
-The shipped behaviour this proposes to change is described in [product.md](product.md)
+For what Tally does now, read [product.md](product.md)
 (Journey 8 and *Where the people come from*), [data-model.md](data-model.md) (`users`,
 `invitations`, `eventAccess`, `kioskPairings`) and the walkthrough's
 [Journey 8](walkthrough/README.md#journey-8--a-gathering-that-is-not-everybodys). The Team
@@ -16,7 +16,9 @@ screen's own four rounds are in [refinements.md](refinements.md#the-team-screen-
 
 ---
 
-## 1. What exists today
+## 1. What existed before
+
+*History. None of the four defects at the end of this section is still there.*
 
 Two lists decide who may use Tally and what they may do; a third decides which gatherings they
 may work. All three are Tally's own.
@@ -55,23 +57,23 @@ their uid, and every rule it passes reads their profile.
 Three things the campaign found by reading `src/` rather than the walkthrough, each graded a
 blocker by at least one consultant:
 
-- **A kiosk whose approver is suspended, or removed from the gathering it is bound to, keeps
+- **(Fixed by P11: a kiosk now signs in as itself.)** **A kiosk whose approver is suspended, or removed from the gathering it is bound to, keeps
   ticking children green and printing stickers while every write is refused.** `KioskApp.tsx`
   treats `permission-denied` on a check-in as "frozen student, not retryable" and leaves the row
   green; the replay queue drops the same code; the only route back to the pairing screen is a boot
   with no stored uid. A nursery morning of attendance that never existed, found on Tuesday if at
   all — and check-out is a custody record.
-- **The break-glass is only re-asserted from the refusal screen.** `provisionAccess` is called
+- **(Fixed by P13: every sign-in re-asserts it, and the Team screen marks the row.)** **The break-glass is only re-asserted from the refusal screen.** `provisionAccess` is called
   from exactly one place, the pending screen, which mounts only when there is no active profile.
   Demoting a pinned admin therefore sticks for ever — one pick in a select disarms the deployment's
   standing grant — while suspending one silently undoes itself within seconds on whatever device
   they have open. The Team screen marks neither.
-- **Re-closing a reopened gathering replaces the kept list.** `restrictChain` writes `members`
+- **(Fixed by P14: restricting is a union, in a transaction.)** **Re-closing a reopened gathering replaces the kept list.** `restrictChain` writes `members`
   through `setDoc(…, {merge: true})`, and a merge replaces an array field wholesale; the source
   comment and [data-model.md](data-model.md#eventaccesschainkey) both promise the opposite, and
   while the gathering is open the list about to be discarded is on no screen.
 
-And one that is copy rather than code, and reads as the worst of the four to the people who meet
+And one that is copy rather than code (fixed by P1), and reads as the worst of the four to the people who meet
 it: every sign-in refusal and suspension screen still says the allowlist is Planning Center and the
 person to ask is "a core team leader … from Settings". Planning Center is a system the church
 actually has and core team is a role that actually exists, so the instruction is *followable* and
@@ -268,7 +270,8 @@ written in `Login.footer`.
   access. Any admin can switch it back on from Team, and this screen lets you straight back in when
   they do." The fact and the recovery, which is already live, and no position on why: the first
   draft said "often by mistake", and the person most likely to read that slowly is the one whose
-  access was ended deliberately.
+  access was ended deliberately. The address and **Use a different Google account** are here too:
+  somebody whose church moved to new addresses (C13) signs in with the old one out of habit.
 - The server's own `message` line is dropped wherever the client has words for the outcome, so
   the big text and the small print can never disagree. The sentence about the deployment's pinned
   addresses moves from the Team screen's empty state — which cannot render, because reading Team
@@ -300,8 +303,16 @@ account the volunteer happened to pick, with nothing sent to anybody. Two doors 
   Insights, Students and Settings; redemption re-checks that whoever minted an elevated link is
   still an active admin and grants counselor if not, and a link never changes the role of somebody
   already on the team. At most twenty unredeemed links live at once.
+  A link **stands on whoever made it**: when their access ends it stops opening, and when they are
+  restored it opens again, if its fortnight is not over. Nothing is written at the suspension; the
+  link's maker is read each time it is opened, so no way of suspending somebody can miss it. The
+  row says it stopped and with whom. An admin who extends it makes it theirs, and it then outlives
+  the inviter's suspension: "Invited by Marcus Webb · new link from Ruth Kim", on the row and
+  afterwards on the page of whoever joined. The person holding a stopped link reads that it has
+  stopped working and to ask an admin or the core team for a new one, with no name and no reason.
 - **Invite by address**, for the case where the inviter knows the account — the church's
-  Workspace address. It keeps the optional note, and the address hint gains "For Gmail addresses,
+  Workspace address. An unused one stops with whoever last sent it, exactly as a link does;
+  inviting the address again makes it yours. It keeps the optional note, and the address hint gains "For Gmail addresses,
   dots and +tags don't matter" (P17).
 
 **Redeeming.** `/join/<token>` opens on who invited you and for what — "Miriam Achebe invited you
@@ -314,7 +325,9 @@ wrong-account failure, it converts a loud refusal Jo fixes in ten seconds into a
 the wrong identity that only an admin can undo — and a phone's default account is the one the
 chooser leads with. Only **Join** spends the token. The screen then says which account you are
 in as and to use that one next time, and names the gatherings you were put on (P5). A used or
-expired link says so and names the inviter to ask.
+expired link says so and names the inviter to ask. Because the text message is where people look
+for Tally again, a used link also offers sign-in to whoever used it, and any dead link opens
+Tally for somebody already on the team.
 
 **Afterwards.** The redemption is written on the invitation — who, which address, when — and the
 row moves to **Arrived this week** (P5) reading "used by Jo Smith (jo.smith84@gmail.com) on
@@ -390,8 +403,8 @@ A skip is a fact somebody has to receive, and a success is confirmed at the one 
 confirm the text message Jo is holding:
 
 - The grant screen names what happened: "You're on the team as Counselor. You've been put on
-  Sunday School." / "… Sunday School couldn't be added — Miriam is no longer on it. Ask her, or an
-  admin." / "put on the retreat (Sep 12 only)" for a one-off, because the difference between a
+  Sunday School." / "… Sunday School couldn't be added — Miriam can no longer add people to it. Ask an
+  admin, or somebody on it, to add you." / "put on the retreat (Sep 12 only)" for a one-off, because the difference between a
   gathering and every gathering in its repeat is invisible to the person added and permanent.
 - The outcome is written back onto the invitation (`resolvedAt`, `placed`, `skipped`). The
   pending card carries **Arrived this week** — seven days from `resolvedAt`, rendering nothing when
@@ -475,6 +488,10 @@ addresses on a document every active member reads, which is the line P4 is caref
 - **Clear is not silence.** Clearing marks the document (`clearedBy`, `clearedAt`) rather than
   deleting it, and the asker's page says "Miriam cleared this at 7:01 — ask her in person";
   otherwise the asker cannot tell "nobody looked" from "somebody said no" and presses again.
+  The answer holds for eight hours, which is the evening it was given on; then the button is back
+  under the same sentence, and a second ask is announced like a first. The last answer stays on the
+  document and is shown beside the new ask, because whoever holds the roster this time may not be
+  the one who said no. An ask nobody answered can be made again after the same eight hours.
   Documents live seven days; the roster shows only today's; the person page (P10) shows the week's
   unanswered asks to an admin on Tuesday.
 
@@ -511,6 +528,11 @@ toast. "Ask to be added" (P7) stays on the page.
   armed too, with the mirror sentence — "Restores Marcus as Core team, on Sunday School and
   Nursery" — because membership survives suspension by design and one tap on a folded row would
   otherwise return a former leader to Nursery with nothing on screen saying so.
+- The sentence also names the unused invitation links that stop with them (P2) — "Their invitation
+  links for “Jo, nursery” and “Ben” will stop working" — because those are the people to send
+  another, and the addresses they invited by email, because one of those may be their own.
+  And it names the kiosks they paired, which do *not* stop (P11): suspending whoever set the lobby
+  up must not shut the lobby, but a tablet of their own is only cut off by **Retire**.
 - Role changes get a toast with **Undo**. No arm step: reversible and not destructive.
 - Suspension stamps `accessEndedAt` / `accessEndedBy`; un-suspending stamps `accessRestoredAt`;
   `provisionAccess` stamps `invitedBy` onto the profile when it resolves an invitation or a link,
@@ -665,7 +687,8 @@ the stale invitation at whatever rank it carries.
   already flips the page for the ordinary case. What remains is the cheap, honest version: the
   page counts refused check-ins per gathering, and at the third — three refusals cannot be three
   frozen students — replaces the third toast with one banner, "This gathering isn't letting you
-  check in — see Who's on", with the sheet one tap away. It says what it knows and nothing more.
+  check in — see Who's on", with the sheet one tap away. It says what it knows and nothing more, and a write
+  that lands takes it down and starts the count again.
 - **The header select demotes, never hides**: locked gatherings sit in an `<optgroup>` labelled
   "Not yours" at the foot, with a lock, and choosing one opens the "Who's on" sheet in place
   (P6) — who can add you, and the ask — rather than a page, so the night being worked is never
@@ -698,8 +721,8 @@ lookup, the Team screen's pending filter, the "already has access" guard, and th
 because a plain `toLowerCase()` compare anywhere would re-open the exact bug the pending filter's
 own docstring was written about. The Team screen shows the address as typed. For invitations
 written before the change, the sign-in lookup tries the legacy exact key and, on a hit, moves the
-document to its canonical key, and the pending list dedupes on the canonical form so one mailbox
-never shows as two live rows.
+document to its canonical key. Where both keys hold an invitation the pending list shows only the
+canonical one, which is the one a sign-in reads, and withdrawing it deletes every unspent spelling.
 
 ---
 
@@ -798,8 +821,8 @@ token's header read "Good until in 10 minutes", a relative time poured into an a
 **Three acts that were one tap.** *Clear* on an ask sat thirteen unbordered pixels from *Add*, and
 writes the one thing the design went out of its way to avoid saying by accident — that somebody
 looked and said no. **Everyone on the team** sat eight pixels above the option a thumb aims at to
-leave things alone, and threw a gathering's whole list away, on every gathering in the repeat, with
-no undo. Both are armed now, in the shape P9 already established. The third was quieter: a
+leave things alone, and opens every gathering in the repeat to the whole team (the list itself is
+kept, P14, and the confirm says so). Both are armed now, in the shape P9 already established. The third was quieter: a
 one-field form whose keyboard **Go** key minted a link with no gathering ticked, silently, on the
 screen where the ticks sit at the keyboard line — the form now says what an untouched fieldset
 means before the press rather than after the weekend.
@@ -845,7 +868,7 @@ right now. An admin who believes it walks away from a kiosk that goes on filing 
 says *on every phone they have signed in on*, which is what it does.
 
 **The sheet did not lead with the ask.** P6 says it does, and the walkthrough caption says it does,
-and it was third — under a scope switch that throws a gathering's list away — with an empty
+and it was third — under a scope switch that opens every gathering in the repeat — with an empty
 directory search below it wearing an autofocus ring brighter than the primary action. The ask is
 first now, `Modal` takes an opt-out on the focus, *Add* and *Clear* sit at opposite edges of the
 card rather than seven pixels apart in the middle of thumb territory, and the widening confirm

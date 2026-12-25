@@ -22,7 +22,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
+import { ROLE_LABEL } from '@/features/team/Identity';
 import type { InviteLife } from '@/services/functions';
+import type { Role } from '@/types';
+import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
 
@@ -39,8 +42,12 @@ export interface MintedLink {
   label: string;
   /** `qr` is the ten-minute token, minted because both people are in the room. */
   life: InviteLife;
+  /** What it lets them in as. Said only when that is more than counselor. */
+  role: Role;
   /** The gatherings the link will place them on, by title. Often empty. */
   gatherings: readonly string[];
+  /** Extend or QR: making this one ended the link that may already be sent. */
+  replaces?: boolean;
 }
 
 /**
@@ -86,9 +93,12 @@ type QrState =
 
 export function InviteLinkPanel({
   minted,
+  usedBy = null,
   onDismiss,
 }: {
   minted: MintedLink;
+  /** Who has joined with this link while it was on screen, once somebody has. */
+  usedBy?: string | null;
   onDismiss: () => void;
 }) {
   const t = useTranslations('Team');
@@ -102,15 +112,29 @@ export function InviteLinkPanel({
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [qr, setQr] = useState<QrState>({ status: 'idle' });
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const square = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
   const url = `${window.location.origin}/join/${minted.token}`;
   const expiresAt = new Date(minted.expiresAt);
+  // Ten minutes is short enough to run out while the phone is being held up,
+  // and a dead code looks exactly like a live one to whoever is scanning it.
+  const now = useNow(minted.life === 'qr' ? 5_000 : 30_000);
+  const expired = now.getTime() >= minted.expiresAt;
 
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
+
+  /*
+   * Moved to when a token appears. Extend sits on a row that can be a screen
+   * below this panel, and the press has already retired the link that was sent:
+   * without this the new one arrives out of sight, and unannounced.
+   */
+  useEffect(() => {
+    heading.current?.focus();
+  }, [minted.token]);
 
   /*
    * A QR that was drawn for the previous token must never be left on screen
@@ -205,15 +229,35 @@ export function InviteLinkPanel({
     }
   };
 
+  if (usedBy || expired) {
+    return (
+      <div className="flex flex-col items-start gap-3 border-b border-ink-800 px-4 py-3">
+        <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-ink-50">
+          {t('linkReadyTitle', { label: minted.label })}
+        </h3>
+        <p role="status" className={usedBy ? 'text-sm text-ink-300' : 'text-sm text-warn-400'}>
+          {usedBy ? t('linkUsedNow', { name: usedBy }) : t('linkRanOut')}
+        </p>
+        <Button variant="secondary" onClick={onDismiss}>
+          {tCommon('done')}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3">
       <div>
-        <h3 className="text-sm font-semibold text-ink-50">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="scroll-mt-20 text-sm font-semibold text-ink-50 focus:outline-none"
+        >
           {t('linkReadyTitle', { label: minted.label })}
         </h3>
         <p className="mt-0.5 text-xs text-ink-400">
           {minted.life === 'qr'
-            ? t('linkLifeQr', { when: time.relative(expiresAt) })
+            ? t('linkLifeQr', { when: time.relative(expiresAt, now) })
             : t('linkLifeLink', { when: time.weekdayDate(expiresAt) })}
         </p>
         {/*
@@ -230,6 +274,16 @@ export function InviteLinkPanel({
             ? t('linkPutsOn', { gatherings: names.format([...minted.gatherings]) })
             : t('linkPutsOnNothing')}
         </p>
+        {/* Extending makes this the reader's word for it, on a row whose role
+            somebody else may have picked. */}
+        {minted.role === 'core' || minted.role === 'admin' ? (
+          <p className="mt-0.5 text-xs text-ink-400">
+            {t('linkRole', { role: t(ROLE_LABEL[minted.role]) })}
+          </p>
+        ) : null}
+        {minted.replaces ? (
+          <p className="mt-0.5 text-xs text-warn-400">{t('linkReplacesOld')}</p>
+        ) : null}
       </div>
 
       {/*

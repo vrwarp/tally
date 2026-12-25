@@ -76,6 +76,7 @@ export interface TransactionLike {
   get(ref: DocumentRefLike): Promise<DocumentSnapshotLike>;
   set(ref: DocumentRefLike, data: Record<string, unknown>, options?: { merge?: boolean }): unknown;
   update(ref: DocumentRefLike, data: Record<string, unknown>): unknown;
+  delete(ref: DocumentRefLike): unknown;
 }
 
 export interface FirestoreLike {

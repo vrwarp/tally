@@ -174,6 +174,29 @@ describe('the admin fallback', () => {
     );
   });
 
+  it('names the admin who opened Tally today over one who did not', () => {
+    // The directory is in email order, and the first address in it may belong
+    // to an admin nobody has seen since March.
+    const here = makeUser({
+      id: 'ravi',
+      displayName: 'Ravi Menon',
+      role: 'admin',
+      lastSeenAt: new Date(2026, 1, 13, 18, 5),
+    });
+
+    expect(approversFallback(t, [miriam, here], { now: NOW })).toBe('or any admin: Ravi Menon');
+  });
+
+  it('is somebody other than the people already named', () => {
+    const second = makeUser({ id: 'ravi', displayName: 'Ravi Menon', role: 'admin' });
+
+    expect(approversFallback(t, [miriam, second], { now: NOW, named: [miriam] })).toBe(
+      'or any admin: Ravi Menon',
+    );
+    // And nothing at all rather than the same person twice on one line.
+    expect(approversFallback(t, [miriam], { now: NOW, named: [miriam] })).toBeNull();
+  });
+
   it('has nothing to say when the directory holds no active admin', () => {
     expect(approversFallback(t, [sam, { ...miriam, active: false }])).toBeNull();
     expect(approversFallback(t, [])).toBeNull();

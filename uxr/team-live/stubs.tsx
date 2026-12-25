@@ -102,6 +102,7 @@ export function isKioskLive(device: KioskDevice, nowMs: number): boolean {
 }
 
 export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
+export const ASK_AGAIN_AFTER_MS = 8 * 3_600_000;
 export function subscribeChainRequests(
   chainKey: string,
   next: (list: AccessRequest[]) => void,
@@ -115,7 +116,9 @@ export function isOutstanding(request: AccessRequest, nowMs: number): boolean {
   return asked === undefined || nowMs - asked < ACCESS_REQUEST_LIFE_MS;
 }
 export async function askToBeAdded() {}
+export async function askAgain() {}
 export async function clearAccessRequest() {}
+export async function markAskAdded() {}
 
 /*
  * The callables, which is the last thing standing between this screen and a

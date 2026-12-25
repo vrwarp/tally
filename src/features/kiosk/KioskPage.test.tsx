@@ -22,6 +22,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskDevice, Role } from '@/types';
 import type { KioskStatus } from '@/services/functions';
+import zhHans from '../../../messages/zh-Hans.json';
+import zhHant from '../../../messages/zh-Hant.json';
 
 const getKioskStatus = vi.fn();
 const approveKioskPairing = vi.fn();
@@ -117,6 +119,14 @@ describe('who the kiosk screen is for', () => {
     expect(screen.getByRole('button', { name: 'Approve this kiosk' })).toBeInTheDocument();
   });
 
+  it('tells a viewer pairing is not theirs, and whose it is, instead of offering a field that always fails', () => {
+    renderAs('viewer', OK);
+    expect(screen.queryByLabelText('Pairing code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve this kiosk' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ask a leader to choose Kiosk in Tally/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Check in/ })).toHaveAttribute('href', '/');
+  });
+
   it('does not put a counselor a question the server will refuse', async () => {
     renderAs('counselor', OK);
     // `getKioskStatus` is guarded by `requireCoreTeam`. Asking anyway would
@@ -145,6 +155,26 @@ describe('the way out to the staging page', () => {
     // A new tab, because the reader is mid-pairing — and `/setup` is its own
     // entry, so following it in place would drop the app.
     expect(link).toHaveAttribute('target', '_blank');
+  });
+});
+
+describe('the introduction, in Chinese', () => {
+  // A kiosk has an identity of its own; it is never signed in as the approver.
+  it.each([zhHans, zhHant])('does not say the kiosk signs in as whoever types the code', (messages) => {
+    expect(messages.KioskPair.intro).not.toMatch(/以你的身[份分]/);
+  });
+});
+
+describe('the code, as people send it', () => {
+  it.each(['k7m q2x', ' K7MQ2X ', 'K7M-Q2X'])('reads %j as the six characters on the kiosk', async (sent) => {
+    approveKioskPairing.mockResolvedValue({ data: { status: 'approved' } });
+    renderAs('counselor', OK);
+    const field = screen.getByLabelText('Pairing code');
+    await userEvent.click(field);
+    await userEvent.paste(sent);
+    expect(field).toHaveValue('K7MQ2X');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve this kiosk' }));
+    await waitFor(() => expect(approveKioskPairing).toHaveBeenLastCalledWith({ code: 'K7MQ2X' }));
   });
 });
 
@@ -180,7 +210,10 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
     expect(
       await screen.findByText(`${window.location.origin}/kiosk?pair=K7MQ2X.${'a'.repeat(32)}`),
     ).toBeInTheDocument();
-    expect(screen.getByText(/treat it like a password/i)).toBeInTheDocument();
+    const warning = screen.getByText(/treat it like a password/i);
+    // A kiosk holds an identity of its own; it never signs in as whoever made the link.
+    expect(warning).toHaveTextContent('Any device that opens it becomes one of your church’s kiosks');
+    expect(warning).not.toHaveTextContent('as you');
   });
 
   it('says so when the server is holding too many pairings, without blaming the reader', async () => {
@@ -189,7 +222,7 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Make a link' }));
 
-    expect(await screen.findByText(/Too many pairings are open/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Twenty links are already waiting for a tablet/)).toBeInTheDocument();
     expect(screen.queryByText(/pair=/)).not.toBeInTheDocument();
   });
 

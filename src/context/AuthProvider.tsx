@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const uid = useRef<string | null>(null);
   /** Whose "last seen" has already been stamped in this tab. */
   const heartbeat = useRef<string | null>(null);
-  /** Whose standing grant has already been re-asserted in this tab. */
+  /** Whose standing grant has already been re-asserted since they signed in. */
   const reasserted = useRef<string | null>(null);
 
   /* Track the Firebase session. */
@@ -190,6 +190,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if ((nextUser?.uid ?? null) === uid.current) return;
 
       uid.current = nextUser?.uid ?? null;
+      // A new session, including the same person coming back: signing out and
+      // in again is what a pinned admin who was demoted is told to do.
+      reasserted.current = null;
       setUser(nextUser);
       setProfile(null);
       // Stryker disable next-line ConditionalExpression: signing out is a
@@ -234,6 +237,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfileResolved(true);
 
         /*
+         * Somebody whose access has been switched off never presses Sign out,
+         * so the names this device saved would sit on it for the rest of
+         * their thirty days. Only on the server's word: a cached profile may
+         * be the one from before they were let back in.
+         */
+        if (next?.active === false && !source.fromCache) forgetRoster();
+
+        /*
          * The deployment's grant, re-asserted on every fresh sign-in.
          *
          * `provisionAccess` is what makes the addresses pinned in
@@ -246,7 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
          * server; for everybody who is not pinned it rewrites the profile
          * they already have.
          *
-         * Once per uid per tab, like the heartbeat, and only on a snapshot
+         * Once per sign-in, not per token refresh, and only on a snapshot
          * the server confirmed: a cached profile is not a sign-in. No profile
          * and an inactive one are `PendingScreen`'s to ask about, and it does.
          * The result is not read — the listener is what notices the write.
@@ -312,6 +323,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const next = await getUserProfileFromServer(current.uid);
+      // Somebody else signed in on this device while the read was out. Their
+      // session must not open on the last person's role.
+      if (uid.current !== current.uid) return;
       setProfile(next);
       setProfileResolved(true);
     } catch {

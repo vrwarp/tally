@@ -92,7 +92,7 @@
  * journey it exists for is somebody standing in a nursery doorway holding a
  * list they still want when they are done.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -105,6 +105,7 @@ import {
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
 import { Identity, ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
+import { openAddressesBy, openLinksBy } from '@/features/team/standing';
 import { InviteCard } from '@/features/team/InviteCard';
 import { PersonPanel } from '@/features/team/PersonPanel';
 import { useChainTitles } from '@/features/team/gatherings';
@@ -114,8 +115,16 @@ import { useToast } from '@/context/toastContext';
 import { createSearchMatcher } from '@/lib/utils';
 import { cn } from '@/lib/cn';
 import { listPinnedAdmins } from '@/services/functions';
+import { subscribeInvitations } from '@/services/access';
 import { setAccessActive, setRole, subscribeUsers } from '@/services/users';
-import { canonicalEmail, type Role, type UserProfile } from '@/types';
+import { kioskLabel, subscribeKioskDevices } from '@/services/kioskDevices';
+import {
+  canonicalEmail,
+  type Invitation,
+  type KioskDevice,
+  type Role,
+  type UserProfile,
+} from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 
@@ -169,11 +178,13 @@ const FIND_FROM = 8;
  * minors. Wrapping the pair in a label makes the whole 44px band the target.
  */
 function AccessToggle({
+  id,
   checked,
   disabled,
   label,
   onChange,
 }: {
+  id: string;
   checked: boolean;
   disabled: boolean;
   label: string;
@@ -183,6 +194,7 @@ function AccessToggle({
   return (
     <label className="-mr-2 flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm text-ink-400 pointer-fine:min-h-9 @2xl:mr-0">
       <input
+        id={id}
         type="checkbox"
         // Same drawn box as `CheckboxField` — `ui-check` carries the tick; see
         // the rule in `index.css`. The label is what differs: this one is the
@@ -205,7 +217,7 @@ function AccessToggle({
  * The sentence is the whole of the arm step. A confirmation that says "are you
  * sure?" asks the reader to remember which gatherings Marcus works and whether
  * anybody else on Nursery can add a volunteer; this says it. Two facts earn
- * their place, and nothing else does:
+ * their place:
  *
  * - **Which gatherings they are on**, because membership survives suspension by
  *   design and comes back untouched — which is exactly why un-suspending is
@@ -214,6 +226,10 @@ function AccessToggle({
  * - **Where they are the last person on a narrowed list**, because that is the
  *   consequence nobody holds in their head: after this, only an admin can put
  *   anybody on that gathering.
+ *
+ * And, where there are any, the unused invitation links they made, which
+ * stop with them and come back with them: the people holding those links are
+ * not on this screen, and nothing else would say why they were turned away.
  *
  * There is deliberately no kiosk clause. A kiosk holds its own identity now
  * (`kioskDevices`), so suspending whoever paired the lobby tablet stops
@@ -230,7 +246,13 @@ function AccessToggle({
  * Written without "he" or "she": a display name has no gender, and guessing one
  * from it is wrong often enough to be worth never doing.
  */
-function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
+function useConsequence(
+  byUid: ReadonlyMap<string, UserProfile>,
+  /** Null until they have arrived, and the sentence is then silent on them. */
+  invitations: readonly Invitation[] | null,
+  /** Null until they have arrived, as above. */
+  devices: readonly KioskDevice[] | null,
+) {
   const t = useTranslations('Team');
   const locale = useLocale();
   const { access } = useData();
@@ -240,10 +262,20 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
     const name = member.displayName || member.email;
     const on: string[] = [];
     const sole: string[] = [];
+    /*
+     * A list outlives its gathering: last winter's one-off has left the
+     * calendar and nothing else knows its name. Its key is not one, so those
+     * are "a gathering", once and at the end, however many there are.
+     */
+    const unknown = t('unknownGathering');
+    const named = (titlesOn: string[]) =>
+      [...new Set(titlesOn)].sort((a, b) =>
+        a === unknown ? 1 : b === unknown ? -1 : a.localeCompare(b),
+      );
 
     for (const list of access.values()) {
       if (!list.restricted || !list.members.has(member.id)) continue;
-      const title = titles.get(list.id) ?? list.id;
+      const title = titles.get(list.id) ?? unknown;
       on.push(title);
       /*
        * "The only person left on it" counts the gathering's own list, which is
@@ -259,22 +291,75 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
       if (others.length === 0) sole.push(title);
     }
 
-    on.sort((a, b) => a.localeCompare(b));
-    sole.sort((a, b) => a.localeCompare(b));
     const names = (list: string[]) =>
-      new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(list);
+      new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(named(list));
     const role = t(ROLE_LABEL[member.role]);
 
+    const links = openLinksBy(invitations ?? [], member.id, Date.now());
+    /*
+     * By name, because the next thing to do is send those people another. Three
+     * of them: after that the sentence is a list, and the card has one.
+     */
+    const labels = links.slice(0, 3).map((one) => t('linkLabel', { label: one.label ?? '' }));
+    if (links.length > 3) labels.push(t('moreLinks', { count: links.length - 3 }));
+    const linksSaid = {
+      count: links.length,
+      links: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(labels),
+    };
+
+    // Not one whose address has signed in since: nothing is waiting on it.
+    const signedIn = new Set([...byUid.values()].map((one) => canonicalEmail(one.email)));
+    const byAddress = openAddressesBy(invitations ?? [], member.id).filter(
+      (one) => !signedIn.has(canonicalEmail(one.email ?? '')),
+    );
+    const addresses = byAddress.slice(0, 3).map((one) => one.email ?? '');
+    if (byAddress.length > 3) addresses.push(t('moreLinks', { count: byAddress.length - 3 }));
+    const addressesSaid = {
+      count: byAddress.length,
+      names: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(addresses),
+    };
+
     if (active) {
-      return on.length > 0
-        ? t('armRestoreOn', { name, role, gatherings: names(on) })
-        : t('armRestore', { name, role });
+      const restored = [
+        on.length > 0
+          ? t('armRestoreOn', { name, role, gatherings: names(on) })
+          : t('armRestore', { name, role }),
+      ];
+      if (links.length > 0) restored.push(t('armRestoreLinks', linksSaid));
+      if (byAddress.length > 0) restored.push(t('armRestoreByAddress', addressesSaid));
+      return restored.join(' ');
     }
 
     const parts = [t('armSuspend', { name })];
     if (on.length > 0) parts.push(t('armSuspendOn', { gatherings: names(on) }));
+    if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
+    if (byAddress.length > 0) parts.push(t('armSuspendByAddress', addressesSaid));
+    // Or its silence would read as there being none.
+    if (invitations === null) parts.push(t('armSuspendUnchecked'));
+    /*
+     * And what goes on. A kiosk signs in as itself, so the lobby is not shut by
+     * suspending whoever set it up — and a tablet of their own at home is not
+     * either, which only somebody reading its name can tell apart.
+     */
+    if (devices === null) parts.push(t('armSuspendKiosksUnchecked'));
+    const kiosks = (devices ?? [])
+      .filter((device) => device.approvedBy === member.id && !device.retiredAt)
+      .map(kioskLabel)
+      .sort((a, b) => a.localeCompare(b));
+    if (kiosks.length > 0) {
+      const shown = kiosks.slice(0, 3);
+      if (kiosks.length > 3) shown.push(t('moreKiosks', { count: kiosks.length - 3 }));
+      parts.push(
+        t('armSuspendKiosks', {
+          count: kiosks.length,
+          kiosks: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(shown),
+        }),
+      );
+    }
     if (sole.length > 0) {
-      parts.push(t('armSuspendSole', { count: sole.length, gatherings: names(sole) }));
+      // Counted as named: several unknown gatherings are one "a gathering",
+      // and the sentence cannot then go on to call it "them".
+      parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
     }
     return parts.join(' ');
   };
@@ -292,7 +377,20 @@ export function TeamPage() {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const { profile, can } = useAuth();
-  const { show } = useToast();
+  const { show, dismiss } = useToast();
+  /**
+   * The toast still offering to undo each person's last role or access change.
+   *
+   * One at a time. Two Undos about the same select each hold the value before
+   * their own change, so pressing both gave back the very role the second
+   * change had just corrected.
+   */
+  const undoToasts = useRef(new Map<string, string>());
+  const dropUndo = (key: string) => {
+    const id = undoToasts.current.get(key);
+    if (id) dismiss(id);
+    undoToasts.current.delete(key);
+  };
 
   const [users, setUsers] = useState<UserProfile[] | null>(null);
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -317,14 +415,53 @@ export function TeamPage() {
     () => new Map((users ?? []).map((member) => [member.id, member])),
     [users],
   );
-  const consequence = useConsequence(byUid);
 
   const isAdmin = can('admin');
+  /*
+   * Nobody may change their own role, so an admin who is the only one cannot
+   * hand over by stepping down: the exit is somebody else's row, and nothing
+   * on this screen would otherwise say so until they had already left. A
+   * suspended admin cannot change anything and does not count. A list that has
+   * not arrived is not a list of one.
+   */
+  const onlyAdmin =
+    isAdmin &&
+    !usersError &&
+    byUid.get(profile?.id ?? '')?.role === 'admin' &&
+    [...byUid.values()].filter((member) => member.active && member.role === 'admin').length === 1;
   /*
    * Core and up: the rank the invite card is offered to, and therefore the
    * rank whose screen has a second column to put it in.
    */
   const canInvite = can('core');
+
+  /*
+   * Read here rather than in the card that lists them, because ending
+   * somebody's access stops the links they made and the sentence that asks
+   * says which. Core and up only, which is who the rules answer.
+   *
+   * Three states, the same three the roster has: `null` while the first
+   * snapshot is in flight, a string when the read failed, and `[]` only ever
+   * from a snapshot that actually arrived. A failure that answered `[]` would
+   * be a claim — a count badge reading `0` and an empty state saying everybody
+   * invited had signed in, on a dropped connection, about access to a roster
+   * of minors.
+   */
+  const [invitations, setInvitations] = useState<Invitation[] | null>(null);
+  const [invitationsError, setInvitationsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canInvite) return;
+    return subscribeInvitations(setInvitations, (cause) => setInvitationsError(cause.message));
+  }, [canInvite]);
+
+  /* The kiosks for the same sentence, and only for whoever can be asked it. A
+     failed read leaves null, which the sentence says rather than passing over. */
+  const [devices, setDevices] = useState<KioskDevice[] | null>(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    return subscribeKioskDevices(setDevices, () => setDevices(null));
+  }, [isAdmin]);
+  const consequence = useConsequence(byUid, invitations, devices);
 
   const [pinned, setPinned] = useState<PinnedAdmins>({ status: 'loading', emails: NO_PINNED });
   /** Bumped by Retry, so a failed answer can be asked for again. */
@@ -385,10 +522,11 @@ export function TeamPage() {
     if (!profile) return;
     setArmed(null);
     setBusyId(member.id);
+    dropUndo(`access:${member.id}`);
     const name = member.displayName || member.email;
     try {
       await setAccessActive(member.id, active, profile.id);
-      show(t(active ? 'accessRestored' : 'accessEnded', { name }), {
+      const toast = show(t(active ? 'accessRestored' : 'accessEnded', { name }), {
         tone: 'success',
         // One step back, not a chain of them: an Undo of an Undo is the press
         // the reader just made, and offering it again invites a loop.
@@ -401,6 +539,7 @@ export function TeamPage() {
               },
             }),
       });
+      undoToasts.current.set(`access:${member.id}`, toast);
     } catch {
       show(t('saveChangeFailed'), { tone: 'error' });
     } finally {
@@ -418,9 +557,10 @@ export function TeamPage() {
   const changeRole = async (member: UserProfile, role: Role, undoing = false) => {
     const previous = member.role;
     setBusyId(member.id);
+    dropUndo(`role:${member.id}`);
     try {
       await setRole(member.id, role);
-      show(
+      const toast = show(
         t('roleChanged', {
           name: member.displayName || member.email,
           role: t(ROLE_LABEL[role]),
@@ -437,6 +577,7 @@ export function TeamPage() {
               }),
         },
       );
+      undoToasts.current.set(`role:${member.id}`, toast);
     } catch {
       show(t('saveChangeFailed'), { tone: 'error' });
     } finally {
@@ -472,11 +613,23 @@ export function TeamPage() {
    * The search runs over the name *and* the address, because the reader who
    * cannot remember how a name was spelled usually can remember the mailbox,
    * and `createSearchMatcher` forgives the four things anybody gets wrong
-   * typing a name in a hurry.
+   * typing a name in a hurry. Each is asked separately, and of the address only
+   * the part before the `@`: the domain is the same for half the team, so at
+   * gracechurch.org "Grace" found everybody, and "Gail" — one slip from "gmail"
+   * — found every volunteer on Gmail. A query that has an `@` in it is an
+   * address, and is looked for as one.
    */
   const matcher = createSearchMatcher(query);
-  const matches = (member: UserProfile) =>
-    matcher.matches(`${member.displayName ?? ''} ${member.email}`);
+  const typed = query.trim().toLowerCase();
+  const matches = (member: UserProfile) => {
+    if (typed.includes('@')) {
+      const email = member.email.toLowerCase();
+      return email.includes(typed) || canonicalEmail(email) === canonicalEmail(typed);
+    }
+    return (
+      matcher.matches(member.displayName ?? '') || matcher.matches(member.email.split('@')[0] ?? '')
+    );
+  };
   const working = ordered?.filter((member) => member.active && matches(member)) ?? null;
   const left = ordered?.filter((member) => !member.active && matches(member)) ?? [];
 
@@ -658,12 +811,15 @@ export function TeamPage() {
                 the lane below. A switch that flipped first would be a change
                 that has already happened wearing a question's clothes. */}
             <AccessToggle
+              id={`access-${member.id}`}
               checked={member.active}
               disabled={busyId === member.id}
               label={t('maySignIn', { name })}
               onChange={(active) =>
                 setArmed((current) =>
-                  current?.id === member.id ? null : { id: member.id, active },
+                  current?.id === member.id && current.active === active
+                    ? null
+                    : { id: member.id, active },
                 )
               }
             />
@@ -711,14 +867,29 @@ export function TeamPage() {
           * The consequence, then the two presses — a lane of its own at every
           * width, because the sentence is the control here and a sentence that
           * sets a column's width is one nobody finishes reading.
+          *
+          * Only while the row still has the toggle that asked, and the
+          * question is still open. The pinned lookup can answer after the
+          * press, and another admin can end the access first; a confirm left
+          * standing would write a change that reverts, or stamp a second
+          * ending over the first.
           */}
-        {armed?.id === member.id ? (
+        {editable && armed?.id === member.id && armed.active !== member.active ? (
           <div className="w-full basis-full @2xl:col-span-full">
             <p role="alert" className="text-xs leading-snug text-ink-300">
               {consequence(member, armed.active)}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <Button variant="ghost" onClick={() => setArmed(null)}>
+              {/* This button goes with the question, and the focus with it:
+                  hand it back to the switch that asked, or a keyboard reader
+                  forty rows down starts again from the top of the page. */}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setArmed(null);
+                  document.getElementById(`access-${member.id}`)?.focus();
+                }}
+              >
                 {t('leaveItAsIs')}
               </Button>
               <Button
@@ -748,6 +919,9 @@ export function TeamPage() {
         <p className="mt-0.5 max-w-2xl text-balance text-sm text-ink-400">
           {t('description')}
         </p>
+        {onlyAdmin ? (
+          <p className="mt-2 max-w-2xl text-sm text-warn-400">{t('onlyAdmin')}</p>
+        ) : null}
 
         {/* Reference, not instruction. It was a boxed paragraph that owned half
             of the first screen — including for a core member, who cannot invite
@@ -919,7 +1093,17 @@ export function TeamPage() {
                   <details
                     className="group"
                     open={foldOpen}
-                    onToggle={(event) => setFoldChosen(event.currentTarget.open)}
+                    onToggle={(event) => {
+                      /*
+                       * `toggle` fires when a search opens the fold as well as
+                       * when a press does. Only a press is a choice; taking
+                       * both for one left every leaver on the screen after the
+                       * search was cleared.
+                       */
+                      if (event.currentTarget.open !== foldOpen) {
+                        setFoldChosen(event.currentTarget.open);
+                      }
+                    }}
                   >
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg text-xs font-bold uppercase tracking-wider text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-500">
                       <span>{t('noLongerOnTeam', { count: left.length })}</span>
@@ -953,7 +1137,14 @@ export function TeamPage() {
           * own nursery team used to need an admin over everyone's access to a
           * roster of minors, because she had one nineteen-year-old to add.
           */}
-        {canInvite ? <InviteCard members={users} membersError={usersError} /> : null}
+        {canInvite ? (
+          <InviteCard
+            members={users}
+            membersError={usersError}
+            invitations={invitations}
+            invitationsError={invitationsError}
+          />
+        ) : null}
       </div>
     </PageFrame>
   );

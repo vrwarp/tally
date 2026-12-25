@@ -32,6 +32,7 @@
  */
 import { Link } from 'react-router-dom';
 import { EventIcon } from '@/components/ui';
+import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { fallbackAdmin, rankApprovers } from '@/features/events/approvers';
 import { AskToBeAdded } from '@/features/events/AskToBeAdded';
@@ -75,17 +76,21 @@ export function LockedGathering({
   const tCheckIn = useTranslations('CheckIn');
   const tTeam = useTranslations('Team');
   const { access } = useData();
+  const { can } = useAuth();
   const { members: team, byUid } = useTeam(true);
 
   /*
-   * The errand, read off the clock rather than plumbed through the route.
+   * The errand, read off the clock and the door rather than plumbed through
+   * the route.
    *
    * A locked past row on the catch-up tail and a locked row for tonight go to
    * the same URL, so nothing in the link says which errand brought somebody
-   * here — but a gathering that has already finished can only have been
-   * reached for its register.
+   * here. A finished gathering opened from check-in was opened for its
+   * register, by anybody who may take one. A viewer never may, and a past date
+   * tapped on the calendar was being looked at.
    */
   const finished = (event.endAt ?? event.startAt).getTime() < now.getTime();
+  const cameForRegister = finished && backTo === '/' && can('counselor');
   const chain = chainKey(event);
   const list = access.get(chain);
   const people = rankApprovers(list?.members ?? [], byUid, now);
@@ -94,11 +99,11 @@ export function LockedGathering({
    *
    * They are unconditionally a way in — the point of naming them at all — and
    * under the list as prose that read as the afterthought instead of as the
-   * answer. Skipped when the ranking already named them, or the same person
+   * answer. Somebody the ranking has not already named, or the same person
    * would appear twice.
    */
-  const admin = fallbackAdmin(team);
-  const askable = admin && !people.some((one) => one.id === admin.id) ? [...people, admin] : people;
+  const admin = fallbackAdmin(team, { now, named: people });
+  const askable = admin ? [...people, admin] : people;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
@@ -127,9 +132,9 @@ export function LockedGathering({
           * Three sentences, and which one is true is something the app knows
           * without asking. Taken off just now: it had the roster open a second
           * ago, so saying "you are not on this" would be a lie it knows it is
-          * telling. A gathering that has finished: the reader came here to take
-          * a register for a night that is over — the catch-up errand — and a
-          * sentence about tonight would not answer them. Otherwise, the plain
+          * telling. A finished gathering opened from check-in: the reader came to
+          * take a register for a night that is over — the catch-up errand —
+          * and a sentence about tonight would not answer them. Otherwise, the plain
           * one.
           */}
         {/* The measure, not the card. Two sentences do the whole work of this
@@ -141,7 +146,7 @@ export function LockedGathering({
         <p className="max-w-[52ch] pt-1 text-sm text-ink-500">
           {justRemoved
             ? t('justTakenOff')
-            : finished
+            : cameForRegister
               ? t('lockedCatchUp')
               : t('lockedExplain')}
         </p>
@@ -154,8 +159,10 @@ export function LockedGathering({
             <ul className="flex flex-col pt-1">
               {askable.map((profile) => (
                 <li key={profile.id} className="flex min-h-11 items-center gap-2 text-sm">
-                  <span className="text-ink-200">{fullName(profile)}</span>
-                  <span className="text-xs uppercase tracking-wider text-ink-600">
+                  {/* An address stands in for a name nobody has set, and it is one
+                      unbroken word that can be wider than the phone. */}
+                  <span className="min-w-0 wrap-anywhere text-ink-200">{fullName(profile)}</span>
+                  <span className="shrink-0 text-xs uppercase tracking-wider text-ink-600">
                     {tTeam(ROLE_LABEL[profile.role])}
                   </span>
                 </li>

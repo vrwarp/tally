@@ -29,7 +29,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { PersonPanel } from '@/features/team/PersonPanel';
-import { makeUser } from '../../../tests/factories';
+import { makeEvent, makeUser } from '../../../tests/factories';
 
 import type { AccessRequest, Role, UserProfile, KioskDevice} from '@/types';
 
@@ -39,6 +39,7 @@ const removeChainMember = vi.hoisted(() => vi.fn());
 const subscribeKioskDevices = vi.hoisted(() => vi.fn());
 const retireKioskDevice = vi.hoisted(() => vi.fn());
 const subscribeChainRequests = vi.hoisted(() => vi.fn());
+const markAskAdded = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/authContext', () => ({
   useAuth,
@@ -61,7 +62,7 @@ vi.mock('@/services/kioskDevices', async () => {
 });
 vi.mock('@/services/accessRequests', async () => {
   const real = (await vi.importActual('@/services/accessRequests')) as Record<string, unknown>;
-  return { ...real, subscribeChainRequests };
+  return { ...real, subscribeChainRequests, markAskAdded };
 });
 
 const calendar = vi.hoisted(
@@ -69,6 +70,8 @@ const calendar = vi.hoisted(
     events: unknown[];
     series: { id: string; title: string }[];
     access: Map<string, { id: string; restricted: boolean; members: Set<string> }>;
+    loading?: boolean;
+    streamErrors?: { access?: string };
   },
 );
 vi.mock('@/context/dataContext', () => ({ useData: () => calendar }));
@@ -123,9 +126,12 @@ beforeEach(() => {
   calendar.events = [];
   calendar.series = [];
   calendar.access = new Map();
+  calendar.loading = false;
+  calendar.streamErrors = {};
 
   addChainMembers.mockResolvedValue(undefined);
   removeChainMember.mockResolvedValue(undefined);
+  markAskAdded.mockResolvedValue(undefined);
   retireKioskDevice.mockResolvedValue(undefined);
   subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
     next([]);
@@ -162,6 +168,16 @@ describe('PersonPanel — how access began and ended', () => {
     expect(screen.getByText('Miriam Achebe')).toBeInTheDocument();
   });
 
+  it('names whoever extended the link beside whoever sent it', () => {
+    // Asked months later who let Sam in, the page must not answer only with
+    // somebody whose own access had ended by then.
+    show({ ...SAM, invitedBy: MIRIAM.id, extendedBy: 'somebody-gone' });
+
+    expect(
+      screen.getByText(/^Miriam .* · invited again by somebody no longer on the team$/),
+    ).toBeInTheDocument();
+  });
+
   it('says "Not recorded" for a profile older than the stamp, with the boundary', () => {
     // Not a blank and not a guess: a record that fills its own gaps is worse
     // than one whose holes are visible.
@@ -193,6 +209,27 @@ describe('PersonPanel — how access began and ended', () => {
     expect(screen.getByText('Access restored')).toBeInTheDocument();
   });
 
+  it('writes the year on every access date', () => {
+    // Read years later, by somebody asking who could see the children when.
+    show({
+      ...SAM,
+      createdAt: new Date('2022-02-03T12:00:00Z'),
+      accessEndedAt: new Date('2024-06-14T12:00:00Z'),
+      accessRestoredAt: new Date('2025-08-30T12:00:00Z'),
+    });
+
+    expect(screen.getByText('Feb 3, 2022')).toBeInTheDocument();
+    expect(screen.getByText('Jun 14, 2024')).toBeInTheDocument();
+    expect(screen.getByText('Aug 30, 2025')).toBeInTheDocument();
+  });
+
+  it('says an ending from before the stamp is not recorded, rather than nothing', () => {
+    show({ ...SAM, active: false, invitedBy: MIRIAM.id, accessEndedAt: null });
+
+    expect(screen.getByText('Access ended')).toBeInTheDocument();
+    expect(screen.getByText(/Not recorded \(before .*2026\)/)).toBeInTheDocument();
+  });
+
   it('says outright that there is no membership history', () => {
     show(SAM);
 
@@ -211,17 +248,51 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     expect(screen.getByText('Not on it')).toBeInTheDocument();
   });
 
+  it('calls a repeat by its own name, not by the extra date added to it', () => {
+    narrow({ 'friday-root': [MIRIAM.id] });
+    calendar.series = [];
+    calendar.events = [
+      makeEvent({ id: 'friday-root', title: 'Friday Fellowship', seriesId: null }),
+      makeEvent({
+        id: 'party',
+        title: 'Christmas Party',
+        extra: true,
+        seriesId: null,
+        recurrenceRootId: 'friday-root',
+      }),
+    ];
+    show(SAM);
+
+    expect(screen.getByText('Friday Fellowship')).toBeInTheDocument();
+    expect(screen.queryByText('Christmas Party')).not.toBeInTheDocument();
+  });
+
   it('says so rather than drawing an empty list when nothing is narrowed', () => {
     show(SAM);
 
     expect(screen.getByText(/Nothing is limited/)).toBeInTheDocument();
   });
 
+  it('does not say nothing is limited when the lists could not be read', () => {
+    calendar.streamErrors = { access: 'Could not load access' };
+    show(SAM);
+
+    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
+    expect(screen.getByText('Couldn’t check which gatherings are limited.')).toBeInTheDocument();
+  });
+
+  it('does not say nothing is limited before the lists have arrived', () => {
+    calendar.loading = true;
+    show(SAM);
+
+    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
+  });
+
   it('is the 9:22 rescue: one press puts them on the gathering', async () => {
     narrow({ nursery: [MIRIAM.id] });
     const user = show(SAM);
 
-    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
 
     await waitFor(() =>
       expect(addChainMembers).toHaveBeenCalledWith('nursery', [SAM.id], MIRIAM.id),
@@ -235,14 +306,42 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: ['somebody-else'] });
     show(SAM);
 
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
+    // And says who can, rather than leaving a row with no button and no reason.
+    expect(screen.getByText('Ask somebody on Nursery to add them.')).toBeInTheDocument();
+  });
+
+  it('does not say to try again when the add was refused', async () => {
+    // Taken off Nursery on another phone a second ago: no second press lands.
+    addChainMembers.mockRejectedValue(
+      Object.assign(new Error('refused'), { code: 'permission-denied' }),
+    );
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(
+      await screen.findByText('You are not allowed to change who is on this gathering.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Try again in a moment/)).not.toBeInTheDocument();
+  });
+
+  it('says to try again when the add only failed', async () => {
+    addChainMembers.mockRejectedValue(new Error('offline'));
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(await screen.findByText(/Try again in a moment/)).toBeInTheDocument();
   });
 
   it('lets core on the chain take somebody off it', async () => {
     narrow({ nursery: [MIRIAM.id, SAM.id] });
     const user = show(SAM);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^Remove/ }));
 
     await waitFor(() =>
       expect(removeChainMember).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
@@ -255,7 +354,21 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [MIRIAM.id] });
     show(MIRIAM);
 
-    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+  });
+
+  it('names the person and the gathering on each button', () => {
+    // Heard out of context, five buttons called "Add" are five guesses about
+    // which children somebody is about to be shown.
+    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    show(SAM);
+
+    expect(
+      screen.getByRole('button', { name: 'Add Sam Whitfield to Nursery' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove Sam Whitfield from Sunday School' }),
+    ).toBeInTheDocument();
   });
 
   it('offers a counselor Add on their own gathering, and no Remove', () => {
@@ -263,8 +376,8 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [SAM.id] });
     show(MIRIAM, [MIRIAM, SAM]);
 
-    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Add/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
   });
 
   it('draws no controls at all beside an admin, who passes anyway', () => {
@@ -273,7 +386,42 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     show({ ...SAM, role: 'admin' });
 
     expect(screen.getByText('Always')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('PersonPanel — somebody who cannot work what the lists say', () => {
+  it('offers no Add for somebody suspended, and still lets core take them off', () => {
+    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    show({ ...SAM, active: false });
+
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
+    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
+  });
+
+  it('does not say a suspended admin is always on', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id] });
+    show({ ...SAM, role: 'admin', active: false });
+
+    expect(screen.queryByText('Always')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
+  });
+
+  it('does not say a viewer can work the gatherings nobody limited', () => {
+    narrow({ nursery: [MIRIAM.id] });
+    show({ ...SAM, role: 'viewer' });
+
+    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
+    expect(screen.getByText(/is a viewer/)).toBeInTheDocument();
+  });
+
+  it('says so for a viewer and somebody suspended when nothing is limited too', () => {
+    show({ ...SAM, active: false });
+
+    expect(screen.queryByText(/everybody on the team can work/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
   });
 });
 
@@ -444,6 +592,14 @@ describe('PersonPanel — the kiosks they paired', () => {
     expect(screen.queryByText(/On battery/)).not.toBeInTheDocument();
   });
 
+  it('does not claim there are none before the kiosks have been read', () => {
+    subscribeKioskDevices.mockImplementation(() => () => {});
+    show(SAM);
+
+    expect(screen.queryByText('None.')).not.toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+  });
+
   it('says the read failed rather than claiming there are none', () => {
     subscribeKioskDevices.mockImplementation(
       (_next: unknown, onError: (error: Error) => void) => {
@@ -473,11 +629,12 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     narrow({ nursery: [MIRIAM.id, SAM.id] });
     subscribeChainRequests.mockImplementation(
       (_chain: string, next: (requests: AccessRequest[]) => void) => {
-        next([ask]);
+        // The name on the ask is what the asker's own browser wrote.
+        next([{ ...ask, name: 'Ruth Kim' }]);
         return () => {};
       },
     );
-    show(SAM);
+    show(SAM, [MIRIAM, SAM, makeUser({ id: ask.uid, displayName: 'Jo Smith' })]);
 
     expect(screen.getByText(/Jo Smith · Nursery/)).toBeInTheDocument();
   });
@@ -496,12 +653,73 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     expect(screen.queryByText('Asked to be added this week')).not.toBeInTheDocument();
   });
 
-  it('asks only about the gatherings this person is on', () => {
-    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+  it('leaves out one whose asker has been added by another route', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id, ask.uid] });
+    subscribeChainRequests.mockImplementation(
+      (_chain: string, next: (requests: AccessRequest[]) => void) => {
+        next([ask]);
+        return () => {};
+      },
+    );
     show(SAM);
 
-    expect(subscribeChainRequests).toHaveBeenCalledTimes(1);
-    expect(subscribeChainRequests.mock.calls[0]?.[0]).toBe('sunday-school');
+    expect(screen.queryByText('Asked to be added this week')).not.toBeInTheDocument();
+  });
+
+  /** Hands each chain its own rows, the way one listener per chain would. */
+  const asksOn = (rows: AccessRequest[]) =>
+    subscribeChainRequests.mockImplementation(
+      (chain: string, next: (requests: AccessRequest[]) => void) => {
+        next(rows.filter((row) => row.chainKey === chain));
+        return () => {};
+      },
+    );
+  const samsAsk = { ...ask, id: 'nursery__uid-sam', uid: SAM.id, name: 'Sam Whitfield' };
+
+  it('leaves out somebody else’s ask on a gathering this person is not on', () => {
+    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    asksOn([ask]);
+    show(SAM);
+
+    expect(screen.queryByText(/Jo Smith/)).not.toBeInTheDocument();
+  });
+
+  it('shows what they asked for themselves, which is a gathering they are not on', () => {
+    narrow({ nursery: [MIRIAM.id] });
+    asksOn([samsAsk]);
+    show(SAM);
+
+    expect(screen.getByText(/Sam Whitfield · Nursery/)).toBeInTheDocument();
+  });
+
+  it('answers their ask when it adds them, so the roster stops saying they are asking', async () => {
+    narrow({ nursery: [MIRIAM.id] });
+    asksOn([samsAsk]);
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    await waitFor(() =>
+      expect(markAskAdded).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
+    );
+  });
+
+  it('clears nothing when they had not asked', async () => {
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(await screen.findByText('Sam Whitfield is on Nursery.')).toBeInTheDocument();
+    expect(markAskAdded).not.toHaveBeenCalled();
+  });
+
+  it('does not go on listing the ask of somebody who is on it now', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id] });
+    asksOn([samsAsk]);
+    show(SAM);
+
+    expect(screen.queryByText(/Sam Whitfield · Nursery/)).not.toBeInTheDocument();
   });
 });
 

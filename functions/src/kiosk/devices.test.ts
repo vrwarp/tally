@@ -126,6 +126,42 @@ describe('recordPairedDevice', () => {
   });
 });
 
+describe('recordPairedDevice, when the same pairing is claimed again', () => {
+  const ROW = `${DEVICES_COLLECTION}/kiosk-lobby-0001`;
+  const minutesOn = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+  async function retire(db: FakeFirestore, at: Date): Promise<void> {
+    await db
+      .doc(ROW)
+      .set({ retiredAt: Timestamp.fromDate(at), retiredBy: 'uid-dana' }, { merge: true });
+  }
+
+  it('leaves a kiosk retired since then retired', async () => {
+    const db = new FakeFirestore();
+    expect(await recordPairedDevice(db, 'kiosk-lobby-0001', SAM, NOW)).toBe(true);
+    await retire(db, minutesOn(5));
+
+    // The managed tablet reboots into its start URL, link and all.
+    expect(await recordPairedDevice(db, 'kiosk-lobby-0001', SAM, minutesOn(10), null, NOW)).toBe(
+      false,
+    );
+    expect(db.get(ROW)).toMatchObject({ retiredBy: 'uid-dana' });
+    expect(await readLiveDevice(db, 'kiosk-lobby-0001')).toBeNull();
+  });
+
+  it('still pairs when the first claim never got as far as the row', async () => {
+    const db = new FakeFirestore();
+    await recordPairedDevice(db, 'kiosk-lobby-0001', SAM, minutesOn(-60));
+    await retire(db, minutesOn(-30));
+
+    // Collected at NOW, the row write failed, and the kiosk asked again.
+    expect(await recordPairedDevice(db, 'kiosk-lobby-0001', SAM, minutesOn(1), null, NOW)).toBe(
+      true,
+    );
+    expect(await readLiveDevice(db, 'kiosk-lobby-0001')).not.toBeNull();
+  });
+});
+
 describe('readLiveDevice', () => {
   it('answers the row for a live device', async () => {
     const db = new FakeFirestore();

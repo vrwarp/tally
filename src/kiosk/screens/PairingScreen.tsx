@@ -43,8 +43,18 @@ const RESTART_MS = 30_000;
  *
  * Having a code is a fact, and a useful one: this device reached Tally, Tally
  * answered, and the handshake began. Only the second half is failing.
+ *
+ * `full` is the one cause it can know, because Tally says so in as many words:
+ * there are no codes left to give. That used to read "Can’t reach Tally", which
+ * sent a leader to look at wifi that was working.
  */
-type PairingTrouble = 'no-code' | 'stuck';
+type PairingTrouble = 'no-code' | 'full' | 'stuck';
+
+/** Tally's own refusal by name, not the 429 it shares with an overloaded server. */
+function noCodesLeft(cause: unknown): boolean {
+  const details = (cause as { details?: { code?: unknown } | null } | null)?.details;
+  return details?.code === 'backend.pairingBusy';
+}
 
 /**
  * Addressed to the leader standing at the kiosk — no parent sees this screen
@@ -54,8 +64,9 @@ type PairingTrouble = 'no-code' | 'stuck';
  */
 const TROUBLE_KEYS = {
   'no-code': 'noCode',
+  full: 'full',
   stuck: 'stuck',
-} as const satisfies Record<PairingTrouble, 'noCode' | 'stuck'>;
+} as const satisfies Record<PairingTrouble, 'noCode' | 'full' | 'stuck'>;
 
 /** One frozen empty list, so a screen given no pins does not re-render on a fresh one. */
 const NO_PINS: readonly Locale[] = [];
@@ -137,11 +148,11 @@ export function PairingScreen({
           timer = setTimeout(poll, POLL_MS);
         };
         timer = setTimeout(poll, POLL_MS);
-      } catch {
+      } catch (cause) {
         if (cancelled) return;
         // Could not even start a pairing — network down, or the cap reached.
         setCode(null);
-        setTrouble('no-code');
+        setTrouble(noCodesLeft(cause) ? 'full' : 'no-code');
         timer = setTimeout(run, RESTART_MS);
       }
     };

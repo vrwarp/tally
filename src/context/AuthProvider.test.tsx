@@ -414,6 +414,18 @@ describe('the standing grant, re-asserted', () => {
     expect(provisionAccess).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again when the same person signs out and back in', async () => {
+    // A pinned admin demoted inside Tally gets their standing back at their
+    // next sign-in, and that is usually this tab, a few seconds later.
+    await signedIn();
+    act(() => announce(null));
+
+    act(() => announce({ uid: 'uid-miriam' }));
+    act(() => profileStream.deliver(makeProfile({ role: 'counselor' }), { fromCache: false }));
+
+    expect(provisionAccess).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves the session alone when the call fails', async () => {
     provisionAccess.mockRejectedValue(new Error('offline'));
 
@@ -828,6 +840,17 @@ describe('signing out', () => {
     expect(forgetRoster).toHaveBeenCalled();
   });
 
+  it('forgets it when their access is switched off, once the server says so', async () => {
+    await signedIn();
+    forgetRoster.mockClear();
+
+    act(() => profileStream.deliver(makeProfile({ active: false }), { fromCache: true }));
+    expect(forgetRoster).not.toHaveBeenCalled();
+
+    act(() => profileStream.deliver(makeProfile({ active: false }), { fromCache: false }));
+    expect(forgetRoster).toHaveBeenCalled();
+  });
+
   it('forgets it even if ending the session fails', async () => {
     // Ordered before the sign-out on purpose: a `signOut` that throws must not
     // leave the names on a device whose session may or may not have ended.
@@ -1039,6 +1062,26 @@ describe('the heartbeat, once per person', () => {
 
     expect(touchLastSeen).toHaveBeenCalledTimes(2);
     expect(touchLastSeen).toHaveBeenLastCalledWith('uid-priya');
+  });
+});
+
+describe('refreshProfile, overtaken by a different person', () => {
+  it('does not hand the last person\'s role to the next one', async () => {
+    let answer: (profile: UserProfile) => void = () => {};
+    getUserProfileFromServer.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await signedIn(null);
+    firebaseAuth.currentUser = { uid: 'uid-miriam' };
+    const asked = latest?.refreshProfile();
+
+    act(() => announce(null));
+    act(() => announce({ uid: 'uid-dana' }));
+    await act(async () => {
+      answer(makeProfile({ role: 'admin' }));
+      await asked;
+    });
+
+    expect(latest?.status).toBe('loading');
+    expect(latest?.can('admin')).toBe(false);
   });
 });
 

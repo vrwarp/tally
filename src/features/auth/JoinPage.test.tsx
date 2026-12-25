@@ -17,7 +17,7 @@
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JoinPage } from '@/features/auth/JoinPage';
 
 const useAuth = vi.hoisted(() => vi.fn());
@@ -26,6 +26,7 @@ const redeemInvitation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/authContext', () => ({ useAuth }));
+vi.mock('@/lib/firebase', () => ({ firebaseApp: { options: { authDomain: 'tally.example' } } }));
 vi.mock('@/services/functions', () => ({ readInvitation, redeemInvitation }));
 // The router is real — the route parameter is where the token comes from — and
 // only the hook the way-into-the-app buttons use is replaced.
@@ -82,15 +83,19 @@ function invitation(
   });
 }
 
-function renderJoin(path = `/join/${TOKEN}`) {
-  return render(
+function tree(path = `/join/${TOKEN}`) {
+  return (
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/join" element={<JoinPage />} />
         <Route path="/join/:token" element={<JoinPage />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderJoin(path?: string) {
+  return render(tree(path));
 }
 
 beforeEach(() => {
@@ -144,6 +149,17 @@ describe('JoinPage — before signing in', () => {
     ).toBeInTheDocument();
   });
 
+  it('can be read in the language of whoever was invited', async () => {
+    invitation();
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Español' }));
+
+    expect(await screen.findByRole('button', { name: 'Continuar con Google' })).toBeInTheDocument();
+    // The invitation is still in hand, and was not asked for a second time.
+    expect(readInvitation).toHaveBeenCalledTimes(1);
+  });
+
   it('asks Google for the account', async () => {
     invitation();
     renderJoin();
@@ -153,6 +169,22 @@ describe('JoinPage — before signing in', () => {
     );
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('JoinPage — opened inside a messaging app', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says how to open it in a real browser before the button is pressed', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50',
+    );
+    invitation();
+    renderJoin();
+
+    expect(await screen.findByText(/choose “Open in browser”, then try again/)).toBeInTheDocument();
+    // Still a working button: the detection is a guess, and Google is the only door.
+    expect(screen.getByRole('button', { name: 'Try Google sign-in anyway' })).toBeEnabled();
   });
 });
 
@@ -178,6 +210,28 @@ describe('JoinPage — naming the account before anything is spent', () => {
      * identity that only an admin can undo.
      */
     expect(redeemInvitation).not.toHaveBeenCalled();
+  });
+
+  it('moves a screen reader to the account it is about to use', async () => {
+    auth('signedOut');
+    invitation();
+    const view = renderJoin();
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    // Back from Google: the button that had the focus is gone.
+    auth('pending', EMAIL);
+    view.rerender(tree());
+
+    expect(await screen.findByRole('heading', { name: `Join as ${EMAIL}?` })).toHaveFocus();
+  });
+
+  it('does not wait for a profile that a newcomer does not have', async () => {
+    // Signed in, and the stream that would say "no profile" has not answered.
+    auth('loading', EMAIL);
+    invitation();
+    renderJoin();
+
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeEnabled();
   });
 
   it('spends the token once, and names the gatherings it was put on', async () => {
@@ -243,8 +297,8 @@ describe('JoinPage — naming the account before anything is spent', () => {
      */
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — Miriam Achebe is no longer on it. " +
-          'Ask Miriam Achebe, or an admin, to add you.',
+        "Sunday School couldn't be added — Miriam Achebe can no longer add people to it. " +
+          'Ask an admin, or somebody on it, to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -315,6 +369,112 @@ describe('JoinPage — naming the account before anything is spent', () => {
   });
 });
 
+describe('JoinPage — a Join that did not get an answer', () => {
+  beforeEach(() => auth('pending', EMAIL));
+
+  it('says to check the wifi when the call never reached the server', async () => {
+    invitation();
+    redeemInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not finish joining you. Check the wifi and try again.',
+    );
+  });
+
+  it('looks for the profile before calling the link spent, because this phone may have spent it', async () => {
+    invitation();
+    // The first Join reached the server and its answer did not come back.
+    redeemInvitation
+      .mockRejectedValueOnce(Object.assign(new Error('internal'), { code: 'functions/internal' }))
+      .mockResolvedValue({
+        data: { status: 'not-on-roster', role: null, message: 'Used.', linkStatus: 'spent' },
+      });
+    refreshProfile.mockImplementation(async () => {
+      auth('ready', EMAIL);
+      return undefined;
+    });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Open Tally' })).toBeInTheDocument();
+    expect(screen.queryByText('Ask Miriam Achebe for a new link.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the account and the way to change it beside the failure', async () => {
+    invitation();
+    redeemInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('heading', { name: `Join as ${EMAIL}?` })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a different account' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to signing in when the session is what was missing', async () => {
+    invitation();
+    redeemInvitation.mockImplementation(async () => {
+      // Signed out in another tab: the same request can never succeed again.
+      auth('signedOut');
+      throw Object.assign(new Error('Sign in before requesting access.'), {
+        code: 'functions/unauthenticated',
+        details: { code: 'auth.signInToRequest' },
+      });
+    });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+});
+
+describe('JoinPage — an account that has been switched off', () => {
+  beforeEach(() => {
+    auth('pending', EMAIL);
+    invitation();
+    redeemInvitation.mockResolvedValue({
+      data: { status: 'inactive', role: null, message: 'Paused.', linkStatus: 'ok' },
+    });
+  });
+
+  it('goes back to the invitation once an admin switches it on', async () => {
+    const view = renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await screen.findByRole('heading', { name: 'Your access has been switched off' });
+    // Nothing was spent, so the link is still worth keeping.
+    expect(window.sessionStorage.getItem('tally:join-token')).toBe(TOKEN);
+
+    auth('ready', EMAIL);
+    view.rerender(tree());
+
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeInTheDocument();
+  });
+
+  it('offers the sign-in again after signing out, for the account they meant', async () => {
+    const view = renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    auth('signedOut');
+    view.rerender(tree());
+
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+  });
+});
+
 describe('JoinPage — a link that opens nothing', () => {
   it('says a used link was used, and who to ask', async () => {
     invitation({ status: 'spent', gatherings: [] });
@@ -336,10 +496,48 @@ describe('JoinPage — a link that opens nothing', () => {
       await screen.findByRole('heading', { name: 'That invitation has already been used' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("You're already on the team with this account, so there's nothing left to do."),
+      // Not "nothing left to do": the link may have been spent by somebody else,
+      // and then the gathering it was for never reached this person.
+      screen.getByText(
+        "You're already on the team with this account. If the link was for a gathering " +
+          "you're not on yet, ask anybody already on it to add you.",
+      ),
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open Tally' }));
+    expect(navigate).toHaveBeenCalledWith('/', { replace: true });
+  });
+
+  it('lets the person who used it sign in again from the same link', async () => {
+    // Next Sunday, on a phone that is signed out: the text message is where
+    // they look for Tally, and the link in it is the one they used.
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    expect(
+      await screen.findByText(
+        "If you're the one who used it, sign in with the same Google account.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers another account when the one signed in is not the one that used it', async () => {
+    auth('pending', EMAIL);
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Use a different account' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a way on while the profile behind a used link never arrives', async () => {
+    auth('loading', EMAIL);
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Tally' }));
     expect(navigate).toHaveBeenCalledWith('/', { replace: true });
   });
 
@@ -353,6 +551,46 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(screen.getByText('Ask Miriam Achebe for a new link.')).toBeInTheDocument();
   });
 
+  it.each(['expired', 'stopped', 'not-found'])(
+    'gives somebody on the team the way into the app from a link that is %s',
+    async (status) => {
+      auth('ready', EMAIL);
+      invitation({ status, gatherings: [] });
+      renderJoin();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Open Tally' }));
+      expect(navigate).toHaveBeenCalledWith('/', { replace: true });
+    },
+  );
+
+  it('sends the holder of a link that was stopped to a leader, and names nobody', async () => {
+    // Stopped between the read and the press, so the name is in hand: it is of
+    // somebody who can no longer send another.
+    auth('pending', EMAIL);
+    invitation();
+    redeemInvitation.mockResolvedValue({
+      data: { status: 'not-on-roster', role: null, message: 'Stopped.', linkStatus: 'stopped' },
+    });
+    renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'That invitation link has stopped working' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
+    // In case an earlier press got as far as putting them on the team.
+    expect(refreshProfile).toHaveBeenCalled();
+  });
+
+  it('does not send the holder of a used link back to somebody who has left the team', async () => {
+    invitation({ status: 'spent', invitedByName: null, gatherings: [] });
+    renderJoin();
+
+    expect(await screen.findByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.queryByText(/who invited you/)).not.toBeInTheDocument();
+  });
+
   it('says a link it cannot find is not a link, and asks nobody by name', async () => {
     invitation({ status: 'not-found', invitedByName: null, gatherings: [] });
     renderJoin();
@@ -360,8 +598,8 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(
       await screen.findByRole('heading', { name: "This invitation link doesn't work" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/a message sometimes cuts a long one in half/)).toBeInTheDocument();
-    expect(screen.getByText('Ask the leader who invited you for a new link.')).toBeInTheDocument();
+    expect(screen.getByText(/look for a newer message/)).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
   });
 
   it('says the same thing for a URL carrying no token at all, without asking the server', async () => {
@@ -374,10 +612,16 @@ describe('JoinPage — a link that opens nothing', () => {
   });
 
   it('renders a read that failed and asks again on Try again', async () => {
-    readInvitation.mockRejectedValue(new Error('network'));
+    // What the SDK throws when the call never reached the server: its own word,
+    // which is not a sentence for anybody.
+    readInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
     renderJoin();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('network');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not open this invitation. Check the wifi and try again.',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(readInvitation).toHaveBeenCalledTimes(2);
   });

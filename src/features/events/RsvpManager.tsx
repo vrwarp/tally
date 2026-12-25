@@ -43,6 +43,7 @@ import { useToast } from '@/context/toastContext';
 import { useRsvps } from '@/hooks/useAttendance';
 import { createSearchMatcher, sortByName } from '@/lib/utils';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { gradeLabel } from '@/lib/grades';
 import { addRsvps, removeRsvp, setRsvpStatus } from '@/services/rsvps';
 import { studentFullName, type Rsvp, type RsvpStatus, type Student, type TallyEvent } from '@/types';
@@ -146,9 +147,11 @@ function AddStudentsModal({
 }) {
   const t = useTranslations('Rsvp');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   /*
    * Nothing is filtered, and nothing below is rendered, until somebody opens this.
@@ -178,14 +181,20 @@ function AddStudentsModal({
   const close = () => {
     setQuery('');
     setSelected(new Set());
+    setFailure(null);
     onClose();
   };
 
   const submit = async () => {
     setSaving(true);
+    setFailure(null);
     try {
       await onAdd([...selected]);
       close();
+    } catch (cause) {
+      // The sheet stays up with the ticks on it: thirty names are not a thing to
+      // ask for twice. Said in here because the dialog covers any toast.
+      setFailure(isPermissionDenied(cause) ? tErrors('changeRefused') : t('addFailed'));
     } finally {
       setSaving(false);
     }
@@ -226,6 +235,7 @@ function AddStudentsModal({
       */}
       {open ? (
         <div className="flex flex-col gap-3">
+          {failure ? <ErrorBanner message={failure} /> : null}
           <input
             type="search"
             inputMode="search"
@@ -396,6 +406,7 @@ export interface RsvpManagerProps {
 
 export function RsvpManager({ event }: RsvpManagerProps) {
   const t = useTranslations('Rsvp');
+  const tErrors = useTranslations('Errors');
   const { students } = useData();
   const { user } = useAuth();
   // A viewer reads who is coming and answers for nobody.
@@ -467,8 +478,8 @@ export function RsvpManager({ event }: RsvpManagerProps) {
     setPending((current) => new Set(current).add(key));
     try {
       await action();
-    } catch {
-      show(failure, { tone: 'error' });
+    } catch (cause) {
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : failure, { tone: 'error' });
     } finally {
       inFlight.current.delete(key);
       setPending((current) => {
@@ -521,14 +532,10 @@ export function RsvpManager({ event }: RsvpManagerProps) {
 
   const handleAdd = async (studentIds: string[]) => {
     if (!user || studentIds.length === 0) return;
-    try {
-      await addRsvps(event.id, studentIds, user.uid);
-      setAnnouncement(
-        t('added', { count: studentIds.length }),
-      );
-    } catch {
-      show(t('addFailed'), { tone: 'error' });
-    }
+    await addRsvps(event.id, studentIds, user.uid);
+    setAnnouncement(
+      t('added', { count: studentIds.length }),
+    );
   };
 
   /*

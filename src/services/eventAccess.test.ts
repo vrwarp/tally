@@ -267,6 +267,17 @@ describe('recentRegisterTakers', () => {
     );
   });
 
+  it('says so when not one night could be read, rather than answering nobody', async () => {
+    // The sheet reads an empty set as "nobody has taken this register lately"
+    // and offers to narrow the gathering to the reader on the strength of it.
+    const refusal = new Error('refused');
+    fetchAttendance.mockRejectedValue(refusal);
+
+    await expect(recentRegisterTakers([{ id: 'night-1' }, { id: 'night-2' }])).rejects.toBe(
+      refusal,
+    );
+  });
+
   it('reads nothing when there are no nights to read', async () => {
     await expect(recentRegisterTakers([])).resolves.toEqual(new Set());
     expect(fetchAttendance).not.toHaveBeenCalled();

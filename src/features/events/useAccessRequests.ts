@@ -46,14 +46,29 @@ const NONE: ChainRequests = { outstanding: [], mine: null, settled: false };
  * closed sheet holds no listener. A `false` answers the empty shape rather
  * than a previous gathering's rows, so a chip cannot keep a dot from a
  * gathering the reader has navigated away from.
+ *
+ * `members` is who is on the gathering now, for a caller that shows the
+ * outstanding half. Only **Add** on the ask itself clears a row; somebody put
+ * on by name, or from their own page, leaves theirs unmarked, and it is not
+ * asking for anything any more.
  */
-export function useChainRequests(chain: string | null, enabled: boolean): ChainRequests {
+export function useChainRequests(
+  chain: string | null,
+  enabled: boolean,
+  members?: ReadonlySet<string>,
+): ChainRequests {
   const { profile } = useAuth();
-  const [rows, setRows] = useState<AccessRequest[] | null>(null);
+  /*
+   * Kept with the gathering they answer for. Moving from one narrowed
+   * gathering to another leaves the last answer in state until the new
+   * listener's first snapshot, and read bare it told somebody who had asked
+   * about Friday that their name was on Sunday's list too, with no button.
+   */
+  const [answer, setAnswer] = useState<{ chain: string; rows: AccessRequest[] } | null>(null);
 
   useEffect(() => {
     if (!enabled || !chain) {
-      setRows(null);
+      setAnswer(null);
       return;
     }
     /*
@@ -62,8 +77,14 @@ export function useChainRequests(chain: string | null, enabled: boolean): ChainR
      * means the screen behaves exactly as it did before asks existed, which
      * is the right failure for a feature nothing depends on.
      */
-    return subscribeChainRequests(chain, setRows, () => setRows([]));
+    return subscribeChainRequests(
+      chain,
+      (rows) => setAnswer({ chain, rows }),
+      () => setAnswer({ chain, rows: [] }),
+    );
   }, [chain, enabled]);
+
+  const rows = enabled && answer !== null && answer.chain === chain ? answer.rows : null;
 
   const uid = profile?.id ?? '';
   return useMemo(() => {
@@ -71,10 +92,12 @@ export function useChainRequests(chain: string | null, enabled: boolean): ChainR
     const nowMs = Date.now();
     return {
       outstanding: rows
-        .filter((row) => row.uid !== uid && isOutstanding(row, nowMs))
+        .filter(
+          (row) => row.uid !== uid && !members?.has(row.uid) && isOutstanding(row, nowMs),
+        )
         .sort((a, b) => (a.askedAt?.getTime() ?? 0) - (b.askedAt?.getTime() ?? 0)),
       mine: rows.find((row) => row.uid === uid) ?? null,
       settled: true,
     };
-  }, [rows, uid]);
+  }, [rows, uid, members]);
 }

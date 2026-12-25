@@ -66,6 +66,7 @@ import {
   startOfDay,
 } from '@/lib/time';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { setEventStatus, type EventDraft } from '@/services/events';
 import type { EventSeries, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -470,8 +471,11 @@ function QuickAction({
 
 export function EventsPage() {
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const t = useTranslations('Events');
-  const { events, series, loading, canWork } = useData();
+  const { events, series, loading, canWork, streamErrors } = useData();
+  // A calendar that could not be read is not an empty one.
+  const calendarUnread = streamErrors?.events !== undefined;
   const { user } = useAuth();
   /*
    * A viewer reads the calendar — tonight, the week, what was held — and makes
@@ -626,8 +630,10 @@ export function EventsPage() {
     try {
       await setEventStatus(event.id, 'scheduled', user.uid);
       show(t('backOn', { title: event.title }), { tone: 'success' });
-    } catch {
-      show(t('unCancelFailed'), { tone: 'error' });
+    } catch (cause) {
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('unCancelFailed'), {
+        tone: 'error',
+      });
     } finally {
       setUncancelling(null);
     }
@@ -753,18 +759,20 @@ export function EventsPage() {
           {nothingAhead ? (
             <EmptyState
               icon="🗓"
-              title={t('emptyTitle')}
+              title={calendarUnread ? tErrors('calendarUnreadTitle') : t('emptyTitle')}
               // The empty state has to point somewhere real, and the quick
               // actions above it are not always there: they come from
               // `eventSeries` documents, which only a seeded database has. An
               // install with none was being told to use a shortcut that was not
               // on the screen, on the one screen where nothing else was either.
               description={
-                readOnly
-                  ? undefined
-                  : quickActions.length > 0
-                    ? t('emptyBodyQuick')
-                    : t('emptyBody')
+                calendarUnread
+                  ? tErrors('calendarUnreadBody')
+                  : readOnly
+                    ? undefined
+                    : quickActions.length > 0
+                      ? t('emptyBodyQuick')
+                      : t('emptyBody')
               }
             />
           ) : null}

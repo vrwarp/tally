@@ -15,7 +15,9 @@
  * answers says who cleared it and when, because without that they cannot tell
  * "nobody has looked" from "somebody has said no" — and the second one, read
  * as the first, is how a person ends up pressing again next week instead of
- * walking across the lobby.
+ * walking across the lobby. An answer lasts the evening, not the week: after
+ * `ASK_AGAIN_AFTER_MS` the button is back under it, because the next gathering
+ * is a new question and a clear can be a slip of the thumb.
  */
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
@@ -23,7 +25,9 @@ import { useAuth } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { fullName, useTeam } from '@/features/events/useTeam';
 import { useChainRequests } from '@/features/events/useAccessRequests';
-import { askToBeAdded } from '@/services/accessRequests';
+import { startOfDay } from '@/lib/time';
+import { ASK_AGAIN_AFTER_MS, askAgain, askToBeAdded } from '@/services/accessRequests';
+import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
 import type { UserProfile } from '@/types';
@@ -68,7 +72,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
   const press = async () => {
     setBusy(true);
     try {
-      await askToBeAdded(chain, profile.id, fullName(profile));
+      await (mine ? askAgain : askToBeAdded)(chain, profile.id, fullName(profile));
       show(said, { tone: 'success' });
     } catch {
       show(t('askFailed'), { tone: 'error' });
@@ -77,21 +81,41 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
     }
   };
 
+  const again = (
+    <div className="pt-3">
+      <Button variant="secondary" loading={busy} onClick={() => void press()}>
+        {t('askAgain')}
+      </Button>
+    </div>
+  );
+
   /*
-   * Answered. The button goes — pressing it again would write the same
-   * document and say the same thing, which is the app pretending the answer
-   * has not happened — and what stands in its place is who answered and when.
+   * Answered. The button goes for the evening — offering it at once would be
+   * the app pretending the answer has not happened — and what stands in its
+   * place is who answered and when. That sentence stays when it comes back.
    */
-  if (mine?.clearedAt) {
-    const who = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
-    const when = time.clock(mine.clearedAt);
+  if (mine?.clearedAt && !mine.added) {
+    // Not somebody who has left the team since: "ask them in person" follows.
+    const cleared = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
+    const who = cleared?.active ? cleared : undefined;
+    /*
+     * The clock alone only where the day is today. The row stands for a week,
+     * and Friday's "cleared this at 7:01" read on Sunday is an answer nobody
+     * gave this morning.
+     */
+    const today =
+      startOfDay(mine.clearedAt).getTime() === startOfDay(new Date()).getTime();
+    const when = today ? time.clock(mine.clearedAt) : time.relative(mine.clearedAt);
     return (
       <Standing>
         <p className="text-sm text-ink-200">
           {who
-            ? t('askCleared', { name: fullName(who), when })
-            : t('askClearedNoName', { when })}
+            ? t(today ? 'askCleared' : 'askClearedEarlier', { name: fullName(who), when })
+            : t(today ? 'askClearedNoName' : 'askClearedEarlierNoName', { when })}
         </p>
+        <OnceItHasStood since={mine.clearedAt}>
+          {again}
+        </OnceItHasStood>
       </Standing>
     );
   }
@@ -101,35 +125,38 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
    * it happened, then that nobody is coming and the walk is still the path. It
    * used to be one grey line naming nobody and dated to nothing, which is the
    * shape of a status — and a status is a promise this design does not make.
+   *
+   * Only once the server has stamped it. The press echoes back locally before
+   * it has gone anywhere, and with no signal at the door that echo stood here
+   * saying a name was on a list that nobody else could see. Until then the
+   * button below is still working on it.
    */
-  if (mine) {
+  if (mine?.askedAt && !mine.added) {
     return (
       <Standing>
         <p className="text-sm font-semibold text-ink-100">
-          {/* Undated only where the write has not come back from the server
-              yet — the local snapshot has no `askedAt` for that one beat. */}
-          {mine.askedAt
-            ? t('askedAlready', { when: time.relative(mine.askedAt) })
-            : t('askedAlreadyUndated')}
+          {t('askedAlready', { when: time.relative(mine.askedAt) })}
         </p>
         <p className="max-w-[52ch] pt-0.5 text-sm leading-snug text-ink-400">
           {said}
         </p>
+        {/* Missed on Friday is not a no, and Sunday is a new roster. */}
+        <OnceItHasStood since={mine.askedAt}>{again}</OnceItHasStood>
       </Standing>
     );
   }
 
   /*
    * Not pressable until the list has answered whether the reader is already
-   * on it. The row is write-once for its asker — the rules refuse a second
-   * write — so a press that lands before the first snapshot would be refused
+   * on it. The rules refuse its asker a second write while the row is
+   * unanswered or freshly answered, so a press that lands before the first snapshot would be refused
    * as a failure for an ask that already exists.
    */
   return (
     <div className="pt-3">
       <Button
         variant="secondary"
-        loading={busy}
+        loading={busy || (mine !== null && !mine.added)}
         disabled={!settled}
         onClick={() => void press()}
       >
@@ -137,6 +164,18 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
       </Button>
     </div>
   );
+}
+
+/**
+ * What to show once an ask, or the answer to it, has stood its eight hours.
+ *
+ * A component so that only a standing row runs a clock, and a clock rather than
+ * a look at the time, because the screen this is on is a phone left on a
+ * gathering overnight.
+ */
+function OnceItHasStood({ since, children }: { since: Date; children: ReactNode }) {
+  const now = useNow();
+  return now.getTime() - since.getTime() >= ASK_AGAIN_AFTER_MS ? children : null;
 }
 
 /**

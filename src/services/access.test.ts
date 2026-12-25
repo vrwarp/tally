@@ -29,7 +29,18 @@ const getDoc = vi.hoisted(() =>
     data: () => undefined,
   })),
 );
+const transaction = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn() }));
+/** Mocked so that a delete made outside the transaction shows, rather than throwing. */
 const deleteDoc = vi.hoisted(() => vi.fn(async () => {}));
+/** The whole collection, read only for a mailbox that can be spelled two ways. */
+const getDocs = vi.hoisted(() =>
+  vi.fn(
+    async (): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }> => ({
+      docs: [],
+    }),
+  ),
+);
+const batch = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn(), commit: vi.fn(async () => {}) }));
 const onSnapshot = vi.hoisted(() => vi.fn(() => () => {}));
 const orderBy = vi.hoisted(() => vi.fn((field: string) => ({ orderBy: field })));
 
@@ -52,8 +63,12 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'server-timestamp',
   deleteField: () => 'delete-field',
   getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
+  runTransaction: async (_db: unknown, run: (held: typeof transaction) => Promise<void>) =>
+    run(transaction),
+  writeBatch: () => batch,
 }));
 
 /** The write `setDoc` was handed, as `{ ref, data, options }`. */
@@ -85,9 +100,15 @@ function published(docs: { id: string; data: Record<string, unknown> | undefined
 
 beforeEach(() => {
   setDoc.mockClear();
+  transaction.get.mockReset().mockResolvedValue({ exists: () => true, data: () => ({}) });
+  transaction.delete.mockClear();
   deleteDoc.mockClear();
   onSnapshot.mockClear();
   orderBy.mockClear();
+  getDocs.mockReset().mockResolvedValue({ docs: [] });
+  batch.set.mockClear();
+  batch.delete.mockClear();
+  batch.commit.mockClear();
 });
 
 describe('inviteToTally', async () => {
@@ -172,6 +193,8 @@ describe('inviteToTally', async () => {
     await inviteToTally('miriam@example.org', 'core', 'uid-admin');
 
     expect(written().data).not.toHaveProperty('invitedBy');
+    // Theirs from here on, so it stops with them rather than with the inviter.
+    expect(written().data).toMatchObject({ sentBy: 'uid-admin' });
     expect(written().data).toMatchObject({ role: 'core', invitedAt: 'server-timestamp' });
   });
 
@@ -220,7 +243,75 @@ describe('withdrawing', () => {
   it('withdraws by deleting the document', async () => {
     await withdrawInvitation('miriam@example,org');
 
-    expect(deleteDoc).toHaveBeenCalledWith({ path: 'invitations/miriam@example,org' });
+    expect(transaction.delete.mock.calls).toEqual([[{ path: 'invitations/miriam@example,org' }]]);
+  });
+
+  it('refuses a row somebody arrived on after it was drawn, and keeps the record', async () => {
+    // The rules let an admin delete it, so the toast said the person was
+    // withdrawn while they were signed in and the record of it was gone.
+    transaction.get.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ resolvedAt: 'this morning' }),
+    });
+
+    await expect(withdrawInvitation('miriam@example,org')).rejects.toThrow();
+    expect(transaction.delete).not.toHaveBeenCalled();
+    expect(deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a link that was re-minted under another id, which still opens', async () => {
+    transaction.get.mockResolvedValueOnce({ exists: () => false, data: () => undefined });
+
+    await expect(withdrawInvitation('link_old')).rejects.toThrow();
+    expect(deleteDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('a mailbox invited under an old spelling', () => {
+  const held = (id: string, data: Record<string, unknown>) => ({ id, data: () => data });
+
+  it('withdraws every spelling, because a sign-in still honours the old one', async () => {
+    getDocs.mockResolvedValueOnce({
+      docs: [
+        held('josmith@gmail,com', { role: 'counselor' }),
+        held('jo,smith@gmail,com', { role: 'core' }),
+        held('jo,smith@church,org', { role: 'counselor' }),
+        held('j,osmith@googlemail,com', { role: 'counselor', resolvedAt: 'spent' }),
+      ],
+    });
+
+    await withdrawInvitation('josmith@gmail,com');
+
+    // One transaction, so a refusal on either leaves both. Another person's
+    // address and the record of somebody who arrived are not touched.
+    expect(transaction.delete.mock.calls).toEqual([
+      [{ path: 'invitations/josmith@gmail,com' }],
+      [{ path: 'invitations/jo,smith@gmail,com' }],
+    ]);
+  });
+
+  it('replaces an elevated one in the same write, so the rules can refuse it', async () => {
+    getDocs.mockResolvedValueOnce({ docs: [held('jo,smith@gmail,com', { role: 'core' })] });
+
+    await inviteToTally('josmith@gmail.com', 'counselor', 'uid-miriam');
+
+    expect(batch.set).toHaveBeenCalledWith(
+      { path: 'invitations/josmith@gmail,com' },
+      expect.objectContaining({ role: 'counselor', invitedBy: 'uid-miriam' }),
+      { merge: true },
+    );
+    expect(batch.delete).toHaveBeenCalledWith({ path: 'invitations/jo,smith@gmail,com' });
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('lists the mailbox once, as the row a sign-in would read', () => {
+    const rows = published([
+      { id: 'jo,smith@gmail,com', data: { email: 'jo.smith@gmail.com', role: 'core' } },
+      { id: 'josmith@gmail,com', data: { email: 'josmith@gmail.com', role: 'counselor' } },
+      { id: 'a,lee@gmail,com', data: { email: 'a.lee@gmail.com' } },
+    ]);
+
+    expect(rows.map((row) => row.id)).toEqual(['a,lee@gmail,com', 'josmith@gmail,com']);
   });
 });
 
@@ -453,9 +544,35 @@ describe('subscribeInvitations', () => {
     expect(invitation?.invitedAt).toEqual(new Date(1_767_607_200_000));
   });
 
+  it('puts an invitation the server has not acknowledged yet first, not last', () => {
+    /*
+     * A pending `serverTimestamp()` reads as null unless an estimate is asked
+     * for, and no date sorts to the foot of the list: the row somebody has
+     * just made was the one they had to scroll to.
+     */
+    const pending = (options?: { serverTimestamps?: string }) => ({
+      email: 'zoe@x.org',
+      invitedAt: options?.serverTimestamps === 'estimate' ? new Timestamp(3_000, 0) : null,
+    });
+    let held: Invitation[] = [];
+    subscribeInvitations((next) => {
+      held = next;
+    });
+    const [, onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snapshot: unknown) => void,
+    ];
+    onNext({
+      docs: [
+        { id: 'a@x,org', data: () => ({ email: 'a@x.org', invitedAt: new Timestamp(1_000, 0) }) },
+        { id: 'zoe@x,org', data: pending },
+      ],
+    });
+
+    expect(held.map((row) => row.email)).toEqual(['zoe@x.org', 'a@x.org']);
+  });
+
   it('has no date when the field is missing or not a timestamp', () => {
-    // A locally-pending `serverTimestamp()` reads back as null until the
-    // server acknowledges, and the team screen has to render either way.
     const rows = published([
       { id: 'a@b,org', data: {} },
       { id: 'c@d,org', data: { invitedAt: 'yesterday' } },

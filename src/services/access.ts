@@ -33,13 +33,16 @@
  */
 import {
   collection,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  writeBatch,
+  type SnapshotOptions,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -47,15 +50,39 @@ import { paths } from '@/lib/paths';
 import { toDateOrNull } from '@/services/converters';
 import { asRole, emailKey, type Invitation, type Role } from '@/types';
 
+/** The key an invitation's id would have if it were written today. */
+function currentKey(id: string): string {
+  return emailKey(id.replace(/,/g, '.'));
+}
+
+/**
+ * The other unspent invitations for the mailbox `id` belongs to.
+ *
+ * Invitations written before Gmail's dots stopped counting keep the id they
+ * were typed under, and a sign-in still falls back to it. So one mailbox can
+ * hold `jo,smith@gmail,com` beside `josmith@gmail,com`, and either opens the
+ * door. Only Gmail has two spellings, so nobody else pays for the read.
+ */
+async function otherSpellings(id: string) {
+  const key = currentKey(id);
+  if (!key.endsWith('@gmail,com')) return [];
+  const { docs } = await getDocs(collection(db, paths.invitations()));
+  return docs.filter(
+    (held) => held.id !== id && currentKey(held.id) === key && !held.data().resolvedAt,
+  );
+}
+
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 }
 
 function toInvitation(snapshot: {
   id: string;
-  data: () => Record<string, unknown> | undefined;
+  data: (options?: SnapshotOptions) => Record<string, unknown> | undefined;
 }): Invitation {
-  const data = snapshot.data() ?? {};
+  // Estimated, because an unacknowledged `invitedAt` otherwise reads as no date
+  // and sorts the invitation somebody just made to the foot of the list.
+  const data = snapshot.data({ serverTimestamps: 'estimate' }) ?? {};
   const link = data.kind === 'link';
   return {
     id: snapshot.id,
@@ -73,6 +100,8 @@ function toInvitation(snapshot: {
     invitedBy: typeof data.invitedBy === 'string' ? data.invitedBy : null,
     ...(typeof data.note === 'string' && data.note ? { note: data.note } : {}),
     ...(typeof data.label === 'string' && data.label ? { label: data.label } : {}),
+    ...(typeof data.mintedBy === 'string' ? { mintedBy: data.mintedBy } : {}),
+    ...(typeof data.sentBy === 'string' ? { sentBy: data.sentBy } : {}),
     tokenExpiresAt: toDateOrNull(data.tokenExpiresAt),
     gatherings: strings(data.gatherings),
     resolvedAt: toDateOrNull(data.resolvedAt),
@@ -100,7 +129,18 @@ export function subscribeInvitations(
 ): Unsubscribe {
   return onSnapshot(
     collection(db, paths.invitations()),
-    (snapshot) => onChange(snapshot.docs.map(toInvitation).sort(byInvitedAtThenName)),
+    (snapshot) => {
+      const ids = new Set(snapshot.docs.map((held) => held.id));
+      onChange(
+        snapshot.docs
+          // An old spelling beside the current one is never read at sign-in, so
+          // drawing it would be a second row, and perhaps a second role, for
+          // one mailbox.
+          .filter((held) => currentKey(held.id) === held.id || !ids.has(currentKey(held.id)))
+          .map(toInvitation)
+          .sort(byInvitedAtThenName),
+      );
+    },
     (error) => onError?.(error),
   );
 }
@@ -129,7 +169,7 @@ function byInvitedAtThenName(a: Invitation, b: Invitation): number {
  * named its own writer would be refused whenever somebody else sent the first
  * one: an admin changing the role on a core member's invitation, or a second
  * core member inviting the same counselor. The original inviter stays on the
- * row instead.
+ * row instead, and `sentBy` says whose invitation it is now.
  */
 export async function inviteToTally(
   email: string,
@@ -142,35 +182,73 @@ export async function inviteToTally(
    * able to take it off again.
    */
   gatherings: readonly string[] = [],
+  /**
+   * Whoever is pressing the button, where `invitedBy` is somebody else. The
+   * invitation stands on them, and the rules take nobody else's name.
+   */
+  sentBy: string = invitedBy,
 ): Promise<void> {
   const address = email.trim().toLowerCase();
   if (!address) throw new Error('An email address is required.');
 
-  const ref = doc(db, paths.invitation(emailKey(address)));
+  const key = emailKey(address);
+  const ref = doc(db, paths.invitation(key));
   const held = await getDoc(ref);
   const inviter = held.exists() ? held.data()?.invitedBy : undefined;
+  const invitation = {
+    email: address,
+    role,
+    active: deleteField(),
+    invitedAt: serverTimestamp(),
+    ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
+    sentBy,
+    gatherings: [...gatherings],
+    ...(note?.trim() ? { note: note.trim() } : {}),
+  };
 
-  await setDoc(
-    ref,
-    {
-      email: address,
-      role,
-      active: deleteField(),
-      invitedAt: serverTimestamp(),
-      ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
-      gatherings: [...gatherings],
-      ...(note?.trim() ? { note: note.trim() } : {}),
-    },
-    { merge: true },
+  /*
+   * An elevated invitation under an old spelling goes in the same write. The
+   * rules let only an admin delete one, so a core member re-inviting that
+   * mailbox is refused here exactly as they would be had it been written under
+   * today's key, rather than quietly turning a core invitation into a
+   * counselor's.
+   */
+  const elevated = (await otherSpellings(key)).filter(
+    (other) => (other.data().role ?? 'counselor') !== 'counselor',
   );
+  if (elevated.length === 0) {
+    await setDoc(ref, invitation, { merge: true });
+    return;
+  }
+  const batch = writeBatch(db);
+  batch.set(ref, invitation, { merge: true });
+  for (const other of elevated) batch.delete(doc(db, paths.invitation(other.id)));
+  await batch.commit();
 }
 
 /**
  * Withdraws an invitation — an address one or a link.
  *
  * Never offered on a redeemed row: withdrawing would evict nobody and would
- * delete the only record of who arrived on it. The rules say the same.
+ * delete the only record of who arrived on it. The rules say the same to core,
+ * but not to an admin, and a row can be redeemed or re-minted between being
+ * drawn and being pressed. So it is read again here, and a row that has moved
+ * on is refused rather than reported as withdrawn.
  */
 export async function withdrawInvitation(id: string): Promise<void> {
-  await deleteDoc(doc(db, paths.invitation(id)));
+  const ref = doc(db, paths.invitation(id));
+  /*
+   * Every spelling of the mailbox, or none. Deleting only the row on screen
+   * would leave an older one a sign-in still honours, after a toast that said
+   * they can no longer arrive.
+   */
+  const others = await otherSpellings(id);
+  await runTransaction(db, async (transaction) => {
+    const held = await transaction.get(ref);
+    // No message, so the screen says its own translated sentence; the list
+    // beside it already shows what the row has become.
+    if (!held.exists() || held.data().resolvedAt) throw new Error();
+    transaction.delete(ref);
+    for (const other of others) transaction.delete(doc(db, paths.invitation(other.id)));
+  });
 }

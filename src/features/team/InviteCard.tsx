@@ -26,7 +26,8 @@
  *
  * Withdraw appears only where the rules would actually allow the delete — an
  * admin on any unspent invitation, a core member on the counselor ones they
- * created. A control that produces a permission error is worse than no control.
+ * created. Extend and QR likewise: the person who made the link, or an admin. A
+ * control that produces a permission error is worse than no control.
  */
 import { memo, useEffect, useMemo, useState } from 'react';
 import {
@@ -44,6 +45,7 @@ import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { Identity, RoleTag } from '@/features/team/Identity';
 import { useChainTitles } from '@/features/team/gatherings';
+import { standsOn } from '@/features/team/standing';
 import { InviteForm } from '@/features/team/InviteForm';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
 import {
@@ -52,7 +54,7 @@ import {
   writeDismissedSkips,
 } from '@/features/team/dismissedSkips';
 import { cn } from '@/lib/cn';
-import { inviteToTally, subscribeInvitations, withdrawInvitation } from '@/services/access';
+import { inviteToTally, withdrawInvitation } from '@/services/access';
 import { addChainMembers } from '@/services/eventAccess';
 import { refreshInvitationLink, type InviteLife } from '@/services/functions';
 import { canonicalEmail, type Invitation, type UserProfile } from '@/types';
@@ -66,6 +68,9 @@ export interface InviteCardProps {
   members: UserProfile[] | null;
   /** Set when that read failed — see the sorting note below. */
   membersError: string | null;
+  /** Everybody invited, or null while that read is in flight. */
+  invitations: Invitation[] | null;
+  invitationsError: string | null;
 }
 
 /** One gathering one redemption could not carry out. */
@@ -78,10 +83,15 @@ interface OutstandingSkip {
 /*
  * Memoised because the screen it sits on holds the roster's find field: every
  * letter typed there re-rendered this card, its form and every invitation in
- * it, and none of them read the query. Both props keep their identity between
+ * it, and none of them read the query. Every prop keeps its identity between
  * roster snapshots.
  */
-export const InviteCard = memo(function InviteCard({ members, membersError }: InviteCardProps) {
+export const InviteCard = memo(function InviteCard({
+  members,
+  membersError,
+  invitations,
+  invitationsError,
+}: InviteCardProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
@@ -91,8 +101,6 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
   const serverText = useServerText();
   const chainTitles = useChainTitles();
 
-  const [invitations, setInvitations] = useState<Invitation[] | null>(null);
-  const [invitationsError, setInvitationsError] = useState<string | null>(null);
   /**
    * Which invitation, if any, is one tap from being deleted.
    *
@@ -133,23 +141,6 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
   // Read once at mount rather than on every render: it is the reader's own
   // note to themselves, and nothing else in the app writes the key.
   useEffect(() => setDismissed(readDismissedSkips()), []);
-
-  /*
-   * Core and up, which is the whole of this screen — the rules widened with
-   * P4 so that Miriam can recruit her own nursery team without being made an
-   * admin over everybody's access to a roster of minors.
-   *
-   * Three states, the same three the roster beside it has: `null` while the
-   * first snapshot is in flight, a string when the read failed, and `[]` only
-   * ever from a snapshot that actually arrived. The error callback used to
-   * answer `[]`, which is not a record of a failure but a claim — a count
-   * badge reading `0` and an empty state saying everybody invited had signed
-   * in, on a dropped connection, about access to a roster of minors.
-   */
-  useEffect(
-    () => subscribeInvitations(setInvitations, (cause) => setInvitationsError(cause.message)),
-    [],
-  );
 
   const uid = profile?.id ?? '';
   const isAdmin = can('admin');
@@ -192,9 +183,11 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
            * whether it was fixed by Add now, by an admin, or by somebody at a
            * door three days later. Only the explicit Dismiss needs storage.
            */
-          if (invitation.redeemedBy && access.get(chain)?.members.has(invitation.redeemedBy)) {
-            continue;
-          }
+          const list = access.get(chain);
+          if (invitation.redeemedBy && list?.members.has(invitation.redeemedBy)) continue;
+          // Reopened since: there is no list left to be missing from. Only on a
+          // document that says so — one that has not arrived proves nothing.
+          if (list && !list.restricted) continue;
           outstanding.push({ invitation, chain, id: skipId(invitation.id, chain) });
         }
         continue;
@@ -210,12 +203,29 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
     };
   }, [invitations, members, membersError, access, dismissed]);
 
-  /** Who sent it, by name, for the "invited by" every row now carries. */
-  const inviterName = (invitation: Invitation): string => {
-    const inviter = invitation.invitedBy ? byUid.get(invitation.invitedBy) : undefined;
-    if (inviter) return inviter.displayName || inviter.email;
-    return t('someoneNoLongerHere');
+  const nameOf = (id: string | null): string => {
+    const member = id ? byUid.get(id) : undefined;
+    return member ? member.displayName || member.email : t('someoneNoLongerHere');
   };
+
+  /** Who sent it, by name, for the "invited by" every row now carries. */
+  const inviterName = (invitation: Invitation): string => nameOf(invitation.invitedBy);
+
+  /**
+   * One that no longer lets anybody in, because whoever it stands on is off the
+   * team — see `standsOn`. Never guessed at from a roster that has not arrived.
+   * An address whose writer has no profile at all still works, as on the server.
+   */
+  const hasStopped = (invitation: Invitation): boolean => {
+    if (!members) return false;
+    const maker = standsOn(invitation);
+    const profile = maker ? byUid.get(maker) : undefined;
+    return invitation.kind === 'link' ? profile?.active !== true : profile?.active === false;
+  };
+  /** One that had already run out was not what stopped them. */
+  const needsAnother = (invitation: Invitation): boolean =>
+    hasStopped(invitation) &&
+    (invitation.kind !== 'link' || (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now());
 
   const gatheringNames = (invitation: Invitation): string | null => {
     const named = (invitation.gatherings ?? [])
@@ -233,7 +243,8 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
    * because an undo that returns somebody as a counselor they were not, on none
    * of the gatherings they were invited to, is not an undo. `invitedBy` is the
    * *original* inviter and not whoever pressed Undo: the field is write-once in
-   * the rules precisely so that this restore can put back what was there.
+   * the rules precisely so that this restore can put back what was there. It
+   * stands on whoever pressed Undo, though: they are who is letting them in.
    */
   const restoreInvitation = async (invitation: Invitation) => {
     if (!profile || !invitation.email) return;
@@ -245,6 +256,7 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
         invitation.invitedBy ?? profile.id,
         invitation.note,
         invitation.gatherings ?? [],
+        profile.id,
       );
       show(t('invitedAgain', { email: invitation.email }), { tone: 'success' });
     } catch {
@@ -258,6 +270,8 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
     setBusyId(invitation.id);
     try {
       await withdrawInvitation(invitation.id);
+      // Its link may be the one on screen, still offering Copy.
+      setMinted((current) => (current?.id === invitation.id ? null : current));
       if (invitation.kind === 'link') {
         /*
          * No Undo on a link, and the toast says why rather than leaving a gap
@@ -272,7 +286,10 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
         // an irreversible act is the one toast in the app that offers nothing.
         show(t('withdrawn', { email: invitation.email ?? '' }), {
           tone: 'success',
-          action: { label: tCommon('undo'), onPress: () => void restoreInvitation(invitation) },
+          // Except on one that had stopped: putting it back would start it again.
+          ...(hasStopped(invitation)
+            ? {}
+            : { action: { label: tCommon('undo'), onPress: () => void restoreInvitation(invitation) } }),
         });
       }
     } catch (cause) {
@@ -297,9 +314,11 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
         ...data,
         label: invitation.label ?? '',
         life,
+        role: invitation.role,
+        replaces: true,
         // A re-mint keeps the row's placement; the server carries it across.
         gatherings: (invitation.gatherings ?? []).map(
-          (chain) => chainTitles.get(chain) ?? chain,
+          (chain) => chainTitles.get(chain) ?? t('unknownGathering'),
         ),
       });
     } catch (cause) {
@@ -342,10 +361,25 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
     invitation.resolvedAt === null &&
     (isAdmin || (invitation.invitedBy === uid && invitation.role === 'counselor'));
 
+  /**
+   * Mirrors `refreshInvitationLink`: the person who made the link, or an admin.
+   * Not the same test as Withdraw — a link's role does not come into it.
+   */
+  const mayRemint = (invitation: Invitation) => isAdmin || invitation.invitedBy === uid;
+
   /** Adding is allowed to anybody on the gathering; the proposal offers it to
       the ranks who can also be expected to know whether it should happen. */
   const mayAddTo = (chain: string) =>
     isAdmin || (can('core') && access.get(chain)?.members.has(uid) === true);
+
+  const spent = minted
+    ? invitations?.find((one) => one.id === minted.id && one.resolvedAt !== null)
+    : undefined;
+  const usedBy = spent ? spent.redeemedName || spent.redeemedEmail || t('somebody') : null;
+
+  /** The token on screen exists nowhere else, so nothing may replace it unasked. */
+  const holdingAnother = (invitation: Invitation) =>
+    minted !== null && minted.id !== invitation.id;
 
   const pendingCount = lists && !invitationsError ? lists.pending.length : null;
   /*
@@ -358,8 +392,14 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
    * that ever mentions, was invisible behind a closed header with nothing to
    * suggest opening it. At `lg` the card is forced open and the band is simply
    * on the page, which is why this was a phone-only blind spot.
+   *
+   * An invitation that stopped with whoever sent it is one of those: somebody
+   * is counting on it, and nothing else will say so before they are at the door.
    */
-  const outstandingCount = lists && !invitationsError ? lists.outstanding.length : 0;
+  const outstandingCount =
+    lists && !invitationsError
+      ? lists.outstanding.length + lists.pending.filter(needsAnother).length
+      : 0;
 
   return (
     <Card className="order-first lg:order-none">
@@ -424,9 +464,13 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
             only copy that will ever exist, and a form still on screen is an
             invitation to press Create again and lose it. */}
         {minted ? (
-          <InviteLinkPanel minted={minted} onDismiss={() => setMinted(null)} />
+          <InviteLinkPanel minted={minted} usedBy={usedBy} onDismiss={() => setMinted(null)} />
         ) : (
-          <InviteForm members={members} onMinted={setMinted} />
+          <InviteForm
+            members={members}
+            invitations={invitations}
+            onMinted={setMinted}
+          />
         )}
 
         {invitationsError ? (
@@ -474,7 +518,8 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                           <p className="text-xs leading-snug text-warn-300">
                             {t('skipDetail', {
                               gathering: chainTitles.get(skip.chain) ?? t('unknownGathering'),
-                              inviter: inviterName(skip.invitation),
+                              // Whose standing it was tried on, which need not be the inviter's.
+                              inviter: nameOf(standsOn(skip.invitation)),
                             })}
                           </p>
                         }
@@ -519,12 +564,21 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                 >
                   {t('pendingHeading')}
                 </h3>
+                {lists.pending.some(
+                  (one) => one.kind === 'link' && mayRemint(one) && holdingAnother(one),
+                ) ? (
+                  <p id="team-link-in-hand" className="px-4 pt-3 text-xs text-ink-400">
+                    {t('finishLinkFirst')}
+                  </p>
+                ) : null}
                 <ul className="divide-y divide-ink-800">
                 {lists.pending.map((invitation) => {
                   const link = invitation.kind === 'link';
                   const expired =
                     invitation.tokenExpiresAt !== null &&
                     invitation.tokenExpiresAt.getTime() < Date.now();
+                  const stopped = hasStopped(invitation);
+                  const maker = standsOn(invitation);
                   const gatherings = gatheringNames(invitation);
 
                   return (
@@ -549,11 +603,30 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                               {invitation.invitedAt ? (
                                 <span>· {time.relative(invitation.invitedAt)}</span>
                               ) : null}
+                              {maker !== invitation.invitedBy ? (
+                                <span>
+                                  ·{' '}
+                                  {t(link ? 'extendedBy' : 'reinvitedBy', { name: nameOf(maker) })}
+                                </span>
+                              ) : null}
                             </p>
-                            {link && invitation.tokenExpiresAt ? (
+                            {stopped && !expired ? (
+                              <p className="text-warn-400">
+                                {t(
+                                  link
+                                    ? mayRemint(invitation)
+                                      ? 'linkStopped'
+                                      : 'linkStoppedNotYours'
+                                    : isAdmin || invitation.role === 'counselor'
+                                      ? 'addressStopped'
+                                      : 'addressStoppedNotYours',
+                                  { name: nameOf(maker) },
+                                )}
+                              </p>
+                            ) : link && invitation.tokenExpiresAt ? (
                               <p className={expired ? 'text-warn-400' : undefined}>
                                 {expired
-                                  ? t('linkExpired', {
+                                  ? t(mayRemint(invitation) ? 'linkExpired' : 'linkExpiredNotYours', {
                                       when: time.weekdayDate(invitation.tokenExpiresAt),
                                     })
                                   : t('linkPending', {
@@ -575,18 +648,25 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                         * fire on one tap.
                         */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-                        {link ? (
+                        {link && mayRemint(invitation) ? (
                           <>
                             <Button
                               variant="secondary"
                               loading={busyId === invitation.id}
+                              disabled={busyId !== null || holdingAnother(invitation)}
+                              aria-describedby={
+                                holdingAnother(invitation) ? 'team-link-in-hand' : undefined
+                              }
                               onClick={() => void remint(invitation, 'link')}
                             >
                               {t('extend')}
                             </Button>
                             <Button
                               variant="secondary"
-                              disabled={busyId === invitation.id}
+                              disabled={busyId !== null || holdingAnother(invitation)}
+                              aria-describedby={
+                                holdingAnother(invitation) ? 'team-link-in-hand' : undefined
+                              }
                               onClick={() => void remint(invitation, 'qr')}
                             >
                               {t('qr')}

@@ -7,24 +7,30 @@
  * the old one out, a spent one stays spent, and an inviter who has since been
  * taken off a gathering cannot still seed people onto it.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore } from './testing/fakeFirestore.js';
+import { redeemLinkForCaller } from './access.js';
+import type { TransactionLike } from './firestore.js';
 import {
   ACCESS_REQUEST_LIFE_MS,
   asToken,
   backfillInvitedBy,
+  CLAIM_LIFE_MS,
   countLiveLinks,
   createLink,
+  extendingExceedsCap,
   hashToken,
   isChainKey,
   linkId,
   MAX_GATHERINGS,
+  MAX_LIVE_LINKS,
   mintToken,
   placeOnGatherings,
   QR_LIFE_MS,
   readLink,
   recordRedemption,
+  redeemOnce,
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
@@ -34,6 +40,20 @@ import {
 
 const NOW = new Date('2026-09-06T14:00:00Z');
 const MIRIAM = 'uid-miriam';
+const RUTH = 'uid-ruth';
+
+/** Miriam on the core team and Ruth an admin, since a link stands on its maker. */
+function team(): FakeFirestore {
+  const db = new FakeFirestore();
+  db.seed(`users/${MIRIAM}`, { role: 'core', active: true });
+  db.seed(`users/${RUTH}`, { role: 'admin', active: true });
+  return db;
+}
+
+/** What the Team screen writes: the flag and nothing on their invitations. */
+function setActive(db: FakeFirestore, uid: string, active: boolean): Promise<unknown> {
+  return db.doc(`users/${uid}`).update({ active });
+}
 
 function stamp(at: Date): Timestamp {
   return Timestamp.fromDate(at);
@@ -43,20 +63,20 @@ function stamp(at: Date): Timestamp {
 function overlapping(db: FakeFirestore): { db: FakeFirestore; peak: () => number } {
   let inFlight = 0;
   let peak = 0;
+  const slowly = async <T>(read: () => Promise<T>): Promise<T> => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    inFlight -= 1;
+    return read();
+  };
   const watched = {
     doc: (path: string) => {
       const ref = db.doc(path);
-      return {
-        ...ref,
-        get: async () => {
-          inFlight += 1;
-          peak = Math.max(peak, inFlight);
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          inFlight -= 1;
-          return ref.get();
-        },
-      };
+      return { ...ref, get: () => slowly(() => ref.get()) };
     },
+    runTransaction: <T>(update: (transaction: TransactionLike) => Promise<T>) =>
+      db.runTransaction((tx) => update({ ...tx, get: (ref) => slowly(() => tx.get(ref)) })),
   };
   return { db: watched as unknown as FakeFirestore, peak: () => peak };
 }
@@ -92,6 +112,32 @@ describe('tokens', () => {
   });
 });
 
+describe('a row somebody wrote by hand', () => {
+  // Firestore throws on a path with a slash too many. An admin who left one of
+  // these behind would have stopped the whole team making links.
+  it.each(['link_zzz', `link_${'a'.repeat(64)}`])('does not stop anybody making links: %s', async (id) => {
+    const db = new FakeFirestore();
+    db.seed(`invitations/${id}`, { kind: 'link', invitedBy: 'x/y', role: 'counselor' });
+    const doc = db.doc.bind(db);
+    vi.spyOn(db, 'doc').mockImplementation((path) => {
+      if (path.split('/').length !== 2) throw new Error(`"${path}" is not a document`);
+      return doc(path);
+    });
+
+    // The count every Create and Extend starts with.
+    await expect(countLiveLinks(db, NOW)).resolves.toBe(0);
+  });
+
+  it('is not extended into a link', async () => {
+    const db = new FakeFirestore();
+    db.seed('invitations/link_zzz', { kind: 'link', invitedBy: MIRIAM, role: 'counselor' });
+
+    expect(
+      await refreshLink(db, { id: 'link_zzz', mintedBy: MIRIAM, life: 'link', now: NOW }),
+    ).toBeNull();
+  });
+});
+
 describe('sanitising what an inviter typed', () => {
   it('keeps a label as words and refuses an empty one', () => {
     expect(sanitizeLabel('  Jo, nursery, Marie’s daughter  ')).toBe('Jo, nursery, Marie’s daughter');
@@ -105,6 +151,9 @@ describe('sanitising what an inviter typed', () => {
     expect(isChainKey('a/b')).toBe(false);
     expect(isChainKey('..')).toBe(false);
     expect(isChainKey('')).toBe(false);
+    // Reserved: the join would put somebody on the team, then fail, and leave
+    // the link unused for the next person.
+    expect(isChainKey('__x__')).toBe(false);
   });
 
   it('dedupes gatherings and caps the list', () => {
@@ -119,7 +168,7 @@ describe('sanitising what an inviter typed', () => {
 
 describe('reading a link', () => {
   it('opens for a live token and says which kind of no for every other', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { token, id } = await createLink(db, {
       invitedBy: MIRIAM,
       label: 'Jo',
@@ -155,9 +204,110 @@ describe('reading a link', () => {
   });
 });
 
+describe('a link stands on whoever made it', () => {
+  const link = (db: FakeFirestore, invitedBy = MIRIAM) =>
+    createLink(db, { invitedBy, label: 'Jo, nursery', gatherings: [], life: 'link', now: NOW });
+  const status = async (db: FakeFirestore, token: string, at = NOW) =>
+    (await readLink(db, token, at)).status;
+
+  it('stops opening when its maker is suspended, and opens again when they are let back in', async () => {
+    const db = team();
+    const { token, id } = await link(db);
+    const before = db.get(`invitations/${id}`);
+
+    await setActive(db, MIRIAM, false);
+    expect(await status(db, token)).toBe('stopped');
+
+    // Nothing was written on the link, so there is nothing for a restore, or
+    // the Undo on the toast, to put back.
+    expect(db.get(`invitations/${id}`)).toEqual(before);
+    await setActive(db, MIRIAM, true);
+    expect(await status(db, token)).toBe('ok');
+  });
+
+  it('leaves everybody else’s links alone', async () => {
+    const db = team();
+    const ruths = await link(db, RUTH);
+
+    await setActive(db, MIRIAM, false);
+
+    expect(await status(db, ruths.token)).toBe('ok');
+  });
+
+  it('does not open for a maker whose profile is not there', async () => {
+    const db = new FakeFirestore();
+    const { token } = await link(db);
+    expect(await status(db, token)).toBe('stopped');
+  });
+
+  it('says a used link was used, and not that it stopped, to whoever used it', async () => {
+    const db = team();
+    const { token, id } = await link(db);
+    await recordRedemption(db, {
+      id,
+      uid: 'uid-jo',
+      email: 'jo@example.org',
+      name: 'Jo Smith',
+      placement: { placed: [], skipped: [] },
+      now: NOW,
+    });
+
+    await setActive(db, MIRIAM, false);
+
+    expect(await status(db, token)).toBe('spent');
+  });
+
+  it('says it stopped even once it would have run out, and that it ran out once they are back', async () => {
+    // "Ask whoever sent it" is the expired answer, and the wrong one here.
+    const db = team();
+    const { token } = await link(db);
+    const october = new Date(NOW.getTime() + 30 * 86_400_000);
+
+    await setActive(db, MIRIAM, false);
+    expect(await status(db, token, october)).toBe('stopped');
+
+    await setActive(db, MIRIAM, true);
+    expect(await status(db, token, october)).toBe('expired');
+  });
+
+  it('is the admin’s once an admin extends it, whoever the invitation came from', async () => {
+    const db = team();
+    const miriams = await link(db);
+    await setActive(db, MIRIAM, false);
+
+    const extended = await refreshLink(db, {
+      id: miriams.id,
+      mintedBy: RUTH,
+      life: 'link',
+      now: NOW,
+    });
+
+    expect(await status(db, extended!.token)).toBe('ok');
+    // The row still says whose idea it was.
+    expect(db.get(`invitations/${extended!.id}`)).toMatchObject({
+      invitedBy: MIRIAM,
+      mintedBy: RUTH,
+    });
+
+    await setActive(db, RUTH, false);
+    expect(await status(db, extended!.token)).toBe('stopped');
+  });
+
+  it('stands on the inviter where it was made before the maker was kept', async () => {
+    const db = team();
+    const { token, id } = await link(db);
+    const { mintedBy: _, ...older } = db.get(`invitations/${id}`)!;
+    db.seed(`invitations/${id}`, older);
+
+    expect(await status(db, token)).toBe('ok');
+    await setActive(db, MIRIAM, false);
+    expect(await status(db, token)).toBe('stopped');
+  });
+});
+
 describe('re-minting', () => {
   it('carries the invitation across and takes the old token out with it', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const first = await createLink(db, {
       invitedBy: MIRIAM,
       label: 'Jo, nursery',
@@ -167,7 +317,12 @@ describe('re-minting', () => {
     });
 
     const later = new Date(NOW.getTime() + 86_400_000);
-    const second = await refreshLink(db, { id: first.id, life: 'qr', now: later });
+    const second = await refreshLink(db, {
+      id: first.id,
+      mintedBy: MIRIAM,
+      life: 'qr',
+      now: later,
+    });
 
     expect(second).not.toBeNull();
     expect(second!.token).not.toBe(first.token);
@@ -185,6 +340,26 @@ describe('re-minting', () => {
     expect((row.tokenExpiresAt as Timestamp).toMillis()).toBe(later.getTime() + QR_LIFE_MS);
   });
 
+  it('leaves one live token when it is extended twice at once', async () => {
+    const db = team();
+    const first = await createLink(db, {
+      invitedBy: MIRIAM,
+      label: 'Jo, nursery',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+
+    // The inviter on her phone, and an admin on theirs.
+    const minted = await Promise.all([
+      refreshLink(db, { id: first.id, mintedBy: MIRIAM, life: 'link', now: NOW }),
+      refreshLink(db, { id: first.id, mintedBy: RUTH, life: 'qr', now: NOW }),
+    ]);
+
+    expect(minted.filter((each) => each !== null)).toHaveLength(1);
+    expect(await countLiveLinks(db, NOW)).toBe(1);
+  });
+
   it('carries the role a link was minted for', async () => {
     const db = new FakeFirestore();
     const first = await createLink(db, {
@@ -197,7 +372,12 @@ describe('re-minting', () => {
     });
     expect(db.get(`invitations/${first.id}`)!.role).toBe('core');
 
-    const second = await refreshLink(db, { id: first.id, life: 'link', now: NOW });
+    const second = await refreshLink(db, {
+      id: first.id,
+      mintedBy: MIRIAM,
+      life: 'link',
+      now: NOW,
+    });
     expect(db.get(`invitations/${second!.id}`)!.role).toBe('core');
   });
 
@@ -219,19 +399,21 @@ describe('re-minting', () => {
       now: NOW,
     });
 
-    expect(await refreshLink(db, { id, life: 'link', now: NOW })).toBeNull();
+    expect(await refreshLink(db, { id, mintedBy: MIRIAM, life: 'link', now: NOW })).toBeNull();
   });
 
   it('refuses an id that is not a link at all', async () => {
     const db = new FakeFirestore();
     db.seed('invitations/sam@example,org', { email: 'sam@example.org', role: 'counselor' });
-    expect(await refreshLink(db, { id: 'sam@example,org', life: 'link', now: NOW })).toBeNull();
+    expect(
+      await refreshLink(db, { id: 'sam@example,org', mintedBy: MIRIAM, life: 'link', now: NOW }),
+    ).toBeNull();
   });
 });
 
 describe('the live-link cap', () => {
   it('counts unredeemed links and nothing else', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     db.seed('invitations/sam@example,org', { email: 'sam@example.org', role: 'counselor' });
 
     const first = await createLink(db, {
@@ -262,7 +444,7 @@ describe('the live-link cap', () => {
   });
 
   it('does not count an expired one, so a cap cannot become a trap', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     await createLink(db, {
       invitedBy: MIRIAM,
       label: 'March, never sent',
@@ -274,6 +456,151 @@ describe('the live-link cap', () => {
     const april = new Date(NOW.getTime() + 40 * 86_400_000);
     expect(await countLiveLinks(db, NOW)).toBe(1);
     expect(await countLiveLinks(db, april)).toBe(0);
+  });
+
+  it('does not count the links of somebody who has been suspended', async () => {
+    const db = team();
+    for (const [label, invitedBy] of [
+      ['Jo', MIRIAM],
+      ['Sam', MIRIAM],
+      ['Lee', RUTH],
+    ] as const) {
+      await createLink(db, { invitedBy, label, gatherings: [], life: 'link', now: NOW });
+    }
+    expect(await countLiveLinks(db, NOW)).toBe(3);
+
+    await setActive(db, MIRIAM, false);
+    expect(await countLiveLinks(db, NOW)).toBe(1);
+  });
+});
+
+describe('one link, one person', () => {
+  const caller = (name: string) => ({
+    uid: `uid-${name}`,
+    email: `${name}@example.org`,
+    displayName: name,
+  });
+
+  async function invited() {
+    const db = new FakeFirestore();
+    db.seed(`users/${MIRIAM}`, { role: 'core', active: true });
+    db.seed('eventSeries/sunday-school', { title: 'Sunday School' });
+    const link = await createLink(db, {
+      invitedBy: MIRIAM,
+      label: 'Jo, nursery',
+      gatherings: ['sunday-school'],
+      life: 'link',
+      now: NOW,
+    });
+    const join = (name: string) =>
+      redeemOnce(db, { token: link.token, uid: `uid-${name}`, now: NOW }, () =>
+        redeemLinkForCaller(db, caller(name), link.token, NOW, []),
+      );
+    return { db, link, join };
+  }
+
+  it('admits one of two people who press Join at the same moment', async () => {
+    const { db, join } = await invited();
+
+    const results = await Promise.all([join('jo'), join('sam')]);
+
+    expect(results.map((each) => each.linkStatus).sort()).toEqual(['ok', 'spent']);
+    expect(['uid-jo', 'uid-sam'].filter((uid) => db.get(`users/${uid}`))).toHaveLength(1);
+  });
+
+  it('tells the person it admitted the same thing again when the first answer was lost', async () => {
+    const { join } = await invited();
+    const first = await join('jo');
+    const again = await join('jo');
+
+    expect(again).toEqual(first);
+    expect(again).toMatchObject({
+      status: 'granted',
+      linkStatus: 'ok',
+      placed: [{ title: 'Sunday School', oneOffAt: null }],
+    });
+    // Single-use is still single-use for everybody else.
+    expect((await join('sam')).linkStatus).toBe('spent');
+  });
+
+  it('is not used up by a suspended person it refused', async () => {
+    const { db, join } = await invited();
+    db.seed('users/uid-lee', { role: 'counselor', active: false });
+
+    expect((await join('lee')).status).toBe('inactive');
+    expect((await join('jo')).status).toBe('granted');
+  });
+
+  it('is not used up by somebody who tried it while its maker was suspended', async () => {
+    const { db, join } = await invited();
+    await setActive(db, MIRIAM, false);
+
+    expect(await join('jo')).toMatchObject({ status: 'not-on-roster', linkStatus: 'stopped' });
+    expect(db.get('users/uid-jo')).toBeUndefined();
+
+    // Let back in, and the link is anybody's again, not held by the first try.
+    await setActive(db, MIRIAM, true);
+    expect((await join('sam')).status).toBe('granted');
+  });
+
+  it('cannot be extended while somebody is joining on it, and is free again if they never finish', async () => {
+    const { db, link } = await invited();
+    const died = redeemOnce(db, { token: link.token, uid: 'uid-jo', now: NOW }, () =>
+      Promise.reject(new Error('the connection to Firestore dropped')),
+    );
+    await expect(died).rejects.toThrow();
+
+    // Extending now would put out a second token for somebody half-way in.
+    const extend = (now: Date) =>
+      refreshLink(db, { id: link.id, mintedBy: MIRIAM, life: 'link', now });
+    expect(await extend(NOW)).toBeNull();
+    const later = new Date(NOW.getTime() + CLAIM_LIFE_MS);
+    expect(await extend(later)).not.toBeNull();
+  });
+});
+
+describe('extending against the cap', () => {
+  it('takes a place for a link that had run out, and none for one still open', async () => {
+    const db = team();
+    const mint = (label: string, now: Date) =>
+      createLink(db, { invitedBy: MIRIAM, label, gatherings: [], life: 'link', now });
+    const held = (id: string) => db.get(`invitations/${id}`)!;
+
+    const dead = await mint('March, never sent', new Date(NOW.getTime() - 40 * 86_400_000));
+    const live = await mint('One', NOW);
+    for (let i = 1; i < MAX_LIVE_LINKS - 1; i += 1) await mint(`More ${i}`, NOW);
+    expect(await extendingExceedsCap(db, held(dead.id), NOW)).toBe(false);
+
+    await mint('The twentieth', NOW);
+    expect(await extendingExceedsCap(db, held(dead.id), NOW)).toBe(true);
+    // Extending or showing a QR for a link that still works replaces it.
+    expect(await extendingExceedsCap(db, held(live.id), NOW)).toBe(false);
+  });
+
+  it('takes a place for a link whose maker has been suspended, too', async () => {
+    const db = team();
+    const miriams = await createLink(db, {
+      invitedBy: MIRIAM,
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+    const held = db.get(`invitations/${miriams.id}`)!;
+    for (let i = 0; i < MAX_LIVE_LINKS; i += 1) {
+      await createLink(db, {
+        invitedBy: RUTH,
+        label: `More ${i}`,
+        gatherings: [],
+        life: 'link',
+        now: NOW,
+      });
+    }
+    // It still opens, so replacing it puts out nothing more.
+    expect(await extendingExceedsCap(db, held, NOW)).toBe(false);
+
+    await setActive(db, MIRIAM, false);
+    expect(await extendingExceedsCap(db, held, NOW)).toBe(true);
   });
 });
 
@@ -335,6 +662,27 @@ describe('placing somebody on the gatherings their invitation named', () => {
     expect(outcome.skipped).toEqual(['sunday-school']);
   });
 
+  it('skips it for an inviter since made a viewer, who may add nobody', async () => {
+    const seat = { chainKey: 'sunday-school', restricted: true, members: [MIRIAM] };
+    const place = (db: FakeFirestore) =>
+      placeOnGatherings(db, {
+        uid: 'uid-jo',
+        invitedBy: MIRIAM,
+        gatherings: ['sunday-school'],
+        now: NOW,
+      });
+
+    const viewer = withInviter('viewer');
+    viewer.seed('eventAccess/sunday-school', seat);
+    expect(await place(viewer)).toEqual({ placed: [], skipped: ['sunday-school'] });
+    expect(viewer.get('eventAccess/sunday-school')!.members).toEqual([MIRIAM]);
+
+    // A counselor on the gathering may add somebody by hand, so also this way.
+    const counselor = withInviter('counselor');
+    counselor.seed('eventAccess/sunday-school', seat);
+    expect((await place(counselor)).placed).toEqual(['sunday-school']);
+  });
+
   it('lets an admin place on a chain they are not on — the break-glass, as everywhere else', async () => {
     const db = withInviter('admin');
     db.seed('eventAccess/sunday-school', { restricted: true, members: ['uid-dana'] });
@@ -378,6 +726,32 @@ describe('placing somebody on the gatherings their invitation named', () => {
 
     expect(outcome.placed).toEqual(['sunday-school']);
     expect(db.writtenPaths('eventAccess')).toEqual([]);
+  });
+
+  it('keeps everybody when several people redeem for one gathering in the same second', async () => {
+    const db = withInviter('core');
+    db.seed('eventAccess/sunday-school', {
+      chainKey: 'sunday-school',
+      restricted: true,
+      members: [MIRIAM],
+    });
+
+    const arrivals = ['uid-jo', 'uid-sam', 'uid-pat'];
+    const outcomes = await Promise.all(
+      arrivals.map((uid) =>
+        placeOnGatherings(db, {
+          uid,
+          invitedBy: MIRIAM,
+          gatherings: ['sunday-school'],
+          now: NOW,
+        }),
+      ),
+    );
+
+    for (const outcome of outcomes) expect(outcome.placed).toEqual(['sunday-school']);
+    expect([...(db.get('eventAccess/sunday-school')!.members as string[])].sort()).toEqual(
+      [MIRIAM, ...arrivals].sort(),
+    );
   });
 
   it('asks about every chain at once and still answers in the order they were named', async () => {
@@ -606,6 +980,28 @@ describe('backfilling how the team arrived', () => {
 
     await backfillInvitedBy(db, { apply: true });
     expect(db.get('users/uid-pat')).toMatchObject({ invitedBy: MIRIAM });
+  });
+
+  it('passes over a link they followed once they were already here', async () => {
+    const db = new FakeFirestore();
+    const joined = stamp(new Date(NOW.getTime() - 90 * 86_400_000));
+    db.seed('users/uid-pat', { email: 'pat@example.org', createdAt: joined });
+    db.seed('users/uid-lee', { email: 'lee@example.org', createdAt: joined });
+    db.seed('invitations/pat@example,org', { email: 'pat@example.org', invitedBy: 'uid-dana' });
+    for (const who of ['pat', 'lee']) {
+      db.seed(`invitations/link_${who}`, {
+        kind: 'link',
+        invitedBy: MIRIAM,
+        redeemedBy: `uid-${who}`,
+        redeemedEmail: `${who}@example.org`,
+        resolvedAt: stamp(NOW),
+      });
+    }
+
+    const result = await backfillInvitedBy(db, { apply: true });
+
+    expect(result.stamped).toEqual([{ uid: 'uid-pat', invitedBy: 'uid-dana' }]);
+    expect(result.unrecorded).toEqual(['uid-lee']);
   });
 });
 

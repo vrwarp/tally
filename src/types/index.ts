@@ -157,6 +157,12 @@ export interface UserProfileDoc {
    * the page reads "Not recorded (before <date>)" rather than inventing one.
    */
   invitedBy?: string | null;
+  /**
+   * Who made the link they came in on, where that was not the inviter: an
+   * invitation somebody else has since extended opens on that person's word,
+   * and the inviter may have left the team by then.
+   */
+  extendedBy?: string | null;
   accessEndedAt?: Timestamp | null;
   accessEndedBy?: string | null;
   /** Set when somebody is let back in. Kept beside the ending, not instead of it. */
@@ -228,6 +234,18 @@ export interface InvitationDoc {
    * goes back into a spreadsheet.
    */
   label?: string;
+  /**
+   * Who made the token now in circulation, which is whose link it is: it stops
+   * opening when their access ends. The last person to press Extend or QR, or
+   * absent on a link from before this was kept, which is its `invitedBy`'s.
+   */
+  mintedBy?: string;
+  /**
+   * Who last invited this address, which is whose invitation it is: it stops
+   * when their access ends. Absent on one from before this was kept, which is
+   * its `invitedBy`'s. Address invitations only.
+   */
+  sentBy?: string;
   /** When the token stops opening it. Links only. */
   tokenExpiresAt?: Timestamp;
 
@@ -1038,13 +1056,18 @@ export interface AccessRequestDoc {
   askedAt: Timestamp;
   clearedBy?: string | null;
   clearedAt?: Timestamp | null;
+  /** The answer was a yes: they were put on the gathering. */
+  added?: boolean;
 }
 
 export interface AccessRequest extends Omit<AccessRequestDoc, 'askedAt' | 'clearedAt'> {
   /** `{chainKey}__{uid}`. */
   id: string;
   askedAt: Date | null;
+  /** Null, with `clearedBy`, on an ask made since the last answer. */
   clearedAt: Date | null;
+  /** The no to the ask before this one, when this is somebody asking again. */
+  earlier?: { clearedBy: string | null; clearedAt: Date };
 }
 
 /**

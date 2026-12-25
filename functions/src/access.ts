@@ -48,6 +48,8 @@ import { emailKey, sameAccount, type Role } from './pco/mapping.js';
 import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import {
   asToken,
+  isChainKey,
+  standsOn,
   linkRole,
   placeOnGatherings,
   readLink,
@@ -55,6 +57,7 @@ import {
   resolveChainNames,
   type GatheringName,
   type InvitationRecord,
+  type LinkStatus,
   type Placement,
 } from './invitations.js';
 import type { ServerCode } from './generated/serverCodes.js';
@@ -79,18 +82,29 @@ export interface ProvisionAccessResult {
   skipped?: GatheringName[];
 }
 
-/** What an invitation asked for, carried out at the one moment it can be. */
+/**
+ * What an invitation asked for, carried out at the one moment it can be.
+ *
+ * On the standing of whoever it stands on now. For an address that is the
+ * inviter, and for a link whoever made the token that opened it.
+ */
 async function carryOutInvitation(
   db: FirestoreLike,
   invitation: { id: string; data: InvitationRecord },
   caller: VerifiedCaller,
   email: string,
   now: Date,
+  /** The uid this mailbox used before, when it has had one. */
+  earlierUid?: string,
 ): Promise<{ placed: GatheringName[]; skipped: GatheringName[] }> {
-  const gatherings = Array.isArray(invitation.data.gatherings)
+  const asked = Array.isArray(invitation.data.gatherings)
     ? invitation.data.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
-  const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : '';
+  const gatherings =
+    earlierUid && invitation.data.resolvedAt != null
+      ? await stillOn(db, earlierUid, asked)
+      : asked;
+  const invitedBy = standsOn(invitation.data);
 
   // Started here and collected at the end: what a gathering is called does not
   // depend on whether it was placed, and nobody should wait for it afterwards.
@@ -138,6 +152,74 @@ function readRole(value: unknown): Role | null {
   return value === 'admin' || value === 'core' || value === 'counselor' || value === 'viewer'
     ? value
     : null;
+}
+
+/** What somebody an admin has suspended is told, by whichever door they came. */
+function paused(): ProvisionAccessResult {
+  return {
+    status: 'inactive',
+    role: null,
+    message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
+  };
+}
+
+const ROLE_RANK: Record<Role, number> = { viewer: 0, counselor: 1, core: 2, admin: 3 };
+
+function lowerRole(a: Role, b: Role): Role {
+  return ROLE_RANK[a] <= ROLE_RANK[b] ? a : b;
+}
+
+/**
+ * The profile this mailbox last used under a different uid, if there is one.
+ *
+ * Anybody signed in may delete their own Firebase account, and signing in again
+ * with the same Google address then arrives as a new uid with no profile. The
+ * invitation they first came on is kept as a record rather than consumed, so
+ * without this a suspended or demoted person could undo the decision themselves.
+ *
+ * The most recently used profile speaks for the mailbox: an admin who suspended
+ * a stale duplicate has not suspended the person. Read only once an invitation
+ * or a link has been found, so a stranger cannot cause the scan, and only while
+ * the caller has no profile of their own.
+ */
+async function findEarlierProfile(
+  db: FirestoreLike,
+  uid: string,
+  email: string,
+): Promise<{ id: string; data: Record<string, unknown> } | null> {
+  const millis = (value: unknown): number => (value instanceof Timestamp ? value.toMillis() : 0);
+  const lastUsed = (data: Record<string, unknown>): number =>
+    Math.max(millis(data.lastSeenAt), millis(data.createdAt));
+
+  const users = await db.collection(PATHS.users).get();
+  let latest: { id: string; data: Record<string, unknown> } | null = null;
+  for (const entry of users.docs) {
+    const data = entry.data() ?? {};
+    if (entry.id === uid || typeof data.email !== 'string' || !sameAccount(data.email, email)) {
+      continue;
+    }
+    if (!latest || lastUsed(data) > lastUsed(latest.data)) latest = { id: entry.id, data };
+  }
+  return latest;
+}
+
+/**
+ * Of the gatherings a spent invitation named, the ones the earlier profile is
+ * still allowed on. Being taken off one is a decision a new account must not
+ * undo either.
+ */
+async function stillOn(
+  db: FirestoreLike,
+  uid: string,
+  gatherings: readonly string[],
+): Promise<string[]> {
+  const kept: string[] = [];
+  for (const chain of gatherings.filter(isChainKey)) {
+    const access = (await db.doc(`${PATHS.eventAccess}/${chain}`).get()).data() ?? {};
+    const members: unknown[] = Array.isArray(access.members) ? access.members : [];
+    if (access.restricted !== true || members.includes(uid)) kept.push(chain);
+  }
+  return kept;
 }
 
 /**
@@ -198,13 +280,7 @@ export async function provisionAccessForCaller(
   }
 
   if (existingSnapshot.exists) {
-    if (existing.active !== true) {
-      return {
-        status: 'inactive',
-        role: null,
-        message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
-      };
-    }
+    if (existing.active !== true) return paused();
 
     // An admin who promoted somebody inside Tally must not be demoted by the
     // invitation they originally arrived on, so the profile wins over it.
@@ -214,13 +290,18 @@ export async function provisionAccessForCaller(
   }
 
   const invitation = await findInvitation(db, email);
-  if (!invitation) {
+  const invited = invitation ? await grantedByAddress(db, invitation.data) : null;
+  // One that has stopped reads as no invitation. Why is not this person's news.
+  if (!invitation || !invited) {
     return {
       status: 'not-on-roster',
       role: null,
       message: `${caller.email} has not been given access to Tally. Ask an admin to add you, then sign in again.`,
     };
   }
+
+  const earlier = await findEarlierProfile(db, caller.uid, email);
+  if (earlier && earlier.data.active !== true) return paused();
 
   /*
    * The role, and nothing else.
@@ -237,7 +318,17 @@ export async function provisionAccessForCaller(
    * deliberately not read: treating a stale `active: false` as a refusal would
    * turn a flag nobody can see any more into a locked door nobody can explain.
    */
-  const role = readRole(invitation.data.role) ?? 'counselor';
+  const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
+  /*
+   * The gatherings first, the profile last. The profile is what stops the
+   * invitation being read again, so writing it before a placement that then
+   * failed left somebody on the team, off the gathering they were invited for,
+   * with nothing recorded and no second try. This way round a failure is one
+   * they can press again after, and every step repeats safely.
+   */
+  const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
+  const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null;
+  const sender = standsOn(invitation.data);
   await writeProfile(
     userRef,
     caller,
@@ -245,9 +336,9 @@ export async function provisionAccessForCaller(
     role,
     existing,
     now,
-    typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null,
+    invitedBy,
+    sender && sender !== invitedBy ? sender : null,
   );
-  const outcome = await carryOutInvitation(db, invitation, caller, email, now);
   return { status: 'granted', role, message: 'Welcome to Tally.', ...outcome };
 }
 
@@ -273,7 +364,7 @@ export async function redeemLinkForCaller(
   rawToken: unknown,
   now: Date,
   seededAdmins: readonly string[],
-): Promise<ProvisionAccessResult & { linkStatus: 'ok' | 'expired' | 'spent' | 'not-found' }> {
+): Promise<ProvisionAccessResult & { linkStatus: LinkStatus }> {
   const token = asToken(rawToken);
   if (!token) {
     return { status: 'not-on-roster', role: null, message: 'That link is not valid.', linkStatus: 'not-found' };
@@ -287,7 +378,9 @@ export async function redeemLinkForCaller(
       message:
         lookup.status === 'spent'
           ? 'That invitation has already been used.'
-          : 'That invitation link has expired.',
+          : lookup.status === 'stopped'
+            ? 'That invitation link has stopped working.'
+            : 'That invitation link has expired.',
       linkStatus: lookup.status,
     };
   }
@@ -308,17 +401,25 @@ export async function redeemLinkForCaller(
   const seeded = seededAdmins.some((admin) => sameAccount(admin, email));
   const existingRole = readRole(existing.role);
   if (existingSnapshot.exists && existing.active !== true && !seeded) {
-    return {
-      status: 'inactive',
-      role: null,
-      message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
-      linkStatus: 'ok',
-    };
+    return { ...paused(), linkStatus: 'ok' };
+  }
+  /** What an earlier account of this mailbox held: the most a new one gets. */
+  let ceiling: Role | null = null;
+  if (!existingSnapshot.exists && !seeded) {
+    const earlier = await findEarlierProfile(db, caller.uid, email);
+    if (earlier && earlier.data.active !== true) return { ...paused(), linkStatus: 'ok' };
+    if (earlier) ceiling = readRole(earlier.data.role) ?? 'counselor';
   }
 
-  const role: Role = seeded
+  // A member who follows a link was let in by somebody else, before it existed:
+  // where that was never recorded, the link's maker is not the answer.
+  const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
+  const maker = standsOn(lookup.record);
+  const extendedBy = seeded || letInBy === null || maker === letInBy ? null : maker;
+  const granted: Role = seeded
     ? 'admin'
-    : (existingRole ?? (await grantedByLink(db, lookup.record)));
+    : (existingRole ?? grantedByLink(lookup.record, lookup.maker));
+  const role = ceiling ? lowerRole(granted, ceiling) : granted;
   await writeProfile(
     userRef,
     caller,
@@ -326,7 +427,8 @@ export async function redeemLinkForCaller(
     role,
     existing,
     now,
-    seeded ? 'deployment' : (lookup.record.invitedBy ?? null),
+    seeded ? 'deployment' : letInBy,
+    extendedBy,
   );
   const outcome = await carryOutInvitation(
     db,
@@ -349,18 +451,48 @@ export async function redeemLinkForCaller(
  * The role a link grants a newcomer, re-checked rather than trusted from Tuesday.
  *
  * Only an admin may mint a link for anything other than counselor, so an
- * elevated link whose maker is no longer an active admin grants counselor:
- * the same rule `placeOnGatherings` applies to gatherings — handing out
- * access you no longer hold is the one way a link becomes an escalation.
+ * elevated link whose maker is no longer an admin grants counselor: the same
+ * rule `placeOnGatherings` applies to gatherings — handing out access you no
+ * longer hold is the one way a link becomes an escalation. One whose maker has
+ * been suspended does not get this far; see `checkMaker`.
+ *
+ * A viewer link is not elevated: falling back to counselor would hand somebody
+ * who may only look the right to check children in.
  */
-async function grantedByLink(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
+function grantedByLink(record: InvitationRecord, maker: Record<string, unknown> | null): Role {
   const role = linkRole(record.role);
-  if (role === 'counselor') return role;
-  const invitedBy = typeof record.invitedBy === 'string' ? record.invitedBy : '';
-  if (!invitedBy) return 'counselor';
-  const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
-  const data = inviter.exists ? (inviter.data() ?? {}) : {};
-  return data.active === true && data.role === 'admin' ? role : 'counselor';
+  if (role === 'counselor' || role === 'viewer') return role;
+  return maker?.role === 'admin' ? role : 'counselor';
+}
+
+/**
+ * The role an address invitation grants a newcomer, or null for none at all.
+ *
+ * An unused one stops with whoever it stands on, as a link does, so that
+ * suspending somebody cannot leave a door open behind them: they may have
+ * invited their own second address. A used one is the record of somebody who
+ * did arrive, read again only when they come back under a new account, and it
+ * is worth counselor at most once its writer has gone.
+ *
+ * A core or admin role is an admin's to give, and `sentBy` is whoever gave it,
+ * so where the row has one they must be an admin still. An older row may name
+ * the core member whose invitation an admin raised, and is taken at its word:
+ * the rules already held writing the role to admins.
+ */
+async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role | null> {
+  const role = readRole(record.role) ?? 'counselor';
+  const elevated = role === 'core' || role === 'admin';
+  const writer = standsOn(record);
+  // Written by a client, and about to be a document path.
+  if (!writer || writer.includes('/')) return role;
+
+  const snapshot = await db.doc(`${PATHS.users}/${writer}`).get();
+  const profile = snapshot.exists ? (snapshot.data() ?? {}) : null;
+  if (profile && profile.active !== true) {
+    if (record.resolvedAt == null) return null;
+    return elevated ? 'counselor' : role;
+  }
+  return elevated && record.sentBy != null && profile?.role !== 'admin' ? 'counselor' : role;
 }
 
 /**
@@ -415,6 +547,11 @@ async function findInvitation(
  * `createdAt` is preserved so "member since" does not reset every time somebody
  * signs in. The write merges, so any field a sign-in has no opinion about is
  * left as it was.
+ *
+ * `role` and `active` are written only when this sign-in changes them. Every
+ * open of the app comes through here, and repeating what was read a moment ago
+ * would put it back over an admin who suspended or demoted this person in
+ * between — undoing the one act that has to stick.
  */
 async function writeProfile(
   userRef: { set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<unknown> },
@@ -435,16 +572,19 @@ async function writeProfile(
    * says "Not recorded" rather than guessing.
    */
   invitedBy?: string | null,
+  /** Whose invitation it was by the time they used it, when not the inviter's. */
+  extendedBy?: string | null,
 ): Promise<void> {
   await userRef.set(
     {
       email,
       displayName: caller.displayName ?? existing.displayName ?? null,
-      role,
-      active: true,
+      ...(existing.role === role ? {} : { role }),
+      ...(existing.active === true ? {} : { active: true }),
       createdAt: existing.createdAt ?? Timestamp.fromDate(now),
       lastSeenAt: Timestamp.fromDate(now),
       ...(existing.invitedBy == null && invitedBy != null ? { invitedBy } : {}),
+      ...(existing.invitedBy == null && extendedBy ? { extendedBy } : {}),
     },
     { merge: true },
   );

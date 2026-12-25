@@ -15,12 +15,13 @@
  *     twice addresses the row that already exists rather than stacking a
  *     second claim on somebody else's screen.
  *   - **Clearing marks rather than deletes.** Otherwise the asker cannot tell
- *     "nobody has looked" from "somebody has said no", and presses again next
- *     week. The mark is what lets their own screen say "Miriam cleared this at
+ *     "nobody has looked" from "somebody has said no", and presses again in
+ *     a minute. The mark is what lets their own screen say "Miriam cleared this at
  *     7:01 — ask her in person".
  */
 import {
   collection,
+  deleteField,
   doc,
   onSnapshot,
   query,
@@ -45,19 +46,50 @@ import type { AccessRequest } from '@/types';
  */
 export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
 
+/**
+ * How long a row that has had its week can still be waiting for the sweep.
+ *
+ * The sweep runs once a night, so an ask made at Friday's door is a week old
+ * at next Friday's and not deleted until the small hours of Saturday. For that
+ * whole evening the asker's own screen still reads the row back, says their
+ * name is on the Add list. So the Add list keeps it for as long as they are told
+ * it is there.
+ */
+export const ACCESS_REQUEST_SWEEP_LAG_MS = 86_400_000;
+
+/**
+ * How long an answer stands before the same person may ask again, and how long
+ * an ask nobody answered does.
+ *
+ * Long enough that nobody is asked twice in one evening; short enough that a
+ * clear on Saturday night, meant or not, has let go by Sunday morning. The
+ * rules hold the same eight hours — see `mayAskAgain` in `firestore.rules`.
+ */
+export const ASK_AGAIN_AFTER_MS = 8 * 3_600_000;
+
 function toAccessRequest(snapshot: {
   id: string;
   data: () => Record<string, unknown> | undefined;
 }): AccessRequest {
   const data = snapshot.data() ?? {};
+  const askedAt = toDateOrNull(data.askedAt);
+  const clearedAt = toDateOrNull(data.clearedAt);
+  const clearedBy = typeof data.clearedBy === 'string' ? data.clearedBy : null;
+  /*
+   * An answer older than the ask is to the one before it. Told apart here, so
+   * that `clearedAt` goes on meaning "answered" to everything that reads one.
+   */
+  const again = askedAt !== null && clearedAt !== null && askedAt > clearedAt;
   return {
     id: snapshot.id,
     chainKey: typeof data.chainKey === 'string' ? data.chainKey : '',
     uid: typeof data.uid === 'string' ? data.uid : '',
     name: typeof data.name === 'string' ? data.name : '',
-    askedAt: toDateOrNull(data.askedAt),
-    clearedBy: typeof data.clearedBy === 'string' ? data.clearedBy : null,
-    clearedAt: toDateOrNull(data.clearedAt),
+    askedAt,
+    clearedBy: again ? null : clearedBy,
+    clearedAt: again ? null : clearedAt,
+    ...(!again && data.added === true ? { added: true } : {}),
+    ...(again && data.added !== true ? { earlier: { clearedBy, clearedAt } } : {}),
   };
 }
 
@@ -85,17 +117,19 @@ export function subscribeChainRequests(
 export function isOutstanding(request: AccessRequest, nowMs: number): boolean {
   if (request.clearedAt) return false;
   const asked = request.askedAt?.getTime();
-  return asked === undefined || nowMs - asked < ACCESS_REQUEST_LIFE_MS;
+  return (
+    asked === undefined || nowMs - asked < ACCESS_REQUEST_LIFE_MS + ACCESS_REQUEST_SWEEP_LAG_MS
+  );
 }
 
 /**
  * Puts somebody's name on the Add list for a gathering.
  *
- * Written as themselves — the rules pin `uid` to the caller — and once: the
- * id is the pair, and the rules refuse the asker a second write of their own
- * row, so pressing again is refused rather than re-stamped. The button is not
- * offered while a row exists, nor before the listener has said whether one
- * does, so the refusal is a fence rather than a path.
+ * Written as themselves — the rules pin `uid` to the caller — and once per
+ * answer: the id is the pair, and the rules refuse the asker a second write of
+ * their own row until it has stood for `ASK_AGAIN_AFTER_MS`. The button is not offered
+ * then, so the refusal is a fence rather than a path. Asking again after that
+ * is `askAgain`.
  */
 export async function askToBeAdded(
   chainKey: string,
@@ -111,10 +145,24 @@ export async function askToBeAdded(
 }
 
 /**
- * Marks an ask answered. Anybody on the gathering, or the asker taking it back.
+ * Asks again, once the last ask or its answer has stood `ASK_AGAIN_AFTER_MS`.
+ *
+ * Moves the moment and leaves any answer on the row, so that whoever sees the
+ * new ask can see that somebody cleared the last one. The rules refuse a write
+ * that would take the answer off.
+ */
+export async function askAgain(chainKey: string, uid: string, name: string): Promise<void> {
+  await updateDoc(doc(db, paths.accessRequest(chainKey, uid)), {
+    name: name.slice(0, 120),
+    askedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Marks an ask answered. Anybody on the gathering who could add them.
  *
  * `updateDoc` rather than a merged `set`, because the rules admit a change to
- * exactly these two fields and a whole-document write reads as touching every
+ * exactly these fields and a whole-document write reads as touching every
  * key — which is also what stops a clear quietly rewriting who asked.
  */
 export async function clearAccessRequest(
@@ -125,6 +173,27 @@ export async function clearAccessRequest(
   await updateDoc(doc(db, paths.accessRequest(chainKey, uid)), {
     clearedBy,
     clearedAt: serverTimestamp(),
+    // Nothing to touch unless they were added once and have asked since.
+    added: deleteField(),
+  });
+}
+
+/**
+ * Marks an ask answered by putting its asker on the gathering.
+ *
+ * Told apart from a clear, or somebody added on Friday and taken off since
+ * would read that they had been refused, and so would whoever saw them ask
+ * again.
+ */
+export async function markAskAdded(
+  chainKey: string,
+  uid: string,
+  addedBy: string,
+): Promise<void> {
+  await updateDoc(doc(db, paths.accessRequest(chainKey, uid)), {
+    clearedBy: addedBy,
+    clearedAt: serverTimestamp(),
+    added: true,
   });
 }
 

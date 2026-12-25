@@ -32,6 +32,7 @@ import { Button, Card, CardHeader, ErrorBanner, Modal, TextField } from '@/compo
 import { useToast } from '@/context/toastContext';
 import { confirmationPhrase, matchesConfirmation } from '@/features/events/deleteConfirmation';
 import { chainKey } from '@/lib/materialize';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import {
   deleteEvents,
   previewEventDeletion,
@@ -92,8 +93,8 @@ interface ConfirmProps {
   open: boolean;
   scope: Scope;
   event: TallyEvent;
-  /** Live attendance for this one gathering, which the page already holds. */
-  checkedIn: number;
+  /** Live attendance for this one gathering, or null when the page could not read it. */
+  checkedIn: number | null;
   /** What the whole chain is called — see `gatheringTitle` on the card. */
   chainTitle: string;
   onClose: () => void;
@@ -112,8 +113,11 @@ function DeleteGatheringModal({
   const time = useTimeFormats();
   const t = useTranslations('DangerZone');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const { show } = useToast();
   const chain = chainKey(event);
+  const eventId = event.id;
+  const unread = checkedIn === null;
 
   const [typed, setTyped] = useState('');
   const [summary, setSummary] = useState<DeletionSummary | null>(null);
@@ -133,7 +137,8 @@ function DeleteGatheringModal({
    * not the two years of Fridays behind it, and it never loads the attendance
    * under a night nobody opened — so a count assembled here would be a
    * confident understatement of what is about to be destroyed. One gathering is
-   * different: its attendance is on the screen behind this dialog.
+   * different: its attendance is on the screen behind this dialog — unless the
+   * register could not be read, and then the server is asked about that too.
    */
   useEffect(() => {
     if (!open) return;
@@ -141,19 +146,22 @@ function DeleteGatheringModal({
     setTyped('');
     setError(null);
 
-    if (scope !== 'chain') {
+    if (scope !== 'chain' && !unread) {
       setSummary(null);
       return;
     }
 
     let cancelled = false;
     setCounting(true);
-    previewEventDeletion({ scope: 'chain', chain })
+    previewEventDeletion(
+      scope === 'chain' ? { scope: 'chain', chain } : { scope: 'event', eventId },
+    )
       .then((result) => {
         if (!cancelled) setSummary(result);
       })
-      .catch(() => {
-        if (!cancelled) setError(t('summaryFailed'));
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('summaryFailed'));
       })
       .finally(() => {
         if (!cancelled) setCounting(false);
@@ -162,7 +170,7 @@ function DeleteGatheringModal({
     return () => {
       cancelled = true;
     };
-  }, [open, scope, chain, t]);
+  }, [open, scope, chain, eventId, unread, t, tErrors]);
 
   const handleDelete = async () => {
     if (!ready) return;
@@ -189,8 +197,8 @@ function DeleteGatheringModal({
         { tone: 'success' },
       );
       onDeleted();
-    } catch {
-      setError(t('deleteFailed'));
+    } catch (cause) {
+      setError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('deleteFailed'));
     } finally {
       setBusy(false);
     }
@@ -241,6 +249,12 @@ function DeleteGatheringModal({
               {t('datesAheadGo', { title: chainTitle })}
             </p>
           </>
+        ) : checkedIn === null ? (
+          counting ? (
+            <p className="text-sm text-ink-400">{t('workingOut')}</p>
+          ) : summary ? (
+            <Consequences summary={summary} scope="event" />
+          ) : null
         ) : (
           <Consequences
             scope="event"
@@ -279,8 +293,12 @@ function DeleteGatheringModal({
 
 export interface EventDangerZoneProps {
   event: TallyEvent;
-  /** How many students are checked in, from the page's live subscription. */
-  checkedIn: number;
+  /**
+   * How many students are checked in, from the page's live subscription — or
+   * null while that has not answered, or was refused. Not zero: zero is what
+   * earns the one-tap delete, and a register nobody could read may be a full one.
+   */
+  checkedIn: number | null;
   /** Called once the gathering is gone, so the page can leave. */
   onDeleted: () => void;
   /**
@@ -300,6 +318,7 @@ export function EventDangerZone({
   gatheringTitle = event.title,
 }: EventDangerZoneProps) {
   const t = useTranslations('DangerZone');
+  const tErrors = useTranslations('Errors');
   const tCommon = useTranslations('Common');
   const { show } = useToast();
   const [confirming, setConfirming] = useState<Scope | null>(null);
@@ -328,10 +347,12 @@ export function EventDangerZone({
         { tone: 'success' },
       );
       onDeleted();
-    } catch {
+    } catch (cause) {
       // The confirmation stays up: a failure here is almost always a hallway
       // connection, and asking again should be one tap rather than two.
-      show(t('deleteEventFailed'), { tone: 'error' });
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('deleteEventFailed'), {
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -354,6 +375,10 @@ export function EventDangerZone({
             <p className="text-sm text-ink-400">
               {t('projectedNote')}
             </p>
+          ) : checkedIn === null ? (
+            <Button variant="secondary" onClick={() => setConfirming('event')}>
+              {t('deleteEvent')}
+            </Button>
           ) : checkedIn > 0 ? (
             <>
               <p className="text-sm text-ink-400">

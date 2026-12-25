@@ -184,7 +184,8 @@ export default function App() {
                                   </RequireRole>
                                 }
                               />
-                              {/* Any active member, and the only core-team-ish
+                              {/* Anybody but a viewer, whose code the server
+                                  refuses, and the only core-team-ish
                                   screen that is: the person setting up the
                                   lobby kiosk on a Friday night is a counselor,
                                   and Settings — where this used to be reached
@@ -193,7 +194,14 @@ export default function App() {
                                   field. The path keeps its old name so that
                                   every kiosk already in a lobby, and the
                                   documentation next to it, still resolve. */}
-                              <Route path="pair-kiosk" element={<KioskPage />} />
+                              <Route
+                                path="pair-kiosk"
+                                element={
+                                  <RequireRole role="counselor">
+                                    <KioskPage />
+                                  </RequireRole>
+                                }
+                              />
 
                               <Route
                                 path="*"

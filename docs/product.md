@@ -481,10 +481,13 @@ Tally can check is an *account*. **By address**, when the inviter knows which on
 the church's Workspace address, usually. **By link**, when they do not, which is the ordinary case
 for a volunteer whose Google account is a personal Gmail they have never spelled out loud: Tally
 mints a single-use link, good for a fortnight, that the inviter sends — or holds up as a QR, good
-for ten minutes, for the person standing beside them. A link grants counselor and nothing more,
-whoever mints it, and the screen it opens names the account before it spends anything: a phone's
+for ten minutes, for the person standing beside them. A link grants counselor unless an
+admin picks another role when minting it, and the screen it opens names the account before it spends anything: a phone's
 default Google account is not always the one its owner meant, and a link that granted silently would
-turn a refusal fixed in ten seconds into a wrong identity only an admin can undo.
+turn a refusal fixed in ten seconds into a wrong identity only an admin can undo. A link opens only
+while whoever made it is on the team, so suspending somebody stops the ones they sent; restoring them
+brings those back, and an admin who extends one takes it over. An unused invitation by address is the
+same, and belongs to whoever sent it last.
 
 Either door can say what the invitation is *for* — the gatherings to put somebody on when they
 arrive — so the Tuesday decision finishes on Tuesday rather than at 9:05 on Sunday with a volunteer

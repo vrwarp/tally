@@ -20,8 +20,8 @@ To try a family registration, pair the kiosk, bind it to a gathering, and tap **
 the wizard opens right there.
 
 **You also need the Planning Center simulator running.** Tally holds no copy of the church's people:
-the roster, every profile, and the answer to "may this person sign in" all come from Planning Center
-through a Cloud Function. Locally that is a bundled in-memory stand-in, and nothing starts it for
+names, grades and contact details all come from Planning Center through a Cloud Function. (Who may
+sign in does not: that is Tally's own, and the seed writes it.) Locally that is a bundled in-memory stand-in, and nothing starts it for
 you. In a second terminal:
 
 ```bash
@@ -63,7 +63,7 @@ a fake account chooser rather than talking to anyone.
    and starts it for you, plain `npm run emulators` will not have compiled it.
 
 Signing in as an address nobody has invited is a supported thing to try: you get the "ask a leader"
-holding screen, which is what a real volunteer sees before an admin adds them.
+holding screen, which is what a real volunteer sees before an admin or core member invites them.
 
 ---
 

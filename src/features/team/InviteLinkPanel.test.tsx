@@ -20,7 +20,7 @@
  * would leave the dynamic import — the part that actually has a failure mode —
  * untested.
  */
-import { render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
@@ -34,6 +34,7 @@ function minted(overrides: Partial<MintedLink> = {}): MintedLink {
     expiresAt: Date.now() + 14 * 86_400_000,
     label: 'Jo, nursery, Marie’s daughter',
     life: 'link',
+    role: 'counselor',
     gatherings: ['Sunday School'],
     ...overrides,
   };
@@ -79,6 +80,16 @@ describe('what the link grants', () => {
     render(<InviteLinkPanel minted={minted({ gatherings: [] })} onDismiss={() => {}} />);
     expect(screen.getByText(/every gathering nobody has limited/)).toBeInTheDocument();
   });
+
+  it('says what it lets somebody in as, when that is more than counselor', () => {
+    // An admin extending a link somebody else wrote may never have read the
+    // badge on its row, and it is their word the link now goes on.
+    const { rerender } = render(<InviteLinkPanel minted={minted()} onDismiss={() => {}} />);
+    expect(screen.queryByText(/lets them in as/)).not.toBeInTheDocument();
+
+    rerender(<InviteLinkPanel minted={minted({ role: 'core' })} onDismiss={() => {}} />);
+    expect(screen.getByText('It lets them in as Core team.')).toBeInTheDocument();
+  });
 });
 
 describe('the link itself', () => {
@@ -94,5 +105,28 @@ describe('the link itself', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+  });
+});
+
+describe('a code that runs out while it is held up', () => {
+  it('comes off the screen and says where the next one is', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <InviteLinkPanel
+          minted={minted({ life: 'qr', expiresAt: Date.now() + 10 * 60_000 })}
+          onDismiss={() => {}}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+
+      act(() => void vi.advanceTimersByTime(10 * 60_000 + 5_000));
+
+      expect(screen.getByText(/has stopped working/)).toBeInTheDocument();
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

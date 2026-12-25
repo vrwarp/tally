@@ -82,6 +82,12 @@ export const LockedEventRow = memo(function LockedEventRow({
             column beside every row, and the nearest live target in that dead
             column was the control that collapses the group. */}
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-300 lg:flex-none">
+          {/* The head names the gathering for an eye. Somebody moving link to
+              link hears only the row, and "31 Aug" alone is no destination. */}
+          <span className="sr-only">
+            {t('notYoursPrefix')}
+            {event.title}
+          </span>{' '}
           {sharedWeekday ? time.shortDate(event.startAt) : time.weekdayDate(event.startAt)}
           {/* Only when the chain's own head could not state a time — a series
               whose nights are not all at the same hour. Then the hour is a fact

@@ -30,8 +30,8 @@
  *   stopped: retiring either takes something away, and an installed tablet
  *   that has been re-paired leaves duplicate rows, which is exactly the shape
  *   of list a mis-tap happens in.
- * - **The week's unanswered asks** on the gatherings this person could act on
- *   (P7). Stated, not actioned: the place to answer an ask is the roster's own
+ * - **The week's unanswered asks** (P7): their own, and everybody's on the
+ *   gatherings this person could act on. Stated, not actioned: the place to answer an ask is the roster's own
  *   "Who's on" sheet, where the name is above the finger and the decision is
  *   being made. Here it is a fact an admin meets on a Tuesday — nobody
  *   answered Sam.
@@ -52,14 +52,16 @@ import { Badge, Button } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
+import { askerName } from '@/features/events/useTeam';
 import { useChainTitles } from '@/features/team/gatherings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-import { isOutstanding, subscribeChainRequests } from '@/services/accessRequests';
+import { isOutstanding, markAskAdded, subscribeChainRequests } from '@/services/accessRequests';
 import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import type { AccessRequest, UserProfile, KioskDevice } from '@/types';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 /**
  * The uid `provisionAccess` stamps for an address the deployment pins.
@@ -143,7 +145,7 @@ function PanelHeading({ children }: { children: ReactNode }) {
 }
 
 /**
- * Every unanswered ask, this week, on the gatherings this person is on.
+ * Every unanswered ask, this week, on the gatherings named.
  *
  * One listener per chain, opened only while the panel is open — which is what
  * makes a per-person read of a collection nobody can query by person
@@ -193,9 +195,11 @@ function useAsksOnChains(chains: readonly string[], nowMs: number): AccessReques
 export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
+  const tAccess = useTranslations('Access');
   const time = useTimeFormats();
+  const locale = useLocale();
   const { profile, can } = useAuth();
-  const { access } = useData();
+  const { access, loading: dataLoading, streamErrors } = useData();
   const { show } = useToast();
   const chainTitles = useChainTitles();
 
@@ -211,6 +215,12 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   const mayAct = can('counselor');
   const seesKiosks = can('core');
   const name = member.displayName || member.email;
+  /*
+   * An admin passes every fence only while they may sign in. Suspended, they
+   * are a name on whatever lists they were left on, and "Always" would say the
+   * opposite of the badge on the row above.
+   */
+  const alwaysOn = member.role === 'admin' && member.active;
   const nowMs = now.getTime();
 
   const [busy, setBusy] = useState<string | null>(null);
@@ -257,20 +267,49 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     () => narrowed.filter((row) => row.onIt).map((row) => row.chain),
     [narrowed],
   );
-  const asks = useAsksOnChains(memberChains, nowMs);
+  /*
+   * Their own asks as well as the ones they could answer. The journey here is
+   * "Sam says he can't see Nursery", and Sam has usually pressed Ask: watching
+   * only the gatherings he is *on* left out the one row that says which he
+   * wants — and is what lets Add below answer it.
+   */
+  const watched = useMemo(() => narrowed.map((row) => row.chain), [narrowed]);
+  const everyAsk = useAsksOnChains(watched, nowMs);
+  const asks = useMemo(
+    () =>
+      everyAsk.filter((ask) => {
+        // Already on the list is already answered, whoever put them there.
+        if (access.get(ask.chainKey)?.members.has(ask.uid)) return false;
+        return ask.uid === member.id || memberChains.includes(ask.chainKey);
+      }),
+    [everyAsk, access, member.id, memberChains],
+  );
 
   const theirKiosks = useMemo(
     () => (devices ?? []).filter((device) => device.approvedBy === member.id),
     [devices, member.id],
   );
 
+  /** A refusal is settled — they came off it, or lost the rank — so it never says to try again. */
+  const failed = (cause: unknown, otherwise: string) =>
+    show(isPermissionDenied(cause) ? tAccess('notAllowed') : otherwise, { tone: 'error' });
+
   const add = async (chain: string, title: string) => {
     setBusy(chain);
     try {
       await addChainMembers(chain, [member.id], uid);
+      /*
+       * The add is the answer to their ask, as it is in the "Who's on" sheet.
+       * Left open, Nursery's roster would go on saying Sam is asking after he
+       * is on it. Its own failure is swallowed: they are on the gathering, and
+       * a red line about a mark would say otherwise.
+       */
+      if (everyAsk.some((ask) => ask.chainKey === chain && ask.uid === member.id)) {
+        void markAskAdded(chain, member.id, uid).catch(() => {});
+      }
       show(t('addedToGathering', { name, gathering: title }), { tone: 'success' });
-    } catch {
-      show(t('addToGatheringFailed'), { tone: 'error' });
+    } catch (cause) {
+      failed(cause, t('addToGatheringFailed'));
     } finally {
       setBusy(null);
     }
@@ -281,12 +320,25 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     try {
       await removeChainMember(chain, member.id, uid);
       show(t('removedFromGathering', { name, gathering: title }), { tone: 'success' });
-    } catch {
-      show(t('removeFromGatheringFailed'), { tone: 'error' });
+    } catch (cause) {
+      failed(cause, t('removeFromGatheringFailed'));
     } finally {
       setBusy(null);
     }
   };
+
+  /**
+   * A day with its year, unlike every other date in the app.
+   *
+   * The rest of Tally writes about this month and leaves the year off. These
+   * dates answer "who could see the children, and when", years afterwards, and
+   * "Sun, Jun 14" for somebody who left in 2024 is the wrong answer.
+   */
+  const datedDay = (date: Date): string =>
+    new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).format(
+      date,
+    );
+  const notRecorded = t('invitedByNotRecorded', { when: datedDay(INVITED_BY_RECORDED_FROM) });
 
   /**
    * Who let this person in, said honestly.
@@ -297,11 +349,16 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
    */
   const invitedByLine = (): string => {
     if (member.invitedBy === DEPLOYMENT) return t('invitedByDeployment');
-    if (!member.invitedBy) {
-      return t('invitedByNotRecorded', { when: time.shortDate(INVITED_BY_RECORDED_FROM) });
-    }
-    const inviter = byUid.get(member.invitedBy);
-    return inviter ? inviter.displayName || inviter.email : t('someoneNoLongerHere');
+    if (!member.invitedBy) return notRecorded;
+    const nameOf = (uid: string) => {
+      const one = byUid.get(uid);
+      return one ? one.displayName || one.email : t('someoneNoLongerHere');
+    };
+    const inviter = nameOf(member.invitedBy);
+    // Both, because the inviter's own access may have ended before this began.
+    return member.extendedBy
+      ? `${inviter} · ${t('reinvitedBy', { name: nameOf(member.extendedBy) })}`
+      : inviter;
   };
 
   /**
@@ -314,7 +371,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
    */
   const endedLine = (endedAt: Date): string => {
     const by = member.accessEndedBy ? byUid.get(member.accessEndedBy) : undefined;
-    const when = time.weekdayDate(endedAt);
+    const when = datedDay(endedAt);
     return by ? t('endedByWhen', { when, name: by.displayName || by.email }) : when;
   };
 
@@ -329,29 +386,51 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
           {member.lastSeenAt ? time.relative(member.lastSeenAt, now) : t('neverSignedIn')}
         </Fact>
         <Fact label={t('factInvitedBy')}>{invitedByLine()}</Fact>
-        <Fact label={t('factAccessBegan')}>{time.weekdayDate(member.createdAt)}</Fact>
+        <Fact label={t('factAccessBegan')}>{datedDay(member.createdAt)}</Fact>
         {member.accessEndedAt ? (
           <Fact label={t('factAccessEnded')}>{endedLine(member.accessEndedAt)}</Fact>
+        ) : !member.active ? (
+          // Ended before the stamp existed. Leaving the line out would draw the
+          // dates of somebody whose access never ended.
+          <Fact label={t('factAccessEnded')}>{notRecorded}</Fact>
         ) : null}
         {member.accessRestoredAt ? (
           <Fact label={t('factAccessRestored')}>
-            {time.weekdayDate(member.accessRestoredAt)}
+            {datedDay(member.accessRestoredAt)}
           </Fact>
         ) : null}
       </dl>
 
       <section className="flex flex-col gap-1.5">
         <PanelHeading>{t('gatheringsHeading')}</PanelHeading>
-        {narrowed.length === 0 ? (
-          <p className="text-sm text-ink-400">{t('panelNothingNarrowed')}</p>
+        {/* An empty map is also what a refused or unanswered read leaves, and
+            "nothing is limited" over that tells a director this person can work
+            the nursery when nobody has looked. */}
+        {narrowed.length === 0 && streamErrors?.access ? (
+          <p className="text-sm text-warn-400">{t('gatheringsNotLoaded')}</p>
+        ) : narrowed.length === 0 && dataLoading ? (
+          <p className="text-sm text-ink-400">{tCommon('loading')}</p>
+        ) : narrowed.length === 0 ? (
+          <p className="text-sm text-ink-400">
+            {!member.active
+              ? t('gatheringsSuspended', { name })
+              : member.role === 'viewer'
+                ? t('nothingNarrowedViewer', { name })
+                : t('panelNothingNarrowed')}
+          </p>
         ) : (
           <>
             {/* What the list is, said once. Without it a single row reading
                 "Sunday School — Not on it" is read as the whole answer, and a
                 counselor who can work every open gathering in the ministry
-                looks like somebody who works none. */}
+                looks like somebody who works none. Two people it is not true of:
+                a viewer works no gathering, and somebody suspended reaches none. */}
             <p className="text-xs leading-snug text-ink-500">
-              {t('gatheringsScope', { name: member.displayName || member.email })}
+              {!member.active
+                ? t('gatheringsSuspended', { name })
+                : member.role === 'viewer'
+                  ? t('gatheringsScopeViewer', { name })
+                  : t('gatheringsScope', { name })}
             </p>
             <ul className="flex flex-col gap-1">
             {narrowed.map((row) => (
@@ -371,7 +450,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                 {/* An admin passes every fence whatever a list says, so Add and
                     Remove on one would be controls that change a document and
                     nothing else. The sheet says "Always" in the same place. */}
-                {member.role === 'admin' ? (
+                {alwaysOn ? (
                   <span className="text-xs uppercase tracking-wider text-ink-600">
                     {t('alwaysOn')}
                   </span>
@@ -382,20 +461,32 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                   can('core') && row.readerOn && member.id !== uid ? (
                     <Button
                       variant="ghost"
+                      aria-label={t('removeNamed', { name, gathering: row.title })}
                       loading={busy === row.chain}
                       onClick={() => void remove(row.chain, row.title)}
                     >
                       {tCommon('remove')}
                     </Button>
                   ) : null
-                ) : row.readerOn ? (
+                ) : row.readerOn && member.active ? (
+                  // Not for somebody suspended: the add would land on the list,
+                  // report success, and open nothing until they are restored —
+                  // when it would open more than anybody remembers granting.
+                  // `AccessSheet` leaves them out of its search for that reason.
                   <Button
                     variant="secondary"
+                    aria-label={t('addNamed', { name, gathering: row.title })}
                     loading={busy === row.chain}
                     onClick={() => void add(row.chain, row.title)}
                   >
                     {t('addToGathering')}
                   </Button>
+                ) : mayAct && !row.readerOn && member.active && member.id !== uid ? (
+                  // The 9:22 rescue from somebody not on Nursery themselves: a
+                  // row with no button and no reason is where it used to stop.
+                  <span className="basis-full text-xs leading-snug text-ink-400">
+                    {t('askSomebodyOnIt', { gathering: row.title })}
+                  </span>
                 ) : null}
               </li>
             ))}
@@ -409,6 +500,10 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
           <PanelHeading>{t('kiosksHeading')}</PanelHeading>
           {devicesFailed ? (
             <p className="text-sm text-warn-400">{t('kiosksNotLoaded')}</p>
+          ) : devices === null ? (
+            // Not "None." yet: on a slow phone that is read, and believed,
+            // before the row for the tablet in the lobby has arrived.
+            <p className="text-sm text-ink-400">{tCommon('loading')}</p>
           ) : theirKiosks.length === 0 ? (
             <p className="text-sm text-ink-400">{t('kiosksNone')}</p>
           ) : (
@@ -430,7 +525,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
             {asks.map((ask) => (
               <li key={ask.id} className="text-sm text-ink-300">
                 {t('askRow', {
-                  name: ask.name,
+                  name: askerName(ask, byUid) ?? t('somebody'),
                   gathering: chainTitles.get(ask.chainKey) ?? t('unknownGathering'),
                   when: ask.askedAt ? time.relative(ask.askedAt, now) : '',
                 })}

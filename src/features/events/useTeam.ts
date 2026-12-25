@@ -98,3 +98,19 @@ export function shortName(profile: UserProfile | undefined): string | null {
 export function fullName(profile: UserProfile): string {
   return profile.displayName?.trim() || profile.email;
 }
+
+/**
+ * Who is asking, by the directory's name for the account. Null when the
+ * directory has not landed or does not know them.
+ *
+ * Never the name on the ask itself, which the asker's own browser wrote: a
+ * leader told "Ruth Kim is asking" presses Add on the strength of it, and the
+ * account that lands on the gathering has to be Ruth Kim's.
+ */
+export function askerName(
+  request: { uid: string },
+  byUid: ReadonlyMap<string, UserProfile>,
+): string | null {
+  const profile = byUid.get(request.uid);
+  return profile ? fullName(profile) : null;
+}

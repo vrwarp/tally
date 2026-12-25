@@ -18,7 +18,12 @@ import { getFirestore, Timestamp, type DocumentSnapshot } from 'firebase-admin/f
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { withPinyin } from './names/pinyin.js';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import {
+  HttpsError,
+  onCall as onCallAsSent,
+  type CallableOptions,
+  type CallableRequest,
+} from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { backendFailureStatus, describeBackendFailure } from './backends/errors.js';
 import {
@@ -77,12 +82,17 @@ import { BACKEND_SECRETS, resolveConfig, seededAdminEmails, type PcoConfig } fro
 import { isGoogleSignIn, redeemLinkForCaller } from './access.js';
 import {
   asToken,
+  checkMaker,
+  standsOn,
+  onTheTeam,
   countLiveLinks,
+  extendingExceedsCap,
   createLink,
+  findLink,
   isLinkId,
   linkRole,
   MAX_LIVE_LINKS,
-  readLink,
+  redeemOnce,
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
@@ -90,6 +100,7 @@ import {
   sweepAccessRequests,
   type GatheringName,
   type InviteLife,
+  type LinkStatus,
 } from './invitations.js';
 import { isDeviceId, kioskUid, readLiveDevice, recordPairedDevice } from './kiosk/devices.js';
 import { kioskName } from './generated/kioskName.js';
@@ -174,10 +185,10 @@ import {
   type KioskPrintServer,
 } from './kiosk/printServer.js';
 import { materializeOccurrence as materializeOne, MINISTRY_TIME_ZONE } from './occurrences.js';
-// Imported for its registration side effect and nothing else: pulling the
-// adapter package in is what makes the Attendees backend available to the
+// Imported for its registration side effect as much as for the name: pulling
+// the adapter package in is what makes the Attendees backend available to the
 // registry, and the entry point is the one place that decides what ships.
-import './attendees32/backend.js';
+import { a32RootEventId } from './attendees32/backend.js';
 import { createPcoBackend } from './pco/backend.js';
 import { A32ApiError } from './attendees32/client.js';
 import { createPcoClient, PcoApiError } from './pco/client.js';
@@ -195,6 +206,32 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
 function db(): FirestoreLike {
   return asFirestoreLike(getFirestore());
+}
+
+/** A uid nobody has: no profile, and not the uid of any device. */
+const NOBODY = 'kiosk_';
+
+/**
+ * `onCall`, for every callable below, with a lobby session never taken for the
+ * person who paired it.
+ *
+ * A token minted before kiosks had identities is the approver's own uid with
+ * the `kiosk` claim, and it renews itself for as long as the tablet is on. The
+ * gates below look a uid up and never see the claim, so without this a tablet
+ * in the lobby could do through a callable whatever that leader can. The rules
+ * make the same refusal in `isActive()`. The uid is replaced rather than the
+ * call refused, so that each gate still answers in its own words and the
+ * pairing handshake, which asks for nobody, still lets the kiosk pair again.
+ */
+function onCall<T, Return>(
+  options: CallableOptions,
+  handler: (request: CallableRequest<T>) => Return,
+) {
+  return onCallAsSent<T, Return>(options, (request) => {
+    const auth = request.auth;
+    if (auth?.token.kiosk !== true || auth.uid.startsWith(NOBODY)) return handler(request);
+    return handler({ ...request, auth: { ...auth, uid: NOBODY } });
+  });
 }
 
 /**
@@ -2131,12 +2168,21 @@ export const importCheckInsEvent = onCall<
    * re-importing the same event idempotent and what makes the chain knowable
    * here without running the import first.
    *
+   * Attendees meets land under `a32-meet-{slug}` instead, so the chain asked
+   * about has to follow the backend — the wrong prefix names a gathering that
+   * does not exist, and one that does not exist is open to everybody.
+   *
    * That determinism is also why this needs a gate: import the same Check-Ins
    * event twice with a restriction added in between and the second run would
    * write straight into a gathering the caller is no longer on, through the
    * Admin SDK, past every rule.
    */
-  await requireOnChain(request.auth!.uid, checkInsRootEventId(pcoEventId.trim()));
+  await requireOnChain(
+    request.auth!.uid,
+    backendId === 'a32'
+      ? a32RootEventId(pcoEventId.trim())
+      : checkInsRootEventId(pcoEventId.trim()),
+  );
 
   // Occurrence ids embed the ministry-local calendar day, and this container
   // runs in UTC — same reasoning, same fix as `materializeOccurrence`.
@@ -2979,10 +3025,10 @@ export const drainUpstreamEdits = onSchedule(
  * screen, a leader cancelling or editing it. After this returns, the id the app
  * was already showing names a real document.
  *
- * Any active member may call it, which is the point — check-in is a counselor's
- * job and `events` is core-team-writable. Safety comes from the request being
- * unable to say anything that matters: `chain` and `startAt` are a *question*,
- * and `materializeOne` refuses unless the projection independently agrees that
+ * Anybody who checks in may call it, which is the point — that is a counselor's
+ * job and `events` is core-team-writable. A viewer may not: this writes. Safety
+ * comes from the request being unable to say anything that matters: `chain` and
+ * `startAt` are a *question*, and `materializeOne` refuses unless the projection independently agrees that
  * the occurrence exists. The document's id and every field of it are derived
  * from events that already passed the security rules.
  *
@@ -3028,7 +3074,10 @@ export const materializeOccurrence = onCall<
    * drawn and the hold doing nothing. What holds a kiosk's attendance writes to
    * one gathering is `kioskBoundTo` in the rules, not this.
    */
-  if (identity.kind === 'member') await requireOnChain(identity.uid, chain);
+  if (identity.kind === 'member') {
+    await requireWriter(identity.uid);
+    await requireOnChain(identity.uid, chain);
+  }
 
   const result = await materializeOne(
     db(),
@@ -3292,7 +3341,9 @@ export const getStudentAttendance = onCall<
 
   return {
     records,
-    cursor: exhausted && records.length === 0 ? null : last,
+    // Nothing follows the last page, and the row it stopped on may be one held
+    // back: its path and time would say which night that was.
+    cursor: exhausted ? null : last,
     hasMore: !exhausted,
     withheld: [...withheld],
   };
@@ -3331,7 +3382,12 @@ export const deleteEvents = onCall<
 
   if (scope === 'event') {
     const eventId = request.data?.eventId;
-    if (typeof eventId !== 'string' || eventId.trim().length === 0) {
+    /*
+     * A slash would make this a longer path, and `events/{id}/attendance/{child}`
+     * is one check-in: it would be asked about as a gathering nobody has
+     * narrowed, and then deleted out of one somebody had.
+     */
+    if (typeof eventId !== 'string' || eventId.trim().length === 0 || eventId.includes('/')) {
       throw new HttpsError('invalid-argument', 'eventId is required.');
     }
     target = { scope: 'event', eventId };
@@ -3383,7 +3439,7 @@ export const deleteEvents = onCall<
 
 /**
  * UNAUTHENTICATED — the kiosk has no identity yet; acquiring one is the point.
- * The guardrails are in the module: a cap on live pairings, a ten-minute
+ * The guardrails are in the module: a cap on waiting codes, a ten-minute
  * expiry, and the fact that nothing here grants anything — only an
  * authenticated approval does.
  */
@@ -3493,7 +3549,7 @@ export const claimKioskToken = onCall<
   }
 
   const now = new Date();
-  const result = await claimPairing(db(), code, secret, now);
+  const result = await claimPairing(db(), code, secret, deviceId, now);
   if (result.status !== 'ready') return { status: result.status };
 
   /*
@@ -3523,13 +3579,17 @@ export const claimKioskToken = onCall<
     typeof approverData.displayName === 'string' && approverData.displayName.trim()
       ? approverData.displayName.trim()
       : null;
-  await recordPairedDevice(
+  const standing = await recordPairedDevice(
     db(),
     deviceId,
     { uid: result.uid, name: approverName },
     now,
     result.deviceName,
+    result.claimedAt,
   );
+  // Retired since this pairing was collected: it is spent, and coming back
+  // takes a new code somebody approves.
+  if (!standing) return { status: 'expired' };
 
   return { status: 'ready', token: await minting };
 });
@@ -3696,10 +3756,20 @@ export const refreshInvitationLink = onCall<
     );
   }
 
+  const now = new Date();
+  if (held.resolvedAt == null && (await extendingExceedsCap(database, held, now))) {
+    throw refuse(
+      'resource-exhausted',
+      'invite.tooManyLive',
+      'There are already twenty invitations waiting to be used. Withdraw one before creating another.',
+    );
+  }
+
   const minted = await refreshLink(database, {
     id,
+    mintedBy: uid,
     life: inviteLife(request.data?.life),
-    now: new Date(),
+    now,
   });
   if (!minted) throw refuse('not-found', 'invite.gone', 'That invitation no longer exists.');
   return { id: minted.id, token: minted.token, expiresAt: minted.expiresAt.getTime() };
@@ -3717,7 +3787,7 @@ export const refreshInvitationLink = onCall<
 export const readInvitation = onCall<
   { token?: unknown },
   Promise<{
-    status: 'ok' | 'expired' | 'spent' | 'not-found';
+    status: LinkStatus;
     invitedByName: string | null;
     gatherings: GatheringName[];
   }>
@@ -3731,12 +3801,11 @@ export const readInvitation = onCall<
   if (!token) return gone;
 
   const database = db();
-  const lookup = await readLink(database, token, new Date());
-  if (!lookup.record) return gone;
+  const found = await findLink(database, token, new Date());
+  if (!found.record) return gone;
 
-  const invitedBy = typeof lookup.record.invitedBy === 'string' ? lookup.record.invitedBy : '';
-  const keys = Array.isArray(lookup.record.gatherings)
-    ? lookup.record.gatherings.filter((key): key is string => typeof key === 'string')
+  const keys = Array.isArray(found.record.gatherings)
+    ? found.record.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
   /*
    * Titles only for a link that still opens. A spent or expired one is a
@@ -3744,18 +3813,29 @@ export const readInvitation = onCall<
    * describes a ministry's calendar to whoever is holding a dead token.
    *
    * Who and what are asked together: neither needs the other, and this is the
-   * first thing the app ever says to somebody.
+   * first thing the app ever says to somebody. A link whose maker turns out to
+   * have been suspended is answered without the titles.
    */
-  const [inviter, names] = await Promise.all([
-    invitedBy ? database.doc(`${PATHS.users}/${invitedBy}`).get() : null,
-    lookup.status === 'ok'
+  const invitedBy = found.record.invitedBy ?? '';
+  const [lookup, inviter, names] = await Promise.all([
+    checkMaker(database, found),
+    found.state === 'unused' && invitedBy !== standsOn(found.record)
+      ? onTheTeam(database, invitedBy)
+      : null,
+    found.state === 'unused'
       ? resolveChainNames(database, keys)
       : ({} as Record<string, GatheringName>),
   ]);
-  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
+  /*
+   * Named only while they are on the team. On a link that opens, the inviter,
+   * whose idea it was and whom this person knows, whoever has extended it
+   * since. On a dead one the name is who to ask for another, which is whoever
+   * made the last.
+   */
+  const named = (lookup.status === 'ok' ? inviter : null) ?? lookup.maker;
   const invitedByName =
-    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
-      ? inviterData.displayName.trim()
+    typeof named?.displayName === 'string' && named.displayName.trim()
+      ? named.displayName.trim()
       : null;
 
   return {
@@ -3790,12 +3870,18 @@ export const redeemInvitation = onCall<
   const displayName =
     typeof token.name === 'string' && token.name.trim() ? token.name.trim() : null;
 
-  return redeemLinkForCaller(
-    db(),
-    { uid: request.auth.uid, email: token.email as string, displayName },
-    request.data?.token,
-    new Date(),
-    seededAdminEmails(),
+  const database = db();
+  const now = new Date();
+  const uid = request.auth.uid;
+  const link = request.data?.token;
+  return redeemOnce(database, { token: link, uid, now }, () =>
+    redeemLinkForCaller(
+      database,
+      { uid, email: token.email as string, displayName },
+      link,
+      now,
+      seededAdminEmails(),
+    ),
   );
 });
 

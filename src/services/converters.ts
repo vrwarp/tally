@@ -446,7 +446,10 @@ export function toRsvp(snapshot: DocumentSnapshot<DocumentData>, eventId: string
 /* -------------------------------------------------------------------------- */
 
 export function toUserProfile(snapshot: DocumentSnapshot<DocumentData>): UserProfile {
-  const data = snapshot.data() ?? {};
+  // Estimated, because null is an answer here: an unacknowledged `lastSeenAt`
+  // would badge the person holding the phone as never having signed in, and an
+  // `accessEndedAt` would leave a suspension with no date on it.
+  const data = snapshot.data({ serverTimestamps: 'estimate' }) ?? {};
   const role = data.role;
 
   return {
@@ -468,6 +471,7 @@ export function toUserProfile(snapshot: DocumentSnapshot<DocumentData>): UserPro
      */
     invitedBy: strOrNull(data.invitedBy),
     accessEndedAt: toDateOrNull(data.accessEndedAt),
+    extendedBy: strOrNull(data.extendedBy),
     accessEndedBy: strOrNull(data.accessEndedBy),
     accessRestoredAt: toDateOrNull(data.accessRestoredAt),
   };

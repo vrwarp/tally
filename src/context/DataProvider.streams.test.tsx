@@ -18,6 +18,7 @@ import { act, render, waitFor } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/context/DataProvider';
 import { useData, type DataContextValue } from '@/context/dataContext';
+import { onAccessChange, onSessionEnd } from '@/lib/sessionMemory';
 import { makeEvent, makeSettings, makeStudent } from '../../tests/factories';
 import type { AppSettings, EventAccess, EventSeries, Student, TallyEvent } from '@/types';
 
@@ -96,6 +97,10 @@ vi.mock('@/services/roster', () => ({
 
 vi.mock('@/context/authContext', () => ({ useAuth: () => auth }));
 
+/** Stands in for the hook that remembers past registers. */
+const forgetSnapshots = vi.fn();
+onAccessChange(forgetSnapshots);
+
 let latest: DataContextValue | null = null;
 
 function Probe() {
@@ -133,6 +138,61 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('what past registers are remembered through', () => {
+  const off = () => new Map([['friday-fellowship', access()]]);
+  const on = () =>
+    new Map([['friday-fellowship', access({ members: new Set(['uid-counselor']) })]]);
+
+  it('forgets them when the reader is put on a gathering, or taken off one', () => {
+    forgetSnapshots.mockClear();
+    mount();
+
+    // The first answer is not a change, whatever it says.
+    act(() => streams.access.deliver(off()));
+    expect(forgetSnapshots).not.toHaveBeenCalled();
+
+    act(() => streams.access.deliver(on()));
+    expect(forgetSnapshots).toHaveBeenCalledTimes(1);
+
+    act(() => streams.access.deliver(off()));
+    expect(forgetSnapshots).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps them when somebody else is added', () => {
+    forgetSnapshots.mockClear();
+    mount();
+    act(() => streams.access.deliver(on()));
+
+    act(() =>
+      streams.access.deliver(
+        new Map([
+          ['friday-fellowship', access({ members: new Set(['uid-counselor', 'uid-priya']) })],
+        ]),
+      ),
+    );
+
+    expect(forgetSnapshots).not.toHaveBeenCalled();
+  });
+});
+
+describe('what this tab remembers for whoever is signed in', () => {
+  it('goes when they do, and not before', () => {
+    const forget = vi.fn();
+    onSessionEnd(forget);
+    const view = mount();
+    act(() => streams.access.deliver(new Map()));
+
+    // A new role is the same person.
+    auth.can = () => true;
+    view.rerender(<DataProvider><Probe /></DataProvider>);
+    expect(forget).not.toHaveBeenCalled();
+
+    // The provider is unmounted by the sign-in gate, with no page reload.
+    view.unmount();
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the loading gate', () => {
@@ -307,6 +367,21 @@ describe('a stream that fails', () => {
       'Could not load access: Missing or insufficient permissions. ' +
         "Who's on tonight's gatherings couldn't be checked — if one refuses you, ask a leader to add you.",
     );
+  });
+
+  it('does not tell an admin to ask somebody to add them', async () => {
+    const before = auth.can;
+    auth.can = (role: string) => role === 'admin';
+    try {
+      mount();
+      await waitFor(() => expect(latest).not.toBeNull());
+
+      act(() => streams.access.fail(new Error('refused')));
+
+      expect(latest?.streamErrors?.access).toBe('Could not load access: refused');
+    } finally {
+      auth.can = before;
+    }
   });
 
   it('names each of the other three when they are the one refused', async () => {

@@ -35,11 +35,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, EventIcon, Modal } from '@/components/ui';
+import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
 import { useChainRequests } from '@/features/events/useAccessRequests';
-import { useTeam } from '@/features/events/useTeam';
+import { askerName, useTeam } from '@/features/events/useTeam';
 import { cn } from '@/lib/cn';
 import { chainKey } from '@/lib/materialize';
 import {
@@ -50,9 +51,12 @@ import {
 } from '@/lib/time';
 import { GenderSummary } from '@/features/checkin/Breakdown';
 import type { GenderCounts } from '@/features/roster/predictiveRoster';
-import type { TallyEvent } from '@/types';
+import type { AccessRequest, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+/** One ask, as against one person: the row is reused when they ask again. */
+const askKey = (row: AccessRequest) => `${row.id}@${row.askedAt?.getTime() ?? ''}`;
 
 const MENU_ROW =
   'flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left text-base font-medium ' +
@@ -145,6 +149,7 @@ export const EventHeader = memo(function EventHeader({
   const t = useTranslations('EventHeader');
   const navigate = useNavigate();
   const { access, canWork } = useData();
+  const { can } = useAuth();
   const { show } = useToast();
   const open = isCheckInOpen(event, now);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -155,24 +160,36 @@ export const EventHeader = memo(function EventHeader({
    * The directory, only for a restricted gathering, and only to leave the
    * suspended out of the count: a chip reading "3" over two people who can
    * take attendance is a number the counselor will act on. Until the directory
-   * lands the raw size stands in, rather than a "0" that reads as nobody.
+   * lands, or when it cannot be read, the raw size stands in, rather than a
+   * "0" that reads as nobody.
    */
   const { byUid, loading: teamLoading } = useTeam(restricted);
   const onGathering = useMemo(() => {
     const members = [...(list?.members ?? [])];
-    if (teamLoading && byUid.size === 0) return members.length;
+    if (byUid.size === 0) return members.length;
     return members.filter((uid) => byUid.get(uid)?.active === true).length;
-  }, [list, byUid, teamLoading]);
+  }, [list, byUid]);
   /*
    * Whether anybody is asking to be put on this gathering.
    *
    * Subscribed on the roster rather than only in the sheet, because the dot is
    * the only signal there is — nothing is notified, so a leader who never opens
    * the sheet would never learn. Only for a restricted gathering: nobody asks
-   * to be added to one everybody can already work.
+   * to be added to one everybody can already work. And only for a reader who
+   * can add: the sheet shows a viewer no ask, so a dot would lead them nowhere.
    */
-  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted);
-  const asking = asks.outstanding.length > 0;
+  const hearsAsks = restricted && can('counselor');
+  const asks = useChainRequests(hearsAsks ? chainKey(event) : null, hearsAsks);
+  /*
+   * Somebody put on by another route leaves their ask unmarked; it draws no
+   * dot. Nor does one from an earlier day: whoever asked on Sunday is not at
+   * the door on Friday, and the sheet goes on listing them. A night still open
+   * past midnight counts from the day it began.
+   */
+  const since = startOfDay(open && event.startAt < now ? event.startAt : now).getTime();
+  const asking = asks.outstanding.some(
+    (row) => !list?.members.has(row.uid) && (row.askedAt?.getTime() ?? since) >= since,
+  );
 
   /*
    * The nudge, once, when an ask lands while somebody who can act on it has
@@ -181,11 +198,16 @@ export const EventHeader = memo(function EventHeader({
    * An ordinary toast: evictable, timed out like every other, and carrying one
    * action. The fact it announces lives in the sheet, which is what makes that
    * acceptable — a place for things that have just happened is not a place for
-   * an outstanding item. Keyed on the row id so a re-render never re-announces,
+   * an outstanding item. Keyed on the row and when it was asked, so a re-render
+   * never re-announces and somebody asking again after a clear is news,
    * and only for rows that arrive *after* the screen settled, so opening a
-   * roster does not greet somebody with a week of history.
+   * roster does not greet somebody with a week of history. Kept per gathering,
+   * because the header stays mounted when the night in it is changed. Asks
+   * from people since added are remembered too, or taking one of them off
+   * again would announce their old ask as a new arrival.
    */
-  const announced = useRef<Set<string> | null>(null);
+  const asksFor = chainKey(event);
+  const announced = useRef<{ chain: string; ids: Set<string> } | null>(null);
   useEffect(() => {
     /*
      * The baseline is the first *snapshot*, not the first ask. Taking it from
@@ -194,18 +216,25 @@ export const EventHeader = memo(function EventHeader({
      * would look like history and be silently added to the set.
      */
     if (!asks.settled) return;
-    if (announced.current === null) {
-      announced.current = new Set(asks.outstanding.map((row) => row.id));
+    if (announced.current?.chain !== asksFor) {
+      announced.current = {
+        chain: asksFor,
+        ids: new Set(asks.outstanding.map(askKey)),
+      };
       return;
     }
+    // The directory is what says who somebody is, so an ask waits for it.
+    if (teamLoading) return;
     for (const row of asks.outstanding) {
-      if (announced.current.has(row.id)) continue;
-      announced.current.add(row.id);
-      show(t('somebodyAsking', { name: row.name }), {
+      const key = askKey(row);
+      if (announced.current.ids.has(key)) continue;
+      announced.current.ids.add(key);
+      const name = askerName(row, byUid);
+      show(name ? t('somebodyAsking', { name }) : t('askWaiting'), {
         action: { label: t('see'), onPress: () => onAccessSheetChange(event) },
       });
     }
-  }, [asks.outstanding, asks.settled, show, t, onAccessSheetChange, event]);
+  }, [asks.outstanding, asks.settled, asksFor, show, t, onAccessSheetChange, event, byUid, teamLoading]);
 
   const isToday = startOfDay(event.startAt).getTime() === startOfDay(now).getTime();
 

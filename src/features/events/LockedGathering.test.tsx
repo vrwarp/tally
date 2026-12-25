@@ -110,28 +110,46 @@ describe('the errand it was reached with', () => {
    * reached for its register. Getting this wrong is a sentence about tonight
    * answering somebody who came to take last Friday's.
    */
-  it('names the register when the gathering has already finished', () => {
-    const lastFriday = makeEvent({
-      id: 'friday-2026-02-06',
-      title: 'Friday Fellowship',
-      seriesId: 'friday-fellowship',
-      startAt: new Date('2026-02-06T19:00:00'),
-      endAt: new Date('2026-02-06T21:00:00'),
-    });
+  const lastFriday = makeEvent({
+    id: 'friday-2026-02-06',
+    title: 'Friday Fellowship',
+    seriesId: 'friday-fellowship',
+    startAt: new Date('2026-02-06T19:00:00'),
+    endAt: new Date('2026-02-06T21:00:00'),
+  });
+
+  function showFinished(auth: AuthContextValue, backTo?: string) {
     const data = { access: restricted(['miriam']) } as unknown as DataContextValue;
     render(
-      <AuthContext.Provider value={authValue}>
+      <AuthContext.Provider value={auth}>
         <ToastProvider>
           <DataContext.Provider value={data}>
             <MemoryRouter>
-              <LockedGathering event={lastFriday} now={NOW} />
+              <LockedGathering event={lastFriday} now={NOW} backTo={backTo} />
             </MemoryRouter>
           </DataContext.Provider>
         </ToastProvider>
       </AuthContext.Provider>,
     );
+  }
+
+  it('names the register when the gathering has already finished', () => {
+    showFinished(authValue);
 
     expect(screen.getByText(/came to take this gathering’s register/)).toBeInTheDocument();
+  });
+
+  it('does not tell a viewer they came to take a register they never may', () => {
+    showFinished({ ...authValue, can: () => false } as unknown as AuthContextValue);
+
+    expect(screen.queryByText(/came to take/)).not.toBeInTheDocument();
+    expect(screen.getByText(/You have not been added to this gathering/)).toBeInTheDocument();
+  });
+
+  it('does not say it of a past date opened from the calendar', () => {
+    showFinished(authValue, '/events');
+
+    expect(screen.queryByText(/came to take/)).not.toBeInTheDocument();
   });
 
   it('says nothing about a register for a gathering still running', () => {
@@ -219,6 +237,16 @@ describe('who it names', () => {
     // The heading comes back, because there is somebody under it to ask.
     expect(screen.getByText('Ask one of these to add you')).toBeInTheDocument();
     expect(screen.getByText('Ravi Menon')).toBeInTheDocument();
+  });
+
+  it('lets an address break rather than run off the side of a phone', () => {
+    // Nobody has set a display name, so the address is the name — one word,
+    // and in a flex row an unbreakable one pushes past the card.
+    const address = 'christopher.montgomery-williams@firstpresbyterian.example.org';
+    roster = [makeUser({ id: 'chris', displayName: '', role: 'core', email: address })];
+    show(['chris']);
+
+    expect(screen.getByText(address)).toHaveClass('min-w-0', 'wrap-anywhere');
   });
 
   it('leads back to check-in by default', () => {
