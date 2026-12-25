@@ -285,7 +285,9 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
     const parts = [t('armSuspend', { name })];
     if (on.length > 0) parts.push(t('armSuspendOn', { gatherings: names(on) }));
     if (sole.length > 0) {
-      parts.push(t('armSuspendSole', { count: sole.length, gatherings: names(sole) }));
+      // Counted as named: several unknown gatherings are one "a gathering",
+      // and the sentence cannot then go on to call it "them".
+      parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
     }
     return parts.join(' ');
   };

@@ -1094,6 +1094,23 @@ describe('TeamPage — ending and restoring access', () => {
     expect(screen.queryByText(/8f2c1ade|03bb77e1/)).not.toBeInTheDocument();
   });
 
+  it('does not call one unnamed gathering \u201cthem\u201d when it stands for two', async () => {
+    narrowTwo();
+    narrowed.access = new Map(
+      ['8f2c1ade', '03bb77e1'].map((id) => [
+        id,
+        { id, restricted: true, members: new Set([MARCUS.id]) },
+      ]),
+    );
+    const user = arrive();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/left on a gathering, so afterwards only an admin could put anybody on it\./),
+    ).toBeInTheDocument();
+  });
+
   it('says nothing about kiosks, because suspending stops none of them', async () => {
     narrowTwo();
     const user = arrive();
