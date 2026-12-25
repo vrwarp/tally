@@ -23,6 +23,7 @@
 import { act, renderHook, waitFor } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidatePersonDetails, usePersonDetails } from '@/hooks/usePersonDetails';
+import { useLocaleControl } from '@/i18n/localeContext';
 import { makeStudent } from '../../tests/factories';
 import type { PcoPersonDetails, Student } from '@/types';
 
@@ -638,5 +639,26 @@ describe('a late answer', () => {
     await act(async () => {
       answer({ data: details() });
     });
+  });
+});
+
+describe('choosing another language', () => {
+  function withSwitcher() {
+    return renderHook(() => ({ ...usePersonDetails(linked()), locale: useLocaleControl() }));
+  }
+
+  it('does not read again for a student whose read failed, and says so in the new language', async () => {
+    getPersonDetails.mockRejectedValue(new Error('unavailable'));
+    const { result } = withSwitcher();
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    const inEnglish = result.current.error;
+
+    act(() => result.current.locale.setLocale('zh-Hant'));
+
+    // A call list is twenty of these, and the tap changed nothing about whom
+    // to ring.
+    await waitFor(() => expect(result.current.error).not.toBe(inEnglish));
+    expect(result.current.error).toBeTruthy();
+    expect(getPersonDetails).toHaveBeenCalledTimes(1);
   });
 });

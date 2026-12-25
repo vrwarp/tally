@@ -87,8 +87,6 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
   // to look up, so this key is never handed to the cache or to the server. It
   // is a placeholder for a hook that is standing by.
   const key = student?.id ?? '';
-  // A string, not the student object, so the fetch effect can depend on it
-  // without re-running every time the roster hands down a new array.
   // Stryker disable next-line StringLiteral: only ever read into the failure
   // sentence, which needs a read, which needs a student.
   const backendLabel = student ? backendLabelOf(student) : t('theBackend');
@@ -101,7 +99,13 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
   /* Stryker disable next-line ArrowFunction: `loaded || cache.has(key)`, as above. */
   const [loaded, setLoaded] = useState(() => cache.has(key));
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /*
+   * Held raw and worded at render, not stored as a sentence. The translator is
+   * a new function on every language change, and with it in the fetch effect's
+   * list a tap on the language switcher read Planning Center again for every
+   * row on a call list whose answer was still out or had failed.
+   */
+  const [failure, setFailure] = useState<'denied' | 'unreachable' | null>(null);
   /** Bumped by `retry`, purely to make the fetch effect run again. */
   const [attempt, setAttempt] = useState(0);
   /*
@@ -124,7 +128,7 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
     // student's answer off the screen.
     setDetails(cache.get(key) ?? null);
     setLoaded(cache.has(key));
-    setError(null);
+    setFailure(null);
   }, [key]);
 
   useEffect(() => {
@@ -177,7 +181,7 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
         // Stryker disable next-line CallExpression: see above — and the only
         // route to a second attempt is `retry` or `refresh`, both of which
         // clear the error before this can, so there is never one left to clear.
-        setError(null);
+        setFailure(null);
       })
       .catch((cause: unknown) => {
         if (stale) return;
@@ -185,11 +189,7 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
         // Stryker disable next-line StringLiteral,OptionalChaining: read only
         // by `includes`, which no sentinel matches.
         const code = (cause as { code?: string })?.code ?? '';
-        setError(
-          code.includes('permission-denied')
-            ? t('contactDetailsDenied')
-            : t('contactDetailsUnreachable', { backend: backendLabel }),
-        );
+        setFailure(code.includes('permission-denied') ? 'denied' : 'unreachable');
       })
       .finally(() => {
         if (!stale) setLoading(false);
@@ -198,12 +198,12 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
     return () => {
       stale = true;
     };
-  }, [personId, key, attempt, backendLabel, t]);
+  }, [personId, key, attempt]);
 
   const retry = useCallback(() => {
     // Clearing the error here rather than in the effect is what lets the screen
     // show a spinner on the retry instead of the failure it is retrying.
-    setError(null);
+    setFailure(null);
     // Stryker disable next-line ArithmeticOperator: a dependency of the fetch
     // effect and nothing else, so any change re-runs it.
     setAttempt((count) => count + 1);
@@ -218,10 +218,17 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
     // what turns the attempt bump below into a real read rather than a no-op.
     invalidatePersonDetails(key);
     forceNext.current = true;
-    setError(null);
+    setFailure(null);
     /* Stryker disable next-line ArithmeticOperator: any change, as above. */
     setAttempt((count) => count + 1);
   }, [key]);
+
+  const error =
+    failure === null
+      ? null
+      : failure === 'denied'
+        ? t('contactDetailsDenied')
+        : t('contactDetailsUnreachable', { backend: backendLabel });
 
   return {
     details: details ?? cache.get(key) ?? null,
