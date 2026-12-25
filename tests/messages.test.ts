@@ -344,12 +344,18 @@ describe('the catalogue holds nothing nobody reads', () => {
       ...sources(path.join(process.cwd(), 'src')),
       path.join(process.cwd(), 'scripts', 'sync-kiosk-messages.mjs'),
     ];
-    const source = files.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+    // Every word of the source, once. A search per key walked four megabytes a
+    // couple of thousand times, and timed out on a busy machine.
+    const words = new Set<string>();
+    for (const file of files) {
+      for (const [word] of fs.readFileSync(file, 'utf8').matchAll(/\w+/g)) words.add(word);
+    }
 
     const dead: string[] = [];
     for (const [namespace, entries] of Object.entries(en!)) {
       for (const key of Object.keys(entries as Record<string, unknown>)) {
-        if (!new RegExp(`\\b${key}\\b`).test(source)) dead.push(`${namespace}.${key}`);
+        expect(key).toMatch(/^\w+$/);
+        if (!words.has(key)) dead.push(`${namespace}.${key}`);
       }
     }
 
