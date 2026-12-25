@@ -1008,6 +1008,7 @@
     "gatheringsSuspended": "El acceso de {name} terminó, así que no puede atender ninguna reunión. Las listas en las que está vuelven a contar si se le restablece el acceso.",
     "panelNothingNarrowed": "No hay nada limitado, así que todo el equipo puede atender cualquier reunión.",
     "nothingNarrowedViewer": "No hay nada limitado. {name} tiene el rol de observador: puede ver todas las reuniones, pero no atenderlas.",
+    "gatheringsNotLoaded": "No se pudo revisar qué reuniones están limitadas.",
     "onGathering": "Está",
     "notOnGathering": "No está",
     "alwaysOn": "Siempre",

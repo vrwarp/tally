@@ -1008,6 +1008,7 @@
     "gatheringsSuspended": "{name}’s access has ended, so they can’t work any gathering. The lists they are on count again if access is restored.",
     "panelNothingNarrowed": "Nothing is limited, so everybody on the team can work every gathering.",
     "nothingNarrowedViewer": "Nothing is limited. {name} is a viewer, so they can see every gathering but not work it.",
+    "gatheringsNotLoaded": "Couldn’t check which gatherings are limited.",
     "onGathering": "On it",
     "notOnGathering": "Not on it",
     "alwaysOn": "Always",

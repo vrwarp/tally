@@ -70,6 +70,8 @@ const calendar = vi.hoisted(
     events: unknown[];
     series: { id: string; title: string }[];
     access: Map<string, { id: string; restricted: boolean; members: Set<string> }>;
+    loading?: boolean;
+    streamErrors?: { access?: string };
   },
 );
 vi.mock('@/context/dataContext', () => ({ useData: () => calendar }));
@@ -124,6 +126,8 @@ beforeEach(() => {
   calendar.events = [];
   calendar.series = [];
   calendar.access = new Map();
+  calendar.loading = false;
+  calendar.streamErrors = {};
 
   addChainMembers.mockResolvedValue(undefined);
   removeChainMember.mockResolvedValue(undefined);
@@ -238,6 +242,21 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     show(SAM);
 
     expect(screen.getByText(/Nothing is limited/)).toBeInTheDocument();
+  });
+
+  it('does not say nothing is limited when the lists could not be read', () => {
+    calendar.streamErrors = { access: 'Could not load access' };
+    show(SAM);
+
+    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
+    expect(screen.getByText('Couldn’t check which gatherings are limited.')).toBeInTheDocument();
+  });
+
+  it('does not say nothing is limited before the lists have arrived', () => {
+    calendar.loading = true;
+    show(SAM);
+
+    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
   });
 
   it('is the 9:22 rescue: one press puts them on the gathering', async () => {

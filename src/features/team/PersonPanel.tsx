@@ -196,7 +196,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   const time = useTimeFormats();
   const locale = useLocale();
   const { profile, can } = useAuth();
-  const { access } = useData();
+  const { access, loading: dataLoading, streamErrors } = useData();
   const { show } = useToast();
   const chainTitles = useChainTitles();
 
@@ -389,7 +389,14 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
 
       <section className="flex flex-col gap-1.5">
         <PanelHeading>{t('gatheringsHeading')}</PanelHeading>
-        {narrowed.length === 0 ? (
+        {/* An empty map is also what a refused or unanswered read leaves, and
+            "nothing is limited" over that tells a director this person can work
+            the nursery when nobody has looked. */}
+        {narrowed.length === 0 && streamErrors?.access ? (
+          <p className="text-sm text-warn-400">{t('gatheringsNotLoaded')}</p>
+        ) : narrowed.length === 0 && dataLoading ? (
+          <p className="text-sm text-ink-400">{tCommon('loading')}</p>
+        ) : narrowed.length === 0 ? (
           <p className="text-sm text-ink-400">
             {!member.active
               ? t('gatheringsSuspended', { name })

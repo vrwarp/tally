@@ -1008,6 +1008,7 @@
     "gatheringsSuspended": "{name} 的权限已终止，目前不能服事任何聚会。恢复权限后，其所在的聚会名单将重新生效。",
     "panelNothingNarrowed": "未设置任何聚会限制，团队成员可服事所有聚会。",
     "nothingNarrowedViewer": "未设置任何聚会限制。{name} 是查看者，可查看所有聚会，但不能服事。",
+    "gatheringsNotLoaded": "无法检查哪些聚会设置了限制。",
     "onGathering": "负责该聚会",
     "notOnGathering": "不负责该聚会",
     "alwaysOn": "始终负责",

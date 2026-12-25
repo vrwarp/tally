@@ -1008,6 +1008,7 @@
     "gatheringsSuspended": "{name} 的權限已終止，目前不能參與任何聚會的事工。恢復權限後，其所在的聚會名單會再次生效。",
     "panelNothingNarrowed": "目前未限制任何聚會，全體團隊成員皆可參與各場聚會事工。",
     "nothingNarrowedViewer": "目前未限制任何聚會。{name} 是檢視者，可查看所有聚會，但不能參與事工。",
+    "gatheringsNotLoaded": "無法檢查哪些聚會已設定限制。",
     "onGathering": "名單同工",
     "notOnGathering": "未在名單",
     "alwaysOn": "一律可參與",

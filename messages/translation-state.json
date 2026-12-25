@@ -5675,6 +5675,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.gatheringsNotLoaded": {
+    "source": "Couldn’t check which gatherings are limited.",
+    "context": "On one person's panel on Team, under Gatherings, when the lists of who may work each limited gathering could not be read. Said instead of 'Nothing is limited'.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.onGathering": {
     "source": "On it",
     "es-MX": "machine",
