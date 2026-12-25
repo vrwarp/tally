@@ -497,6 +497,9 @@ export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
 
 const ACCESS_REQUESTS = 'accessRequests';
 
+/** Firestore's write batch tops out at 500. Same headroom as `eventDeletion`. */
+const BATCH_LIMIT = 400;
+
 /**
  * Sweeps asks nobody needs any longer.
  *
@@ -523,8 +526,15 @@ export async function sweepAccessRequests(
     const askedAt = (entry.data() ?? {}).askedAt;
     if (!(askedAt instanceof Timestamp)) continue;
     if (now.getTime() - askedAt.toMillis() < ACCESS_REQUEST_LIFE_MS) continue;
-    await db.doc(`${ACCESS_REQUESTS}/${entry.id}`).delete();
     swept.push(entry.id);
+  }
+
+  for (let index = 0; index < swept.length; index += BATCH_LIMIT) {
+    const batch = db.batch();
+    for (const id of swept.slice(index, index + BATCH_LIMIT)) {
+      batch.delete(db.doc(`${ACCESS_REQUESTS}/${id}`));
+    }
+    await batch.commit();
   }
 
   return { swept };
