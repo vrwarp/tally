@@ -26,7 +26,6 @@
  * land on the affordance rather than on the choice — the same reason the
  * shipping search screen dropped the ring from its quiet control.
  */
-import { useEffect } from 'react';
 import { haptic } from '@/lib/utils';
 import { gradeDescription, type GradeStrings } from '@/lib/grades';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
@@ -34,6 +33,7 @@ import { useTap, useTapGuard } from '../components/tapGuard';
 import type { KioskStudent } from '../search';
 import { StaffMark } from '../components/StaffMark';
 import { useOverflowFade } from '../components/useOverflowFade';
+import { useScrollReset } from '../components/useScrollReset';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTranslations } from 'use-intl';
 
@@ -110,9 +110,7 @@ export function ReprintScreen({
   const tap = useTap();
   const { regionRef, contentRef, overflowing, fadeVars } = useOverflowFade();
 
-  useEffect(() => {
-    if (regionRef.current) regionRef.current.scrollTop = 0;
-  }, [buffer, regionRef]);
+  const onScroll = useScrollReset(regionRef, buffer);
 
   const rows = outcome.results.length > 0;
   const truncated = outcome.total > outcome.results.length;
@@ -184,6 +182,7 @@ export function ReprintScreen({
       <div className="mb-4 flex min-h-0 flex-col">
         <div
           ref={regionRef}
+          onScroll={onScroll}
           className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain scroll-touch px-6 ${
             overflowing ? 'kiosk-list-fade' : ''
           }`}

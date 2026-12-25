@@ -33,7 +33,7 @@
  * in the wrong place besides. A labelled key in a fixed position can be
  * described over the phone; the prompt is what makes it safe to be findable.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { haptic } from '@/lib/utils';
 import { gradeDescription, type GradeStrings } from '@/lib/grades';
 import { tallyRender } from '../renderTally';
@@ -41,6 +41,7 @@ import { EventName } from '../components/EventName';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { LanguageSwitch } from '../components/LanguageSwitch';
+import { useScrollReset } from '../components/useScrollReset';
 import { useTap, useTapGuard, type TapHandlers } from '../components/tapGuard';
 import type { KioskRefresh } from '../KioskApp';
 import {
@@ -930,37 +931,10 @@ export function SearchScreen({
   const station = nobody ? 'min-h-full' : '';
   const rows = outcome.results.length > 0;
 
-  /*
-   * Every keystroke starts the list again from the top. Without this, a parent
-   * who scrolled down a broad match and then typed one more letter would be
-   * looking at the bottom of a list short enough to have no bottom — an empty
-   * box, under a buffer that says their name is being searched for.
-   *
-   * Behind a flag, and the flag is the finding. Writing `scrollTop` makes the
-   * engine bring layout up to date first — the write has to clamp against the
-   * scrollable extent — and this effect runs off a keystroke that has just
-   * dirtied that layout, so the reset was a forced synchronous reflow inside
-   * every letter typed. The profiler priced it at more per keystroke than the
-   * search itself, at every throttle (see docs/kiosk-performance.md). Almost
-   * nobody scrolls mid-word, so the write now happens only when there is a
-   * scroll to undo: the listener is one ref write on an event that fires only
-   * while somebody is actually dragging the list.
-   */
+  /* Every keystroke starts the list again from the top, and pays for it only
+     when somebody has scrolled — see useScrollReset. */
   const resultsRef = useRef<HTMLDivElement>(null);
-  const scrolledRef = useRef(false);
-  const onResultsScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
-    // The programmatic reset below lands here too, with scrollTop back at 0 —
-    // one handler keeps the flag honest in both directions.
-    scrolledRef.current = event.currentTarget.scrollTop > 0;
-  }, []);
-  useEffect(() => {
-    if (!scrolledRef.current) return;
-    const region = resultsRef.current;
-    if (region) {
-      region.scrollTop = 0;
-      scrolledRef.current = false;
-    }
-  }, [buffer]);
+  const onResultsScroll = useScrollReset(resultsRef, buffer);
 
   return (
     /*

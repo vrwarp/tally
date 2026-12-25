@@ -44,11 +44,12 @@
  * the family has already been found by phone, and offering the same four digits
  * again would return the same people they are standing in front of. Name only.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { haptic } from '@/lib/utils';
 import { gradeDescription } from '@/lib/grades';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
 import { useTap, useTapGuard } from '../components/tapGuard';
+import { useScrollReset } from '../components/useScrollReset';
 import { searchStudents, MAX_RESULTS, type KioskStudent } from '../search';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTranslations } from 'use-intl';
@@ -98,9 +99,7 @@ export function SiblingScreen({
   const tap = useTap();
 
   const resultsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (resultsRef.current) resultsRef.current.scrollTop = 0;
-  }, [buffer]);
+  const onScroll = useScrollReset(resultsRef, buffer);
 
   return (
     /* The column is the glass, never its widest item — the readout's
@@ -146,6 +145,7 @@ export function SiblingScreen({
 
       <div
         ref={resultsRef}
+        onScroll={onScroll}
         className="min-h-0 overflow-y-auto overscroll-contain scroll-touch px-6"
         style={{ touchAction: 'pan-y' }}
       >
