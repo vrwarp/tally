@@ -5,13 +5,7 @@
  * (PRD 4.3: "default to the active event based on the current date and time")
  * is deterministic under test. Nothing in this module reads the clock on its own.
  */
-import {
-  addDays,
-  differenceInCalendarDays,
-  differenceInCalendarMonths,
-  format,
-  isSameDay,
-} from 'date-fns';
+import { differenceInCalendarMonths, format } from 'date-fns';
 import { dateFormat, relativeFormat } from '@/lib/intlCache';
 import { chainKey } from '@/lib/materialize';
 import type { EventSeries, TallyEvent } from '@/types';
@@ -42,6 +36,23 @@ export function startOfDay(date: Date): Date {
   const result = new Date(date);
   result.setHours(0, 0, 0, 0);
   return result;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * How many calendar days `later` is after `earlier`, in local time.
+ *
+ * The two dates' fields read as UTC, where every day is 24 hours long, so it is
+ * a subtraction. Every row of the students page and every line of the calendar
+ * asks this, and date-fns answers by building and re-zoning `Date`s for each.
+ */
+function calendarDaysBetween(later: Date, earlier: Date): number {
+  return (
+    (Date.UTC(later.getFullYear(), later.getMonth(), later.getDate()) -
+      Date.UTC(earlier.getFullYear(), earlier.getMonth(), earlier.getDate())) /
+    DAY_MS
+  );
 }
 
 export function daysAgo(date: Date, days: number): Date {
@@ -97,7 +108,7 @@ export function pickActiveEvent(
   if (open.length > 0) return open[0]!;
 
   const upcomingToday = live
-    .filter((event) => event.startAt >= now && isSameDay(event.startAt, now))
+    .filter((event) => event.startAt >= now && calendarDaysBetween(event.startAt, now) === 0)
     .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
   if (upcomingToday.length > 0) return upcomingToday[0]!;
 
@@ -232,8 +243,9 @@ export interface TimeStrings {
  * header on the same screen that had already decided it was not.
  */
 export function formatEventDay(strings: TimeStrings, date: Date, now: Date = new Date()): string {
-  if (isSameDay(date, now)) return strings.t('today');
-  if (isSameDay(date, addDays(now, 1))) return strings.t('tomorrow');
+  const ahead = calendarDaysBetween(date, now);
+  if (ahead === 0) return strings.t('today');
+  if (ahead === 1) return strings.t('tomorrow');
   return formatWeekdayDate(strings, date);
 }
 
@@ -266,7 +278,7 @@ export function formatEventWindow(
   const start = formatClock(strings, event.startAt);
   if (!event.endAt) return start;
 
-  const end = isSameDay(event.startAt, event.endAt)
+  const end = calendarDaysBetween(event.endAt, event.startAt) === 0
     ? formatClock(strings, event.endAt)
     : dateFormat(strings.locale, {
         weekday: 'short',
@@ -409,7 +421,7 @@ export function formatSeenShort(
   date: Date,
   now: Date = new Date(),
 ): string {
-  const days = differenceInCalendarDays(now, date);
+  const days = calendarDaysBetween(now, date);
   // A future date is a clock skew or a hand-typed event, not a sighting to
   // describe in the past tense.
   if (days <= 0) return strings.t('today');
