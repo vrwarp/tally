@@ -59,9 +59,14 @@ const NOTHING: Invitation = { status: 'not-found', invitedByName: null, gatherin
 type Phase =
   | { kind: 'reading' }
   | { kind: 'readFailed'; message: string }
-  | { kind: 'invitation'; invitation: Invitation }
-  | { kind: 'joined'; invitation: Invitation; result: RedeemResult }
-  | { kind: 'joinFailed'; invitation: Invitation; message: string };
+  /*
+   * `failure` is a Join that did not go through. It is said on the confirm
+   * step rather than on a screen of its own, because everything that step
+   * offers is still the answer: the account it named, another try, and another
+   * account.
+   */
+  | { kind: 'invitation'; invitation: Invitation; failure?: string }
+  | { kind: 'joined'; invitation: Invitation; result: RedeemResult };
 
 export function JoinPage() {
   const t = useTranslations('Join');
@@ -166,6 +171,8 @@ export function JoinPage() {
    */
   const switchAccount = async () => {
     setSwitching(true);
+    // What went wrong for the last account is not news about the next one.
+    setPhase((now) => (now.kind === 'invitation' ? { ...now, failure: undefined } : now));
     await signOut();
   };
 
@@ -211,7 +218,7 @@ export function JoinPage() {
        */
       if (result.status === 'granted') void refreshProfile();
     } catch (cause) {
-      setPhase({ kind: 'joinFailed', invitation, message: failureText(cause, t('joinFailed')) });
+      setPhase({ kind: 'invitation', invitation, failure: failureText(cause, t('joinFailed')) });
     } finally {
       setJoining(false);
     }
@@ -263,17 +270,12 @@ export function JoinPage() {
   let title: string;
   let body: ReactNode;
 
-  if (phase.kind === 'readFailed' || phase.kind === 'joinFailed') {
+  if (phase.kind === 'readFailed') {
     title = tAuth('errorTitle');
     body = (
       <>
         <ErrorBanner message={phase.message} />
-        <Button
-          fullWidth
-          onClick={() =>
-            phase.kind === 'joinFailed' ? void join(phase.invitation) : void read()
-          }
-        >
+        <Button fullWidth onClick={() => void read()}>
           {tErrors('tryAgain')}
         </Button>
       </>
@@ -317,7 +319,7 @@ export function JoinPage() {
       );
     }
   } else if (phase.invitation.status === 'ok') {
-    const { invitation } = phase;
+    const { invitation, failure } = phase;
 
     if (status === 'loading') {
       title = invitationLine(invitation);
@@ -368,9 +370,10 @@ export function JoinPage() {
       body = (
         <>
           {signInError ? <ErrorBanner message={signInError} /> : null}
+          {failure ? <ErrorBanner message={failure} /> : null}
           <p className="text-sm text-ink-300">{t('confirmBody')}</p>
           <Button fullWidth loading={joining} onClick={() => void join(invitation)}>
-            {t('join')}
+            {failure ? tErrors('tryAgain') : t('join')}
           </Button>
           <Button
             variant="secondary"

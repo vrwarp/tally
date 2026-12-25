@@ -352,6 +352,39 @@ describe('JoinPage — a Join that did not get an answer', () => {
     expect(await screen.findByRole('button', { name: 'Open Tally' })).toBeInTheDocument();
     expect(screen.queryByText('Ask Miriam Achebe for a new link.')).not.toBeInTheDocument();
   });
+
+  it('keeps the account and the way to change it beside the failure', async () => {
+    invitation();
+    redeemInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('heading', { name: `Join as ${EMAIL}?` })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a different account' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to signing in when the session is what was missing', async () => {
+    invitation();
+    redeemInvitation.mockImplementation(async () => {
+      // Signed out in another tab: the same request can never succeed again.
+      auth('signedOut');
+      throw Object.assign(new Error('Sign in before requesting access.'), {
+        code: 'functions/unauthenticated',
+        details: { code: 'auth.signInToRequest' },
+      });
+    });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
 });
 
 describe('JoinPage — a link that opens nothing', () => {
