@@ -1079,6 +1079,21 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
   });
 
+  it('never reads out a document id for a gathering that has left the calendar', async () => {
+    narrowTwo();
+    for (const id of ['8f2c1ade', '03bb77e1']) {
+      narrowed.access.set(id, { id, restricted: true, members: new Set([MARCUS.id, MATE.id]) });
+    }
+    const user = arrive();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/They are on Nursery, Sunday School, and a gathering\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/8f2c1ade|03bb77e1/)).not.toBeInTheDocument();
+  });
+
   it('says nothing about kiosks, because suspending stops none of them', async () => {
     narrowTwo();
     const user = arrive();

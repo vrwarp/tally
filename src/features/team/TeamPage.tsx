@@ -240,10 +240,20 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
     const name = member.displayName || member.email;
     const on: string[] = [];
     const sole: string[] = [];
+    /*
+     * A list outlives its gathering: last winter's one-off has left the
+     * calendar and nothing else knows its name. Its key is not one, so those
+     * are "a gathering", once and at the end, however many there are.
+     */
+    const unknown = t('unknownGathering');
+    const named = (titlesOn: string[]) =>
+      [...new Set(titlesOn)].sort((a, b) =>
+        a === unknown ? 1 : b === unknown ? -1 : a.localeCompare(b),
+      );
 
     for (const list of access.values()) {
       if (!list.restricted || !list.members.has(member.id)) continue;
-      const title = titles.get(list.id) ?? list.id;
+      const title = titles.get(list.id) ?? unknown;
       on.push(title);
       /*
        * "The only person left on it" counts the gathering's own list, which is
@@ -259,10 +269,8 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
       if (others.length === 0) sole.push(title);
     }
 
-    on.sort((a, b) => a.localeCompare(b));
-    sole.sort((a, b) => a.localeCompare(b));
     const names = (list: string[]) =>
-      new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(list);
+      new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(named(list));
     const role = t(ROLE_LABEL[member.role]);
 
     if (active) {
