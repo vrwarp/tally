@@ -13,6 +13,7 @@ import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventEditorModal } from '@/features/events/EventEditorModal';
+import type * as Gatherings from '@/lib/gatherings';
 import { DEFAULT_LABEL_TEMPLATE } from '@/lib/labelTemplate';
 import { makeEvent, makeSettings } from '../../../tests/factories';
 
@@ -36,7 +37,7 @@ vi.mock('@/features/events/LabelPreview', () => ({
   },
 }));
 vi.mock('@/lib/gatherings', async (original) => {
-  const real = await original<typeof import('@/lib/gatherings')>();
+  const real = await original<typeof Gatherings>();
   return {
     ...real,
     gatheringOptions: (...args: Parameters<typeof real.gatheringOptions>) => {
