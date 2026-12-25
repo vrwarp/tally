@@ -310,6 +310,24 @@ describe('fetchRoster', () => {
     expect(people).toHaveLength(YOUTH_IDS.length);
   });
 
+  it('does not download contact details it would only throw away', async () => {
+    // One straggler too, so both shapes of roster request are covered.
+    const adult = world.store.createPerson({
+      first_name: 'Straggler',
+      last_name: 'Lee',
+      child: false,
+    });
+    world.requests.length = 0;
+    await fetchRoster({ ...world, config: baseConfig(), personIds: [...YOUTH_IDS, adult.id] });
+
+    const people = world.requests.filter((url) => new URL(url).pathname.includes('/v2/people'));
+    expect(people.length).toBeGreaterThan(1);
+    for (const url of people) {
+      expect(url).toContain('households');
+      expect(url).not.toMatch(/emails|phone_numbers/);
+    }
+  });
+
   /**
    * The people the `where[child]=true` sweep does not answer for.
    *

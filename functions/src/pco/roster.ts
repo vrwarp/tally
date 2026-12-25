@@ -179,8 +179,17 @@ export interface RosterResult {
 /* Queries                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Everything a roster row needs in one request. */
-const ROSTER_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
+/**
+ * Everything a roster row needs in one request.
+ *
+ * No emails and no phone numbers: a row carries neither (see `RosterPerson`),
+ * and side-loading them for every child in the church is a page several times
+ * the size, downloaded and parsed while a counselor waits, to be thrown away.
+ */
+const ROSTER_INCLUDES = ['households'] as const;
+
+/** The same, for the reads whose question *is* how somebody can be reached. */
+const CONTACT_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
 
 /**
  * Households are one request each (JSON:API cannot include
@@ -636,7 +645,7 @@ async function sweepReachableAdults(client: PcoClient): Promise<Map<string, stri
   const byHousehold = new Map<string, string[]>();
 
   for await (const page of client.paginate<PcoPerson>('/people', {
-    include: [...ROSTER_INCLUDES],
+    include: [...CONTACT_INCLUDES],
     order: 'last_name',
     where: { child: false },
   })) {
@@ -842,7 +851,7 @@ export async function loadPersonWithHousehold(
   households?: HouseholdMemo,
 ): Promise<LoadedPerson | null> {
   const body = await client.get<PcoPerson>(`/people/${encodeURIComponent(personId)}`, {
-    include: [...ROSTER_INCLUDES, 'households.people'],
+    include: [...CONTACT_INCLUDES, 'households.people'],
   });
 
   const person = Array.isArray(body.data) ? body.data[0] : body.data;
