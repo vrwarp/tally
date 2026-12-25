@@ -35,6 +35,18 @@ describe('mapBounded', () => {
     expect(started).toEqual([1, 2]);
   });
 
+  it('rejects only once what was already in flight has finished', async () => {
+    let finished = false;
+    await expect(
+      mapBounded([1, 2], 2, async (n) => {
+        if (n === 1) throw new Error('one');
+        await later(5);
+        finished = true;
+      }),
+    ).rejects.toThrow('one');
+    expect(finished).toBe(true);
+  });
+
   it('answers an empty list with an empty list', async () => {
     expect(await mapBounded([], 5, async () => 1)).toEqual([]);
   });

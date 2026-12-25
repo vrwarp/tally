@@ -359,6 +359,9 @@ async function rowsUnderDigits(
  */
 const SEARCHES_AT_ONCE = 4;
 
+/** Children released or withdrawn at once, within one review decision. */
+const RELEASES_AT_ONCE = 5;
+
 /** Reads one student document — see `studentsOnce`. */
 type ReadStudent = (studentId: string) => Promise<DocumentSnapshotLike>;
 
@@ -1016,8 +1019,10 @@ export async function approveRegistration(options: {
   /** Each child the cards name -> the row that stands for them; null when nobody does. */
   const standsFor = new Map<string, string | null>();
   // Three or more round trips a child, and no child waits on another's.
-  await Promise.all(
-    [...new Set(group.flatMap((entry) => entry.record.studentIds))].map(async (studentId) => {
+  await mapBounded(
+    [...new Set(group.flatMap((entry) => entry.record.studentIds))],
+    RELEASES_AT_ONCE,
+    async (studentId) => {
       // Taken now so the map keeps the cards' order, whoever answers first.
       standsFor.set(studentId, null);
       const student = await db.doc(`${PATHS.students}/${studentId}`).get();
@@ -1047,7 +1052,7 @@ export async function approveRegistration(options: {
        * that was already on file.
        */
       standsFor.set(studentId, await followMerges(db, studentId));
-    }),
+    },
   );
   const live = [...new Set(standsFor.values())].filter((id): id is string => id !== null);
 
@@ -1358,8 +1363,10 @@ export async function discardRegistration(options: {
 
   const at = Timestamp.fromDate(now);
   let deactivated = 0;
-  await Promise.all(
-    [...new Set(record.studentIds)].map(async (studentId) => {
+  await mapBounded(
+    [...new Set(record.studentIds)],
+    RELEASES_AT_ONCE,
+    async (studentId) => {
       const student = await db.doc(`${PATHS.students}/${studentId}`).get();
       if (!student.exists) return;
       if ((student.data() ?? {}).pendingReview !== true) return;
@@ -1376,7 +1383,7 @@ export async function discardRegistration(options: {
         { merge: true },
       );
       deactivated += 1;
-    }),
+    },
   );
 
   await ref.delete();
