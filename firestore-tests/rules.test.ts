@@ -2974,6 +2974,14 @@ describe('working a restricted gathering', () => {
         ),
       );
     });
+
+    it('refuses an outsider renaming or deleting its series', async () => {
+      const at = (uid: string) => doc(asUser(env, uid), paths.series(ID.restrictedSeries));
+      await assertSucceeds(setDoc(at(UID.core), { title: 'Sunday School', order: 1 }));
+      await assertFails(updateDoc(at(UID.outsiderCore), { title: 'Closed' }));
+      await assertFails(deleteDoc(at(UID.outsiderCore)));
+      await assertSucceeds(updateDoc(at(UID.admin), { title: 'Sunday School, 9am' }));
+    });
   });
 
   describe('the lookup budget', () => {

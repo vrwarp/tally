@@ -1038,7 +1038,9 @@ service cloud.firestore {
 
     match /eventSeries/{seriesId} {
       allow get, list: if isActive();
-      allow write: if isCore();
+      // The id is the chain key, and the title is the name an invitation and the
+      // quick actions give the gathering — so this is editing the gathering.
+      allow write: if isCore() && onChain(seriesId);
     }
 
     /**

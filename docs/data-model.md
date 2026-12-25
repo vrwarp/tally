@@ -393,7 +393,8 @@ partial copy of both was worse than neither. See
 Reference data. Series carry `title`, `dayOfWeek`, `startTime` / `endTime` as local `"HH:mm"`,
 `checkInOpensMinutesBefore` / `checkInClosesMinutesAfter`, `active` and `order`.
 
-**Who writes:** core and up. Readable by anyone active.
+**Who writes:** core and up, and on a restricted gathering only core who are on it — the id is the
+chain key. Readable by anyone active.
 
 Nothing in the app writes one, though — `scripts/seed.ts` is the only writer in the repository, so a
 deployment that was never seeded has none of these documents at all, permanently. That is worth
