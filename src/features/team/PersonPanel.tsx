@@ -471,6 +471,12 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                   >
                     {t('addToGathering')}
                   </Button>
+                ) : mayAct && !row.readerOn && member.active && member.id !== uid ? (
+                  // The 9:22 rescue from somebody not on Nursery themselves: a
+                  // row with no button and no reason is where it used to stop.
+                  <span className="basis-full text-xs leading-snug text-ink-400">
+                    {t('askSomebodyOnIt', { gathering: row.title })}
+                  </span>
                 ) : null}
               </li>
             ))}

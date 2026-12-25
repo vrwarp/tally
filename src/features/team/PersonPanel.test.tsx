@@ -278,6 +278,8 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     show(SAM);
 
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    // And says who can, rather than leaving a row with no button and no reason.
+    expect(screen.getByText('Ask somebody on Nursery to add them.')).toBeInTheDocument();
   });
 
   it('does not say to try again when the add was refused', async () => {
