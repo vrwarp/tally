@@ -23,6 +23,15 @@ const NOW = new Date('2026-08-07T18:00:00Z');
 const TABLET = 'kiosk-lobby-0001';
 const LATER = new Date(NOW.getTime() + PAIRING_TTL_MS + 1);
 
+/** A database holding the people who approve things in here. */
+function team(): FakeFirestore {
+  const db = new FakeFirestore();
+  for (const uid of ['leader-1', 'staff-1', 'staff-2']) {
+    db.seed(`users/${uid}`, { active: true, role: 'counselor' });
+  }
+  return db;
+}
+
 async function started(db: FakeFirestore, now = NOW): Promise<StartPairingResult> {
   const result = await startPairing(db, now);
   if (result === 'busy') throw new Error('unexpected busy');
@@ -31,7 +40,7 @@ async function started(db: FakeFirestore, now = NOW): Promise<StartPairingResult
 
 describe('startPairing', () => {
   it('issues a code from the confusion-free alphabet and stores only a hash', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code, secret } = await started(db);
 
     expect(code).toHaveLength(CODE_LENGTH);
@@ -44,7 +53,7 @@ describe('startPairing', () => {
   });
 
   it('sweeps expired pairings and refuses past the live cap', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const stale = await started(db);
 
     for (let i = 0; i < MAX_LIVE_PAIRINGS; i += 1) await started(db, LATER);
@@ -64,7 +73,7 @@ describe('startPairing, pre-approved for a staging link', () => {
    */
 
   it('is born approved, so the kiosk can claim it without anybody typing a code', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const result = await startPairing(db, NOW, 'leader-1');
     if (result === 'busy') throw new Error('unexpected busy');
 
@@ -83,7 +92,7 @@ describe('startPairing, pre-approved for a staging link', () => {
   });
 
   it('carries the name the link was made with, and none for a pairing nobody approved', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const named = await startPairing(db, NOW, 'leader-1', ' Welcome desk ');
     if (named === 'busy') throw new Error('unexpected busy');
     expect(await claimPairing(db, named.code, named.secret, TABLET, NOW)).toMatchObject({
@@ -99,7 +108,7 @@ describe('startPairing, pre-approved for a staging link', () => {
   it('still stores only a hash of the secret', async () => {
     // The link is a credential that travels in a URL and sits in a management
     // console. What is at rest here must not be the thing that opens it.
-    const db = new FakeFirestore();
+    const db = team();
     const result = await startPairing(db, NOW, 'leader-1');
     if (result === 'busy') throw new Error('unexpected busy');
 
@@ -107,7 +116,7 @@ describe('startPairing, pre-approved for a staging link', () => {
   });
 
   it('lives an hour, because a factory reset happens in between', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const result = await startPairing(db, NOW, 'leader-1');
     if (result === 'busy') throw new Error('unexpected busy');
     expect(result.expiresInSeconds).toBe(Math.floor(PAIRING_LINK_TTL_MS / 1000));
@@ -126,7 +135,7 @@ describe('startPairing, pre-approved for a staging link', () => {
   });
 
   it('pairs one tablet: the same link on a second one collects nothing', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const link = await startPairing(db, NOW, 'leader-1');
     if (link === 'busy') throw new Error('unexpected busy');
 
@@ -148,8 +157,33 @@ describe('startPairing, pre-approved for a staging link', () => {
     });
   });
 
+  it('is no use once the leader who made it may no longer pair a kiosk', async () => {
+    for (const since of [{ active: false }, { role: 'viewer' }]) {
+      const db = team();
+      const link = await startPairing(db, NOW, 'leader-1');
+      if (link === 'busy') throw new Error('unexpected busy');
+      await db.doc('users/leader-1').set(since, { merge: true });
+
+      expect(await claimPairing(db, link.code, link.secret, TABLET, NOW)).toEqual({
+        status: 'expired',
+      });
+    }
+  });
+
+  it('keeps answering the kiosk that claimed it, whatever became of the leader since', async () => {
+    const db = team();
+    const link = await startPairing(db, NOW, 'leader-1');
+    if (link === 'busy') throw new Error('unexpected busy');
+    await claimPairing(db, link.code, link.secret, TABLET, NOW);
+    await db.doc('users/leader-1').set({ active: false }, { merge: true });
+
+    expect(await claimPairing(db, link.code, link.secret, TABLET, NOW)).toMatchObject({
+      status: 'ready',
+    });
+  });
+
   it('leaves the ordinary pairing exactly as it was', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const plain = await started(db);
     expect(db.get(`kioskPairings/${plain.code}`)!.status).toBe('pending');
     expect(plain.expiresInSeconds).toBe(Math.floor(PAIRING_TTL_MS / 1000));
@@ -159,7 +193,7 @@ describe('startPairing, pre-approved for a staging link', () => {
   it('counts against the same live cap as any other pairing', async () => {
     // It is not a back door around the rate limit on an endpoint anyone can
     // reach; it is one more live pairing.
-    const db = new FakeFirestore();
+    const db = team();
     for (let i = 0; i < MAX_LIVE_PAIRINGS; i += 1) await started(db);
     expect(await startPairing(db, NOW, 'leader-1')).toBe('busy');
   });
@@ -167,7 +201,7 @@ describe('startPairing, pre-approved for a staging link', () => {
 
 describe('approvePairing', () => {
   it('records the approver and normalizes what they typed', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code } = await started(db);
 
     expect(await approvePairing(db, ` ${code.toLowerCase()} `, 'staff-1', NOW)).toBe('approved');
@@ -178,7 +212,7 @@ describe('approvePairing', () => {
   });
 
   it('answers not-found and expired as statuses, not throws', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code } = await started(db);
 
     expect(await approvePairing(db, 'AAAAAA', 'staff-1', NOW)).toBe('not-found');
@@ -187,7 +221,7 @@ describe('approvePairing', () => {
   });
 
   it('carries the name the approver gave to the claim, tidied', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code, secret } = await started(db);
 
     await approvePairing(db, code, 'staff-1', NOW, '  Nursery   door ');
@@ -200,7 +234,7 @@ describe('approvePairing', () => {
   });
 
   it('keeps the first approver\u2019s name when a second approves without one', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code, secret } = await started(db);
 
     await approvePairing(db, code, 'staff-1', NOW, 'Lobby');
@@ -216,7 +250,7 @@ describe('approvePairing', () => {
 
 describe('claimPairing', () => {
   it('is pending before approval, ready after, and repeatable — the lost-response retry', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code, secret } = await started(db);
 
     expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual({ status: 'pending' });
@@ -231,7 +265,7 @@ describe('claimPairing', () => {
   });
 
   it('treats a wrong secret exactly like an unknown code', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code } = await started(db);
     await approvePairing(db, code, 'staff-1', NOW);
 
@@ -239,7 +273,7 @@ describe('claimPairing', () => {
   });
 
   it('refuses an expired pairing even with the right secret', async () => {
-    const db = new FakeFirestore();
+    const db = team();
     const { code, secret } = await started(db);
     await approvePairing(db, code, 'staff-1', NOW);
 

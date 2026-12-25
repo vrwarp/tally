@@ -37,7 +37,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import type { FirestoreLike } from '../firestore.js';
-import { toDateOrNull } from '../firestore.js';
+import { PATHS, toDateOrNull } from '../firestore.js';
 import { kioskName } from '../generated/kioskName.js';
 
 export const PAIRING_COLLECTION = 'kioskPairings';
@@ -254,6 +254,12 @@ export type ClaimPairingResult =
  * somebody probing codes they saw on a screen. A pairing another device has
  * already collected answers the same, and that kiosk shows a code of its own.
  *
+ * The approver has to be able to approve still, at the first claim. A staging
+ * link waits up to an hour, and one whose maker has been suspended since is a
+ * way back in: it opens the roster on whatever browser they open it in. It
+ * answers `expired`. Once claimed, the kiosk stands on its own row and nothing
+ * about the approver is read again (docs/team-access.md, P11).
+ *
  * In a transaction, so two tablets staged with one link cannot both be first.
  */
 export async function claimPairing(
@@ -281,6 +287,9 @@ export async function claimPairing(
 
     // First successful claim is worth remembering; later ones are retries.
     if (pairing.claimedAt === null) {
+      const approver = (await tx.get(db.doc(`${PATHS.users}/${pairing.approvedBy}`))).data();
+      // `requireWriter`'s test, which the approval passed when it was given.
+      if (approver?.active !== true || approver.role === 'viewer') return { status: 'expired' };
       tx.set(ref, { claimedAt: Timestamp.fromDate(now), claimedBy: deviceId }, { merge: true });
     }
     return {

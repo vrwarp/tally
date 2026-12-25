@@ -682,7 +682,7 @@ chooser rather than a gathering that finished last week.
 | --- | --- | --- |
 | `secretHash` | string | SHA-256 of the kiosk-held secret. The plaintext never touches Firestore — the code is public by design (it is on a screen in a lobby), and the secret is what stops a bystander who saw it from racing the kiosk for the token. |
 | `status` | `'pending' \| 'approved'` | |
-| `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. Copied onto the device row at claim time; nothing about the kiosk's session reads their profile afterwards. |
+| `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. They must still be active and more than a viewer when the kiosk first claims, or the pairing answers as expired. Copied onto the device row at claim time; from then on nothing about the kiosk's session reads their profile. |
 | `claimedBy` | string or null | The device id the first claim came from. A retry is answered to that device only, so one approval — or one staging link — stands up one kiosk. |
 | `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime (an hour for a staging link); expired documents are swept opportunistically by the next `startKioskPairing` call. |
 
