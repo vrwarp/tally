@@ -350,6 +350,10 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
   const mayAddTo = (chain: string) =>
     isAdmin || (can('core') && access.get(chain)?.members.has(uid) === true);
 
+  /** The token on screen exists nowhere else, so nothing may replace it unasked. */
+  const holdingAnother = (invitation: Invitation) =>
+    minted !== null && minted.id !== invitation.id;
+
   const pendingCount = lists && !invitationsError ? lists.pending.length : null;
   /*
    * What is behind the disclosure that is somebody's to *do*, as opposed to
@@ -526,6 +530,13 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
                 >
                   {t('pendingHeading')}
                 </h3>
+                {lists.pending.some(
+                  (one) => one.kind === 'link' && mayRemint(one) && holdingAnother(one),
+                ) ? (
+                  <p id="team-link-in-hand" className="px-4 pt-3 text-xs text-ink-400">
+                    {t('finishLinkFirst')}
+                  </p>
+                ) : null}
                 <ul className="divide-y divide-ink-800">
                 {lists.pending.map((invitation) => {
                   const link = invitation.kind === 'link';
@@ -587,13 +598,20 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
                             <Button
                               variant="secondary"
                               loading={busyId === invitation.id}
+                              disabled={busyId !== null || holdingAnother(invitation)}
+                              aria-describedby={
+                                holdingAnother(invitation) ? 'team-link-in-hand' : undefined
+                              }
                               onClick={() => void remint(invitation, 'link')}
                             >
                               {t('extend')}
                             </Button>
                             <Button
                               variant="secondary"
-                              disabled={busyId === invitation.id}
+                              disabled={busyId !== null || holdingAnother(invitation)}
+                              aria-describedby={
+                                holdingAnother(invitation) ? 'team-link-in-hand' : undefined
+                              }
                               onClick={() => void remint(invitation, 'qr')}
                             >
                               {t('qr')}

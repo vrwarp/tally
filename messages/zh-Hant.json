@@ -946,6 +946,7 @@
     "linkExpiredNotYours": "已於 {when} 過期——可由建立者或管理員展延",
     "extend": "展延",
     "extendFailed": "無法展延連結期限。請稍後再試。",
+    "finishLinkFirst": "請先在上方連結處點按「完成」，再展延其他連結。該連結僅顯示一次。",
     "withdrawLinkWarning": "撤回給「{label}」的連結。持有該連結者將無法再使用，且無法在 Tally 中復原——若有需要請重新建立連結。",
     "linkWithdrawn": "已撤回給「{label}」的連結。該連結已永久失效；若仍有需要請重新建立。",
     "arrivedHeading": "本週新加入",

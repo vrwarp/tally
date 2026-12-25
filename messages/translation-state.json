@@ -5281,6 +5281,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.finishLinkFirst": {
+    "source": "Press Done on the link above before extending another. It can only be shown once.",
+    "context": "Above the list of pending invitations while a new link is on screen higher up the card. Extend and QR on the other rows are switched off until then, because pressing one would replace a link that cannot be shown again. \"Done\" is Common.done.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.withdrawLinkWarning": {
     "source": "Withdraws the link for {label}. Anybody holding it can no longer use it, and Tally cannot bring it back — you would create a new one.",
     "es-MX": "machine",

@@ -946,6 +946,7 @@
     "linkExpiredNotYours": "Venció {when} — quien lo creó, o un administrador, puede extenderlo",
     "extend": "Extender",
     "extendFailed": "No se pudo extender el enlace. Prueba en un momento.",
+    "finishLinkFirst": "Presiona Listo en el enlace de arriba antes de extender otro. Solo se puede mostrar una vez.",
     "withdrawLinkWarning": "Retira el enlace de {label}. Quien lo tenga ya no lo va a poder usar, y Tally no lo puede regresar — tendrías que crear uno nuevo.",
     "linkWithdrawn": "Se revocó el enlace para {label}. Ya no podrá usarse; crea uno nuevo si todavía hace falta.",
     "arrivedHeading": "Llegaron esta semana",

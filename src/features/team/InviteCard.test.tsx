@@ -225,4 +225,22 @@ describe('the token in hand', () => {
 
     expect(await screen.findByRole('heading', { name: /A link for Jo/ })).toHaveFocus();
   });
+
+  it('is not replaced by another row while it is still on screen', async () => {
+    const user = userEvent.setup();
+    draw([link(), link({ id: 'link_sam', label: 'Sam' })]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' }));
+    await screen.findByRole('heading', { name: /A link for Jo/ });
+    act(() => deliver([link({ id: 'link_new' }), link({ id: 'link_sam', label: 'Sam' })]));
+
+    expect(within(row('Sam')).getByRole('button', { name: 'Extend' })).toBeDisabled();
+    expect(within(row('Sam')).getByRole('button', { name: 'QR' })).toHaveAccessibleDescription(
+      /Press Done on the link above/,
+    );
+    // Its own row still may: that is the same person's link, asked for again.
+    expect(within(row('Jo, nursery')).getByRole('button', { name: 'QR' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(row('Sam')).getByRole('button', { name: 'Extend' })).toBeEnabled();
+  });
 });

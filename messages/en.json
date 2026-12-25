@@ -946,6 +946,7 @@
     "linkExpiredNotYours": "Expired {when} — whoever created it, or an admin, can extend it",
     "extend": "Extend",
     "extendFailed": "Could not extend the link. Try again in a moment.",
+    "finishLinkFirst": "Press Done on the link above before extending another. It can only be shown once.",
     "withdrawLinkWarning": "Withdraws the link for {label}. Anybody holding it can no longer use it, and Tally cannot bring it back — you would create a new one.",
     "linkWithdrawn": "Withdrew the link for {label}. That link is gone for good; create a new one if they still need it.",
     "arrivedHeading": "Arrived this week",
