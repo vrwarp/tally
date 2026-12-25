@@ -824,11 +824,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * its input array by reference when no edit is in flight, and when one is,
    * `if (!edit) return student` leaves every other row's identity alone.
    */
-  const students = useMemo(() => {
-    const merged = reuseRows(lastRoster.current, mergeRoster(roster, documents));
-    lastRoster.current = merged;
-    return applyPendingEdits(merged, upstreamEdits);
-  }, [roster, documents, upstreamEdits]);
+  const merged = useMemo(() => {
+    const rows = reuseRows(lastRoster.current, mergeRoster(roster, documents));
+    lastRoster.current = rows;
+    return rows;
+  }, [roster, documents]);
+
+  /*
+   * On its own, because one queued edit is several snapshots — queued, sending,
+   * landed, swept — and none of them moves who is on the roster.
+   * Merging and comparing five hundred rows again for each was the expensive
+   * half of the work, done for the half that touches one row.
+   */
+  const students = useMemo(
+    () => applyPendingEdits(merged, upstreamEdits),
+    [merged, upstreamEdits],
+  );
 
   /* ---- The calendar ------------------------------------------------------ */
 

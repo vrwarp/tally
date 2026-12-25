@@ -38,6 +38,10 @@ const auth = vi.hoisted(() => ({
   },
 }));
 
+/** How often the merge ran, and the edit queue's own handler. */
+const merges = vi.hoisted(() => ({ count: 0 }));
+const queue = vi.hoisted(() => ({ deliver: (() => {}) as (value: unknown[]) => void }));
+
 vi.mock('@/services/roster', () => ({
   fetchRoster,
   rememberRosterPerson,
@@ -45,12 +49,16 @@ vi.mock('@/services/roster', () => ({
     cache.reads += 1;
     return cache.value;
   },
-  mergeRoster: (roster: unknown) => roster,
+  mergeRoster: (roster: unknown) => {
+    merges.count += 1;
+    return roster;
+  },
   fromRosterPerson: (person: PcoRosterPerson) => ({ ...person, fromRoster: true }),
 }));
 
 vi.mock('@/services/upstreamEdits', () => ({
-  subscribeUpstreamEdits: (next: (value: never[]) => void) => {
+  subscribeUpstreamEdits: (next: (value: unknown[]) => void) => {
+    queue.deliver = next;
     next([]);
     return () => {};
   },
@@ -240,6 +248,23 @@ describe('what the provider holds before anything has answered', () => {
     await waitFor(() => expect(latest?.rosterSettled).toBe(true));
 
     expect(cache.reads).toBe(1);
+  });
+
+  it('lays an edit over the roster without merging the roster again', async () => {
+    fetchRoster.mockResolvedValue(
+      reply([makeStudent({ id: 'pco_1', pcoPersonId: '1', lastName: 'Rivera' })]),
+    );
+    mount();
+    await waitFor(() => expect(latest?.students).toHaveLength(1));
+    const before = merges.count;
+
+    // One edit is several snapshots, and none of them says who is on the list.
+    const edit = { id: 'job', studentId: 'pco_1', patch: { lastName: 'Diaz' }, createdAt: FETCHED_AT };
+    act(() => queue.deliver([{ ...edit, state: 'queued' }]));
+    act(() => queue.deliver([{ ...edit, state: 'sending' }]));
+
+    expect(latest?.students[0]?.lastName).toBe('Diaz');
+    expect(merges.count).toBe(before);
   });
 
   it('asks whether this person may read the edit queue, by name', () => {
