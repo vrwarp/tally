@@ -1149,6 +1149,7 @@ place like minting does.
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |
 | `tokenExpiresAt` | When the token stops opening it. |
 | `gatherings` | Chain keys to put them on at first sign-in, at most twenty. |
+| `claimedBy`, `claimedAt` | Whoever is joining on a link at this moment, for a minute at most, so that two phones pressing **Join** together admit one person. Written only by `redeemInvitation`. |
 | `resolvedAt`, `redeemedBy`, `redeemedEmail`, `redeemedName` | Who arrived on it, under which address, and when. |
 | `placed`, `skipped` | Which of `gatherings` the redemption managed, and which it could not. |
 

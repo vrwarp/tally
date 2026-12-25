@@ -10,10 +10,12 @@
 import { describe, expect, it } from 'vitest';
 import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore } from './testing/fakeFirestore.js';
+import { redeemLinkForCaller } from './access.js';
 import {
   ACCESS_REQUEST_LIFE_MS,
   asToken,
   backfillInvitedBy,
+  CLAIM_LIFE_MS,
   countLiveLinks,
   createLink,
   extendingExceedsCap,
@@ -27,6 +29,7 @@ import {
   QR_LIFE_MS,
   readLink,
   recordRedemption,
+  redeemOnce,
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
@@ -274,6 +277,77 @@ describe('the live-link cap', () => {
     const april = new Date(NOW.getTime() + 40 * 86_400_000);
     expect(await countLiveLinks(db, NOW)).toBe(1);
     expect(await countLiveLinks(db, april)).toBe(0);
+  });
+});
+
+describe('one link, one person', () => {
+  const caller = (name: string) => ({
+    uid: `uid-${name}`,
+    email: `${name}@example.org`,
+    displayName: name,
+  });
+
+  async function invited() {
+    const db = new FakeFirestore();
+    db.seed(`users/${MIRIAM}`, { role: 'core', active: true });
+    db.seed('eventSeries/sunday-school', { title: 'Sunday School' });
+    const link = await createLink(db, {
+      invitedBy: MIRIAM,
+      label: 'Jo, nursery',
+      gatherings: ['sunday-school'],
+      life: 'link',
+      now: NOW,
+    });
+    const join = (name: string) =>
+      redeemOnce(db, { token: link.token, uid: `uid-${name}`, now: NOW }, () =>
+        redeemLinkForCaller(db, caller(name), link.token, NOW, []),
+      );
+    return { db, link, join };
+  }
+
+  it('admits one of two people who press Join at the same moment', async () => {
+    const { db, join } = await invited();
+
+    const results = await Promise.all([join('jo'), join('sam')]);
+
+    expect(results.map((each) => each.linkStatus).sort()).toEqual(['ok', 'spent']);
+    expect(['uid-jo', 'uid-sam'].filter((uid) => db.get(`users/${uid}`))).toHaveLength(1);
+  });
+
+  it('tells the person it admitted the same thing again when the first answer was lost', async () => {
+    const { join } = await invited();
+    const first = await join('jo');
+    const again = await join('jo');
+
+    expect(again).toEqual(first);
+    expect(again).toMatchObject({
+      status: 'granted',
+      linkStatus: 'ok',
+      placed: [{ title: 'Sunday School', oneOffAt: null }],
+    });
+    // Single-use is still single-use for everybody else.
+    expect((await join('sam')).linkStatus).toBe('spent');
+  });
+
+  it('is not used up by a suspended person it refused', async () => {
+    const { db, join } = await invited();
+    db.seed('users/uid-lee', { role: 'counselor', active: false });
+
+    expect((await join('lee')).status).toBe('inactive');
+    expect((await join('jo')).status).toBe('granted');
+  });
+
+  it('cannot be extended while somebody is joining on it, and is free again if they never finish', async () => {
+    const { db, link } = await invited();
+    const died = redeemOnce(db, { token: link.token, uid: 'uid-jo', now: NOW }, () =>
+      Promise.reject(new Error('the connection to Firestore dropped')),
+    );
+    await expect(died).rejects.toThrow();
+
+    // Extending now would put out a second token for somebody half-way in.
+    expect(await refreshLink(db, { id: link.id, life: 'link', now: NOW })).toBeNull();
+    const later = new Date(NOW.getTime() + CLAIM_LIFE_MS);
+    expect(await refreshLink(db, { id: link.id, life: 'link', now: later })).not.toBeNull();
   });
 });
 

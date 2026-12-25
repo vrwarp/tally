@@ -81,6 +81,7 @@ import {
   linkRole,
   MAX_LIVE_LINKS,
   readLink,
+  redeemOnce,
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
@@ -3625,12 +3626,18 @@ export const redeemInvitation = onCall<
   const displayName =
     typeof token.name === 'string' && token.name.trim() ? token.name.trim() : null;
 
-  return redeemLinkForCaller(
-    db(),
-    { uid: request.auth.uid, email: token.email as string, displayName },
-    request.data?.token,
-    new Date(),
-    seededAdminEmails(),
+  const database = db();
+  const now = new Date();
+  const uid = request.auth.uid;
+  const link = request.data?.token;
+  return redeemOnce(database, { token: link, uid, now }, () =>
+    redeemLinkForCaller(
+      database,
+      { uid, email: token.email as string, displayName },
+      link,
+      now,
+      seededAdminEmails(),
+    ),
   );
 });
 

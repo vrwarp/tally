@@ -47,6 +47,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { PATHS, type DocumentSnapshotLike, type FirestoreLike } from './firestore.js';
 import { canonicalEmail, type Role } from './pco/mapping.js';
+import type { ProvisionAccessResult } from './access.js';
 
 /** How long a link a person is meant to *send* lives. */
 export const LINK_LIFE_MS = 14 * 86_400_000;
@@ -90,6 +91,9 @@ export interface InvitationRecord {
   invitedBy?: string;
   invitedAt?: Timestamp;
   tokenExpiresAt?: Timestamp;
+  /** Whoever is joining on a link at this moment. See `redeemOnce`. */
+  claimedBy?: string | null;
+  claimedAt?: Timestamp | null;
   resolvedAt?: Timestamp;
   placed?: string[];
   skipped?: string[];
@@ -291,6 +295,8 @@ export async function refreshLink(
     // A redeemed invitation is a record of what happened, not a credential to
     // reissue: whoever is being invited again is a new invitation.
     if (held.resolvedAt != null) return false;
+    // Somebody is joining on it now. A new token would let a second person in.
+    if (heldByAnother(held, '', input.now)) return false;
 
     tx.set(db.doc(`${PATHS.invitations}/${id}`), {
       kind: 'link',
@@ -347,6 +353,122 @@ export async function readLink(
     return { status: 'expired', id, record };
   }
   return { status: 'ok', id, record };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Spending one, once                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * How long one person's Join keeps a link from everybody else.
+ *
+ * Longer than the thirty seconds `redeemInvitation` may run, so a claim never
+ * lapses under a redemption still in progress; and short, so a redemption that
+ * died half-way does not hold the link for good.
+ */
+export const CLAIM_LIFE_MS = 60_000;
+
+/** Whether somebody other than `uid` is joining on this link right now. */
+function heldByAnother(record: InvitationRecord, uid: string, now: Date): boolean {
+  return (
+    typeof record.claimedBy === 'string' &&
+    record.claimedBy !== uid &&
+    record.claimedAt instanceof Timestamp &&
+    now.getTime() - record.claimedAt.toMillis() < CLAIM_LIFE_MS
+  );
+}
+
+export type RedeemResult = ProvisionAccessResult & { linkStatus: LinkStatus };
+
+/**
+ * Runs a redemption so that one link admits one person.
+ *
+ * The redemption writes a profile and several gatherings before it stamps the
+ * invitation, so two phones pressing Join together would each find the link
+ * unspent. The claim is taken first, in a transaction, and only its holder goes
+ * on. Whoever comes second is told what they would be told a second later.
+ *
+ * The same person again is a different case: their first answer was lost on the
+ * way back, and they are in. They get that answer again, not "already used".
+ */
+export async function redeemOnce(
+  db: FirestoreLike,
+  input: { token: unknown; uid: string; now: Date },
+  redeem: () => Promise<RedeemResult>,
+): Promise<RedeemResult> {
+  const token = asToken(input.token);
+  if (!token) return redeem();
+  const ref = db.doc(`${PATHS.invitations}/${linkId(token)}`);
+
+  const { state, record } = await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    const held = (snapshot.exists ? (snapshot.data() ?? {}) : {}) as InvitationRecord;
+    if (!snapshot.exists) return { state: 'unclaimed' as const, record: held };
+    if (held.resolvedAt != null) {
+      const theirs = held.redeemedBy === input.uid;
+      return { state: theirs ? ('theirs' as const) : ('unclaimed' as const), record: held };
+    }
+    if (heldByAnother(held, input.uid, input.now)) return { state: 'taken' as const, record: held };
+    tx.set(
+      ref,
+      { claimedBy: input.uid, claimedAt: Timestamp.fromDate(input.now) },
+      { merge: true },
+    );
+    return { state: 'claimed' as const, record: held };
+  });
+
+  if (state === 'taken') {
+    return {
+      status: 'not-on-roster',
+      role: null,
+      message: 'That invitation has already been used.',
+      linkStatus: 'spent',
+    };
+  }
+  if (state === 'theirs') {
+    const answer = await answerAgain(db, input.uid, record);
+    if (answer) return answer;
+  }
+
+  // A redemption that throws keeps its claim: the profile may already be
+  // written, and the person holding it can try again at once.
+  const result = await redeem();
+
+  // Refused, so nothing was spent: a suspended volunteer who opened somebody
+  // else's link has not used it up for them.
+  if (state === 'claimed' && result.status !== 'granted') {
+    await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      if (!snapshot.exists || (snapshot.data() ?? {}).claimedBy !== input.uid) return;
+      tx.update(ref, { claimedBy: null, claimedAt: null });
+    });
+  }
+  return result;
+}
+
+/** What a finished redemption said, for the person it admitted. Writes nothing. */
+async function answerAgain(
+  db: FirestoreLike,
+  uid: string,
+  record: InvitationRecord,
+): Promise<RedeemResult | null> {
+  const snapshot = await db.doc(`${PATHS.users}/${uid}`).get();
+  const profile = snapshot.exists ? (snapshot.data() ?? {}) : {};
+  // Suspended since: let the ordinary path say what it says about this link.
+  if (profile.active !== true) return null;
+
+  const placed = sanitizeGatherings(record.placed);
+  const skipped = sanitizeGatherings(record.skipped);
+  const names = await resolveChainNames(db, [...placed, ...skipped]);
+  const named = (key: string): GatheringName => names[key] ?? { title: key, oneOffAt: null };
+  return {
+    status: 'granted',
+    role: linkRole(profile.role),
+    message: 'Welcome to Tally.',
+    linkStatus: 'ok',
+    placed: placed.map(named),
+    skipped: skipped.map(named),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
