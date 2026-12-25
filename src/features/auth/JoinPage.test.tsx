@@ -517,6 +517,18 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(screen.getByText('Ask Miriam Achebe for a new link.')).toBeInTheDocument();
   });
 
+  it.each(['expired', 'not-found'])(
+    'gives somebody on the team the way into the app from a link that is %s',
+    async (status) => {
+      auth('ready', EMAIL);
+      invitation({ status, gatherings: [] });
+      renderJoin();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Open Tally' }));
+      expect(navigate).toHaveBeenCalledWith('/', { replace: true });
+    },
+  );
+
   it('says a link it cannot find is not a link, and asks nobody by name', async () => {
     invitation({ status: 'not-found', invitedByName: null, gatherings: [] });
     renderJoin();

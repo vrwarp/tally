@@ -314,7 +314,9 @@ wrong-account failure, it converts a loud refusal Jo fixes in ten seconds into a
 the wrong identity that only an admin can undo — and a phone's default account is the one the
 chooser leads with. Only **Join** spends the token. The screen then says which account you are
 in as and to use that one next time, and names the gatherings you were put on (P5). A used or
-expired link says so and names the inviter to ask.
+expired link says so and names the inviter to ask. Because the text message is where people look
+for Tally again, a used link also offers sign-in to whoever used it, and any dead link opens
+Tally for somebody already on the team.
 
 **Afterwards.** The redemption is written on the invitation — who, which address, when — and the
 row moves to **Arrived this week** (P5) reading "used by Jo Smith (jo.smith84@gmail.com) on

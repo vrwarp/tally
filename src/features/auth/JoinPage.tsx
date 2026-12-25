@@ -450,14 +450,19 @@ export function JoinPage() {
     // not.
     const alreadyIn = status === 'ready';
 
+    /** The way in, for somebody who does not need the link to have one. */
+    const openTally = alreadyIn ? (
+      <Button fullWidth onClick={() => navigate('/', { replace: true })}>
+        {t('openTally')}
+      </Button>
+    ) : null;
+
     if (invitation.status === 'spent') {
       title = t('spentTitle');
       body = alreadyIn ? (
         <>
           <p className="text-sm text-ink-300">{t('spentAlreadyIn')}</p>
-          <Button fullWidth onClick={() => navigate('/', { replace: true })}>
-            {t('openTally')}
-          </Button>
+          {openTally}
         </>
       ) : status === 'loading' ? (
         // Whether this is their own link is not known yet, and "ask for a new
@@ -491,6 +496,7 @@ export function JoinPage() {
         <>
           <p className="text-sm text-ink-300">{t('expiredBody')}</p>
           <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {openTally}
         </>
       );
     } else {
@@ -499,6 +505,7 @@ export function JoinPage() {
         <>
           <p className="text-sm text-ink-300">{t('notFoundBody')}</p>
           <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {openTally}
         </>
       );
     }
