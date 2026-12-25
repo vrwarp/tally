@@ -173,11 +173,14 @@ export function RequireRole({
    * when what actually happened is that their access changed under them a
    * second ago. The app knows which, because it rendered the screen.
    */
-  const [wasAllowed, setWasAllowed] = useState(allowed);
-  // Only ever set, never cleared: the profile stream delivers again a moment
-  // after the change, and the explanation has to outlive that.
-  if (allowed && !wasAllowed) setWasAllowed(true);
-  const demoted = wasAllowed && !allowed;
+  const { pathname } = useLocation();
+  const [openedAt, setOpenedAt] = useState(allowed ? pathname : null);
+  // Kept while the path is: the profile stream delivers again a moment after
+  // the change, and the explanation has to outlive that. Kept per path because
+  // the router reuses this component from one guarded screen to the next, and
+  // having had the dashboard is not having had Settings.
+  if (allowed && openedAt !== pathname) setOpenedAt(pathname);
+  const demoted = !allowed && openedAt === pathname;
 
   if (allowed) return children;
 

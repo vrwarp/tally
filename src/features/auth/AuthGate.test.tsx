@@ -11,7 +11,7 @@
  * test says the server decided; `useAuth` is a stub the way the Team screen's
  * tests stub it, so nothing here touches Firebase.
  */
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -484,4 +484,38 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
     expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
   });
+
+  it('does not claim a change when they walk on to a screen they never had', async () => {
+    // One guard is reused from route to route: somebody goes from a screen they
+    // may open to one they may not, and nothing about their role has moved.
+    useAuth.mockReturnValue({ can: (role: string) => role === 'viewer' });
+    render(
+      <MemoryRouter initialEntries={['/events']}>
+        <Routes>
+          <Route
+            path="/events"
+            element={
+              <RequireRole role="viewer">
+                <Link to="/review">Review</Link>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/review"
+            element={
+              <RequireRole role="core">
+                <p>The families</p>
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole('link', { name: 'Review' }));
+
+    expect(screen.getByText('Core team only')).toBeInTheDocument();
+    expect(screen.queryByText('This was open to you a minute ago')).not.toBeInTheDocument();
+  });
 });
+
