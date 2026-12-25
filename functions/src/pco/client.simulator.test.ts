@@ -51,7 +51,7 @@ async function collectIds(
   client: PcoClient,
   path: string,
   query?: PcoQuery,
-  options?: { perPage?: number },
+  options?: { perPage?: number; concurrency?: number },
 ) {
   const ids: string[] = [];
   for await (const page of client.paginate<PcoPerson>(path, query, options)) {
@@ -67,6 +67,25 @@ describe('PcoClient against the simulator', () => {
      * page rather than truncating it, so a length check would pass while the
      * sync quietly processed the same students twice.
      */
+    it.each(['links', 'absolute-links', 'meta', 'no-cursor'] as const)(
+      'gives the same walk for the same requests with pages overlapping, via %s',
+      async (pagination) => {
+        const query = { where: { child: true }, include: ['households'], order: 'last_name' };
+        const one = harness({ pagination, pageSize: 4 });
+        const many = harness({ pagination, pageSize: 4 });
+
+        const inTurn = await collectIds(one.client, '/people', query, { perPage: 4 });
+        const together = await collectIds(many.client, '/people', query, {
+          perPage: 4,
+          concurrency: 4,
+        });
+
+        expect(inTurn.length).toBeGreaterThan(8);
+        expect(together).toEqual(inTurn);
+        expect(many.store.requestLog).toHaveLength(one.store.requestLog.length);
+      },
+    );
+
     it.each(['links', 'absolute-links', 'meta', 'no-cursor'] as const)(
       'walks the whole collection when the API advertises the next page via %s',
       async (pagination) => {
