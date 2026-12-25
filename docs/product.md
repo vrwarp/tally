@@ -481,8 +481,8 @@ Tally can check is an *account*. **By address**, when the inviter knows which on
 the church's Workspace address, usually. **By link**, when they do not, which is the ordinary case
 for a volunteer whose Google account is a personal Gmail they have never spelled out loud: Tally
 mints a single-use link, good for a fortnight, that the inviter sends — or holds up as a QR, good
-for ten minutes, for the person standing beside them. A link grants counselor and nothing more,
-whoever mints it, and the screen it opens names the account before it spends anything: a phone's
+for ten minutes, for the person standing beside them. A link grants counselor unless an
+admin picks another role when minting it, and the screen it opens names the account before it spends anything: a phone's
 default Google account is not always the one its owner meant, and a link that granted silently would
 turn a refusal fixed in ten seconds into a wrong identity only an admin can undo.
 
