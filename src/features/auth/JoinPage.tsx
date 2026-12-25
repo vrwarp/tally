@@ -323,11 +323,11 @@ export function JoinPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const step =
     phase.kind === 'invitation' && phase.invitation.status === 'ok'
-      ? status === 'loading'
-        ? 'waiting'
-        : status === 'signedOut'
-          ? 'signIn'
-          : `confirm:${user?.uid ?? ''}`
+      ? status === 'signedOut'
+        ? 'signIn'
+        : user
+          ? `confirm:${user.uid}`
+          : 'waiting'
       : phase.kind;
   useEffect(() => {
     if (step !== 'reading' && step !== 'waiting') heading.current?.focus();
@@ -394,7 +394,13 @@ export function JoinPage() {
     const { invitation } = phase;
     const failure = phase.kind === 'invitation' ? phase.failure : undefined;
 
-    if (status === 'loading') {
+    /*
+     * Waiting on the *session*, never on the profile. Joining needs an account
+     * and nothing else — most people here have no profile to wait for — and the
+     * profile arrives on a stream that some church networks hold open and never
+     * answer, where the Join call itself still goes through.
+     */
+    if (status === 'loading' && !user) {
       title = invitationLine(invitation);
       body = (
         <div className="flex items-center gap-3 text-sm text-ink-400">

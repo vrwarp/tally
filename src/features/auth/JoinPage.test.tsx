@@ -214,6 +214,15 @@ describe('JoinPage — naming the account before anything is spent', () => {
     expect(await screen.findByRole('heading', { name: `Join as ${EMAIL}?` })).toHaveFocus();
   });
 
+  it('does not wait for a profile that a newcomer does not have', async () => {
+    // Signed in, and the stream that would say "no profile" has not answered.
+    auth('loading', EMAIL);
+    invitation();
+    renderJoin();
+
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeEnabled();
+  });
+
   it('spends the token once, and names the gatherings it was put on', async () => {
     invitation();
     redeemInvitation.mockResolvedValue({
