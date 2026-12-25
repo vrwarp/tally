@@ -9,6 +9,7 @@
  * those are the costs each of these handlers was changed to avoid.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FirestoreLike } from './firestore.js';
 
 type Data = Record<string, unknown>;
 
@@ -17,6 +18,7 @@ interface FakeRef {
   path: string;
   parent: { parent: FakeRef | null };
   get(): Promise<FakeSnapshot>;
+  create(value: Data): Promise<void>;
   set(value: Data): Promise<void>;
   delete(): Promise<void>;
 }
@@ -35,6 +37,7 @@ const store = vi.hoisted(() => ({
   /** Every field a query or a `getAll` brought back. */
   fields: new Set<string>(),
   waits: 0,
+  mintFails: false,
   inFlight: [] as Array<() => void>,
 }));
 
@@ -51,6 +54,16 @@ function answered(): Promise<void> {
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 
+vi.mock('firebase-admin/auth', () => ({
+  getAuth: () => ({
+    createCustomToken: async (uid: string) => {
+      await answered();
+      if (store.mintFails) throw new Error('no permission to sign');
+      return `token for ${uid}`;
+    },
+  }),
+}));
+
 vi.mock('firebase-admin/firestore', async (importActual) => {
   const actual = await importActual<object>();
 
@@ -64,6 +77,10 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
         store.trips.push([path]);
         await answered();
         return snapshotOf(path);
+      },
+      create: async (value) => {
+        await answered();
+        store.documents.set(path, { ...value });
       },
       set: async (value) => {
         await answered();
@@ -142,8 +159,11 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
   return { ...actual, getFirestore: () => firestore };
 });
 
-const { Timestamp } = await import('firebase-admin/firestore');
-const { getKioskEvents, getStudentAttendance, readInvitation } = await import('./index.js');
+const { getFirestore, Timestamp } = await import('firebase-admin/firestore');
+const { claimKioskToken, getKioskEvents, getStudentAttendance, readInvitation } = await import(
+  './index.js'
+);
+const { startPairing } = await import('./kiosk/pairing.js');
 const { linkId, mintToken } = await import('./invitations.js');
 
 /** Every trip that touched a path under `prefix`. */
@@ -155,6 +175,7 @@ beforeEach(() => {
   store.trips.length = 0;
   store.fields.clear();
   store.waits = 0;
+  store.mintFails = false;
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -359,5 +380,46 @@ describe('readInvitation', () => {
 
     expect(await open(token)).toEqual({ status: 'expired', invitedByName: 'Ruth', gatherings: [] });
     expect(tripsTo('eventSeries/')).toEqual([]);
+  });
+});
+
+describe('claimKioskToken', () => {
+  const deviceId = 'lobbytablet0001';
+
+  /** A pairing somebody has already vouched for. */
+  async function approvedPairing(): Promise<{ code: string; secret: string }> {
+    const database = getFirestore() as unknown as FirestoreLike;
+    const started = await startPairing(database, new Date(), 'approver');
+    if (started === 'busy') throw new Error('unreachable');
+    store.documents.set('users/approver', { displayName: 'Ruth' });
+    return { code: started.code, secret: started.secret };
+  }
+
+  it('mints while the device row is being written, not after', async () => {
+    const pairing = await approvedPairing();
+    const claim = () => claimKioskToken.run({ data: { ...pairing, deviceId } } as never);
+    // The first claim also stamps the pairing; a retry is the plain path.
+    await claim();
+    store.waits = 0;
+
+    expect(await claim()).toEqual({ status: 'ready', token: `token for kiosk_${deviceId}` });
+    expect(store.documents.get(`kioskDevices/${deviceId}`)).toMatchObject({
+      approvedBy: 'approver',
+      approvedByName: 'Ruth',
+    });
+    // The pairing, the approver's name beside the mint, the row. Four before.
+    expect(store.waits).toBe(3);
+  });
+
+  it('has written the row by the time a failed mint is heard of', async () => {
+    const pairing = await approvedPairing();
+    store.mintFails = true;
+
+    await expect(
+      claimKioskToken.run({ data: { ...pairing, deviceId } } as never),
+    ).rejects.toThrow('no permission to sign');
+    expect(store.documents.get(`kioskDevices/${deviceId}`)).toMatchObject({
+      approvedBy: 'approver',
+    });
   });
 });

@@ -3505,7 +3505,16 @@ export const claimKioskToken = onCall<
    * name is denormalised onto the row at this moment, the way `transitions`
    * carries `releasedByName`, because the row is the provenance of every
    * morning the kiosk records and profiles come and go.
+   *
+   * Deployed, the mint is a call out to IAM, and it needs nothing the row
+   * does — so it is made while the row is being written, not after, with a
+   * volunteer watching the screen. It is still handed over last: a kiosk never
+   * holds a token whose row did not land, and a mint that fails is heard only
+   * once the row is down, as it always was.
    */
+  const minting = getAuth().createCustomToken(kioskUid(deviceId), { kiosk: true, deviceId });
+  minting.catch(() => undefined);
+
   const approverSnapshot = await db().doc(`${PATHS.users}/${result.uid}`).get();
   const approverData = approverSnapshot.exists ? (approverSnapshot.data() ?? {}) : {};
   const approverName =
@@ -3520,8 +3529,7 @@ export const claimKioskToken = onCall<
     result.deviceName,
   );
 
-  const token = await getAuth().createCustomToken(kioskUid(deviceId), { kiosk: true, deviceId });
-  return { status: 'ready', token };
+  return { status: 'ready', token: await minting };
 });
 
 /* -------------------------------------------------------------------------- */
