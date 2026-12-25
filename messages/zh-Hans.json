@@ -925,6 +925,7 @@
     "noteLabel": "备注（可选）",
     "notePlaceholder": "例如：周三晚间服事志愿者",
     "alreadyHasAccess": "{name} 已拥有 {role} 权限。",
+    "alreadySuspended": "{name} 的访问权限已终止，邀请无法恢复。管理员可在其对应栏恢复。",
     "showTheirRow": "查看对应记录",
     "alreadyInvited": "{address} 已受邀为{role}，但尚未登录。",
     "replaceInviteExplain": "替换后，将改用此处选择的身份和聚会。",

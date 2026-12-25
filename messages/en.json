@@ -925,6 +925,7 @@
     "noteLabel": "Note (optional)",
     "notePlaceholder": "Wednesday night volunteer",
     "alreadyHasAccess": "{name} already has access as {role}.",
+    "alreadySuspended": "{name}’s access has ended, and an invitation would not bring it back. An admin can restore it on their row.",
     "showTheirRow": "Show their row",
     "alreadyInvited": "{address} is already invited as {role} and has not signed in yet.",
     "replaceInviteExplain": "Replacing it gives them the role and gatherings chosen here instead.",

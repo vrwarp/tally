@@ -315,10 +315,12 @@ export function InviteForm({
 
       {already ? (
         <p role="status" className="text-sm leading-snug text-ink-300">
-          {t('alreadyHasAccess', {
-            name: already.displayName || already.email,
-            role: t(ROLE_LABEL[already.role]),
-          })}{' '}
+          {already.active
+            ? t('alreadyHasAccess', {
+                name: already.displayName || already.email,
+                role: t(ROLE_LABEL[already.role]),
+              })
+            : t('alreadySuspended', { name: already.displayName || already.email })}{' '}
           {/* The row itself, rather than a repeat of what it says: the next
               act is usually reading the rest of it — is the account even
               active? — and that is one card over. */}

@@ -925,6 +925,7 @@
     "noteLabel": "備註（選填）",
     "notePlaceholder": "週三晚間同工",
     "alreadyHasAccess": "{name} 已具備 {role} 權限。",
+    "alreadySuspended": "{name} 的權限已終止，邀請無法恢復。管理員可在名單列上恢復。",
     "showTheirRow": "查看該成員",
     "alreadyInvited": "{address} 已受邀為{role}，但尚未登入。",
     "replaceInviteExplain": "取代後，將改用此處選擇的身分和聚會。",

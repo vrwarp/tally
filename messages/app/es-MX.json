@@ -925,6 +925,7 @@
     "noteLabel": "Nota (opcional)",
     "notePlaceholder": "Voluntario de los miércoles en la noche",
     "alreadyHasAccess": "{name} ya tiene acceso como {role}.",
+    "alreadySuspended": "El acceso de {name} terminó, y una invitación no lo devuelve. Un administrador puede restaurarlo en su fila.",
     "showTheirRow": "Ver su fila",
     "alreadyInvited": "{address} ya tiene una invitación como {role} y todavía no ha iniciado sesión.",
     "replaceInviteExplain": "Si la reemplazas, tendrá el rol y las reuniones que elegiste aquí.",

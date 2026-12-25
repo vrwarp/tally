@@ -134,19 +134,19 @@ describe('who may extend a link', () => {
   });
 });
 
-describe('inviting an address that is already invited', () => {
-  const type = async (value: string) => {
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'By email address' }));
-    await user.type(screen.getByLabelText(/Google address/), value);
-    await user.click(screen.getByRole('button', { name: 'Invite' }));
-    return user;
-  };
+const typeAddress = async (value: string) => {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'By email address' }));
+  await user.type(screen.getByLabelText(/Google address/), value);
+  await user.click(screen.getByRole('button', { name: 'Invite' }));
+  return user;
+};
 
+describe('inviting an address that is already invited', () => {
   it('says what they were invited as before writing over it', async () => {
     data.series = [{ id: 'nursery', title: 'Nursery' }];
     draw([address({ role: 'core', gatherings: ['nursery'] })]);
-    const user = await type('Jo@Example.org');
+    const user = await typeAddress('Jo@Example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
     expect(
@@ -160,7 +160,7 @@ describe('inviting an address that is already invited', () => {
   it('sends a core member to an admin when it is above counselor', async () => {
     signInAs(CORE);
     draw([address({ role: 'core' })]);
-    await type('jo@example.org');
+    await typeAddress('jo@example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
     expect(screen.getByText(/Only an admin can change/)).toBeInTheDocument();
@@ -169,10 +169,23 @@ describe('inviting an address that is already invited', () => {
 
   it('forgets the answer once the address is edited', async () => {
     draw([address()]);
-    const user = await type('jo@example.org');
+    const user = await typeAddress('jo@example.org');
     expect(screen.getByText(/already invited as/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Google address/), 'x');
     expect(screen.queryByText(/already invited as/)).not.toBeInTheDocument();
+  });
+});
+
+describe('inviting an address that is already on the team', () => {
+  it('does not claim somebody suspended has access', async () => {
+    const gone = makeUser({ id: 'sam', email: 'sam@example.org', displayName: 'Sam', active: false });
+    draw([], [ADMIN, gone]);
+    await typeAddress('sam@example.org');
+
+    expect(inviteToTally).not.toHaveBeenCalled();
+    expect(screen.queryByText(/already has access/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Sam’s access has ended/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show their row' })).toBeInTheDocument();
   });
 });
