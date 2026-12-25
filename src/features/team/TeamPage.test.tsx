@@ -1113,6 +1113,8 @@ describe('TeamPage — ending and restoring access', () => {
 
     expect(setAccessActive).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toBeChecked();
+    // The button that was focused has gone; the reader keeps their place.
+    expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toHaveFocus();
   });
 
   it('ends access on the confirming press, and stamps who did it', async () => {

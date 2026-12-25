@@ -169,11 +169,13 @@ const FIND_FROM = 8;
  * minors. Wrapping the pair in a label makes the whole 44px band the target.
  */
 function AccessToggle({
+  id,
   checked,
   disabled,
   label,
   onChange,
 }: {
+  id: string;
   checked: boolean;
   disabled: boolean;
   label: string;
@@ -183,6 +185,7 @@ function AccessToggle({
   return (
     <label className="-mr-2 flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm text-ink-400 pointer-fine:min-h-9 @2xl:mr-0">
       <input
+        id={id}
         type="checkbox"
         // Same drawn box as `CheckboxField` — `ui-check` carries the tick; see
         // the rule in `index.css`. The label is what differs: this one is the
@@ -707,6 +710,7 @@ export function TeamPage() {
                 the lane below. A switch that flipped first would be a change
                 that has already happened wearing a question's clothes. */}
             <AccessToggle
+              id={`access-${member.id}`}
               checked={member.active}
               disabled={busyId === member.id}
               label={t('maySignIn', { name })}
@@ -775,7 +779,16 @@ export function TeamPage() {
               {consequence(member, armed.active)}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <Button variant="ghost" onClick={() => setArmed(null)}>
+              {/* This button goes with the question, and the focus with it:
+                  hand it back to the switch that asked, or a keyboard reader
+                  forty rows down starts again from the top of the page. */}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setArmed(null);
+                  document.getElementById(`access-${member.id}`)?.focus();
+                }}
+              >
                 {t('leaveItAsIs')}
               </Button>
               <Button
