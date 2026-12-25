@@ -25,10 +25,22 @@ import { useTranslations } from 'use-intl';
 
 const cache = new Map<string, PcoPersonDetails | null>();
 
+/**
+ * Counts the times this session has been told to forget what it read.
+ *
+ * A read that set out before a write must not put the answer from before it
+ * back into the memo. One number for everybody: the cost of discarding an
+ * answer about somebody else is one more read, if they are opened again.
+ */
+let epoch = 0;
+
 /** Drops memoised details — call after a push links a visitor upstream. */
 export function invalidatePersonDetails(studentId?: string): void {
   if (studentId) cache.delete(studentId);
   else cache.clear();
+  /* Stryker disable next-line AssignmentOperator: which way the number moves
+   * does not matter, only whether it is still the one a read set out under. */
+  epoch += 1;
 }
 
 export interface PersonDetailsResult {
@@ -132,6 +144,7 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
 
     const force = forceNext.current;
     forceNext.current = false;
+    const startedAt = epoch;
 
     // `studentId` is the shape the server dispatches on — it reads the
     // linkage and asks whichever backend holds the person. The bare id rides
@@ -139,8 +152,17 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
     // and has always taken it to mean Planning Center.
     getPersonDetails({ studentId: key, pcoPersonId: personId, ...(force ? { force: true } : {}) })
       .then((response) => {
+        /*
+         * Kept even when the screen has moved on. It is a true answer about a
+         * child a leader working down a list is likely to come back to, and
+         * dropping it was a second Planning Center read for the same thing.
+         * What makes it untrue is a write since, which is what the epoch says.
+         * An answer the screen is still waiting for is written down whatever
+         * the epoch, as it always was: only its own `refresh` supersedes it,
+         * and that makes it stale.
+         */
+        if (!stale || epoch === startedAt) cache.set(key, response.data);
         if (stale) return;
-        cache.set(key, response.data);
         /*
          * The memo was filled on the line above and both getters read it, so
          * neither of the two annotated lines can be seen on its own. They are

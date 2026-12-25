@@ -536,6 +536,46 @@ describe('a late answer', () => {
     expect(result.current.details?.contactName).toBe('Sam');
   });
 
+  it('is kept for when somebody comes back to that student', async () => {
+    let answerFirst: (value: { data: PcoPersonDetails | null }) => void = () => {};
+    getPersonDetails.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    const first = renderHook(() => usePersonDetails(linked()));
+    first.unmount();
+    await act(async () => {
+      answerFirst({ data: details({ contactName: 'Dana Rivera' }) });
+    });
+
+    // Paid for already, so opening them again asks Planning Center nothing.
+    const again = renderHook(() => usePersonDetails(linked()));
+    expect(again.result.current.details?.contactName).toBe('Dana Rivera');
+    expect(getPersonDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not kept when something was written while it was out', async () => {
+    let answerFirst: (value: { data: PcoPersonDetails | null }) => void = () => {};
+    getPersonDetails.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    const first = renderHook(() => usePersonDetails(linked()));
+    first.unmount();
+    // An edit landed upstream, so what the read is carrying is from before it.
+    invalidatePersonDetails('pco_101');
+    await act(async () => {
+      answerFirst({ data: details({ contactName: 'Before the edit' }) });
+    });
+
+    const again = renderHook(() => usePersonDetails(linked()));
+    expect(again.result.current.details).toBeNull();
+    await waitFor(() => expect(again.result.current.details?.contactName).toBe('Dana Rivera'));
+    expect(getPersonDetails).toHaveBeenCalledTimes(2);
+  });
+
   it('does not put the previous student’s failure on this student’s screen', async () => {
     let failFirst: (cause: unknown) => void = () => {};
     getPersonDetails.mockReturnValueOnce(
