@@ -11,6 +11,7 @@
  * your hand and the room you are standing in, so it lives in local storage and
  * never touches Firestore.
  */
+import { memo } from 'react';
 import { Card, CardHeader } from '@/components/ui';
 import { useTheme } from '@/context/themeContext';
 import { THEME_PREFERENCES, type ThemePreference } from '@/lib/theme';
@@ -78,7 +79,7 @@ function ThemeIcon({ preference }: { preference: ThemePreference }) {
   );
 }
 
-export function ThemeCard({ className }: { className?: string }) {
+export const ThemeCard = memo(function ThemeCard({ className }: { className?: string }) {
   const tCommon = useTranslations('Common');
   const t = useTranslations('Theme');
   const { preference, theme, setPreference } = useTheme();
@@ -138,4 +139,4 @@ export function ThemeCard({ className }: { className?: string }) {
       </div>
     </Card>
   );
-}
+});

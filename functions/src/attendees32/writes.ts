@@ -39,7 +39,13 @@ import type { RecreateStudentResult } from '../pco/recreate.js';
 import { migrateStudentMemberships } from '../backends/studentMigration.js';
 import { HELD_FOR_REVIEW_MESSAGE, isHeldForReview } from '../backends/pendingReview.js';
 import type { PersonCheck } from '../backends/types.js';
-import { isA32GoneError, type A32Client, getA32Attendee } from './client.js';
+import {
+  isA32GoneError,
+  mapA32Reads,
+  startEarly,
+  type A32Client,
+  getA32Attendee,
+} from './client.js';
 import { followA32PersonLink } from './personLink.js';
 import {
   gradeOf,
@@ -98,17 +104,21 @@ async function resolveA32Person(
   const snapshot = await db.doc(`${PATHS.students}/${studentId}`).get();
   if (!snapshot.exists) return { personId: null, exists: false, active: false, data: {} };
   const data = snapshot.data() ?? {};
-  const parsed = parseStudentId(studentId);
-  const linked =
-    data.upstreamBackend === 'a32' && typeof data.upstreamPersonId === 'string'
-      ? data.upstreamPersonId
-      : null;
   return {
-    personId: parsed?.backendId === 'a32' ? parsed.personId : linked,
+    personId: linkedPersonId(studentId, data),
     exists: true,
     active: data.status !== 'inactive',
     data,
   };
+}
+
+/** The Attendees person a student document is linked to, from the document in hand. */
+function linkedPersonId(studentId: string, data: Record<string, unknown>): string | null {
+  const parsed = parseStudentId(studentId);
+  if (parsed?.backendId === 'a32') return parsed.personId;
+  return data.upstreamBackend === 'a32' && typeof data.upstreamPersonId === 'string'
+    ? data.upstreamPersonId
+    : null;
 }
 
 /** The `child`/`parent` relation ids, from the cached vocabulary. */
@@ -183,8 +193,7 @@ export async function pushStudent(
     return { status: 'skipped', pcoPersonId: null, message: 'Student not found.' };
   }
   const data = snapshot.data() ?? {};
-  const resolved = await resolveA32Person(db, studentId);
-  const personId = resolved.personId;
+  const personId = linkedPersonId(studentId, data);
 
   // See backends/pendingReview.ts.
   if (isHeldForReview(data)) {
@@ -215,13 +224,14 @@ export async function pushStudent(
     return { status: 'skipped', pcoPersonId: personId, message: 'Student is missing a name.' };
   }
 
-  const scale = await loadGradeScale(options);
-
   /* ---- Already linked ---------------------------------------------------- */
   if (personId) {
     if (config.writeBack !== 'full') {
       return { status: 'skipped', pcoPersonId: personId, message: 'Already linked to Attendees.' };
     }
+    // Before the person, not beside them: `infos` goes back whole below, so
+    // the read it is built from should be the last thing before the write.
+    const scale = await loadGradeScale(options);
 
     /*
      * The linked person may have been merged away since the push linked them —
@@ -289,6 +299,11 @@ export async function pushStudent(
   if (data.upstreamPushPending !== true) {
     return { status: 'skipped', pcoPersonId: null, message: 'Student is not queued for Attendees.' };
   }
+  // Both vocabularies in one wait. A create always needs the relations, and
+  // creating is what most queued visitors come to. Loaded no earlier than this,
+  // so that a push with nothing to do asks Attendees nothing.
+  const relationsRead = startEarly(loadRelations(options));
+  const scale = await loadGradeScale(options);
   /*
    * A grade-less student is matched on name, against children only.
    *
@@ -328,7 +343,7 @@ export async function pushStudent(
       firstName,
       lastName,
       grade,
-      grade === null ? await loadRelations(options) : new Map(),
+      grade === null ? await relationsRead : new Map(),
       scale,
       logger,
     );
@@ -354,7 +369,7 @@ export async function pushStudent(
     };
   }
 
-  const relationIds = await resolveRelationIds(options);
+  const relationIds = relationIdsOf(await relationsRead);
 
   const gradeIndex = scale.toIndex(grade);
   const created = await client.post<A32Attendee>(
@@ -410,37 +425,59 @@ export async function findExistingAttendees(
   /** Only consulted for a grade-less student, to tell a child from an adult. */
   relations: ReadonlyMap<number, A32Relation>,
   scale: GradeScale,
+  /** The name search, when the caller already has it in flight. */
+  namesakes: Promise<A32Attendee[]> = searchNamesakes(client, splitFirstName(firstName).firstName, lastName),
 ): Promise<A32Attendee[]> {
-  const plainFirstName = splitFirstName(firstName).firstName;
   const wanted = nameGradeKey(firstName, lastName, grade);
 
   const matches: A32Attendee[] = [];
-  for await (const page of client.paginate<A32Attendee>(
-    API.attendee,
-    { searchValue: `${plainFirstName} ${lastName}`.trim() },
-    { pageSize: 25, maxPages: 1 },
-  )) {
-    for (const attendee of page.data) {
-      if (grade === null) {
-        // Name is all there is, so being a child has to carry the rest of the
-        // weight — and holding no grade has to as well, because an attendee
-        // with one is not this student whatever their name says.
-        if (gradeOf(attendee, scale) !== null) continue;
-        if (!isChildAttendee(attendee, relations)) continue;
-      } else if (gradeOf(attendee, scale) !== grade) {
-        // The raw grade, not the clamped one — a blank grade must not be
-        // normalised into the band and match by accident.
-        continue;
-      }
-      const candidates = new Set([
-        nameGradeKey(displayFirstNameOf(attendee), attendee.last_name ?? '', grade),
-        nameGradeKey(attendee.first_name ?? '', attendee.last_name ?? '', grade),
-      ]);
-      if (candidates.has(wanted)) matches.push(attendee);
+  for (const attendee of await namesakes) {
+    if (grade === null) {
+      // Name is all there is, so being a child has to carry the rest of the
+      // weight — and holding no grade has to as well, because an attendee
+      // with one is not this student whatever their name says.
+      if (gradeOf(attendee, scale) !== null) continue;
+      if (!isChildAttendee(attendee, relations)) continue;
+    } else if (gradeOf(attendee, scale) !== grade) {
+      // The raw grade, not the clamped one — a blank grade must not be
+      // normalised into the band and match by accident.
+      continue;
     }
+    const candidates = new Set([
+      nameGradeKey(displayFirstNameOf(attendee), attendee.last_name ?? '', grade),
+      nameGradeKey(attendee.first_name ?? '', attendee.last_name ?? '', grade),
+    ]);
+    if (candidates.has(wanted)) matches.push(attendee);
   }
   matches.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return matches;
+}
+
+/** How far a name search is read: a hundred people, however many share the name. */
+const NAMESAKE_PAGES = 4;
+
+/**
+ * Everybody a name search turns up, before any of the matching rules.
+ *
+ * Stops by walking away rather than through `maxPages`, which is a tripwire: it
+ * throws, so a name shared by more people than one page holds could not be
+ * pushed at all.
+ */
+async function searchNamesakes(
+  client: A32Client,
+  firstName: string,
+  lastName: string,
+): Promise<A32Attendee[]> {
+  const found: A32Attendee[] = [];
+  for await (const page of client.paginate<A32Attendee>(
+    API.attendee,
+    { searchValue: `${firstName} ${lastName}`.trim() },
+    { pageSize: 25 },
+  )) {
+    found.push(...page.data);
+    if (page.pageIndex + 1 >= NAMESAKE_PAGES) break;
+  }
+  return found;
 }
 
 /** The one an unattended push links to, with a line in the log when it guessed. */
@@ -484,8 +521,18 @@ export async function findStudentCandidates(
   const lastName = trimmed(options.lastName) ?? '';
   if (!firstName && !lastName) return [];
 
+  // Started beside the vocabularies it is filtered by, which fail first as before.
+  const namesakes = startEarly(searchNamesakes(client, splitFirstName(firstName).firstName, lastName));
   const [relations, scale] = await Promise.all([loadRelations(options), loadGradeScale(options)]);
-  const matches = await findExistingAttendees(client, firstName, lastName, grade, relations, scale);
+  const matches = await findExistingAttendees(
+    client,
+    firstName,
+    lastName,
+    grade,
+    relations,
+    scale,
+    namesakes,
+  );
   return matches.map((attendee, index) => ({
     personId: attendee.id,
     name: `${displayFirstNameOf(attendee)} ${attendee.last_name ?? ''}`.trim(),
@@ -608,6 +655,8 @@ export async function updateStudentProfile(
    */
   let personId = resolved.personId;
   let attendee: A32Attendee;
+  // Wanted once the person is in hand, whoever they turn out to be.
+  const scaleRead = startEarly(loadGradeScale(options));
   try {
     attendee = await getA32Attendee(client, personId);
   } catch (error) {
@@ -628,7 +677,7 @@ export async function updateStudentProfile(
 
   const patch: Record<string, unknown> = {};
   const wrote: string[] = [];
-  const scale = await loadGradeScale(options);
+  const scale = await scaleRead;
   let infos = attendee.infos ?? {};
   let infosChanged = false;
 
@@ -951,30 +1000,24 @@ export async function addParent(
       // record for the same parent is exactly the duplicate this flow exists
       // to avoid. The caller shows the candidates and a human chooses.
       const candidates: ExistingPerson[] = [];
-      for await (const page of options.client.paginate<A32Attendee>(
-        API.attendee,
-        { searchValue: `${firstName} ${lastName}` },
-        { pageSize: 25, maxPages: 1 },
-      )) {
-        for (const attendee of page.data) {
-          if (attendee.id === studentPersonId) continue;
-          // A parent search stays off children — the guard Planning Center
-          // gets from `where[child]=false`. A junior sharing his father's
-          // name is the ordinary case this keeps out of the parent seat.
-          if (isChildAttendee(attendee, relations)) continue;
-          const name = buildSearchName(firstName, lastName);
-          const theirs = buildSearchName(
-            displayFirstNameOf(attendee),
-            attendee.last_name ?? '',
-          );
-          if (name !== theirs) continue;
-          const contact = adultContactOf(attendee);
-          candidates.push({
-            pcoPersonId: attendee.id,
-            name: contact.contactName ?? `${firstName} ${lastName}`,
-            reachable: contact.contactPhone !== null || contact.contactEmail !== null,
-          });
-        }
+      for (const attendee of await searchNamesakes(options.client, firstName, lastName)) {
+        if (attendee.id === studentPersonId) continue;
+        // A parent search stays off children — the guard Planning Center
+        // gets from `where[child]=false`. A junior sharing his father's
+        // name is the ordinary case this keeps out of the parent seat.
+        if (isChildAttendee(attendee, relations)) continue;
+        const name = buildSearchName(firstName, lastName);
+        const theirs = buildSearchName(
+          displayFirstNameOf(attendee),
+          attendee.last_name ?? '',
+        );
+        if (name !== theirs) continue;
+        const contact = adultContactOf(attendee);
+        candidates.push({
+          pcoPersonId: attendee.id,
+          name: contact.contactName ?? `${firstName} ${lastName}`,
+          reachable: contact.contactPhone !== null || contact.contactEmail !== null,
+        });
       }
       if (candidates.length > 0) {
         return refuse(
@@ -1170,46 +1213,42 @@ async function withFolks(
     // Named by the folks alone — still real options, thinly labelled.
   }
 
+  const families = [...folks]
+    .sort((a, b) => compareIds(a.folk.id, b.folk.id))
+    .map((edge) => ({
+      folk: edge.folk,
+      memberIds: edgesForPerson
+        .filter(
+          (other) =>
+            other.folk.id === edge.folk.id &&
+            other.attendee !== attendee.id &&
+            other.is_removed !== true,
+        )
+        .map((other) => other.attendee),
+    }));
+
+  // Who gets named is settled before anything is asked, in the order the card
+  // lists them, so the lookups can overlap and a shared member is one request.
+  const lookups = [...new Set(families.flatMap((family) => family.memberIds))].slice(
+    0,
+    MAX_FOLK_MEMBER_LOOKUPS,
+  );
   const names = new Map<string, string>();
-  let looked = 0;
-  const nameOf = async (personId: string): Promise<string | null> => {
-    if (names.has(personId)) return names.get(personId)!;
-    if (looked >= MAX_FOLK_MEMBER_LOOKUPS) return null;
-    looked += 1;
+  await mapA32Reads(lookups, async (personId) => {
     try {
       const member = await getA32Attendee(options.client, personId);
       const name = `${displayFirstNameOf(member)} ${member.last_name ?? ''}`.trim();
       if (name) names.set(personId, name);
-      return name || null;
     } catch {
-      return null;
+      // Left out of the list; the rest still tell the families apart.
     }
-  };
+  });
 
-  const summaries: HouseholdSummary[] = [];
-  for (const edge of [...folks].sort((a, b) => compareIds(a.folk.id, b.folk.id))) {
-    const memberIds = edgesForPerson
-      .filter(
-        (other) =>
-          other.folk.id === edge.folk.id &&
-          other.attendee !== attendee.id &&
-          other.is_removed !== true,
-      )
-      .map((other) => other.attendee);
-
-    const memberNames: string[] = [];
-    for (const memberId of memberIds) {
-      const name = await nameOf(memberId);
-      if (name) memberNames.push(name);
-    }
-
-    summaries.push({
-      id: edge.folk.id,
-      name: trimmed(edge.folk.display_name) ?? 'Family',
-      memberNames,
-    });
-  }
-  return summaries;
+  return families.map(({ folk, memberIds }) => ({
+    id: folk.id,
+    name: trimmed(folk.display_name) ?? 'Family',
+    memberNames: memberIds.flatMap((memberId) => names.get(memberId) ?? []),
+  }));
 }
 
 /**
@@ -1253,40 +1292,42 @@ export async function findAdultCandidates(
 
   const phone = normalizePhone(options.phone);
   const excluded = new Set(options.excludePersonIds ?? []);
+  // The search needs no vocabulary, only the filter below does: asked for
+  // together, a cold cache costs the review screen one wait rather than two.
+  const searchRead = startEarly(searchNamesakes(client, firstName, lastName));
   const relations = await loadRelations(options);
   const wantedName = buildSearchName(firstName, lastName);
 
-  const candidates: AdultCandidate[] = [];
-  for await (const page of client.paginate<A32Attendee>(
-    API.attendee,
-    { searchValue: `${firstName} ${lastName}` },
-    { pageSize: 25, maxPages: 1 },
-  )) {
-    for (const attendee of page.data) {
-      if (excluded.has(attendee.id)) continue;
-      if (isChildAttendee(attendee, relations)) continue;
-      if (buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '') !== wantedName) {
-        continue;
-      }
-      const { phone: onFile, email } = contactsOf(attendee);
-      candidates.push({
-        personId: attendee.id,
-        name: adultContactOf(attendee).contactName ?? `${firstName} ${lastName}`.trim(),
-        reachable: onFile !== null || email !== null,
-        corroborated: phone
-          ? allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))
-          : false,
-        /*
-         * Free here, unlike Planning Center. `folkattendee_set` rides on every
-         * search row — `isChildAttendee` above already depends on it — so the
-         * folks this adult heads, and their display names, cost no request at
-         * all. Only the *membership* of each one does, and that is fetched
-         * past the same threshold for the same reason: see `withFolks`.
-         */
-        households: await withFolks(options, attendee),
-      });
+  const adults: A32Attendee[] = [];
+  for (const attendee of await searchRead) {
+    if (excluded.has(attendee.id)) continue;
+    if (isChildAttendee(attendee, relations)) continue;
+    if (buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '') !== wantedName) {
+      continue;
     }
+    adults.push(attendee);
   }
+
+  // Two at a time: each may be a family read and several names deep.
+  const candidates = await mapA32Reads(adults, async (attendee): Promise<AdultCandidate> => {
+    const { phone: onFile, email } = contactsOf(attendee);
+    return {
+      personId: attendee.id,
+      name: adultContactOf(attendee).contactName ?? `${firstName} ${lastName}`.trim(),
+      reachable: onFile !== null || email !== null,
+      corroborated: phone
+        ? allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))
+        : false,
+      /*
+       * Free here, unlike Planning Center. `folkattendee_set` rides on every
+       * search row — `isChildAttendee` above already depends on it — so the
+       * folks this adult heads, and their display names, cost no request at
+       * all. Only the *membership* of each one does, and that is fetched
+       * past the same threshold for the same reason: see `withFolks`.
+       */
+      households: await withFolks(options, attendee),
+    };
+  }, 2);
   return candidates.sort((a, b) => compareIds(a.personId, b.personId));
 }
 
@@ -1343,7 +1384,8 @@ export async function createFamily(
   const lastName = trimmed(options.lastName) ?? '';
   if (!firstName) return refuse('no-linked-children', "The adult's name is missing.");
 
-  const relationIds = await resolveRelationIds(options);
+  const relations = await loadRelations(options);
+  const relationIds = relationIdsOf(relations);
   if (relationIds.parent === null || relationIds.child === null) {
     return refuse(
       'no-linked-children',
@@ -1365,11 +1407,12 @@ export async function createFamily(
     };
   };
 
-  const linked: LoadedChild[] = [];
-  for (const studentId of options.studentIds) {
-    const child = await load(studentId);
-    if (child) linked.push(child);
-  }
+  // Siblings side by side: each is a document and a family read, and none of
+  // them depends on another. In the order they were named, like the writes below.
+  const loadAll = async (studentIds: readonly string[]): Promise<LoadedChild[]> =>
+    (await mapA32Reads(studentIds, load)).filter((child) => child !== null);
+
+  const linked = await loadAll(options.studentIds);
   if (linked.length === 0) {
     return refuse(
       'no-linked-children',
@@ -1386,14 +1429,9 @@ export async function createFamily(
    * are in" is, for a run of freshly-created children, always the one this run
    * just made.
    */
-  const anchors: LoadedChild[] = [];
-  for (const studentId of options.anchorStudentIds ?? []) {
-    if (options.studentIds.includes(studentId)) continue;
-    const sibling = await load(studentId);
-    if (sibling) anchors.push(sibling);
-  }
-
-  const relations = await loadRelations(options);
+  const anchors = await loadAll(
+    (options.anchorStudentIds ?? []).filter((id) => !options.studentIds.includes(id)),
+  );
 
   /* ---- A family that already exists, gaining a child ---------------------- */
 
@@ -1476,25 +1514,19 @@ export async function createFamily(
 
   if (parentId === null && phone && options.createNewParent !== true) {
     const corroborated: string[] = [];
-    for await (const page of client.paginate<A32Attendee>(
-      API.attendee,
-      { searchValue: `${firstName} ${lastName}` },
-      { pageSize: 25, maxPages: 1 },
-    )) {
-      for (const attendee of page.data) {
-        if (childIds.has(attendee.id)) continue;
-        // Every child, not just this run's. Attendees has no `child` flag to
-        // filter the search by, so the guard Planning Center gets from
-        // `where[child]=false` is applied here instead — see `isChildAttendee`.
-        if (isChildAttendee(attendee, relations)) continue;
-        const theirs = buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '');
-        if (theirs !== wantedName) continue;
-        // Every number on file, not the first slot alone: a parent whose work
-        // number happens to sort first is the same parent, and reading past
-        // them creates the duplicate this check exists to prevent.
-        if (allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))) {
-          corroborated.push(attendee.id);
-        }
+    for (const attendee of await searchNamesakes(client, firstName, lastName)) {
+      if (childIds.has(attendee.id)) continue;
+      // Every child, not just this run's. Attendees has no `child` flag to
+      // filter the search by, so the guard Planning Center gets from
+      // `where[child]=false` is applied here instead — see `isChildAttendee`.
+      if (isChildAttendee(attendee, relations)) continue;
+      const theirs = buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '');
+      if (theirs !== wantedName) continue;
+      // Every number on file, not the first slot alone: a parent whose work
+      // number happens to sort first is the same parent, and reading past
+      // them creates the duplicate this check exists to prevent.
+      if (allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))) {
+        corroborated.push(attendee.id);
       }
     }
     // One corroborated match is the same person. Several is ambiguity, and
@@ -1731,6 +1763,7 @@ export async function recreateStudent(
     };
   }
 
+  const relationsRead = startEarly(loadRelations(options));
   const scale = await loadGradeScale(options);
 
   /*
@@ -1749,7 +1782,7 @@ export async function recreateStudent(
       firstName,
       lastName,
       grade,
-      grade === null ? await loadRelations(options) : new Map(),
+      grade === null ? await relationsRead : new Map(),
       scale,
     )
   )[0];
@@ -1771,7 +1804,7 @@ export async function recreateStudent(
     };
   }
 
-  const relationIds = await resolveRelationIds(options);
+  const relationIds = relationIdsOf(await relationsRead);
   const gradeIndex = scale.toIndex(grade);
   const created = await client.post<A32Attendee>(
     API.attendee,

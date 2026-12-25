@@ -34,6 +34,7 @@ import {
   type ChainInstance,
 } from '../generated/participation.js';
 import { EVENTS, toSource } from '../occurrences.js';
+import { mapBounded } from './mapBounded.js';
 import { bumpPulse } from './pulse.js';
 
 export const PARTICIPATION_DOC = 'kioskIndex/participation';
@@ -45,6 +46,15 @@ const SETTINGS_DOC = 'config/settings';
 const SIZE_WARNING_BYTES = 800_000;
 
 const DAY_MS = 86_400_000;
+
+/**
+ * How many registers are read at once.
+ *
+ * A year of gatherings is a few hundred of them, and one after another is that
+ * many round trips end to end — while somebody who pressed refresh waits. Capped
+ * so the sweep never holds a whole year of registers in flight together.
+ */
+const REGISTER_READS_AT_ONCE = 20;
 
 export interface ParticipationSummary {
   chains: number;
@@ -102,9 +112,7 @@ export async function buildParticipationIndex(
   const now = options.now ?? new Date();
   const cutoff = now.getTime() - PARTICIPATION_MAX_AGE_DAYS * DAY_MS;
 
-  const rule = await readRule(db);
-
-  const snapshot = await db.collection(EVENTS).get();
+  const [rule, snapshot] = await Promise.all([readRule(db), db.collection(EVENTS).get()]);
   const wanted: {
     id: string;
     chain: string;
@@ -134,22 +142,24 @@ export async function buildParticipationIndex(
    * discarded: `buildChainScopes` would drop it either way, and the point of
    * doing it here is that a chain called off for a month costs nothing.
    */
-  const instances: ChainInstance[] = [];
-  for (const event of wanted) {
-    if (event.cancelled) continue;
-    const register = await db.collection(`${EVENTS}/${event.id}/attendance`).get();
-    instances.push({
-      chain: event.chain,
-      startAt: event.startAt,
-      cancelled: false,
-      // Carried so the shared rule can keep it out of the Recent window —
-      // the app reads the same flag off the same document.
-      extra: event.extra,
-      // The attendance document id *is* the student id. Nothing inside is read,
-      // which is what keeps a year of registers cheap to sweep.
-      presentStudentIds: register.docs.map((doc) => doc.id),
-    });
-  }
+  const instances: ChainInstance[] = await mapBounded(
+    wanted.filter((event) => !event.cancelled),
+    REGISTER_READS_AT_ONCE,
+    async (event) => {
+      const register = await db.collection(`${EVENTS}/${event.id}/attendance`).get();
+      return {
+        chain: event.chain,
+        startAt: event.startAt,
+        cancelled: false,
+        // Carried so the shared rule can keep it out of the Recent window —
+        // the app reads the same flag off the same document.
+        extra: event.extra,
+        // The attendance document id *is* the student id. Nothing inside is read,
+        // which is what keeps a year of registers cheap to sweep.
+        presentStudentIds: register.docs.map((doc) => doc.id),
+      };
+    },
+  );
 
   const scopes = buildChainScopes(instances, rule, now);
 

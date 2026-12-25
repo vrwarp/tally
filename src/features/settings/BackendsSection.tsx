@@ -9,7 +9,7 @@
  * behaviour; this section is everything that only exists because there can be
  * more than one backend.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
@@ -41,7 +41,7 @@ const WRITE_BACK_LABEL = {
   full: 'a32WriteFull',
 } as const satisfies Record<PcoWriteBackMode, string>;
 
-export function BackendsSection() {
+export const BackendsSection = memo(function BackendsSection() {
   const serverText = useServerText();
   const time = useTimeFormats();
   const t = useTranslations('Backends');
@@ -60,6 +60,12 @@ export function BackendsSection() {
   const check = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
+    // What is *saved* is a Firestore fact, and a missing document is the
+    // ordinary state of a backend never set up — a failure here must not
+    // colour the connection itself. Asked beside the probe rather than after
+    // it: the probe waits on every backend's own server, and this waits on
+    // none of them.
+    const saved = readAttendees32Config().catch(() => null);
     try {
       setStatuses(await fetchBackendStatuses(force));
     } catch (cause) {
@@ -69,14 +75,7 @@ export function BackendsSection() {
     } finally {
       setLoading(false);
     }
-    // What is *saved* is a Firestore fact, and a missing document is the
-    // ordinary state of a backend never set up — a failure here must not
-    // colour the connection itself.
-    try {
-      setStored(await readAttendees32Config());
-    } catch {
-      setStored(null);
-    }
+    setStored(await saved);
   }, [t, serverText]);
 
   useEffect(() => {
@@ -307,4 +306,4 @@ export function BackendsSection() {
       ) : null}
     </>
   );
-}
+});

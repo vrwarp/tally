@@ -150,8 +150,8 @@ describe('fetchRoster', () => {
 
   it('shows the primary once when they were not in the sweep either', async () => {
     // Two records added after the sweep was cached and tidied into one before
-    // the next: both are looked up one at a time, in id order, so the keeper
-    // is reached through the buried id first and then in their own right.
+    // the next: both are looked up on their own and filed in id order, so the
+    // keeper is reached through the buried id first and then in their own right.
     // Being reached twice must not make them two rows.
     await fetchRoster({ client, config, cache, personIds: [idOf('Priya')] });
     const buried = store.createAttendee({ id: 'yy-added-after-the-sweep', firstName: 'Salote', lastName: 'Fifita' });
@@ -177,6 +177,34 @@ describe('fetchRoster', () => {
     expect(result.relinks).toEqual([]);
     expect(result.unresolved).toEqual([wei]);
     expect(result.missing).toEqual([wei]);
+  });
+
+  it('files individual lookups in roster order, whichever lands first', async () => {
+    await fetchRoster({ client, config, cache, personIds: [idOf('Priya')] });
+    const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
+    for (const id of ids) store.createAttendee({ id, firstName: 'Same', lastName: 'Name' });
+    store.attendees.get('s2')!.isRemoved = true;
+    store.attendees.get('s5')!.isRemoved = true;
+
+    // The earlier the id, the slower its answer.
+    let inFlight = 0;
+    let peak = 0;
+    const slow: A32Client = {
+      ...client,
+      get: async <T>(path: string) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        const index = ids.findIndex((id) => path.includes(id));
+        await new Promise((resolve) => setTimeout(resolve, (ids.length - index) * 2));
+        inFlight -= 1;
+        return client.get<T>(path);
+      },
+    };
+    const result = await fetchRoster({ client: slow, config, cache, personIds: ids });
+
+    expect(result.people.map((person) => person.pcoPersonId)).toEqual(['s1', 's3', 's4', 's6']);
+    expect(result.missing).toEqual(['s2', 's5']);
+    expect(peak).toBe(4);
   });
 
   it('holds the answer for the TTL', async () => {
@@ -216,6 +244,21 @@ describe('searchPeople', () => {
     expect(results[0]!.child).toBe(false);
   });
 
+  it('asks for no more rows than it will show, and answers with the same ones', async () => {
+    for (let index = 0; index < 40; index += 1) {
+      store.createAttendee({ firstName: 'Commonname', lastName: `Number${index}` });
+    }
+    const everyone = await searchPeople({ client, config, cache, query: 'Commonname' });
+    requests = [];
+    const few = await searchPeople({ client, config, cache, query: 'Commonname', limit: 10 });
+
+    expect(everyone).toHaveLength(25);
+    expect(few).toEqual(everyone.slice(0, 10));
+    const searches = requests.filter((url) => url.includes('searchValue'));
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).toContain('take=10');
+  });
+
   it('answers an empty query with nobody and no request', async () => {
     expect(await searchPeople({ client, config, cache, query: '  ' })).toEqual([]);
     expect(store.requests.length).toBe(0);
@@ -223,6 +266,28 @@ describe('searchPeople', () => {
 });
 
 describe('fetchPersonDetails', () => {
+  it('asks for the person and their family at once, one request each', async () => {
+    const priya = idOf('Priya');
+    const releases: Array<() => void> = [];
+    const held: A32Client = {
+      ...client,
+      get: async <T>(path: string) => {
+        await new Promise<void>((resolve) => releases.push(resolve));
+        return client.get<T>(path);
+      },
+    };
+    const reading = fetchPersonDetails({ client: held, config, cache, personId: priya });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The person has not answered yet and their family has already been asked for.
+    expect(requests.filter((url) => url.includes('familyattendees'))).toHaveLength(1);
+
+    const pump = setInterval(() => releases.splice(0).forEach((release) => release()), 1);
+    const details = await reading;
+    clearInterval(pump);
+    expect(details?.householdAdult).toBe(true);
+    expect(requests.filter((url) => url.includes('familyattendees'))).toHaveLength(1);
+  });
+
   it('treats a soft-deleted attendee as gone, not as a person with no details', async () => {
     // attendees32 answers 200 with is_removed: true for a deleted record.
     store.attendees.get(idOf('Priya'))!.isRemoved = true;

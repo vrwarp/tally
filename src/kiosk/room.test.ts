@@ -8,6 +8,7 @@ import {
   emptyRoom,
   readRoom,
   roomView,
+  settledView,
   writeRoom,
   type RegisterRead,
 } from './room';
@@ -249,5 +250,31 @@ describe('on the disk', () => {
     writeRoom(emptyRoom(EVENT));
     clearRoom();
     expect(localStorage.getItem(KIOSK_KEYS.room)).toBeNull();
+  });
+});
+
+describe('settledView', () => {
+  const view = (present: string[], checkedOut: string[], arrivals: [string, string][]) => ({
+    present: new Set(present),
+    checkedOut: new Set(checkedOut),
+    arrivals: new Map(arrivals),
+  });
+
+  it('hands back what is held for every part that says the same thing', () => {
+    const held = view(['ada'], ['ada'], [['ada', 'a-1']]);
+    const settled = settledView(held, view(['ada'], ['ada'], [['ada', 'a-1']]));
+    expect(settled.present).toBe(held.present);
+    expect(settled.checkedOut).toBe(held.checkedOut);
+    expect(settled.arrivals).toBe(held.arrivals);
+  });
+
+  it('takes the new answer for each part that moved, and only that part', () => {
+    const held = view(['ada'], [], [['ada', 'a-1']]);
+    const next = view(['ada'], ['ada'], [['ada', 'a-2']]);
+    const settled = settledView(held, next);
+    expect(settled.present).toBe(held.present);
+    expect(settled.checkedOut).toBe(next.checkedOut);
+    expect(settled.arrivals).toBe(next.arrivals);
+    expect(settledView(null, next)).toBe(next);
   });
 });

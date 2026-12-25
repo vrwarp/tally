@@ -17,7 +17,7 @@
  * changing rolls in the lobby is a change on one device rather than an edit to
  * every event.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { CheckboxField, SelectField, TextField } from '@/components/ui';
 import {
   DEFAULT_FIXED_LENGTH_MM,
@@ -168,7 +168,7 @@ function FixedLengthField({
   );
 }
 
-export function LabelTemplateField({
+export const LabelTemplateField = memo(function LabelTemplateField({
   value,
   onChange,
 }: {
@@ -671,4 +671,4 @@ export function LabelTemplateField({
       )}
     </div>
   );
-}
+});

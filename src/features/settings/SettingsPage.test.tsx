@@ -9,7 +9,7 @@
  * The cards themselves are covered by their own suites; what is asserted here
  * is only the arrangement, which is the thing no card can see for itself.
  */
-import { render, screen } from '@/test/rtl';
+import { fireEvent, render, screen } from '@/test/rtl';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -20,8 +20,12 @@ vi.mock('@/context/dataContext', () => ({
 }));
 vi.mock('@/context/authContext', () => ({ useAuth: () => ({ user: { uid: 'leader-1' } }) }));
 vi.mock('@/context/toastContext', () => ({ useToast: () => ({ show: vi.fn() }) }));
+const themeReads = vi.hoisted(() => vi.fn());
 vi.mock('@/context/themeContext', () => ({
-  useTheme: () => ({ preference: 'system', theme: 'dark', setPreference: vi.fn() }),
+  useTheme: () => {
+    themeReads();
+    return { preference: 'system', theme: 'dark', setPreference: vi.fn() };
+  },
 }));
 vi.mock('@/services/events', () => ({ saveSettings: vi.fn() }));
 // Owned elsewhere, and not what this suite is about.
@@ -85,5 +89,18 @@ describe('the settings screen above lg', () => {
 
     const heading = screen.getByRole('heading', { name: 'Settings', level: 1 });
     expect(heading.closest('header')?.parentElement).not.toBe(card('Appearance').parentElement);
+  });
+});
+
+describe('changing a threshold', () => {
+  it('leaves the cards that have nothing to do with it alone', () => {
+    mount();
+    themeReads.mockClear();
+
+    const misses = screen.getByLabelText(/^Misses in a row/);
+    fireEvent.change(misses, { target: { value: '5' } });
+
+    expect(misses).toHaveValue(5);
+    expect(themeReads).not.toHaveBeenCalled();
   });
 });

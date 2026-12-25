@@ -26,6 +26,7 @@ import type { KioskBinding } from '@/kiosk/binding';
 import type { KioskStudent } from '@/kiosk/search';
 import { landEverything, sentRecords } from '@/test/kioskLanding';
 import { createUploader } from '@/kiosk/uploader';
+import { BROTHER_VENDOR_ID } from '@/lib/printerVendor';
 
 const ADA: KioskStudent = {
   id: 'student-ada',
@@ -415,5 +416,43 @@ describe('the allergy lookup', () => {
     // A module held alive by a dynamic import must not go on holding a callable
     // bound to a session that has gone.
     expect(printing.setAllergySource).toHaveBeenLastCalledWith(null);
+  });
+});
+
+/**
+ * The printing chunk lands after the kiosk is already bound, on every boot of a
+ * kiosk that prints. The roster, the indexes and the register have been read by
+ * then, and its arrival is no reason to read them again.
+ */
+describe('the printing chunk landing on a bound kiosk', () => {
+  it('reads nothing a second time', async () => {
+    localStorage.removeItem(KIOSK_KEYS.printer);
+    let answer: (devices: { vendorId: number }[]) => void = () => {};
+    const granted = new Promise<{ vendorId: number }[]>((resolve) => {
+      answer = resolve;
+    });
+    Object.defineProperty(navigator, 'usb', {
+      configurable: true,
+      value: { getDevices: () => granted, addEventListener: () => {} },
+    });
+    try {
+      await mount();
+      expect(services.loadRoster).toHaveBeenCalledTimes(1);
+      expect(printing.subscribe).not.toHaveBeenCalled();
+
+      answer([{ vendorId: BROTHER_VENDOR_ID }]);
+      await settle();
+      await settle();
+      expect(printing.subscribe).toHaveBeenCalled();
+
+      expect(services.loadRoster).toHaveBeenCalledTimes(1);
+      expect(services.loadPhoneIndex).toHaveBeenCalledTimes(1);
+      expect(services.loadParticipation).toHaveBeenCalledTimes(1);
+      expect(services.fetchAttendance).toHaveBeenCalledTimes(1);
+      expect(services.fetchPulse).toHaveBeenCalledTimes(1);
+      expect(services.reportStanding).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (navigator as { usb?: unknown }).usb;
+    }
   });
 });

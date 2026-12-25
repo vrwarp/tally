@@ -18,11 +18,14 @@
  * reading it out over the phone or photographing it touches nothing while they
  * do. See `STAFF_READING_MS`.
  */
+import { memo, useMemo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { haptic } from '@/lib/utils';
 import type { KioskRecord } from '../journal';
+import { tallyRender } from '../renderTally';
 import { useTap } from '../components/tapGuard';
 import { StaffMark } from '../components/StaffMark';
+import { useClock } from '../components/useClock';
 
 /** One row's words for what its last attempt ran into. */
 function statusKey(
@@ -35,6 +38,49 @@ function statusKey(
   if (record.lastProblem === 'server') return 'recordServer';
   return 'recordNoInternet';
 }
+
+/**
+ * One record, memoized on its words rather than on the record.
+ *
+ * The journal is read back off the disk whole every time a batch goes up, so
+ * the records are new objects each time, and a pass over a Sunday taken offline
+ * redrew every row still waiting for each batch that left. What a row says is
+ * the same until its own attempt changes it.
+ */
+const RecordRow = memo(function RecordRow({
+  kind,
+  name,
+  when,
+  gathering,
+  status,
+  held,
+}: {
+  kind: KioskRecord['kind'];
+  name: string;
+  when: string;
+  gathering: string;
+  status: ReturnType<typeof statusKey>;
+  held: boolean;
+}) {
+  tallyRender('CheckInRecordRow');
+  const t = useTranslations('Staff');
+  return (
+    <li className="flex flex-col rounded-xl bg-ink-800 px-5 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-xl font-semibold text-ink-100 tall:text-2xl">
+          {name}
+        </span>
+        <span className="shrink-0 text-lg whitespace-nowrap text-ink-300 tall:text-xl">
+          {t(kind === 'check-in' ? 'recordIn' : 'recordOut')} · {when}
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 text-base tall:text-lg">
+        <span className="min-w-0 truncate text-ink-400">{gathering}</span>
+        <span className={`shrink-0 ${held ? 'text-warn-400' : 'text-ink-400'}`}>{t(status)}</span>
+      </div>
+    </li>
+  );
+});
 
 export function CheckInsScreen({
   records,
@@ -63,16 +109,23 @@ export function CheckInsScreen({
 }) {
   const t = useTranslations('Staff');
   const locale = useLocale();
+  const clock = useClock(locale);
+  // The day, held for the list for the reason the clock is: a Sunday looked at
+  // on a Monday puts one on every row.
+  const weekday = useMemo(
+    () => new Intl.DateTimeFormat(locale, { weekday: 'short' }),
+    [locale],
+  );
   const tap = useTap();
   const today = new Date().toDateString();
 
   const when = (record: KioskRecord): string => {
     const at = new Date(record.tappedAtMs);
-    const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+    const time = clock(record.tappedAtMs);
     const stamp =
       at.toDateString() === today
         ? time
-        : `${at.toLocaleDateString(locale, { weekday: 'short' })} ${time}`;
+        : `${weekday.format(at)} ${time}`;
     return record.approximate ? t('recordAbout', { time: stamp }) : stamp;
   };
 
@@ -101,26 +154,20 @@ export function CheckInsScreen({
           <ul className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-2 overflow-y-auto overscroll-contain scroll-touch text-left">
             {records.map((record) => {
               const held = isHeld(record.id);
-              const name = record.student
-                ? `${record.student.firstName} ${record.student.lastName}`
-                : (nameOf(record.studentId) ?? t('someone'));
               return (
-                <li key={record.id} className="flex flex-col rounded-xl bg-ink-800 px-5 py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-xl font-semibold text-ink-100 tall:text-2xl">
-                      {name}
-                    </span>
-                    <span className="shrink-0 text-lg whitespace-nowrap text-ink-300 tall:text-xl">
-                      {t(record.kind === 'check-in' ? 'recordIn' : 'recordOut')} · {when(record)}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3 text-base tall:text-lg">
-                    <span className="min-w-0 truncate text-ink-400">{record.gathering}</span>
-                    <span className={`shrink-0 ${held ? 'text-warn-400' : 'text-ink-400'}`}>
-                      {t(statusKey(record, held))}
-                    </span>
-                  </div>
-                </li>
+                <RecordRow
+                  key={record.id}
+                  kind={record.kind}
+                  name={
+                    record.student
+                      ? `${record.student.firstName} ${record.student.lastName}`
+                      : (nameOf(record.studentId) ?? t('someone'))
+                  }
+                  when={when(record)}
+                  gathering={record.gathering}
+                  status={statusKey(record, held)}
+                  held={held}
+                />
               );
             })}
           </ul>

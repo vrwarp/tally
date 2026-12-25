@@ -10,7 +10,7 @@
  * things that genuinely are Planning Center's business: how much Tally may
  * write back, how long a read may be reused, and where the API lives.
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   Button,
   ErrorBanner,
@@ -67,7 +67,21 @@ export interface PlanningCenterEditorProps {
   onSaved: () => void | Promise<void>;
 }
 
-export function PlanningCenterEditor({
+/**
+ * Nothing at all until the first time it is opened, and not rendered again
+ * while it is shut: `Modal` lays its children out whether or not the dialog is
+ * showing, so the card was building this whole form — thirty grade options and
+ * all — for a leader who came to read one badge. Opening re-reads every prop.
+ */
+export function PlanningCenterEditor(props: PlanningCenterEditorProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened || props.open ? <PlanningCenterEditorDialog {...props} /> : null;
+}
+
+const PlanningCenterEditorDialog = memo(PlanningCenterEditorForm, (was, is) => !was.open && !is.open);
+
+function PlanningCenterEditorForm({
   open,
   settings,
   storedBaseUrl,

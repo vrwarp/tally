@@ -2,6 +2,13 @@ name: Deploy to Firebase Hosting on PR
 
 on: pull_request
 
+# Only the newest push's preview is ever looked at. Left to run, a superseded
+# build held a runner to the end and could finish second, putting the older
+# preview back.
+concurrency:
+  group: hosting-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: write

@@ -29,6 +29,7 @@ import {
 import { db } from '@/lib/firebase';
 import { paths } from '@/lib/paths';
 import { toStudent } from '@/services/converters';
+import { liveRows } from '@/services/liveRows';
 import { buildSearchName, type Gender, type Grade, type Student, type StudentStatus } from '@/types';
 
 export interface StudentDraft {
@@ -73,9 +74,12 @@ export function subscribeStudents(
   onChange: (students: Student[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
+  // A tap patches one student's dates; without this it re-read all of them,
+  // twice — see `liveRows`.
+  const toStudents = liveRows(toStudent);
   return onSnapshot(
     query(collection(db, paths.students())),
-    (snapshot) => onChange(snapshot.docs.map(toStudent)),
+    (snapshot) => onChange(toStudents(snapshot)),
     (error) => onError?.(error),
   );
 }

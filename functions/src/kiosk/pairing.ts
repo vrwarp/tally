@@ -153,15 +153,10 @@ export async function startPairing(
 ): Promise<StartPairingResult | 'busy'> {
   const snapshot = await db.collection(PAIRING_COLLECTION).get();
 
-  let live = 0;
-  for (const doc of snapshot.docs) {
-    const pairing = readPairing(doc.data() ?? {});
-    if (isExpired(pairing, now)) {
-      await db.doc(`${PAIRING_COLLECTION}/${doc.id}`).delete();
-    } else {
-      live += 1;
-    }
-  }
+  const expired = snapshot.docs.filter((doc) => isExpired(readPairing(doc.data() ?? {}), now));
+  // Together, because the kiosk shows no code until the last of them is gone.
+  await Promise.all(expired.map((doc) => db.doc(`${PAIRING_COLLECTION}/${doc.id}`).delete()));
+  const live = snapshot.docs.length - expired.length;
   if (live >= MAX_LIVE_PAIRINGS) return 'busy';
 
   const secret = randomBytes(16).toString('hex');

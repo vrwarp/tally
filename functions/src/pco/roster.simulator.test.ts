@@ -310,6 +310,24 @@ describe('fetchRoster', () => {
     expect(people).toHaveLength(YOUTH_IDS.length);
   });
 
+  it('does not download contact details it would only throw away', async () => {
+    // One straggler too, so both shapes of roster request are covered.
+    const adult = world.store.createPerson({
+      first_name: 'Straggler',
+      last_name: 'Lee',
+      child: false,
+    });
+    world.requests.length = 0;
+    await fetchRoster({ ...world, config: baseConfig(), personIds: [...YOUTH_IDS, adult.id] });
+
+    const people = world.requests.filter((url) => new URL(url).pathname.includes('/v2/people'));
+    expect(people.length).toBeGreaterThan(1);
+    for (const url of people) {
+      expect(url).toContain('households');
+      expect(url).not.toMatch(/emails|phone_numbers/);
+    }
+  });
+
   /**
    * The people the `where[child]=true` sweep does not answer for.
    *
@@ -608,6 +626,23 @@ describe('searchPeople', () => {
     expect(found?.firstName).toBe('Benson “蔡秉洲”');
   });
 
+  it('asks for the page it can show and not for four times that', async () => {
+    const world = harness();
+    for (let i = 0; i < 40; i += 1) {
+      world.store.createPerson({ first_name: `Many-${i}`, last_name: 'Zephyrson' });
+    }
+    // No cache rides along, so the search is the only request there is.
+    const results = await searchPeople({
+      client: world.client,
+      config: baseConfig(),
+      query: 'Zephyrson',
+    });
+
+    expect(results).toHaveLength(25);
+    expect(world.requests).toHaveLength(1);
+    expect(world.requests[0]).toContain('per_page=25');
+  });
+
   it('answers an empty query without asking', async () => {
     const world = harness();
     const results = await searchPeople({ ...world, config: baseConfig(), query: '   ' });
@@ -719,6 +754,21 @@ describe('fetchAdultContactStatus', () => {
     expect(JSON.stringify(status)).not.toMatch(/555|@example\.org/);
   });
 
+  it('sweeps the children and the adults at the same time', async () => {
+    const world = harness();
+    await fetchAdultContactStatus({ ...world, config: baseConfig(), personIds: ROSTER });
+
+    expect(world.flight.max).toBeGreaterThan(1);
+  });
+
+  it('reads nobody at all for a roster of nobody', async () => {
+    const world = harness();
+    const status = await fetchAdultContactStatus({ ...world, config: baseConfig(), personIds: [] });
+
+    expect(status.reachable).toEqual({});
+    expect(world.requests).toHaveLength(0);
+  });
+
   it('reuses the roster read it shares with the check-in screen', async () => {
     const world = harness();
     const config = baseConfig();
@@ -738,6 +788,28 @@ describe('fetchAdultContactStatus', () => {
 });
 
 describe('fetchPersonDetails', () => {
+  it('reads the two households of one child side by side', async () => {
+    const world = harness();
+    const child = world.store.createPerson({ first_name: 'Two', last_name: 'Homes', child: true });
+    for (const name of ['Mum', 'Dad']) {
+      const parent = world.store.createPerson({ first_name: name, last_name: 'Homes' });
+      world.store.createHousehold({
+        attributes: { primary_contact_id: parent.id },
+        memberIds: [parent.id, child.id],
+      });
+    }
+    const details = await fetchPersonDetails({
+      ...world,
+      config: baseConfig(),
+      personId: child.id,
+    });
+
+    // The first parent on file still wins, whichever household answers first.
+    expect(details?.contactName).toBe('Mum Homes');
+    expect(world.requests).toHaveLength(3);
+    expect(world.flight.max).toBe(2);
+  });
+
   it('returns the fields the roster deliberately withheld', async () => {
     const world = harness();
     const details = await fetchPersonDetails({

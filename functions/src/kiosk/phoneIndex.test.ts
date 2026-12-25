@@ -2,13 +2,14 @@
  * The index builder's claims: family digits from every backend land under the
  * right student document, inverted, deduped, and nothing but last-4s.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BackendRegistry } from '../backends/registry.js';
 import type { PeopleBackend } from '../backends/types.js';
 import { FakeFirestore } from '../testing/fakeFirestore.js';
 import { PULSE_DOC } from './pulse.js';
 import {
   buildPhoneIndex,
+  movePhonesNow,
   patchPhonesNow,
   phoneIndexIsStale,
   recordPendingLast4,
@@ -109,6 +110,31 @@ describe('buildPhoneIndex', () => {
     expect(
       [...(db.get(PHONE_INDEX_DOC)!.last4 as Record<string, string[]>)['4242']!].sort(),
     ).toEqual(['pco_p-77', 'tally-visitor-7']);
+  });
+
+  it('asks every backend at once, and still reports the first one’s failure', async () => {
+    const db = new FakeFirestore();
+    db.seed('students/pco_1', { status: 'active' });
+    db.seed('students/a32_9', { status: 'active' });
+    const asked: string[] = [];
+    const failing = (id: 'pco' | 'a32', ms: number): PeopleBackend =>
+      ({
+        id,
+        collectPhoneLast4: async () => {
+          asked.push(id);
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          throw new Error(`${id} is down`);
+        },
+      }) as unknown as PeopleBackend;
+
+    await expect(
+      buildPhoneIndex(db, registryOf([failing('pco', 5), failing('a32', 0)]), {
+        builtBy: 'test',
+        now: NOW,
+      }),
+    ).rejects.toThrow('pco is down');
+    expect(asked).toEqual(['pco', 'a32']);
+    expect(db.get(PHONE_INDEX_DOC)).toBeUndefined();
   });
 
   it('skips inactive students and backends without a collector', async () => {
@@ -231,7 +257,7 @@ describe('the pending-last4 overlay', () => {
     db.seed(PHONE_INDEX_DOC, { version: 1, last4: { '3344': ['pco_9'] } });
 
     await recordPendingLast4(db, { registrationId: REGISTRATION, last4: '3344', studentIds: ['self-1'] }, NOW);
-    await patchPhonesNow(db, '3344', ['self-1']);
+    await patchPhonesNow(db, ['3344'], ['self-1']);
 
     // Merged with whoever already answered to those digits, never replacing them.
     expect((db.get(PHONE_INDEX_DOC)!.last4 as Record<string, string[]>)['3344']).toEqual([
@@ -241,5 +267,34 @@ describe('the pending-last4 overlay', () => {
     expect(db.get(PENDING_LAST4_DOC)!.entries).toMatchObject({
       [REGISTRATION]: { last4: '3344', studentIds: ['self-1'] },
     });
+  });
+
+  it('patches every bucket a household answers to with one read and one write', async () => {
+    const db = new FakeFirestore();
+    db.seed(PHONE_INDEX_DOC, { last4: { '3344': ['pco_9'], '5566': ['pco_9'], '7788': ['pco_1'] } });
+    const doc = vi.spyOn(db, 'doc');
+
+    await patchPhonesNow(db, ['3344', '5566'], ['self-1']);
+
+    expect(db.get(PHONE_INDEX_DOC)!.last4).toEqual({
+      '3344': ['pco_9', 'self-1'],
+      '5566': ['pco_9', 'self-1'],
+      '7788': ['pco_1'],
+    });
+    expect(doc).toHaveBeenCalledTimes(1);
+    expect(db.writtenPaths(PHONE_INDEX_DOC)).toHaveLength(1);
+  });
+
+  it('moves a family between buckets with one read and one write', async () => {
+    const db = new FakeFirestore();
+    db.seed(PHONE_INDEX_DOC, { last4: { '3344': ['self-1', 'pco_1'], '5566': ['pco_9'] } });
+
+    await movePhonesNow(db, { from: '3344', to: '5566' }, ['self-1']);
+
+    expect(db.get(PHONE_INDEX_DOC)!.last4).toEqual({
+      '3344': ['pco_1'],
+      '5566': ['pco_9', 'self-1'],
+    });
+    expect(db.writtenPaths(PHONE_INDEX_DOC)).toHaveLength(1);
   });
 });

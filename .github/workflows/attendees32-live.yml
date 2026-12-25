@@ -19,6 +19,13 @@ on:
       - playwright.config.ts
       - .github/workflows/attendees32-live.yml
 
+# Two images are built from nothing here, so a superseded push is worth
+# stopping. Nightly and hand-started runs get a group of their own and are never
+# cancelled.
+concurrency:
+  group: attendees32-live-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   live:
     name: Chromium against attendees32

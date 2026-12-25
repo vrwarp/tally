@@ -280,6 +280,30 @@ describe('the authorisation document', () => {
     expect(latest?.status).toBe('pending');
   });
 
+  it('does not republish a profile that says what the last one did', async () => {
+    // The listener asks for metadata changes, so the cached document and the
+    // server's confirmation of it both arrive, in new objects.
+    await signedIn();
+    const before = latest;
+
+    act(() => profileStream.deliver(makeProfile(), { fromCache: false }));
+
+    expect(latest).toBe(before);
+  });
+
+  it('publishes a new last-seen without a new `can`', async () => {
+    // `DataProvider` derives `canWork` from it, so a new one republishes every
+    // stream in the app for a timestamp no screen of theirs draws.
+    await signedIn();
+    const before = latest;
+
+    const seen = new Date('2026-02-13T19:00:00Z');
+    act(() => profileStream.deliver(makeProfile({ lastSeenAt: seen }), { fromCache: false }));
+
+    expect(latest?.profile?.lastSeenAt).toEqual(seen);
+    expect(latest?.can).toBe(before?.can);
+  });
+
   it('closes the listener when the person signs out', async () => {
     await signedIn();
 

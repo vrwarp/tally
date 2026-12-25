@@ -19,7 +19,14 @@ import { loadGradeScale } from './grades.js';
 import { loadRelations } from './relations.js';
 import type { AdultContactStatus, PersonDetails, PersonSearchResult, RosterResult } from '../pco/roster.js';
 import { studentIdFor } from '../generated/backendIds.js';
-import { isA32GoneError, type A32Client, getA32Attendee } from './client.js';
+import {
+  A32_FULL_WALK,
+  isA32GoneError,
+  mapA32Reads,
+  startEarly,
+  type A32Client,
+  getA32Attendee,
+} from './client.js';
 import {
   a32GradeIndex,
   gradeOf,
@@ -33,7 +40,7 @@ import {
   statusOf,
 } from './mapping.js';
 import { followA32PersonLink } from './personLink.js';
-import { API, type A32Attendee, type A32FolkAttendee } from './types.js';
+import { A32_FAMILY_CATEGORY, API, type A32Attendee, type A32FolkAttendee } from './types.js';
 
 export interface A32FlowOptions {
   client: A32Client;
@@ -65,10 +72,13 @@ export function personDetailsCacheKey(baseUrl: string, personId: string): string
   return cacheKey({ kind: 'a32-person', base: baseUrl, id: personId });
 }
 
-/** The whole organization, one paginated sweep, indexed by attendee id. */
+/**
+ * The whole organization, one paginated sweep, indexed by attendee id. Every
+ * cold roster read waits on this, so its pages overlap rather than queue.
+ */
 async function sweepOrganization(client: A32Client): Promise<Map<string, A32Attendee>> {
   const byId = new Map<string, A32Attendee>();
-  for await (const page of client.paginate<A32Attendee>(API.attendee)) {
+  for await (const page of client.paginate<A32Attendee>(API.attendee, undefined, A32_FULL_WALK)) {
     for (const attendee of page.data) byId.set(attendee.id, attendee);
   }
   return byId;
@@ -86,6 +96,13 @@ export function cachedSweep(options: A32FlowOptions): Promise<Map<string, A32Att
 /* The roster                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** What one straggler lookup learned — applied by `fetchRoster`, in roster order. */
+type StragglerOutcome =
+  | { kind: 'live'; attendee: A32Attendee }
+  | { kind: 'relink'; personId: string; toPersonId: string; attendee: A32Attendee }
+  | { kind: 'missing'; personId: string }
+  | { kind: 'unresolved'; personId: string };
+
 export async function fetchRoster(
   options: A32FlowOptions & { personIds: readonly string[] },
 ): Promise<RosterResult> {
@@ -98,7 +115,11 @@ export async function fetchRoster(
   }
 
   const before = cache.stats.misses;
-  const swept = await cachedSweep(options);
+  const sweepRead = startEarly(cachedSweep(options));
+  // Needed only once everybody is found, but it expires with the sweep: asked
+  // for afterwards, it was one more round trip on the end of every cold read.
+  const scaleRead = startEarly(loadGradeScale(options));
+  const swept = await sweepRead;
 
   /*
    * Keyed by attendee, as the Planning Center roster keys its `found` map: a
@@ -118,10 +139,16 @@ export async function fetchRoster(
     else stragglers.push(personId);
   }
 
-  for (const personId of stragglers.slice(0, MAX_INDIVIDUAL_LOOKUPS)) {
+  /*
+   * A few at a time, because sixty in a queue is sixty round trips somebody at
+   * a door waits through. Each lookup only reports what it learned; the answers
+   * are filed afterwards in roster order, so which request lands first never
+   * decides what the roster looks like.
+   */
+  const lookUp = async (personId: string): Promise<StragglerOutcome> => {
     try {
       const attendee = await getA32Attendee(options.client, personId);
-      found.set(attendee.id, attendee);
+      return { kind: 'live', attendee };
     } catch (error) {
       /*
        * Soft-deleted upstream is the ordinary case — a thing to report, not a
@@ -132,23 +159,26 @@ export async function fetchRoster(
        * after the merge — is missing, because missing is what freezes
        * check-ins.
        */
-      if (!isA32GoneError(error)) {
-        unresolved.push(personId);
-        continue;
-      }
+      if (!isA32GoneError(error)) return { kind: 'unresolved', personId };
       const link = await followA32PersonLink(options.client, personId, error);
-      if (link.outcome !== 'live') {
-        unresolved.push(personId);
-        missing.push(personId);
-        continue;
-      }
-      found.set(link.personId, link.attendee);
-      relinks.push({ fromPersonId: personId, toPersonId: link.personId });
+      if (link.outcome !== 'live') return { kind: 'missing', personId };
+      return { kind: 'relink', personId, toPersonId: link.personId, attendee: link.attendee };
+    }
+  };
+  for (const outcome of await mapA32Reads(stragglers.slice(0, MAX_INDIVIDUAL_LOOKUPS), lookUp)) {
+    if (outcome.kind === 'live') {
+      found.set(outcome.attendee.id, outcome.attendee);
+    } else if (outcome.kind === 'relink') {
+      found.set(outcome.toPersonId, outcome.attendee);
+      relinks.push({ fromPersonId: outcome.personId, toPersonId: outcome.toPersonId });
+    } else {
+      unresolved.push(outcome.personId);
+      if (outcome.kind === 'missing') missing.push(outcome.personId);
     }
   }
   unresolved.push(...stragglers.slice(MAX_INDIVIDUAL_LOOKUPS));
 
-  const scale = await loadGradeScale(options);
+  const scale = await scaleRead;
   const people = [...found.values()].map((attendee) => mapAttendeeToRosterPerson(attendee, scale));
   people.sort((a, b) => (a.searchName < b.searchName ? -1 : a.searchName > b.searchName ? 1 : 0));
 
@@ -175,35 +205,46 @@ export async function searchPeople(options: {
 }): Promise<PersonSearchResult[]> {
   const query = options.query.trim();
   if (!query) return [];
-  const scale = await loadGradeScale(options);
   const limit = Math.max(1, Math.min(MAX_SEARCH_RESULTS, options.limit ?? MAX_SEARCH_RESULTS));
+  // Neither read needs the other's answer, only the rows below need both.
+  const matchesRead = startEarly(findByName(options.client, query, limit));
+  const scale = await loadGradeScale(options);
 
-  // Never a bare list: `searchValue` narrows server-side against the infos
-  // blob, which carries the composed names.
-  const results: PersonSearchResult[] = [];
-  for await (const page of options.client.paginate<A32Attendee>(API.attendee, {
-    searchValue: query,
-  })) {
-    for (const attendee of page.data) {
-      results.push({
-        pcoPersonId: attendee.id,
-        backendId: 'a32',
-        id: studentIdFor('a32', attendee.id),
-        firstName: displayFirstNameOf(attendee),
-        lastName: attendee.last_name ?? '',
-        // What Attendees thinks, unclamped — an adult's blank grade must not
-        // render as "6th".
-        grade: gradeOf(attendee, scale),
-        // Attendees has no child flag; holding a rung on the grade list (any
-        // rung, a nursery one included) is the closest fact it keeps. Shown,
-        // never enforced — same posture as the rest of the picker.
-        child: a32GradeIndex(attendee) !== null,
-        status: statusOf(attendee),
-      });
-      if (results.length >= limit) return results;
-    }
+  return (await matchesRead).map((attendee) => ({
+    pcoPersonId: attendee.id,
+    backendId: 'a32',
+    id: studentIdFor('a32', attendee.id),
+    firstName: displayFirstNameOf(attendee),
+    lastName: attendee.last_name ?? '',
+    // What Attendees thinks, unclamped — an adult's blank grade must not
+    // render as "6th".
+    grade: gradeOf(attendee, scale),
+    // Attendees has no child flag; holding a rung on the grade list (any
+    // rung, a nursery one included) is the closest fact it keeps. Shown,
+    // never enforced — same posture as the rest of the picker.
+    child: a32GradeIndex(attendee) !== null,
+    status: statusOf(attendee),
+  }));
+}
+
+/**
+ * The first `limit` attendees matching a search, in the server's order.
+ *
+ * Never a bare list: `searchValue` narrows server-side against the infos blob,
+ * which carries the composed names. And never a longer page than the picker
+ * will show: every row is a whole attendee, family edges and all.
+ */
+async function findByName(client: A32Client, query: string, limit: number): Promise<A32Attendee[]> {
+  const matches: A32Attendee[] = [];
+  for await (const page of client.paginate<A32Attendee>(
+    API.attendee,
+    { searchValue: query },
+    { pageSize: limit },
+  )) {
+    matches.push(...page.data);
+    if (matches.length >= limit) break;
   }
-  return results;
+  return matches.slice(0, limit);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -303,6 +344,13 @@ export async function fetchPersonDetails(
        */
       let personId = options.personId;
       let attendee: A32Attendee;
+      /*
+       * Asked alongside the person rather than after them: nearly every id is
+       * still its own, and the family is keyed by that same id. A merged
+       * person's family is asked for again below, under the id that holds it.
+       */
+      let edgesRead = startEarly(loadFamilyEdges(client, personId));
+      const relationsRead = startEarly(loadRelations(options));
       try {
         attendee = await getA32Attendee(client, personId);
       } catch (error) {
@@ -311,12 +359,10 @@ export async function fetchPersonDetails(
         if (link.outcome !== 'live') return null;
         personId = link.personId;
         attendee = link.attendee;
+        edgesRead = startEarly(loadFamilyEdges(client, personId));
       }
 
-      const [edges, relations] = await Promise.all([
-        loadFamilyEdges(client, personId),
-        loadRelations(options),
-      ]);
+      const [edges, relations] = await Promise.all([edgesRead, relationsRead]);
       const candidates = findContactCandidates(personId, edges, relations);
 
       let contact = { contactName: null as string | null, contactPhone: null as string | null, contactEmail: null as string | null };
@@ -390,10 +436,15 @@ export async function fetchAdultContactStatus(
   // Family edges ride on every swept row, so the folk -> members index is
   // free — this is the sweep the Planning Center side has to do as its own
   // second query.
+  //
+  // Families only: Attendees files other groupings as folks too, and
+  // `findContactCandidates` reads nothing but families. Collecting a large
+  // group's members again for every student in it is work thrown away.
   const membersByFolk = new Map<string, A32FolkAttendee[]>();
   for (const attendee of swept.values()) {
     for (const edge of attendee.folkattendee_set ?? []) {
       if (edge.is_removed === true) continue;
+      if (edge.folk.category !== A32_FAMILY_CATEGORY) continue;
       const existing = membersByFolk.get(edge.folk.id);
       if (existing) existing.push(edge);
       else membersByFolk.set(edge.folk.id, [edge]);
@@ -408,11 +459,14 @@ export async function fetchAdultContactStatus(
       unresolved.push(personId);
       continue;
     }
-    const ownEdges = attendee.folkattendee_set ?? [];
-    const familyEdges = ownEdges
-      .flatMap((edge) => membersByFolk.get(edge.folk.id) ?? [])
-      .filter((edge, index, all) => all.findIndex((other) => other.id === edge.id) === index);
-    const candidates = findContactCandidates(personId, familyEdges, relations);
+    // By edge id: a student with two edges into one folk reaches it twice.
+    const familyEdges = new Map<number, A32FolkAttendee>();
+    for (const own of attendee.folkattendee_set ?? []) {
+      for (const edge of membersByFolk.get(own.folk.id) ?? []) {
+        if (!familyEdges.has(edge.id)) familyEdges.set(edge.id, edge);
+      }
+    }
+    const candidates = findContactCandidates(personId, [...familyEdges.values()], relations);
     reachable[studentIdFor('a32', personId)] = candidates.some((candidate) => {
       const parent = swept.get(candidate.id);
       if (!parent) return false;

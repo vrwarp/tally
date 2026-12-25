@@ -106,8 +106,12 @@ export function createA32Backend(args: BackendContext & { config: A32Config }): 
       pushStudent({ db, client, config, cache, studentId, personId, createNew, logger }),
     pushPendingStudents: async ({ logger, limit }) => {
       // The same sweep the Planning Center flow does, against this backend's
-      // own push: every active, unlinked, queued student.
-      const snapshot = await db.collection('students').get();
+      // own push: every active, unlinked, queued student. Only the fields the
+      // filter looks at, since `pushStudent` reads each one it keeps again.
+      const snapshot = await db
+        .collection('students')
+        .select('upstreamPushPending', 'pcoPersonId', 'upstreamPersonId', 'pendingReview')
+        .get();
       const pending = snapshot.docs
         .filter((doc) => {
           const data = doc.data() ?? {};

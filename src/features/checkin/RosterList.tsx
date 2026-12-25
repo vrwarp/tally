@@ -354,7 +354,9 @@ export const RosterList = memo(function RosterList({
               isSwapSource={entry.student.id === swapSourceId}
               expanded={entry.student.id === expandedId}
               canOpenProfile={canOpenProfile}
-              profileRestore={profileRestore}
+              // Only the open card links anywhere. Handed to every row it was a
+              // new value on every tab, and repainted all the rows two lists share.
+              profileRestore={entry.student.id === expandedId ? profileRestore : undefined}
               readOnly={readOnly}
               flashing={flashing.has(entry.student.id)}
               busy={busy.has(entry.student.id)}

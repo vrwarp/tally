@@ -28,91 +28,85 @@
  */
 import type { Student } from '@/types';
 
-/**
- * Every field of a student that is compared with `===`.
- *
- * This list has to be complete, and at runtime an incomplete one would fail
- * without a sound — which is the whole reason the assertion below turns it into
- * a compile error instead. The precedent is one layer up in this same data
- * path: `rosterSignature` in `DataProvider.tsx` is a list of the same shape,
- * `birthday` was missing from it, and so saving a birthday wrote it upstream,
- * re-read the roster, found a snapshot the signature called identical, and kept
- * the array it already had — the row behind the panel went on saying "No
- * birthday" until somebody reloaded the page. A field missing from *this* list
- * is that bug again and slightly worse: the row would be judged unchanged, the
- * previous object handed back in its place, and a value that did move would sit
- * frozen on the check-in screen with nothing short of a reload to shift it.
- *
- * `satisfies` catches a name here that is not a field of `Student`.
- * `EveryStudentFieldIsCompared` below catches the direction that actually bites
- * — a field of `Student` that appears in none of these three lists.
- */
-const COMPARED = [
-  'id',
-  'firstName',
-  'lastName',
-  'grade',
-  'notes',
-  'status',
-  'isVisitor',
-  'pcoPersonId',
-  'upstreamPushPending',
-  'upstreamRecordMissing',
-  'upstreamBackend',
-  'upstreamPersonId',
-  'pendingReview',
-  'mergedIntoStudentId',
-  'recreatedAsStudentId',
-  'searchName',
-  'fromPlanningCenter',
-  'profileComplete',
-  'hasAllergies',
-  'birthday',
-  'gender',
-  'createdBy',
-  'updatedBy',
-] as const satisfies readonly (keyof Student)[];
+/** A pair of rows, and whether one thing about them is the same. */
+type Same = (a: Student, b: Student) => boolean;
 
 /**
- * The fields that arrive as `Date`s, which are never the same object twice.
+ * Two instants, compared by when they are and not by which object they are.
  *
  * Firestore's converter builds a fresh `Date` out of every `Timestamp` in every
  * snapshot, so comparing these with `===` would report every row as changed and
  * this whole module would do nothing at all while looking like it worked.
  */
-const COMPARED_INSTANTS = [
-  'firstAttendedAt',
-  'lastAttendedAt',
-  'createdAt',
-  'updatedAt',
-] as const satisfies readonly (keyof Student)[];
+function sameInstant(a: Date | null | undefined, b: Date | null | undefined): boolean {
+  return (a?.getTime() ?? null) === (b?.getTime() ?? null);
+}
+
+/** Two lists, compared by what is in them: a snapshot restates one in a new array. */
+function sameList(mine: readonly string[] | undefined, theirs: readonly string[] | undefined): boolean {
+  if (mine === theirs) return true;
+  // One of them absent and the other not is a difference — "never merged into"
+  // is not "merged into and undone".
+  if (!mine || !theirs) return false;
+  if (mine.length !== theirs.length) return false;
+  for (let index = 0; index < mine.length; index += 1) {
+    if (mine[index] !== theirs[index]) return false;
+  }
+  return true;
+}
 
 /**
- * The fields that arrive as arrays, compared element by element.
+ * How each field of a student is compared, for every field there is.
  *
- * A list of one today. It is a list all the same so that the exhaustiveness
- * assertion below has somewhere to put the next one, rather than the next one
- * having to be noticed.
- */
-const COMPARED_LISTS = ['mergedFromStudentIds'] as const satisfies readonly (keyof Student)[];
-
-type ComparedStudentField =
-  | (typeof COMPARED)[number]
-  | (typeof COMPARED_INSTANTS)[number]
-  | (typeof COMPARED_LISTS)[number];
-
-/** Instantiating this with anything other than `never` is a compile error. */
-type Nothing<T extends never> = T;
-
-/**
- * The guard against the `birthday` bug happening again, at compile time.
+ * This has to be complete, and at runtime an incomplete one would fail without a
+ * sound — which is the whole reason it is typed over `keyof Student`, so that a
+ * field added to `Student` and not to this is a compile error naming it. The
+ * precedent is one layer up in this same data path: `rosterSignature` in
+ * `DataProvider.tsx` is a list of the same shape, `birthday` was missing from it,
+ * and so saving a birthday wrote it upstream, re-read the roster, found a snapshot
+ * the signature called identical, and kept the array it already had — the row
+ * behind the panel went on saying "No birthday" until somebody reloaded the page.
+ * A field missing from *this* is that bug again and slightly worse: the row would
+ * be judged unchanged, the previous object handed back in its place, and a value
+ * that did move would sit frozen on the check-in screen with nothing short of a
+ * reload to shift it.
  *
- * Add a field to `Student` without adding it to one of the three lists above
- * and `tsc` fails here, naming the field it is missing. Exported only so that
- * `noUnusedLocals` does not delete the one thing standing between a new field
- * and a stale row nobody can clear.
+ * A function apiece rather than a list of names to loop over: `a[field]` with
+ * twenty-eight different names is a lookup the engine cannot specialise, and it
+ * made this pass over five hundred rows three times what it is.
  */
-export type EveryStudentFieldIsCompared = Nothing<Exclude<keyof Student, ComparedStudentField>>;
+const COMPARED: { readonly [Field in keyof Required<Student>]: Same } = {
+  id: (a, b) => a.id === b.id,
+  firstName: (a, b) => a.firstName === b.firstName,
+  lastName: (a, b) => a.lastName === b.lastName,
+  grade: (a, b) => a.grade === b.grade,
+  notes: (a, b) => a.notes === b.notes,
+  status: (a, b) => a.status === b.status,
+  isVisitor: (a, b) => a.isVisitor === b.isVisitor,
+  pcoPersonId: (a, b) => a.pcoPersonId === b.pcoPersonId,
+  upstreamPushPending: (a, b) => a.upstreamPushPending === b.upstreamPushPending,
+  upstreamRecordMissing: (a, b) => a.upstreamRecordMissing === b.upstreamRecordMissing,
+  upstreamBackend: (a, b) => a.upstreamBackend === b.upstreamBackend,
+  upstreamPersonId: (a, b) => a.upstreamPersonId === b.upstreamPersonId,
+  pendingReview: (a, b) => a.pendingReview === b.pendingReview,
+  mergedIntoStudentId: (a, b) => a.mergedIntoStudentId === b.mergedIntoStudentId,
+  recreatedAsStudentId: (a, b) => a.recreatedAsStudentId === b.recreatedAsStudentId,
+  searchName: (a, b) => a.searchName === b.searchName,
+  fromPlanningCenter: (a, b) => a.fromPlanningCenter === b.fromPlanningCenter,
+  profileComplete: (a, b) => a.profileComplete === b.profileComplete,
+  hasAllergies: (a, b) => a.hasAllergies === b.hasAllergies,
+  birthday: (a, b) => a.birthday === b.birthday,
+  gender: (a, b) => a.gender === b.gender,
+  createdBy: (a, b) => a.createdBy === b.createdBy,
+  updatedBy: (a, b) => a.updatedBy === b.updatedBy,
+  firstAttendedAt: (a, b) => sameInstant(a.firstAttendedAt, b.firstAttendedAt),
+  lastAttendedAt: (a, b) => sameInstant(a.lastAttendedAt, b.lastAttendedAt),
+  createdAt: (a, b) => sameInstant(a.createdAt, b.createdAt),
+  updatedAt: (a, b) => sameInstant(a.updatedAt, b.updatedAt),
+  mergedFromStudentIds: (a, b) => sameList(a.mergedFromStudentIds, b.mergedFromStudentIds),
+};
+
+const EVERY_FIELD: readonly Same[] = Object.values(COMPARED);
 
 /**
  * Whether two rows say the same thing about the same person.
@@ -122,28 +116,12 @@ export type EveryStudentFieldIsCompared = Nothing<Exclude<keyof Student, Compare
  * whole point of it is to be cheaper than the re-render it prevents.
  */
 export function sameStudent(a: Student, b: Student): boolean {
-  for (const field of COMPARED) {
-    if (a[field] !== b[field]) return false;
+  // A backend row with no document of its own comes through the merge untouched.
+  // Stryker disable next-line ConditionalExpression: the walk below agrees.
+  if (a === b) return true;
+  for (const same of EVERY_FIELD) {
+    if (!same(a, b)) return false;
   }
-
-  for (const field of COMPARED_INSTANTS) {
-    if ((a[field]?.getTime() ?? null) !== (b[field]?.getTime() ?? null)) return false;
-  }
-
-  for (const field of COMPARED_LISTS) {
-    const mine = a[field];
-    const theirs = b[field];
-    if (mine === theirs) continue;
-    // One of them absent and the other not is a difference — "never merged
-    // into" is not "merged into and undone". Two arrays are compared by what is
-    // in them, because a snapshot restates the same list in a new array.
-    if (!mine || !theirs) return false;
-    if (mine.length !== theirs.length) return false;
-    for (let index = 0; index < mine.length; index += 1) {
-      if (mine[index] !== theirs[index]) return false;
-    }
-  }
-
   return true;
 }
 

@@ -159,10 +159,17 @@ export interface IncludedIndex {
   /** Keyed `${type}:${id}`. */
   byKey: Map<string, JsonApiResource>;
   byType: Map<string, JsonApiResource[]>;
+  /**
+   * Emails and phone numbers by whose they are, keyed `${type}:${personId}`.
+   *
+   * The directory sweeps ask this of every person on a page. Answering by
+   * filtering `byType` read all of the page's numbers once per person on it.
+   */
+  byOwner: Map<string, JsonApiResource[]>;
 }
 
 export function buildIncludedIndex(included: readonly JsonApiResource[] | undefined): IncludedIndex {
-  const index: IncludedIndex = { byKey: new Map(), byType: new Map() };
+  const index: IncludedIndex = { byKey: new Map(), byType: new Map(), byOwner: new Map() };
   addToIncludedIndex(index, included);
   return index;
 }
@@ -183,11 +190,23 @@ export function addToIncludedIndex(
     const key = `${resource.type}:${resource.id}`;
     if (index.byKey.has(key)) continue;
     index.byKey.set(key, resource);
-    const bucket = index.byType.get(resource.type);
-    if (bucket) bucket.push(resource);
-    else index.byType.set(resource.type, [resource]);
+    addToBucket(index.byType, resource.type, resource);
+    if (resource.type === PCO_TYPES.email || resource.type === PCO_TYPES.phoneNumber) {
+      const ownerId = ownerOf(resource);
+      if (ownerId !== null) addToBucket(index.byOwner, `${resource.type}:${ownerId}`, resource);
+    }
   }
   return index;
+}
+
+function addToBucket(
+  buckets: Map<string, JsonApiResource[]>,
+  key: string,
+  resource: JsonApiResource,
+): void {
+  const bucket = buckets.get(key);
+  if (bucket) bucket.push(resource);
+  else buckets.set(key, [resource]);
 }
 
 export function getIncluded<T extends JsonApiResource>(
@@ -204,10 +223,19 @@ function listIncluded<T extends JsonApiResource>(index: IncludedIndex, type: str
 
 /** Included Emails/PhoneNumbers carry `relationships.person`, so they can be
  * attached to their owner without trusting the person's own relationship block. */
-function ownedBy(resource: JsonApiResource, personId: string): boolean {
+function ownerOf(resource: JsonApiResource): string | null {
   const data = resource.relationships?.person?.data;
-  if (!data || Array.isArray(data)) return false;
-  return data.id === personId;
+  if (!data || Array.isArray(data)) return null;
+  return data.id;
+}
+
+/** One person's emails or phone numbers, in the order they were side-loaded. */
+function listOwned<T extends PcoEmail | PcoPhoneNumber>(
+  index: IncludedIndex,
+  type: string,
+  personId: string,
+): T[] {
+  return (index.byOwner.get(`${type}:${personId}`) ?? []) as T[];
 }
 
 /**
@@ -219,8 +247,7 @@ function ownedBy(resource: JsonApiResource, personId: string): boolean {
  */
 export function phoneNumbersOf(person: PcoPerson, index: IncludedIndex): string[] {
   const values: string[] = [];
-  for (const phone of listIncluded<PcoPhoneNumber>(index, PCO_TYPES.phoneNumber)) {
-    if (!ownedBy(phone, person.id)) continue;
+  for (const phone of listOwned<PcoPhoneNumber>(index, PCO_TYPES.phoneNumber, person.id)) {
     const value = firstNonEmpty(
       phone.attributes?.number,
       phone.attributes?.national,
@@ -236,6 +263,12 @@ export function phoneNumbersOf(person: PcoPerson, index: IncludedIndex): string[
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Built on first use and kept: a roster read asks for a school year once per
+ * person, and constructing the formatter costs far more than using it.
+ */
+let schoolYearFormat: Intl.DateTimeFormat | undefined;
+
+/**
  * The US school year that ends in the given calendar year. August or later
  * belongs to the year that ends next spring, which is what "graduation year"
  * counts down to.
@@ -245,11 +278,12 @@ export function phoneNumbersOf(person: PcoPerson, index: IncludedIndex): string[
  * where the church is, not five in the afternoon on 31 July.
  */
 function schoolYearEnding(now: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  schoolYearFormat ??= new Intl.DateTimeFormat('en-US', {
     timeZone: MINISTRY_TIME_ZONE,
     year: 'numeric',
     month: 'numeric',
-  }).formatToParts(now);
+  });
+  const parts = schoolYearFormat.formatToParts(now);
   const field = (type: string) => Number(parts.find((part) => part.type === type)?.value);
   const month = field('month');
   const year = field('year');
@@ -513,16 +547,15 @@ export interface ContactFieldsOnFile {
  */
 export function contactFieldsOnFile(person: PcoPerson, index: IncludedIndex): ContactFieldsOnFile {
   const email =
-    listIncluded<PcoEmail>(index, PCO_TYPES.email).some(
-      (candidate) => ownedBy(candidate, person.id) && trimmed(candidate.attributes?.address) !== null,
+    listOwned<PcoEmail>(index, PCO_TYPES.email, person.id).some(
+      (candidate) => trimmed(candidate.attributes?.address) !== null,
     ) ||
     // The same last resort `extractAdultContact` falls back to, for a person
     // whose Email records were not side-loaded.
     trimmed(person.attributes?.primary_email_address) !== null;
 
-  const phone = listIncluded<PcoPhoneNumber>(index, PCO_TYPES.phoneNumber).some(
+  const phone = listOwned<PcoPhoneNumber>(index, PCO_TYPES.phoneNumber, person.id).some(
     (candidate) =>
-      ownedBy(candidate, person.id) &&
       firstNonEmpty(
         candidate.attributes?.number,
         candidate.attributes?.national,
@@ -618,12 +651,8 @@ export function extractAdultContact(person: PcoPerson, householdIndex: IncludedI
   if (!chosen) return { contactName: null, contactPhone: null, contactEmail: null };
 
   const attributes: PcoPersonAttributes = chosen.member?.attributes ?? {};
-  const emails = listIncluded<PcoEmail>(householdIndex, PCO_TYPES.email).filter((email) =>
-    ownedBy(email, chosen.id),
-  );
-  const phones = listIncluded<PcoPhoneNumber>(householdIndex, PCO_TYPES.phoneNumber).filter((phone) =>
-    ownedBy(phone, chosen.id),
-  );
+  const emails = listOwned<PcoEmail>(householdIndex, PCO_TYPES.email, chosen.id);
+  const phones = listOwned<PcoPhoneNumber>(householdIndex, PCO_TYPES.phoneNumber, chosen.id);
 
   return {
     contactName: chosen.name,

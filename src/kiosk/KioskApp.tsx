@@ -99,10 +99,13 @@ import {
   emptyRoom,
   readRoom,
   roomView,
+  settledView,
   writeRoom,
   type KioskRoom,
+  type RoomView,
 } from './room';
 import { outOfTouchSince, reached, subscribeTouch, unreached } from './touch';
+import { sameIndex, sameRoster, sameScope } from './unchanged';
 import type { UploaderState } from './uploader';
 import { ConfirmScreen } from './screens/ConfirmScreen';
 import { StaffScreen } from './screens/StaffScreen';
@@ -468,6 +471,16 @@ export function KioskApp() {
   const [phase, setPhase] = useState<Phase>('booting');
   const [services, setServices] = useState<KioskServices | null>(null);
   const [printing, setPrinting] = useState<KioskPrinting | null>(null);
+  /**
+   * The printing module for the callbacks the bound effect is keyed on.
+   *
+   * A ref, because the chunk lands a moment into the boot of every kiosk with a
+   * printer: as a dependency it gave those callbacks a new identity, and the
+   * effect answered by reading the roster, the indexes and the register, polling
+   * the pulse and reporting the kiosk all over again.
+   */
+  const printingRef = useRef(printing);
+  printingRef.current = printing;
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig | null>(() => readPrinterConfig());
   const [printerState, setPrinterState] = useState<PrinterState | null>(null);
   /** The last kind the printing module published — see the subscribe below. */
@@ -600,11 +613,16 @@ export function KioskApp() {
    * Only this kiosk's confirm button and its registrations state one, so a
    * missing entry is "nobody stated it", not "came alone".
    */
+  const roomViewRef = useRef<RoomView | null>(null);
   const {
     present: presentIds,
     checkedOut: checkedOutIds,
     arrivals,
-  } = useMemo(() => roomView(room, journal), [room, journal]);
+  } = useMemo(() => {
+    const view = settledView(roomViewRef.current, roomView(room, journal));
+    roomViewRef.current = view;
+    return view;
+  }, [room, journal]);
   const [buffer, setBuffer] = useState('');
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [refresh, setRefresh] = useState<KioskRefresh>('idle');
@@ -806,7 +824,13 @@ export function KioskApp() {
    * storage-cold boot, where the first sighting seeds without refetching
    * (hydrate has just loaded everything anyway).
    */
-  const pulseRef = useRef<CachedPulse | null>(readCachedPulse());
+  /*
+   * Through a lazy initialiser, because `useRef(read())` reads on every render
+   * and keeps only the first answer: a localStorage read and a parse per letter
+   * typed, for a value nothing looked at again.
+   */
+  const [bootPulse] = useState(readCachedPulse);
+  const pulseRef = useRef<CachedPulse | null>(bootPulse);
 
   /**
    * Settles when the reads that make this kiosk searchable have — see
@@ -1228,6 +1252,11 @@ export function KioskApp() {
    * the roster in `onRegistered` — because an interruptible answer to a
    * question somebody is standing at the screen asking is a screen that
    * flickers its truth in late.
+   *
+   * And a read that says what the kiosk already holds keeps the copy it holds:
+   * a warm boot lands all three of its own caches a second time, and a new
+   * object is a new search and a new inversion of the phone index, for the
+   * screen that is already up. See `unchanged.ts`.
    */
   const landStudents = useCallback((students: KioskStudent[]) => {
     // What the server cannot tell this tablet tonight, kept over what it did
@@ -1242,13 +1271,13 @@ export function KioskApp() {
               ? { ...student, hasAllergies: true }
               : student,
           );
-    startTransition(() => setStudents(landed));
+    startTransition(() => setStudents((held) => (sameRoster(held, landed) ? held : landed)));
   }, []);
   const landLast4 = useCallback((last4: Record<string, string[]>) => {
-    startTransition(() => setLast4Index(last4));
+    startTransition(() => setLast4Index((held) => (sameIndex(held, last4) ? held : last4)));
   }, []);
   const landScope = useCallback((scope: KioskParticipation) => {
-    startTransition(() => setScope(scope));
+    startTransition(() => setScope((held) => (sameScope(held, scope) ? held : scope)));
   }, []);
 
   /**
@@ -1331,9 +1360,9 @@ export function KioskApp() {
     // kiosk now holds: a rotated token clears "refused this kiosk's key"
     // without a visit, and a cleared card lets the printer go.
     if (fresh.printServer !== seen.printServer) {
-      void services.refetchPrintServer().then(() => printing?.printServerChanged());
+      void services.refetchPrintServer().then(() => printingRef.current?.printServerChanged());
     }
-  }, [services, binding, landStudents, landLast4, landScope, printing]);
+  }, [services, binding, landStudents, landLast4, landScope]);
 
   /* ---- Leaving a gathering ----------------------------------------------- */
 
@@ -1355,7 +1384,7 @@ export function KioskApp() {
    * pushed to the chooser by a binding it is not looking at.
    */
   const leaveGathering = useCallback(() => {
-    printing?.forgetGathering();
+    printingRef.current?.forgetGathering();
     clearBinding();
     setBinding(null);
     setBuffer('');
@@ -1378,7 +1407,7 @@ export function KioskApp() {
     // The row says idle rather than last Sunday. Fire and forget: a kiosk
     // being put down is not a kiosk anybody is waiting on.
     void services?.reportStanding(null);
-  }, [printing, services]);
+  }, [services]);
 
   /**
    * This device is nobody any more: put the gathering down, sign out, and show
@@ -2065,14 +2094,23 @@ export function KioskApp() {
      * guard before this one. Only a scoped pool can hide a child the wider
      * roster holds, so only a scoped pool pays for the second look.
      */
-    if (searchable !== students && searchStudents(buffer, students, last4Index).results.length > 0) {
-      return;
-    }
+    const sweepUnlessHeld = () => {
+      if (
+        searchable !== students &&
+        searchStudents(buffer, students, last4Index).results.length > 0
+      ) {
+        return;
+      }
+      void runSweep();
+    };
     if (outcome.mode === 'phone') {
-      runSweep();
+      sweepUnlessHeld();
       return;
     }
-    const timer = setTimeout(runSweep, NO_MATCH_SWEEP_DEBOUNCE_MS);
+    // The second look waits for the typing to stop, like the sweep it guards.
+    // Asked here instead, it searched the whole church again on every letter of
+    // a name this gathering does not hold.
+    const timer = setTimeout(sweepUnlessHeld, NO_MATCH_SWEEP_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [outcome, searchable, buffer, students, last4Index, refresh, runSweep]);
 
@@ -2412,8 +2450,6 @@ export function KioskApp() {
     return printing?.owedLabels() ?? [];
   }, [printing, printTick, printerState]);
 
-  const knownIds = useMemo(() => new Set(students.map((student) => student.id)), [students]);
-
   const owedRows = useMemo(
     () =>
       offeredOwed({
@@ -2421,13 +2457,13 @@ export function KioskApp() {
         now: Date.now(),
         requiresCheckOut: binding?.requiresCheckOut ?? false,
         checkedOutIds,
-        knownIds,
+        knownIds: studentsById,
         newIds: registeredIds,
       }),
     // `owedTick` is a clock, not a value: it is in the deps so the age-out and
     // the ticks recompute while somebody is looking at them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [owedTags, owedTick, binding, checkedOutIds, knownIds, registeredIds],
+    [owedTags, owedTick, binding, checkedOutIds, studentsById, registeredIds],
   );
 
   /*
@@ -2462,9 +2498,8 @@ export function KioskApp() {
    * thumb is the failure the check-in screen's first rule exists to prevent.
    */
   const owedGroups = useMemo<OwedGroup[]>(() => {
-    const byId = new Map(students.map((student) => [student.id, student]));
     const display = (row: OwedRow) => {
-      const student = byId.get(row.studentId);
+      const student = studentsById.get(row.studentId);
       if (!student) return null;
       return {
         studentId: row.studentId,
@@ -2489,7 +2524,7 @@ export function KioskApp() {
       { key: 'recent' as const, rows: shown(owedRows.filter((row) => row.recent).map(display)) },
       { key: 'earlier' as const, rows: shown(owedRows.filter((row) => !row.recent).map(display)) },
     ].filter((group) => group.rows.length > 0);
-  }, [owedRows, students, grades, locale, binding]);
+  }, [owedRows, studentsById, grades, locale, binding]);
 
   /**
    * Open the offer, with the ticks the rules say it opens with.
@@ -2524,11 +2559,10 @@ export function KioskApp() {
   const onOwedCommit = useCallback(
     (printingIds: readonly string[], skippingIds: readonly string[]) => {
       if (!binding || !printing) return;
-      const byId = new Map(students.map((student) => [student.id, student]));
       const at = new Map(owedRows.map((row) => [row.studentId, row.atMs]));
       const tags = printingIds
         .map((studentId) => {
-          const student = byId.get(studentId);
+          const student = studentsById.get(studentId);
           return student ? { student, atMs: at.get(studentId) ?? Date.now() } : null;
         })
         .filter((tag): tag is { student: KioskStudent; atMs: number } => tag !== null);
@@ -2549,7 +2583,7 @@ export function KioskApp() {
       setOwedSent(tags.length > 0 ? { count: tags.length } : null);
       setPrintTick((tick) => tick + 1);
     },
-    [binding, printing, students, owedRows, grades, locale],
+    [binding, printing, studentsById, owedRows, grades, locale],
   );
 
   /*

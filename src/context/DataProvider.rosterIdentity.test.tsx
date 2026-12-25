@@ -74,8 +74,11 @@ vi.mock('@/services/roster', async () => {
   return { fetchRoster, rememberRosterPerson: vi.fn(), cachedRoster: () => null, mergeRoster };
 });
 
+/** One function, as the real provider hands out, so it republishes nothing. */
+const denied = vi.hoisted(() => () => false);
+
 vi.mock('@/context/authContext', () => ({
-  useAuth: () => ({ profile: { id: 'uid-core' }, can: () => false }),
+  useAuth: () => ({ profile: { id: 'uid-core' }, can: denied }),
 }));
 
 /** Three people from the backend, in new objects on every read, as a real one. */
@@ -104,14 +107,18 @@ function annotations(overrides: Record<string, Partial<Student>> = {}): Student[
 }
 
 let latest: DataContextValue | null = null;
+/** Every list of edits the context has published, in order. */
+const editLists = new Set<unknown>();
 
 function Probe() {
   latest = useData();
+  editLists.add(latest.upstreamEdits);
   return null;
 }
 
 beforeEach(() => {
   latest = null;
+  editLists.clear();
   fetchRoster.mockReset();
   fetchRoster.mockImplementation(() =>
     Promise.resolve({ students: people(), fetchedAt: new Date('2026-02-13T19:30:00.000Z'), offline: false }),
@@ -206,5 +213,16 @@ describe('the roster, when the students collection speaks again', () => {
     expect(latest?.students[0]).toBe(before[0]);
     expect(latest?.students[2]).toBe(before[1]);
     expect(latest?.students[3]).toBe(before[2]);
+  });
+});
+
+describe('a queue with nothing in it', () => {
+  it('is announced once, not again each time it is found empty', async () => {
+    // A counselor never opens the listener, and the effect that says so runs
+    // on the mount: a second empty list there merged the roster over again and
+    // republished the context to every screen.
+    await settled();
+
+    expect(editLists.size).toBe(1);
   });
 });

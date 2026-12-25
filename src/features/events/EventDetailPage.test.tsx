@@ -13,13 +13,14 @@
  * the page's own branching.
  */
 import type { ReactNode } from 'react';
-import { render, screen, within } from '@/test/rtl';
+import { fireEvent, render, screen, within } from '@/test/rtl';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventDetailPage } from '@/features/events/EventDetailPage';
+import type * as Grades from '@/lib/grades';
 import type { AttendanceRecord, TallyEvent } from '@/types';
 import { makeAttendance, makeEvent, makeStudent } from '../../../tests/factories';
 
@@ -94,7 +95,16 @@ vi.mock('@/services/eventAccess', () => ({
   recentRegisterTakers: async () => new Set<string>(),
 }));
 
+/** Every name on the register prints one grade, so this counts the names drawn. */
+const gradeLabel = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/grades', async (importOriginal) => {
+  const actual = await importOriginal<typeof Grades>();
+  gradeLabel.mockImplementation(actual.gradeLabel);
+  return { ...actual, gradeLabel };
+});
+
 const ada = makeStudent({ id: 'student-ada', firstName: 'Ada', lastName: 'Lovelace' });
+const ben = makeStudent({ id: 'student-ben', firstName: 'Ben', lastName: 'Okafor' });
 
 function show(target: TallyEvent, records: AttendanceRecord[] = []) {
   event = target;
@@ -103,7 +113,7 @@ function show(target: TallyEvent, records: AttendanceRecord[] = []) {
   const data = {
     events: [target],
     series: [],
-    students: [ada],
+    students: [ada, ben],
     loading: false,
     canWork: () => true,
     access: new Map(),
@@ -156,6 +166,8 @@ function precedes(first: HTMLElement, second: HTMLElement): boolean {
   );
 }
 
+beforeEach(() => gradeLabel.mockClear());
+
 describe('a gathering that has not happened yet', () => {
   it('puts the RSVP list above Attendance, which has nothing to report', () => {
     show(retreat);
@@ -200,5 +212,40 @@ describe('a gathering that has happened', () => {
     // carries the consequence, and used to open by repeating the tile.
     expect(screen.getByText('Counted as a cancelled gathering.')).toBeInTheDocument();
     expect(screen.getByText('Not counted as a miss for anybody.')).toBeInTheDocument();
+  });
+});
+
+describe('a register that is still filling', () => {
+  it('draws only the child who just arrived', () => {
+    const friday = makeEvent({
+      ...finished,
+      id: 'friday-2026-01-09',
+      mode: 'recurring',
+      requiresRsvp: false,
+    });
+    const first = makeAttendance({ studentId: ada.id, eventId: friday.id });
+    show(friday, [first]);
+    expect(gradeLabel.mock.calls.map(([, student]) => student)).toEqual([ada]);
+    gradeLabel.mockClear();
+
+    // A snapshot decodes the whole register again, so Ada's record is new too.
+    attendance = [
+      { ...first, checkedInAt: new Date(first.checkedInAt) },
+      makeAttendance({ studentId: ben.id, eventId: friday.id }),
+    ];
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel event' }));
+
+    expect(screen.getByText('Ben Okafor')).toBeInTheDocument();
+    expect(gradeLabel.mock.calls.map(([, student]) => student)).toEqual([ben]);
+  });
+});
+
+describe('the editor', () => {
+  it('is not drawn until somebody presses Edit', () => {
+    const { container } = show(finished);
+    expect(container.querySelectorAll('dialog form')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(container.querySelector('dialog[open] form')).toBeInTheDocument();
   });
 });

@@ -37,3 +37,23 @@ describe('FakeFirestore', () => {
     expect(firestore.get('x/1')).toEqual({ last4: { a: ['9'], b: ['2'] }, tags: ['z'] });
   });
 });
+
+describe('a narrowed read', () => {
+  it('answers every row with only the fields asked for', async () => {
+    const db = new FakeFirestore();
+    db.seed('students/a', { status: 'active', firstName: 'Robin' });
+    db.seed('students/b', { firstName: 'Sam' });
+
+    const { docs } = await db.collection('students').select('status').get();
+    expect(docs.map((doc) => [doc.id, doc.data()])).toEqual([
+      ['a', { status: 'active' }],
+      ['b', {}],
+    ]);
+
+    const ids = await db.collection('students').select().get();
+    expect(ids.docs.map((doc) => [doc.id, doc.exists, doc.data()])).toEqual([
+      ['a', true, {}],
+      ['b', true, {}],
+    ]);
+  });
+});

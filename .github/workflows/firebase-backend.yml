@@ -33,12 +33,21 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A second push makes the first one's dry run irrelevant. On this job and
+    # not the workflow, so a deploy from `main` can never be cancelled by it.
+    concurrency:
+      group: backend-validate-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          # Both lockfiles, as in ci.yml: this job installs from both.
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
 
@@ -114,16 +123,25 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       # The Firestore emulator the rules suite runs against is a Java program.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
+      # Keyed on the CLI's version, as in ci.yml.
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
 
       - run: npm ci
       - run: npm --prefix functions ci

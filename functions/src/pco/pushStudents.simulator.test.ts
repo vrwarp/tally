@@ -608,6 +608,45 @@ describe('pushStudent against the simulator', () => {
       expect(h.db.get('students/s2')?.pcoPersonId).toBeTruthy();
     });
 
+    it('pushes different families together, and one child added twice in turn', async () => {
+      const simulator = createSimulatorFetch(h.store);
+      let inFlight = 0;
+      let peak = 0;
+      const client = createPcoClient({
+        appId: DEFAULT_APP_ID,
+        secret: DEFAULT_SECRET,
+        baseUrl: SIMULATOR_ORIGIN,
+        sleep: async () => {},
+        fetchImpl: async (...args: Parameters<typeof fetch>) => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          inFlight -= 1;
+          return simulator(...args);
+        },
+      });
+      // The same child from two phones, typed two ways the matcher folds alike.
+      h.db.seed('students/s1', tallyOnlyStudent({ firstName: 'Ines', lastName: 'Nunez' }));
+      h.db.seed('students/s2', tallyOnlyStudent({ firstName: 'ines', lastName: 'nunez' }));
+      for (const lastName of ['Abara', 'Bright', 'Castellan', 'Dov', 'Eze']) {
+        h.db.seed(`students/t-${lastName}`, tallyOnlyStudent({ lastName }));
+      }
+
+      const result = await pushPendingStudents({
+        db: h.db,
+        client,
+        config: config('create'),
+        now: NOW,
+      });
+
+      expect(result).toEqual({ pushed: 7, skipped: 0, errors: 0 });
+      // The second was found, not created: one person, both documents on them.
+      expect(h.db.get('students/s2')?.pcoPersonId).toBe(h.db.get('students/s1')?.pcoPersonId);
+      expect(h.store.people.filter((person) => /^nunez$/i.test(person.last_name ?? ''))).toHaveLength(1);
+      // Serially this was one.
+      expect(peak).toBe(4);
+    });
+
     it('is a no-op when write-back is off', async () => {
       h.db.seed('students/s1', tallyOnlyStudent());
 

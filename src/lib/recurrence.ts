@@ -8,6 +8,7 @@
  * line. Core is re-exported below, so app code has one import site — nothing
  * outside this file and the sync script should reach for `recurrenceCore`.
  */
+import { dateFormat, listFormat } from '@/lib/intlCache';
 import {
   EVERY_WEEKDAY,
   monthlyPositionFor,
@@ -108,12 +109,6 @@ export interface RecurrenceStrings {
 }
 
 /**
- * A no-op translator, for the one caller that builds labels only to throw them
- * away: `matchRecurrencePreset` compares rules, never words.
- */
-const NO_STRINGS: RecurrenceStrings = { t: (key) => key, locale: 'en' };
-
-/**
  * "the third Tuesday" / "the last Friday": the reading the rule carries when
  * it has one that fits the anchor, else the anchor's own.
  */
@@ -147,7 +142,7 @@ function describePattern(strings: RecurrenceStrings, rule: RecurrenceRule, ancho
       );
       // `Intl.ListFormat` rather than a hand-rolled ", … and …": the separator
       // and the conjunction are both properties of the language.
-      const days = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(names);
+      const days = listFormat(locale).format(names);
       return interval === 1 ? t('weeklyOn', { days }) : t('everyNWeeksOn', { interval, days });
     }
 
@@ -160,7 +155,7 @@ function describePattern(strings: RecurrenceStrings, rule: RecurrenceRule, ancho
     }
 
     case 'yearly': {
-      const when = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(anchor);
+      const when = dateFormat(locale, { month: 'long', day: 'numeric' }).format(anchor);
       return interval === 1 ? t('annuallyOn', { when }) : t('everyNYearsOn', { interval, when });
     }
   }
@@ -184,7 +179,7 @@ export function describeRecurrence(
 
   const until = untilInstant(normalized);
   if (!until) return pattern;
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = dateFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -235,6 +230,27 @@ export function defaultRecurrence(anchor: Date): RecurrenceRule {
 }
 
 /**
+ * The rules on the shortlist, before anybody has asked for words: the picker
+ * matches a stored rule against these on every render of the event form.
+ */
+function presetRules(anchor: Date): { id: RecurrencePresetId; rule: RecurrenceRule }[] {
+  const candidates: { id: RecurrencePresetId; rule: RecurrenceRule }[] = [
+    { id: 'daily', rule: rule('weekly', { weekdays: [...EVERY_WEEKDAY] }) },
+    { id: 'weekly', rule: defaultRecurrence(anchor) },
+    { id: 'monthlyDay', rule: rule('monthly', { monthlyMode: 'dayOfMonth' }) },
+    { id: 'monthlyWeekday', rule: rule('monthly', { monthlyMode: 'dayOfWeek' }) },
+    { id: 'yearly', rule: rule('yearly') },
+  ];
+
+  // Normalised against the date, so the monthly-weekday entry carries the
+  // reading the date gives it rather than none.
+  return candidates.map((candidate) => ({
+    ...candidate,
+    rule: normalizeRecurrence(candidate.rule, anchor),
+  }));
+}
+
+/**
  * The shortlist, phrased against the date the event actually starts — which is
  * why this takes an anchor and why the control sits below the date field. On
  * 21 July 2026 (a Tuesday) it reads: Daily / Weekly on Tuesday / Monthly on day
@@ -252,20 +268,9 @@ export function defaultRecurrence(anchor: Date): RecurrenceRule {
  * a full editor behind one more.
  */
 export function recurrencePresets(strings: RecurrenceStrings, anchor: Date): RecurrencePreset[] {
-  const candidates: { id: RecurrencePresetId; rule: RecurrenceRule }[] = [
-    { id: 'daily', rule: rule('weekly', { weekdays: [...EVERY_WEEKDAY] }) },
-    { id: 'weekly', rule: defaultRecurrence(anchor) },
-    { id: 'monthlyDay', rule: rule('monthly', { monthlyMode: 'dayOfMonth' }) },
-    { id: 'monthlyWeekday', rule: rule('monthly', { monthlyMode: 'dayOfWeek' }) },
-    { id: 'yearly', rule: rule('yearly') },
-  ];
-
-  return candidates.map((candidate) => ({
-    ...candidate,
-    // Normalised against the date, so the monthly-weekday entry carries the
-    // reading the date gives it rather than none.
-    rule: normalizeRecurrence(candidate.rule, anchor),
-    label: describeRecurrence(strings, candidate.rule, anchor),
+  return presetRules(anchor).map((preset) => ({
+    ...preset,
+    label: describeRecurrence(strings, preset.rule, anchor),
   }));
 }
 
@@ -279,9 +284,8 @@ export function matchRecurrencePreset(
   anchor: Date,
 ): RecurrencePresetId {
   const normalized = normalizeRecurrence(candidate, anchor);
-  // Matching is on the *rule*, never on its wording, so this needs no
-  // catalogue — the labels it builds are thrown away.
-  const found = recurrencePresets(NO_STRINGS, anchor).find(
+  // Matching is on the *rule*, never on its wording, so no label is built.
+  const found = presetRules(anchor).find(
     (preset) =>
       recurrenceEquals(preset.rule, normalized) ||
       // A date can be both the fourth Friday and the last: a stored rule

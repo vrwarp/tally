@@ -38,10 +38,18 @@ import type { BackendRegistry } from '../backends/registry.js';
 import type {
   AdultCandidate,
   CreateFamilyResult,
+  PeopleBackend,
   StudentCandidate,
 } from '../backends/types.js';
-import { PATHS, SILENT_LOGGER, type FirestoreLike, type FunctionLogger } from '../firestore.js';
+import {
+  PATHS,
+  SILENT_LOGGER,
+  type DocumentSnapshotLike,
+  type FirestoreLike,
+  type FunctionLogger,
+} from '../firestore.js';
 import { parseStudentId, type BackendId } from '../generated/backendIds.js';
+import { mapBounded } from './mapBounded.js';
 import { PHONE_INDEX_DOC } from './phoneIndex.js';
 import { bumpPulse } from './pulse.js';
 import {
@@ -288,9 +296,12 @@ async function namesFromBackends(
     byBackend.set(parsed.backendId, forBackend);
   }
 
-  for (const [backendId, wantedFromIt] of byBackend) {
+  const nameFrom = async (
+    backendId: BackendId,
+    wantedFromIt: Map<string, ReviewStudentSummary[]>,
+  ): Promise<void> => {
     const backend = registry.get(backendId);
-    if (!backend) continue;
+    if (!backend) return;
     try {
       const result = await backend.fetchRoster({ personIds: [...wantedFromIt.keys()] });
       for (const person of result.people) {
@@ -307,7 +318,9 @@ async function namesFromBackends(
         error: String(error),
       });
     }
-  }
+  };
+  // Two services with nothing to wait for from each other.
+  await Promise.all([...byBackend].map(([id, people]) => nameFrom(id, people)));
 }
 
 /**
@@ -319,17 +332,16 @@ async function namesFromBackends(
  * every candidate reports `sharesFamilyDigits: false` and the screen is exactly
  * what it was before this existed.
  */
-async function rowsUnderDigits(db: FirestoreLike, logger: FunctionLogger): Promise<Record<string, Set<string>>> {
+async function rowsUnderDigits(
+  db: FirestoreLike,
+  logger: FunctionLogger,
+): Promise<Record<string, unknown>> {
   try {
     const snapshot = await db.doc(PHONE_INDEX_DOC).get();
     const last4 = (snapshot.exists ? (snapshot.data() ?? {}) : {}).last4;
-    if (typeof last4 !== 'object' || last4 === null) return {};
-    return Object.fromEntries(
-      Object.entries(last4 as Record<string, unknown>).map(([digits, ids]) => [
-        digits,
-        new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []),
-      ]),
-    );
+    // Handed back as stored: a page looks up a dozen buckets of the hundreds
+    // here, and turning every one into a set was work for families not on it.
+    return typeof last4 === 'object' && last4 !== null ? (last4 as Record<string, unknown>) : {};
   } catch (error) {
     logger.warn('Could not read the phone index while listing registrations', {
       error: String(error),
@@ -338,8 +350,39 @@ async function rowsUnderDigits(db: FirestoreLike, logger: FunctionLogger): Promi
   }
 }
 
-async function summarise(db: FirestoreLike, studentId: string): Promise<ReviewStudentSummary> {
-  const snapshot = await db.doc(`${PATHS.students}/${studentId}`).get();
+/**
+ * Backend searches in flight at once, for each of the two passes that search.
+ *
+ * Four for the reason `STRAGGLER_CONCURRENCY` in `pco/roster.ts` gives: enough
+ * that a queue of families reads as one wait, few enough that it does not
+ * become a queue of 429s.
+ */
+const SEARCHES_AT_ONCE = 4;
+
+/** Children released or withdrawn at once, within one review decision. */
+const RELEASES_AT_ONCE = 5;
+
+/** Reads one student document — see `studentsOnce`. */
+type ReadStudent = (studentId: string) => Promise<DocumentSnapshotLike>;
+
+/**
+ * One read per student for the length of one listing.
+ *
+ * The same roster row turns up all over the page — a hint on every card of a
+ * family who registered twice, an anchor, a merge — and each mention was its
+ * own read. Lives and dies with the call, so nothing here outlasts a refresh.
+ */
+function studentsOnce(db: FirestoreLike): ReadStudent {
+  const reads = new Map<string, Promise<DocumentSnapshotLike>>();
+  return (studentId) => {
+    let read = reads.get(studentId);
+    if (!read) reads.set(studentId, (read = db.doc(`${PATHS.students}/${studentId}`).get()));
+    return read;
+  };
+}
+
+async function summarise(read: ReadStudent, studentId: string): Promise<ReviewStudentSummary> {
+  const snapshot = await read(studentId);
   const data = snapshot.exists ? (snapshot.data() ?? {}) : {};
   const firstName = typeof data.firstName === 'string' ? data.firstName : '';
   const lastName = typeof data.lastName === 'string' ? data.lastName : '';
@@ -377,18 +420,20 @@ export async function listPendingRegistrations(
   options: { registry?: BackendRegistry; logger?: FunctionLogger } = {},
 ): Promise<PendingRegistration[]> {
   const logger = options.logger ?? SILENT_LOGGER;
-  const underDigits = await rowsUnderDigits(db, logger);
-  const snapshot = await db.collection(REGISTRATIONS_COLLECTION).get();
-  const rows: PendingRegistration[] = [];
+  const [underDigits, snapshot] = await Promise.all([
+    rowsUnderDigits(db, logger),
+    db.collection(REGISTRATIONS_COLLECTION).get(),
+  ]);
+  const readStudent = studentsOnce(db);
   /** Children who already reached the backend, so nobody is offered as their own parent. */
   const upstreamByRegistration = new Map<string, string[]>();
 
-  for (const doc of snapshot.docs) {
+  const readCard = async (doc: DocumentSnapshotLike): Promise<PendingRegistration> => {
     const record = readRegistration(doc.data() ?? {});
 
     const students = await Promise.all(
       record.studentIds.map(async (studentId) => {
-        const held = await db.doc(`${PATHS.students}/${studentId}`).get();
+        const held = await readStudent(studentId);
         return { studentId, exists: held.exists, data: held.data() ?? {} };
       }),
     );
@@ -432,11 +477,11 @@ export async function listPendingRegistrations(
               : null,
           mergedInto:
             typeof student?.data.mergedIntoStudentId === 'string'
-              ? await summarise(db, student.data.mergedIntoStudentId)
+              ? await summarise(readStudent, student.data.mergedIntoStudentId)
               : null,
           allergies: record.allergies[index] ?? null,
           possibleDuplicates: await Promise.all(
-            (record.possibleDuplicateOf[String(index)] ?? []).map((id) => summarise(db, id)),
+            (record.possibleDuplicateOf[String(index)] ?? []).map((id) => summarise(readStudent, id)),
           ),
           // Filled in by the passes below, which hold the backend and the
           // roster's own set of upstream ids.
@@ -447,7 +492,7 @@ export async function listPendingRegistrations(
     );
 
     const createdAt = record.createdAt;
-    rows.push({
+    return {
       registrationId: doc.id,
       source: record.source,
       eventId: record.eventId,
@@ -467,14 +512,16 @@ export async function listPendingRegistrations(
       phoneCorrected: record.phoneCorrected,
       last4: record.last4,
       children,
-      anchors: await Promise.all(record.anchorStudentIds.map((id) => summarise(db, id))),
+      anchors: await Promise.all(record.anchorStudentIds.map((id) => summarise(readStudent, id))),
       guardianCandidates: [],
       sameFamily: [],
       settled: children.length > 0 && children.every((child) => !child.pendingReview),
       lastError: record.lastError,
       lastErrorKind: record.lastErrorKind,
-    });
-  }
+    };
+  };
+  // Every card at once: one after another was up to three round trips a family.
+  const rows = await Promise.all(snapshot.docs.map(readCard));
 
   /*
    * One pass over every summary on the page, after they are all built.
@@ -485,7 +532,7 @@ export async function listPendingRegistrations(
    * limit. Mutates the summaries in place because they are this call's own
    * objects and nothing else has seen them yet.
    */
-  await namesFromBackends(
+  const naming = namesFromBackends(
     options.registry,
     rows.flatMap((row) => [
       ...row.anchors,
@@ -506,8 +553,9 @@ export async function listPendingRegistrations(
    * duplicate, and marking them would put a hint on a row nobody is judging.
    */
   for (const row of rows) {
-    const family = underDigits[row.last4];
-    if (!family) continue;
+    const bucket = underDigits[row.last4];
+    if (!Array.isArray(bucket)) continue;
+    const family = new Set<unknown>(bucket);
     for (const child of row.children) {
       for (const candidate of child.possibleDuplicates) {
         candidate.sharesFamilyDigits = family.has(candidate.studentId);
@@ -516,10 +564,44 @@ export async function listPendingRegistrations(
   }
 
   linkSameFamily(rows);
-  await namesFromUpstream(options.registry, rows, upstreamByRegistration, logger);
-  await childrenFromUpstream(db, options.registry, rows, logger);
+  // Three passes that fill three different fields and never throw, so the page
+  // waits for the slowest rather than for the sum.
+  await Promise.all([
+    naming,
+    namesFromUpstream(options.registry, rows, upstreamByRegistration, logger),
+    childrenFromUpstream(db, options.registry, rows, logger),
+  ]);
 
   return rows.sort((a, b) => (b.registeredAt ?? 0) - (a.registeredAt ?? 0));
+}
+
+/**
+ * Every upstream person Tally's roster already accounts for.
+ *
+ * Both spellings, because a roster row carries its linkage two ways: a
+ * `pco_123` document *is* the person, and a Tally-born visitor points at one
+ * through `upstreamPersonId` once pushed. Anyone in here is already offered —
+ * or deliberately not offered — by `possibleDuplicates`, and showing them
+ * again under "in the church's database" would ask one question twice.
+ */
+async function peopleOnRoster(db: FirestoreLike, logger: FunctionLogger): Promise<Set<string>> {
+  const onRoster = new Set<string>();
+  try {
+    const students = await db.collection(PATHS.students).select('upstreamPersonId').get();
+    for (const doc of students.docs) {
+      const parsed = parseStudentId(doc.id);
+      if (parsed) onRoster.add(parsed.personId);
+      const linked = (doc.data() ?? {}).upstreamPersonId;
+      if (typeof linked === 'string' && linked.length > 0) onRoster.add(linked);
+    }
+  } catch (error) {
+    // No suppression rather than no candidates: a reviewer shown one duplicate
+    // twice is a worse screen, not a wrong write.
+    logger.warn('Could not read the roster while listing upstream child candidates', {
+      error: String(error),
+    });
+  }
+  return onRoster;
 }
 
 /**
@@ -550,36 +632,19 @@ async function childrenFromUpstream(
   if ('error' in target) return;
   const backend = target.backend;
   if (backend.capabilities.writeBack === 'off') return;
-  const search = backend.findStudentCandidates;
 
-  /*
-   * Every upstream person Tally's roster already accounts for.
-   *
-   * Both spellings, because a roster row carries its linkage two ways: a
-   * `pco_123` document *is* the person, and a Tally-born visitor points at one
-   * through `upstreamPersonId` once pushed. Anyone in here is already offered —
-   * or deliberately not offered — by `possibleDuplicates`, and showing them
-   * again under "in the church's database" would ask one question twice.
-   */
-  const onRoster = new Set<string>();
-  try {
-    const students = await db.collection(PATHS.students).get();
-    for (const doc of students.docs) {
-      const parsed = parseStudentId(doc.id);
-      if (parsed) onRoster.add(parsed.personId);
-      const linked = (doc.data() ?? {}).upstreamPersonId;
-      if (typeof linked === 'string' && linked.length > 0) onRoster.add(linked);
-    }
-  } catch (error) {
-    // No suppression rather than no candidates: a reviewer shown one duplicate
-    // twice is a worse screen, not a wrong write.
-    logger.warn('Could not read the roster while listing upstream child candidates', {
-      error: String(error),
-    });
-  }
+  await Promise.all([
+    nameLinkedChildren(backend, rows, logger),
+    searchOpenChildren(db, backend, rows, logger),
+  ]);
+}
 
-  /* ---- Naming what already happened, for the counselor's card ------------- */
-
+/** Naming what already happened, for the counselor's card. */
+async function nameLinkedChildren(
+  backend: PeopleBackend,
+  rows: PendingRegistration[],
+  logger: FunctionLogger,
+): Promise<void> {
   const linked = rows.flatMap((row) =>
     row.children.filter((child) => child.upstreamPersonId !== null),
   );
@@ -601,9 +666,16 @@ async function childrenFromUpstream(
       logger.warn('Could not name who a child was already linked to', { error: String(error) });
     }
   }
+}
 
-  /* ---- Asking about the ones still open ----------------------------------- */
-
+/** Asking about the ones still open. */
+async function searchOpenChildren(
+  db: FirestoreLike,
+  backend: PeopleBackend,
+  rows: PendingRegistration[],
+  logger: FunctionLogger,
+): Promise<void> {
+  const search = backend.findStudentCandidates;
   if (search === undefined) return;
 
   const asked = new Map<string, PendingRegistrationChild[]>();
@@ -618,8 +690,12 @@ async function childrenFromUpstream(
       asked.set(key, [...(asked.get(key) ?? []), child]);
     }
   }
+  // The whole roster is only a filter on the answers below, so a queue with no
+  // question left in it does not read it.
+  if (asked.size === 0) return;
+  const roster = peopleOnRoster(db, logger);
 
-  for (const group of asked.values()) {
+  await mapBounded([...asked.values()], SEARCHES_AT_ONCE, async (group) => {
     const first = group[0]!;
     let candidates: StudentCandidate[] = [];
     try {
@@ -632,9 +708,10 @@ async function childrenFromUpstream(
     } catch (error) {
       logger.warn('Could not read upstream candidates for a child', { error: String(error) });
     }
+    const onRoster = await roster;
     const offered = candidates.filter((candidate) => !onRoster.has(candidate.personId));
     for (const child of group) child.upstreamCandidates = offered;
-  }
+  });
 }
 
 /**
@@ -741,7 +818,7 @@ async function namesFromUpstream(
     asked.set(key, [...(asked.get(key) ?? []), row]);
   }
 
-  for (const group of asked.values()) {
+  await mapBounded([...asked.values()], SEARCHES_AT_ONCE, async (group) => {
     const guardian = group[0]!.guardian!;
     /*
      * The exclusions are pooled across the group rather than taken per card.
@@ -771,7 +848,7 @@ async function namesFromUpstream(
       });
     }
     for (const row of group) row.guardianCandidates = candidates;
-  }
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -917,28 +994,39 @@ export async function approveRegistration(options: {
    * a decision to make by iteration order.
    */
   const group = [{ id: registrationId, ref, record }];
-  for (const otherId of options.withRegistrationIds ?? []) {
-    if (otherId === registrationId || group.some((entry) => entry.id === otherId)) continue;
-    const otherRef = db.doc(`${REGISTRATIONS_COLLECTION}/${otherId}`);
-    const otherSnapshot = await otherRef.get();
+  const others = await Promise.all(
+    [...new Set(options.withRegistrationIds ?? [])]
+      .filter((otherId) => otherId !== registrationId)
+      .map(async (otherId) => {
+        const otherRef = db.doc(`${REGISTRATIONS_COLLECTION}/${otherId}`);
+        return { id: otherId, ref: otherRef, snapshot: await otherRef.get() };
+      }),
+  );
+  for (const other of others) {
     // Gone means somebody already dealt with it, which is not a reason to
     // strand the family in front of us.
-    if (!otherSnapshot.exists) continue;
+    if (!other.snapshot.exists) continue;
     group.push({
-      id: otherId,
-      ref: otherRef,
-      record: readRegistration(otherSnapshot.data() ?? {}),
+      id: other.id,
+      ref: other.ref,
+      record: readRegistration(other.snapshot.data() ?? {}),
     });
   }
 
   /* ---- The hold comes off first ------------------------------------------- */
 
   const at = Timestamp.fromDate(now);
-  const live: string[] = [];
-  for (const entry of group) {
-    for (const studentId of entry.record.studentIds) {
+  /** Each child the cards name -> the row that stands for them; null when nobody does. */
+  const standsFor = new Map<string, string | null>();
+  // Three or more round trips a child, and no child waits on another's.
+  await mapBounded(
+    [...new Set(group.flatMap((entry) => entry.record.studentIds))],
+    RELEASES_AT_ONCE,
+    async (studentId) => {
+      // Taken now so the map keeps the cards' order, whoever answers first.
+      standsFor.set(studentId, null);
       const student = await db.doc(`${PATHS.students}/${studentId}`).get();
-      if (!student.exists) continue;
+      if (!student.exists) return;
 
       await db.doc(`${PATHS.students}/${studentId}`).set(
         {
@@ -963,10 +1051,10 @@ export async function approveRegistration(options: {
        * whoever comes back from here: the adult ends up attached to the family
        * that was already on file.
        */
-      const primary = await followMerges(db, studentId);
-      if (primary !== null && !live.includes(primary)) live.push(primary);
-    }
-  }
+      standsFor.set(studentId, await followMerges(db, studentId));
+    },
+  );
+  const live = [...new Set(standsFor.values())].filter((id): id is string => id !== null);
 
   /* ---- Where they are going ----------------------------------------------- */
 
@@ -979,7 +1067,7 @@ export async function approveRegistration(options: {
      * no upstream adult for the guardian's number to land on, and holding a
      * phone number against a maybe is exactly what the TTL exists to stop.
      */
-    for (const entry of group) await entry.ref.delete();
+    await Promise.all(group.map((entry) => entry.ref.delete()));
     logger.info('Approved a registration with nowhere to push it', {
       registrationId,
       registrations: group.length,
@@ -1068,6 +1156,8 @@ export async function approveRegistration(options: {
         if (!allergies || !named) continue;
         // Onto the row that survived a merge, for the same reason the push goes
         // there: a peanut allergy on a document nobody reads is not recorded.
+        // Asked again rather than remembered from above: the pushes in between
+        // take a while, and somebody may have merged this child during them.
         const studentId = await followMerges(db, named);
         if (studentId === null || !live.includes(studentId)) continue;
         try {
@@ -1195,11 +1285,13 @@ export async function approveRegistration(options: {
       `${failed} of ${live.length} children could not be added to ${backend.displayName}.`;
     const lastErrorKind =
       failed > 0 && guardianFailed ? 'both' : guardianFailed ? 'guardian' : 'children';
-    for (const entry of group) {
-      await entry.ref.set({ lastError, lastErrorKind, lastAttemptAt: at }, { merge: true });
-    }
+    await Promise.all(
+      group.map((entry) =>
+        entry.ref.set({ lastError, lastErrorKind, lastAttemptAt: at }, { merge: true }),
+      ),
+    );
   } else {
-    for (const entry of group) await entry.ref.delete();
+    await Promise.all(group.map((entry) => entry.ref.delete()));
   }
 
   logger.info('Reviewed a self-registration', {
@@ -1273,24 +1365,28 @@ export async function discardRegistration(options: {
 
   const at = Timestamp.fromDate(now);
   let deactivated = 0;
-  for (const studentId of record.studentIds) {
-    const student = await db.doc(`${PATHS.students}/${studentId}`).get();
-    if (!student.exists) continue;
-    if ((student.data() ?? {}).pendingReview !== true) continue;
-    await db.doc(`${PATHS.students}/${studentId}`).set(
-      {
-        status: 'inactive',
-        pendingReview: false,
-        upstreamPushPending: false,
-        reviewedAt: at,
-        reviewedBy: uid,
-        updatedAt: at,
-        updatedBy: uid,
-      },
-      { merge: true },
-    );
-    deactivated += 1;
-  }
+  await mapBounded(
+    [...new Set(record.studentIds)],
+    RELEASES_AT_ONCE,
+    async (studentId) => {
+      const student = await db.doc(`${PATHS.students}/${studentId}`).get();
+      if (!student.exists) return;
+      if ((student.data() ?? {}).pendingReview !== true) return;
+      await db.doc(`${PATHS.students}/${studentId}`).set(
+        {
+          status: 'inactive',
+          pendingReview: false,
+          upstreamPushPending: false,
+          reviewedAt: at,
+          reviewedBy: uid,
+          updatedAt: at,
+          updatedBy: uid,
+        },
+        { merge: true },
+      );
+      deactivated += 1;
+    },
+  );
 
   await ref.delete();
   // A discarded child must stop being findable at the lobby within a poll, not

@@ -92,6 +92,13 @@ async function carryOutInvitation(
     : [];
   const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : '';
 
+  // Started here and collected at the end: what a gathering is called does not
+  // depend on whether it was placed, and nobody should wait for it afterwards.
+  // A failure is held until it is awaited, so it still cannot come before the
+  // placement and the record of it.
+  const naming = resolveChainNames(db, gatherings);
+  naming.catch(() => {});
+
   const placement: Placement =
     gatherings.length > 0 && invitedBy
       ? await placeOnGatherings(db, { uid: caller.uid, invitedBy, gatherings, now })
@@ -106,7 +113,7 @@ async function carryOutInvitation(
     now,
   });
 
-  const names = await resolveChainNames(db, gatherings);
+  const names = await naming;
   const named = (key: string): GatheringName => names[key] ?? { title: key, oneOffAt: null };
   return {
     placed: placement.placed.map(named),

@@ -3,7 +3,7 @@
  * something waits, and never with a time it does not have.
  */
 import { renderHook } from '@/test/rtl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useCheckInsLine, type CheckInsSummary } from '@/kiosk/checkInsLine';
 
 const NINE_FORTY_ONE = new Date(2026, 8, 27, 9, 41).getTime();
@@ -33,5 +33,18 @@ describe('useCheckInsLine', () => {
   it('names no time it does not have', () => {
     // `new Date(null)` is the epoch — a time nobody tapped at.
     expect(lineFor({ count: 2, problem: 'network', oldestAtMs: null })).toBeNull();
+  });
+
+  it('formats the time once, however often the screen around it renders', () => {
+    const format = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    try {
+      const { rerender } = renderHook(() =>
+        useCheckInsLine({ count: 2, held: 0, problem: 'network', oldestAtMs: NINE_FORTY_ONE }),
+      );
+      for (let letter = 0; letter < 6; letter += 1) rerender();
+      expect(format).toHaveBeenCalledTimes(1);
+    } finally {
+      format.mockRestore();
+    }
   });
 });

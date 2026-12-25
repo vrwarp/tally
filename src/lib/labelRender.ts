@@ -348,6 +348,30 @@ function fitLine(
   return { fontPx, texts: wrap(line.text, fontPx, line.bold, width, measure) };
 }
 
+/**
+ * `measure`, asked once per string, size and weight.
+ *
+ * A canvas pays for a font change and a text shape on every ask, and one layout
+ * asks the same question over and over: a line that fits is measured to find
+ * that out, again before wrapping is considered and again for its row's width —
+ * and every squeeze or dropped line lays the whole block out from the top. The
+ * event editor does this on the main thread, on each keystroke.
+ *
+ * Lives for one layout and no longer, so there is nothing for it to be stale
+ * about.
+ */
+function measuredOnce(measure: MeasureText): MeasureText {
+  const widths = new Map<string, number>();
+  return (text, fontPx, bold) => {
+    const key = `${fontPx}|${bold}|${text}`;
+    const known = widths.get(key);
+    if (known !== undefined) return known;
+    const width = measure(text, fontPx, bold);
+    widths.set(key, width);
+    return width;
+  };
+}
+
 function xFor(align: LabelLineAlign, left: number, width: number): number {
   if (align === 'left') return left;
   if (align === 'right') return left + width;
@@ -368,8 +392,9 @@ export function layoutLabel(
   template: LabelTemplate,
   values: LabelTokenValues,
   box: LabelBox,
-  measure: MeasureText,
+  measureText: MeasureText,
 ): LabelLayout {
+  const measure = measuredOnce(measureText);
   const padding = box.padding ?? DEFAULT_PADDING;
   const paddingTop = box.paddingTop ?? padding;
   const paddingBottom = box.paddingBottom ?? padding;

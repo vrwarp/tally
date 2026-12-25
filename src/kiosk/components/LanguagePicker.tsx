@@ -19,6 +19,7 @@
  * visible glyph and the accessible name come from `src/lib/locales.ts` rather
  * than from the catalogue. Everything else here does not.
  */
+import { memo } from 'react';
 import { haptic } from '@/lib/utils';
 import {
   LOCALES,
@@ -28,6 +29,7 @@ import {
 } from '@/lib/locales';
 import { useLocaleControl } from '@/i18n/localeContext';
 import { useTranslations } from 'use-intl';
+import { tallyRender } from '../renderTally';
 import { useTap } from './tapGuard';
 
 /**
@@ -37,8 +39,12 @@ import { useTap } from './tapGuard';
  * search screen has a keyboard somebody is aiming at, and this control must not
  * compete with the names beside it — same shape, one step down in weight, the
  * way **Search everyone** already carries two sizes of itself.
+ *
+ * Memoized for that screen's sake: the chips stand beside the readout, so every
+ * letter typed drew all of them again to say the same thing. Callers hand
+ * `only` over behind a stable identity, or this is a memo in name only.
  */
-export function LanguagePicker({
+export const LanguagePicker = memo(function LanguagePicker({
   quiet,
   only,
 }: {
@@ -50,6 +56,7 @@ export function LanguagePicker({
    */
   only?: readonly Locale[];
 }) {
+  tallyRender('LanguagePicker');
   const t = useTranslations('Common');
   const { locale, setLocale } = useLocaleControl();
   const tap = useTap();
@@ -105,4 +112,4 @@ export function LanguagePicker({
       })}
     </div>
   );
-}
+});

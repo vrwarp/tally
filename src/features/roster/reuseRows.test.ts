@@ -10,7 +10,7 @@
  *
  * So the bulk of what follows is one test per field, driven by a table that
  * `tsc` refuses to let anybody leave a field out of. That is the same guard
- * `EveryStudentFieldIsCompared` gives the module itself, from the test's side.
+ * the type of `COMPARED` gives the module itself, from the test's side.
  */
 import { describe, expect, it } from 'vitest';
 import { reuseRows, sameStudent } from '@/features/roster/reuseRows';

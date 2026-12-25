@@ -21,7 +21,7 @@
  * answered by the server, because the browser cannot see the setting. Everything
  * Tally owns — notes — stays editable in both.
  */
-import { useEffect, useId, useState, type FormEvent, useRef } from 'react';
+import { memo, useEffect, useId, useState, type FormEvent, useRef } from 'react';
 import {
   Button,
   ErrorBanner,
@@ -155,7 +155,17 @@ export interface StudentEditorModalProps {
   onSaved?: () => void;
 }
 
-export function StudentEditorModal({ open, onClose, student, onSaved }: StudentEditorModalProps) {
+/**
+ * Memoised because the pages that offer it keep it mounted while it is closed,
+ * and `Modal` draws its children either way: without this, every letter typed
+ * into the roster's search box re-rendered this whole form behind the page.
+ */
+export const StudentEditorModal = memo(function StudentEditorModal({
+  open,
+  onClose,
+  student,
+  onSaved,
+}: StudentEditorModalProps) {
   const serverText = useServerText();
   const grades = useGrades();
   const t = useTranslations('StudentEditor');
@@ -793,7 +803,7 @@ export function StudentEditorModal({ open, onClose, student, onSaved }: StudentE
       />
     </Modal>
   );
-}
+});
 
 /**
  * Contact details, as this form can honestly offer it.

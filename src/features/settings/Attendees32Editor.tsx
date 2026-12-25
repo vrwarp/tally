@@ -7,7 +7,7 @@
  * scoped by. The DRF token is not here; it lives in Secret Manager with the
  * other credentials.
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   Button,
   CheckboxField,
@@ -67,7 +67,21 @@ export interface Attendees32EditorProps {
   onSaved: () => void | Promise<void>;
 }
 
-export function Attendees32Editor({
+/**
+ * Nothing at all until the first time it is opened, and not rendered again
+ * while it is shut: `Modal` lays its children out whether or not the dialog is
+ * showing, so the card was building this whole form — thirty grade options and
+ * all — for a leader who came to read one badge. Opening re-reads every prop.
+ */
+export function Attendees32Editor(props: Attendees32EditorProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened || props.open ? <Attendees32EditorDialog {...props} /> : null;
+}
+
+const Attendees32EditorDialog = memo(Attendees32EditorForm, (was, is) => !was.open && !is.open);
+
+function Attendees32EditorForm({
   open,
   settings,
   storedBaseUrl,

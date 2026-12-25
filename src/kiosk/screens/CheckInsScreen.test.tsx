@@ -116,6 +116,55 @@ describe('the Check-ins screen', () => {
     expect(screen.queryByText(/Waiting for the internet/)).toBeNull();
   });
 
+  it('stamps every row without building a formatter for it', () => {
+    // Each of these resolves its options into a new `Intl.DateTimeFormat`.
+    const clock = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    const day = vi.spyOn(Date.prototype, 'toLocaleDateString');
+    try {
+      const wednesday = new Date(2020, 8, 23, 18, 5).getTime();
+      renderScreen({
+        records: Array.from({ length: 30 }, (_, i) =>
+          record({ id: `record-${i}`, tappedAtMs: wednesday }),
+        ),
+      });
+      expect(screen.getAllByText(/Check-in · Wed 6:05\sPM/)).toHaveLength(30);
+      expect(clock).not.toHaveBeenCalled();
+      expect(day).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+      day.mockRestore();
+    }
+  });
+
+  it('leaves the rows still waiting alone as each one ahead of them goes up', () => {
+    const renders: Record<string, number> = {};
+    (window as { __kioskPerf?: unknown }).__kioskPerf = { renders };
+    try {
+      const ids = ['a', 'b', 'c', 'd'];
+      // Read off the disk afresh each time, as the journal is.
+      const at = (left: readonly string[]) => (
+        <CheckInsScreen
+          records={left.map((id) => record({ id }))}
+          nameOf={() => null}
+          isHeld={() => false}
+          sending={{ total: 4, left: left.length }}
+          line={null}
+          returnsTo="staff"
+          onTryNow={() => undefined}
+          onDone={() => undefined}
+        />
+      );
+      const view = render(at(ids));
+      view.rerender(at(ids.slice(1)));
+      view.rerender(at(ids.slice(2)));
+
+      expect(screen.getAllByText('Ada Lovelace')).toHaveLength(2);
+      expect(renders.CheckInRecordRow).toBe(4);
+    } finally {
+      delete (window as { __kioskPerf?: unknown }).__kioskPerf;
+    }
+  });
+
   it('tries at once on Try now, and goes back where it came from', async () => {
     const handlers = renderScreen({ records: [record()] });
     await press(/Try now/);

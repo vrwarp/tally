@@ -6,6 +6,7 @@
  * them; choosing a first grade brings up the last one and the question of
  * children with no grade.
  */
+import { memo } from 'react';
 import { CheckboxField, SelectField } from '@/components/ui';
 import { useGrades } from '@/hooks/usePureStrings';
 import { cn } from '@/lib/cn';
@@ -19,7 +20,7 @@ export interface GradeRangeFieldProps {
   onChange: (value: GatheringGrades | null) => void;
 }
 
-export function GradeRangeField({ value, onChange }: GradeRangeFieldProps) {
+export const GradeRangeField = memo(function GradeRangeField({ value, onChange }: GradeRangeFieldProps) {
   const t = useTranslations('GradeRange');
   const names = useGrades();
 
@@ -77,4 +78,4 @@ export function GradeRangeField({ value, onChange }: GradeRangeFieldProps) {
       ) : null}
     </div>
   );
-}
+});

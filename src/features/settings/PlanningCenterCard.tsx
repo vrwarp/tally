@@ -16,7 +16,7 @@
  * than by a failure — and now it can also answer the follow-up, which is a
  * button rather than a deploy.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
@@ -39,7 +39,7 @@ const WRITE_BACK_LABEL = {
   full: 'pcoWriteFull',
 } as const satisfies Record<PcoWriteBackMode, string>;
 
-export function PlanningCenterCard() {
+export const PlanningCenterCard = memo(function PlanningCenterCard() {
   const serverText = useServerText();
   const time = useTimeFormats();
   const t = useTranslations('Backends');
@@ -57,6 +57,12 @@ export function PlanningCenterCard() {
   const check = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
+    // What is *saved* is a Firestore fact, and a missing document is the
+    // ordinary state of an install still running on its deploy-time parameters
+    // — so a failure here must not colour the connection itself. Asked beside
+    // the probe rather than after it: the probe waits on a cold function and
+    // then on Planning Center, and this waits on neither.
+    const saved = readPlanningCenterConfig().catch(() => null);
     try {
       setStatus(await fetchPlanningCenterStatus(force));
     } catch (cause) {
@@ -64,14 +70,7 @@ export function PlanningCenterCard() {
     } finally {
       setLoading(false);
     }
-    // What is *saved* is a Firestore fact, and a missing document is the
-    // ordinary state of an install still running on its deploy-time parameters
-    // — so a failure here must not colour the connection itself.
-    try {
-      setStored(await readPlanningCenterConfig());
-    } catch {
-      setStored(null);
-    }
+    setStored(await saved);
   }, [t, serverText]);
 
   useEffect(() => {
@@ -282,4 +281,4 @@ export function PlanningCenterCard() {
       ) : null}
     </Card>
   );
-}
+});

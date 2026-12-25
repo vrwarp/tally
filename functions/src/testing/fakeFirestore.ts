@@ -144,13 +144,27 @@ export class FakeFirestore implements FirestoreLike {
   }
 
   collection(path: string): CollectionRefLike {
+    const get = async (): Promise<QuerySnapshotLike> => ({
+      docs: [...this.data.keys()]
+        .filter((key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
+        .sort()
+        .map((key) => this.snapshot(key)),
+    });
     return {
       doc: (id?: string) => this.ref(`${path}/${id ?? `auto-${(this.autoId += 1)}`}`),
-      get: async (): Promise<QuerySnapshotLike> => ({
-        docs: [...this.data.keys()]
-          .filter((key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
-          .sort()
-          .map((key) => this.snapshot(key)),
+      get,
+      select: (...fields) => ({
+        // What was not asked for is absent, so code reading it by mistake
+        // finds here what it would find in production: nothing.
+        get: async () => ({
+          docs: (await get()).docs.map((doc) => ({
+            ...doc,
+            data: () =>
+              Object.fromEntries(
+                Object.entries(doc.data() ?? {}).filter(([key]) => fields.includes(key)),
+              ),
+          })),
+        }),
       }),
     };
   }

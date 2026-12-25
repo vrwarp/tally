@@ -48,6 +48,14 @@ import type { DocumentSnapshotLike, FirestoreLike, FunctionLogger } from './fire
  */
 const BATCH_LIMIT = 400;
 
+/**
+ * How many gatherings are enumerated, or batches committed, at once. A chain
+ * two years old is a hundred nights, and asking about them one after another
+ * is a hundred round trips with somebody watching the dialog; all at once is
+ * every register the ministry has, in memory together.
+ */
+const CONCURRENCY = 10;
+
 /** What a delete is aimed at. Mirrors `DeletionTarget` in src/services/events.ts. */
 export type DeletionTarget =
   /** One gathering, whatever else shares its chain. */
@@ -102,15 +110,33 @@ interface Plan {
 }
 
 async function childrenOf(firestore: FirestoreLike, eventId: string): Promise<Pick<Plan, 'checkIns' | 'rsvps'>> {
+  // Ids only: a delete needs a path and a preview needs a count, and two years
+  // of registers is thousands of records nothing here would read a field of.
   const [attendance, rsvps] = await Promise.all([
-    firestore.collection(`${EVENTS}/${eventId}/attendance`).get(),
-    firestore.collection(`${EVENTS}/${eventId}/rsvps`).get(),
+    firestore.collection(`${EVENTS}/${eventId}/attendance`).select().get(),
+    firestore.collection(`${EVENTS}/${eventId}/rsvps`).select().get(),
   ]);
 
   return {
     checkIns: attendance.docs.map((doc) => `${EVENTS}/${eventId}/attendance/${doc.id}`),
     rsvps: rsvps.docs.map((doc) => `${EVENTS}/${eventId}/rsvps/${doc.id}`),
   };
+}
+
+/** `childrenOf` for a whole chain, a few gatherings at a time, in the order asked. */
+async function childrenOfAll(
+  firestore: FirestoreLike,
+  eventIds: readonly string[],
+): Promise<Pick<Plan, 'checkIns' | 'rsvps'>[]> {
+  const found: Pick<Plan, 'checkIns' | 'rsvps'>[] = [];
+  for (let index = 0; index < eventIds.length; index += CONCURRENCY) {
+    found.push(
+      ...(await Promise.all(
+        eventIds.slice(index, index + CONCURRENCY).map((id) => childrenOf(firestore, id)),
+      )),
+    );
+  }
+  return found;
 }
 
 /**
@@ -127,12 +153,17 @@ async function planDeletion(
   target: DeletionTarget,
 ): Promise<Plan | null> {
   if (target.scope === 'event') {
+    // Asked together, because somebody is watching the dialog count. Whether
+    // there is an event still decides first: a failure among the children is
+    // held until they are awaited, and an absent event never awaits them.
+    const reading = childrenOf(firestore, target.eventId);
+    reading.catch(() => {});
     const snapshot = await firestore.doc(`${EVENTS}/${target.eventId}`).get();
     if (!snapshot.exists) return null;
 
     return {
       events: [`${EVENTS}/${target.eventId}`],
-      ...(await childrenOf(firestore, target.eventId)),
+      ...(await reading),
       unlink: [],
       title: str(snapshot.data()?.title),
     };
@@ -149,7 +180,12 @@ async function planDeletion(
   // on one day is not a thing a chain does.
   let latest = -Infinity;
 
-  for (const doc of members) {
+  const children = await childrenOfAll(
+    firestore,
+    members.map((doc) => doc.id),
+  );
+
+  for (const [index, doc] of members.entries()) {
     const startAt = doc.data()?.startAt;
     const at =
       startAt instanceof Date
@@ -163,9 +199,8 @@ async function planDeletion(
     }
 
     plan.events.push(`${EVENTS}/${doc.id}`);
-    const children = await childrenOf(firestore, doc.id);
-    plan.checkIns.push(...children.checkIns);
-    plan.rsvps.push(...children.rsvps);
+    plan.checkIns.push(...children[index]!.checkIns);
+    plan.rsvps.push(...children[index]!.rsvps);
   }
 
   /*
@@ -194,16 +229,31 @@ async function planDeletion(
  * pressing the button again. The other order leaves attendance under an event
  * that does not, which is unreachable from every screen in the app and is
  * exactly the orphaning this whole module exists to avoid.
+ *
+ * So the batches holding nothing but children go together, being in no order
+ * among themselves, and the first one with a gathering in it waits for them.
  */
 async function apply(firestore: FirestoreLike, plan: Plan): Promise<void> {
   const deletions = [...plan.checkIns, ...plan.rsvps, ...plan.events];
-
-  for (let index = 0; index < deletions.length; index += BATCH_LIMIT) {
+  const commitFrom = async (index: number): Promise<void> => {
     const batch = firestore.batch();
     for (const path of deletions.slice(index, index + BATCH_LIMIT)) {
       batch.delete(firestore.doc(path));
     }
     await batch.commit();
+  };
+
+  const children = plan.checkIns.length + plan.rsvps.length;
+  const childrenOnly = Math.floor(children / BATCH_LIMIT) * BATCH_LIMIT;
+  for (let index = 0; index < childrenOnly; index += CONCURRENCY * BATCH_LIMIT) {
+    const starts: number[] = [];
+    for (let start = index; start < childrenOnly && starts.length < CONCURRENCY; start += BATCH_LIMIT) {
+      starts.push(start);
+    }
+    await Promise.all(starts.map(commitFrom));
+  }
+  for (let index = childrenOnly; index < deletions.length; index += BATCH_LIMIT) {
+    await commitFrom(index);
   }
 
   for (let index = 0; index < plan.unlink.length; index += BATCH_LIMIT) {

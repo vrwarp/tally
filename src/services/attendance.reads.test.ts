@@ -50,7 +50,10 @@ const onSnapshot = vi.hoisted(() =>
   vi.fn(
     (
       _ref: { path: string },
-      _next: (snapshot: { docs: unknown[] }) => void,
+      _next: (snapshot: {
+        docs: unknown[];
+        docChanges?: () => { doc: { id: string } }[];
+      }) => void,
       _error?: (error: Error) => void,
     ) => (): void => {},
   ),
@@ -127,6 +130,25 @@ describe('subscribeAttendance', () => {
     expect(onChange).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'pco_9', eventId: 'event-1', method: 'search' }),
     ]);
+  });
+
+  it('hands back the records a later tap did not touch, not copies of them', () => {
+    const onChange = vi.fn();
+    subscribeAttendance('event-1', onChange);
+    const next = onSnapshot.mock.calls[0]![1];
+    const data = vi.fn(() => ({ method: 'tap' }));
+
+    next({ docs: [{ ...snap('pco_1', {}), data }] });
+    next({
+      docs: [{ ...snap('pco_1', {}), data }, snap('pco_2', { method: 'search' })],
+      docChanges: () => [{ doc: { id: 'pco_2' } }],
+    });
+
+    const [first, second] = onChange.mock.calls.map(([records]) => records);
+    expect(second).toHaveLength(2);
+    expect(second[0]).toBe(first[0]);
+    // The first child's document was read once, not once per tap in the room.
+    expect(data).toHaveBeenCalledTimes(1);
   });
 
   it('passes a failure on to whoever asked for one', () => {

@@ -27,7 +27,7 @@ import {
   type PlannedStudent,
 } from '../pco/checkins.js';
 import { occurrenceId } from '../generated/materialize.js';
-import type { A32Client } from './client.js';
+import { A32_FULL_WALK, mapA32Reads, startEarly, type A32Client } from './client.js';
 import { API, A32_CATEGORY, type A32Attendance, type A32Gathering, type A32Meet } from './types.js';
 
 /** `createdBy`/`checkedInBy` on everything an Attendees import writes. */
@@ -67,6 +67,15 @@ function a32Provenance(meetSlug: string, gatheringIdByEventDoc: Map<string, numb
   };
 }
 
+/** Every row one meet has on a list endpoint, in the server's order. */
+async function readAll<T>(client: A32Client, path: string, meetSlug: string): Promise<T[]> {
+  const rows: T[] = [];
+  for await (const page of client.paginate<T>(path, { 'meets[]': [meetSlug] }, A32_FULL_WALK)) {
+    rows.push(...page.data);
+  }
+  return rows;
+}
+
 /* -------------------------------------------------------------------------- */
 /* The picker                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -90,29 +99,34 @@ export async function listImportableMeets(args: {
     meets.push(...page.data);
   }
 
-  const summaries: CheckInsEventSummary[] = [];
-  for (const meet of meets) {
-    const gatherings: A32Gathering[] = [];
-    for await (const page of client.paginate<A32Gathering>(API.gatherings, {
-      'meets[]': [meet.slug],
-    })) {
-      gatherings.push(...page.data);
-    }
-
+  const countCheckIns = async (meet: A32Meet): Promise<number> => {
     let checkInCount = 0;
-    for await (const page of client.paginate<A32Attendance>(API.attendances, {
-      'meets[]': [meet.slug],
-    })) {
+    for await (const page of client.paginate<A32Attendance>(
+      API.attendances,
+      { 'meets[]': [meet.slug] },
+      A32_FULL_WALK,
+    )) {
       checkInCount += page.data.filter((row) => row.category === A32_CATEGORY.attended).length;
     }
+    return checkInCount;
+  };
+
+  const summarise = async (meet: A32Meet): Promise<CheckInsEventSummary> => {
+    const gatheringsRead = startEarly(readAll<A32Gathering>(client, API.gatherings, meet.slug));
+    const countRead = startEarly(countCheckIns(meet));
+    const rootRead = startEarly(db.doc(`events/${a32RootEventId(meet.slug)}`).get());
+    // Awaited in this order so that, of two failures, the same one is reported
+    // however the requests happen to land.
+    const gatherings = await gatheringsRead;
+    const checkInCount = await countRead;
+    const rootSnapshot = await rootRead;
 
     const firstGathering = gatherings.reduce<string | null>(
       (earliest, gathering) => (earliest === null || gathering.start < earliest ? gathering.start : earliest),
       null,
     );
-    const rootSnapshot = await db.doc(`events/${a32RootEventId(meet.slug)}`).get();
 
-    summaries.push({
+    return {
       id: meet.slug,
       name: meet.display_name,
       frequency: null,
@@ -120,9 +134,11 @@ export async function listImportableMeets(args: {
       checkInCount,
       firstGatheringAt: firstGathering,
       alreadyImported: rootSnapshot.exists,
-    });
-  }
+    };
+  };
 
+  // Two meets at a time, not all of them: each is already several pages deep.
+  const summaries = await mapA32Reads(meets, summarise, 2);
   summaries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return summaries;
 }
@@ -156,22 +172,19 @@ export async function importMeetHistory(args: {
   const rootEventId = a32RootEventId(meetSlug);
   const warnings: string[] = [];
 
-  const gatherings: A32Gathering[] = [];
-  for await (const page of client.paginate<A32Gathering>(API.gatherings, {
-    'meets[]': [meetSlug],
-  })) {
-    gatherings.push(...page.data);
-  }
-
-  const rows: A32Attendance[] = [];
-  for await (const page of client.paginate<A32Attendance>(API.attendances, {
-    'meets[]': [meetSlug],
-  })) {
-    rows.push(...page.data);
-  }
-
-  const meetName =
-    gatherings.length > 0 ? await meetDisplayName(client, meetSlug) : meetSlug;
+  // Three independent reads, and the attendance one is years long: a row per
+  // person per night. They overlap rather than queue behind each other.
+  // Awaited in the order a serial read would fail in.
+  const gatheringsRead = startEarly(readAll<A32Gathering>(client, API.gatherings, meetSlug));
+  const rowsRead = startEarly(readAll<A32Attendance>(client, API.attendances, meetSlug));
+  const meetNameRead = startEarly(
+    gatheringsRead.then((found) =>
+      found.length > 0 ? meetDisplayName(client, meetSlug) : meetSlug,
+    ),
+  );
+  const gatherings = await gatheringsRead;
+  const rows = await rowsRead;
+  const meetName = await meetNameRead;
 
   /* ---- events ------------------------------------------------------------ */
 

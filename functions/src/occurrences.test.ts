@@ -206,6 +206,47 @@ describe('materializeOccurrence', () => {
     });
   });
 
+  it('answers for a night that already exists without reading the calendar', async () => {
+    const db = seeded();
+    await materialize(db);
+
+    const collections: string[] = [];
+    const counting = {
+      ...db,
+      collection: (path: string) => {
+        collections.push(path);
+        return db.collection(path);
+      },
+      doc: (path: string) => db.doc(path),
+      batch: () => db.batch(),
+    };
+
+    expect(await materialize(counting as unknown as FakeFirestore)).toEqual({
+      id: 'friday-fellowship-2026-07-31',
+      created: false,
+    });
+    expect(collections).toEqual([]);
+  });
+
+  it('reports a document written between the check and the read of the calendar', async () => {
+    const db = seeded();
+    const id = 'friday-fellowship-2026-07-31';
+
+    // The projection no longer offers a night something stands for, so this
+    // would come back as a refusal if only the first check looked for it.
+    const racing = {
+      ...db,
+      collection: (path: string) => {
+        db.seed(`${EVENTS}/${id}`, eventDoc({ startAt: NEXT_FRIDAY }));
+        return db.collection(path);
+      },
+      doc: (path: string) => db.doc(path),
+      batch: () => db.batch(),
+    };
+
+    expect(await materialize(racing as unknown as FakeFirestore)).toEqual({ id, created: false });
+  });
+
   it('never overwrites a gathering somebody moved on purpose', async () => {
     const db = seeded();
     // Materialised for the 31st, then pushed back half an hour.

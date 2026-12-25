@@ -107,6 +107,35 @@ describe('subscribeStudents', () => {
     expect(held.map((student) => student.id)).toEqual(['pco_1']);
   });
 
+  it('reads again only the student a snapshot says changed', () => {
+    const onChange = vi.fn();
+    subscribeStudents(onChange);
+    const [, onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snap: unknown) => void,
+    ];
+    const reads = vi.fn();
+    const student = (id: string, firstName: string) => ({
+      id,
+      data: () => {
+        reads(id);
+        return { firstName, lastName: 'Rivera' };
+      },
+      metadata: { hasPendingWrites: false },
+    });
+
+    onNext({ docs: [student('pco_1', 'Jamie'), student('pco_2', 'Sam')] });
+    onNext({
+      docs: [student('pco_1', 'Jamie'), student('pco_2', 'Samir')],
+      docChanges: () => [{ doc: { id: 'pco_2' } }],
+    });
+
+    expect(reads.mock.calls.flat()).toEqual(['pco_1', 'pco_2', 'pco_2']);
+    const [first, second] = onChange.mock.calls.map(([students]) => students);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1].firstName).toBe('Samir');
+  });
+
   it('forwards a refused read, and survives nobody listening', () => {
     const onError = vi.fn();
     subscribeStudents(() => {}, onError);

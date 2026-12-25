@@ -222,6 +222,14 @@ test.describe('the kiosk', () => {
       const nursery = await eventNamed('Nursery');
       await bindTo(kiosk, /nursery/i);
 
+      // The check-out spec runs first and leaves pickups of its own behind.
+      const before = await firestore.until(`events/${nursery.id}/attendance`, () => true, 'the register');
+      const collected = new Set(
+        before.filter((doc) => doc.data.checkedOutAt != null).map((doc) => doc.id),
+      );
+      const isNewPickup = (doc: (typeof before)[number]) =>
+        doc.data.checkedOutAt != null && !collected.has(doc.id);
+
       // Check in, land back on a cleared home screen, search again, check out.
       const row = await findOnKiosk(kiosk, COLLECTED);
       await row.click();
@@ -252,10 +260,10 @@ test.describe('the kiosk', () => {
 
       const records = await firestore.until(
         `events/${nursery.id}/attendance`,
-        (docs) => docs.some((doc) => doc.data.checkedOutAt != null),
+        (docs) => docs.some(isNewPickup),
         'a kiosk pickup',
       );
-      const record = records.find((doc) => doc.data.checkedOutAt != null)!;
+      const record = records.find(isNewPickup)!;
       // The check-in it hangs off is untouched — that is what the rules'
       // narrow key set is for.
       expect(record.data.method).toBe('kiosk');

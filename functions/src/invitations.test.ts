@@ -39,6 +39,28 @@ function stamp(at: Date): Timestamp {
   return Timestamp.fromDate(at);
 }
 
+/** The same database with reads that take a moment, counting how many overlap. */
+function overlapping(db: FakeFirestore): { db: FakeFirestore; peak: () => number } {
+  let inFlight = 0;
+  let peak = 0;
+  const watched = {
+    doc: (path: string) => {
+      const ref = db.doc(path);
+      return {
+        ...ref,
+        get: async () => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          inFlight -= 1;
+          return ref.get();
+        },
+      };
+    },
+  };
+  return { db: watched as unknown as FakeFirestore, peak: () => peak };
+}
+
 describe('tokens', () => {
   it('mints something long, url-safe and never the same twice', () => {
     const first = mintToken();
@@ -358,6 +380,25 @@ describe('placing somebody on the gatherings their invitation named', () => {
     expect(db.writtenPaths('eventAccess')).toEqual([]);
   });
 
+  it('asks about every chain at once and still answers in the order they were named', async () => {
+    const db = withInviter('core');
+    db.seed('eventAccess/a', { restricted: true, members: ['uid-dana'] });
+    db.seed('eventAccess/b', { restricted: true, members: [MIRIAM] });
+    db.seed('eventAccess/d', { restricted: true, members: [] });
+    const watched = overlapping(db);
+
+    const outcome = await placeOnGatherings(watched.db, {
+      uid: 'uid-jo',
+      invitedBy: MIRIAM,
+      gatherings: ['a', 'b', 'c', 'd'],
+      now: NOW,
+    });
+
+    expect(outcome).toEqual({ placed: ['b', 'c'], skipped: ['a', 'd'] });
+    expect(db.writtenPaths('eventAccess')).toEqual(['eventAccess/b']);
+    expect(watched.peak()).toBe(4);
+  });
+
   it('never turns a chain key into a path', async () => {
     const db = withInviter('admin');
     const outcome = await placeOnGatherings(db, {
@@ -383,6 +424,18 @@ describe('naming a gathering on the grant screen', () => {
       // An unnamed gathering on a grant screen is better than a blank.
       mystery: { title: 'mystery', oneOffAt: null },
     });
+  });
+
+  it('asks about every gathering at once', async () => {
+    const db = new FakeFirestore();
+    db.seed('eventSeries/a', { title: 'A' });
+    db.seed('events/b', { title: 'B' });
+    const watched = overlapping(db);
+
+    const names = await resolveChainNames(watched.db, ['a', 'b', 'c', 'a']);
+
+    expect(Object.keys(names)).toEqual(['a', 'b', 'c']);
+    expect(watched.peak()).toBe(3);
   });
 
   it('dates a one-off, because "the retreat" and "the retreat on the 12th" are different grants', async () => {

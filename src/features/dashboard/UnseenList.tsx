@@ -10,7 +10,7 @@
  * Every open row reads one family's contact from Planning Center, which is the
  * other reason to draw a few of them rather than all.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { ProfileLink } from '@/components/ProfileLink';
 import { Button, Card } from '@/components/ui';
@@ -134,7 +134,11 @@ export function UnseenList({
   );
 }
 
-function UnseenRow({
+/**
+ * Memoised by the row, not the list: the page's clock is no news to these, and
+ * it is what keeps "7 months ago" true on the names at the foot.
+ */
+const UnseenRow = memo(function UnseenRow({
   item,
   onContactAdded,
   onResolve,
@@ -186,7 +190,7 @@ function UnseenRow({
       )}
     </PersonRow>
   );
-}
+});
 
 /** The ones who left long ago: names and dates, and nothing asked about them. */
 function Earlier({

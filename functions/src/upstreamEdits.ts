@@ -81,6 +81,9 @@ export const MAX_ATTEMPTS = BACKOFF_MS.length;
 /** Settled jobs nobody has to act on are swept once they have been seen. */
 export const LANDED_TTL_MS = 3 * 60_000;
 
+/** Firestore's write batch tops out at 500. Same headroom as `eventDeletion`. */
+const BATCH_LIMIT = 400;
+
 export type EditState =
   | 'queued'
   | 'sending'
@@ -342,7 +345,7 @@ export async function drainEdit(edit: EditRecord, deps: DrainDeps): Promise<Edit
 /**
  * The body of a drain, for a caller that is already holding the student.
  *
- * Split out so that folding and running happen under *one* claim. Folding is
+ * Split out so that folding and running happen under *one* claim. Folding was
  * two writes — retire the superseded jobs, then move their patch onto the
  * primary — and it used to run before anything was claimed. A second drain
  * reading between those two writes sees a primary still carrying its
@@ -472,7 +475,7 @@ export async function drainStudent(
   /*
    * Claimed once, around the folding as well as the running.
    *
-   * Folding is two writes — retire the superseded jobs, then move their patch
+   * Folding was two writes — retire the superseded jobs, then move their patch
    * onto the primary — and it used to happen before anything was claimed,
    * with only the upstream write itself serialised. Two drains arriving
    * together (a browser's poke and the sweep, which is now the ordinary case
@@ -509,45 +512,46 @@ async function drainClaimedStudent(
       .filter((job) => job.studentId === studentId);
 
     const nowMs = deps.now().getTime();
-    /*
-     * Pushed out every round. One claim now spans up to `maxJobs` upstream
-     * writes, and a backend that sleeps inside a rate-limited request can
-     * take a while over each — long enough that a lease sized for one job
-     * would lapse mid-round and let a second worker in behind it.
-     */
-    await extendClaim(deps.db, studentId, nowMs);
     const folded = foldQueued(mine);
+    const next =
+      folded?.run ??
+      mine
+        .filter((job) => isRunnable(job, nowMs))
+        .sort((a, b) => a.createdAtMs - b.createdAtMs)[0];
+    if (!next) return states;
 
-    if (folded) {
-      // Retire the ones folded in before running, so a worker that dies partway
-      // cannot run them again as separate edits.
+    /*
+     * Pushed out every round after the first. One claim now spans up to
+     * `maxJobs` upstream writes, and a backend that sleeps inside a
+     * rate-limited request can take a while over each — long enough that a
+     * lease sized for one job would lapse mid-round and let a second worker in
+     * behind it. The first round is still on the claim it just took, and a
+     * round with nothing to run is about to give it back.
+     */
+    if (round > 0) await extendClaim(deps.db, studentId, nowMs);
+
+    if (folded && folded.superseded.length > 0) {
+      // Retired before running, so a worker that dies partway cannot run them
+      // again as separate edits — and in one commit with the patch they hand
+      // over, rather than a round trip for each before anything is sent.
+      const batch = deps.db.batch();
       for (const spent of folded.superseded) {
-        await deps.db.doc(`${UPSTREAM_EDITS}/${spent.id}`).update({
+        batch.update(deps.db.doc(`${UPSTREAM_EDITS}/${spent.id}`), {
           state: 'cancelled',
           message: 'Folded into a later edit of the same student.',
           updatedAt: deps.now(),
           settledAt: deps.now(),
         });
       }
-      if (folded.superseded.length > 0) {
-        await deps.db.doc(`${UPSTREAM_EDITS}/${folded.run.id}`).update({
-          patch: folded.run.patch,
-          baseline: folded.run.baseline,
-          updatedAt: deps.now(),
-        });
-      }
-      const state = await runClaimedEdit(folded.run, deps);
-      if (state === null) return states;
-      states.push(state);
-      continue;
+      batch.update(deps.db.doc(`${UPSTREAM_EDITS}/${folded.run.id}`), {
+        patch: folded.run.patch,
+        baseline: folded.run.baseline,
+        updatedAt: deps.now(),
+      });
+      await batch.commit();
     }
 
-    const retry = mine
-      .filter((job) => isRunnable(job, nowMs))
-      .sort((a, b) => a.createdAtMs - b.createdAtMs)[0];
-    if (!retry) return states;
-
-    const state = await runClaimedEdit(retry, deps);
+    const state = await runClaimedEdit(next, deps);
     if (state === null) return states;
     states.push(state);
   }
@@ -579,20 +583,23 @@ export async function sweepEdits(deps: DrainDeps, limit = 5): Promise<SweepResul
   const snapshot = await deps.db.collection(UPSTREAM_EDITS).get();
   const edits = snapshot.docs.map((row) => toEditRecord(row.id, row.data() ?? {}));
 
-  let swept = 0;
-  for (const edit of edits) {
+  const spent = edits.filter((edit) => {
     const settled = edit.state === 'landed' || edit.state === 'cancelled';
     // Aged from when it settled, not from when it was asked for: the green
     // mark is for the minute or two after a job lands, and a retry that
     // landed a day after it was queued has only just earned one. A row from
     // before the field was written ages from its creation, as it always did.
-    if (settled && nowMs - (edit.settledAtMs ?? edit.createdAtMs) > LANDED_TTL_MS) {
-      // The instruction had a lifetime and it is over. This is what keeps the
-      // queue from becoming the copy of a managed field that the whole
-      // no-mirror rule exists to forbid.
-      await deps.db.doc(`${UPSTREAM_EDITS}/${edit.id}`).delete();
-      swept += 1;
+    return settled && nowMs - (edit.settledAtMs ?? edit.createdAtMs) > LANDED_TTL_MS;
+  });
+  // The instruction had a lifetime and it is over. This is what keeps the
+  // queue from becoming the copy of a managed field that the whole no-mirror
+  // rule exists to forbid. Batched, because the retries below wait for it.
+  for (let index = 0; index < spent.length; index += BATCH_LIMIT) {
+    const batch = deps.db.batch();
+    for (const edit of spent.slice(index, index + BATCH_LIMIT)) {
+      batch.delete(deps.db.doc(`${UPSTREAM_EDITS}/${edit.id}`));
     }
+    await batch.commit();
   }
 
   /*
@@ -616,5 +623,5 @@ export async function sweepEdits(deps: DrainDeps, limit = 5): Promise<SweepResul
     ran += states.length;
   }
 
-  return { ran, swept };
+  return { ran, swept: spent.length };
 }

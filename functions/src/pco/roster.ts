@@ -179,8 +179,17 @@ export interface RosterResult {
 /* Queries                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Everything a roster row needs in one request. */
-const ROSTER_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
+/**
+ * Everything a roster row needs in one request.
+ *
+ * No emails and no phone numbers: a row carries neither (see `RosterPerson`),
+ * and side-loading them for every child in the church is a page several times
+ * the size, downloaded and parsed while a counselor waits, to be thrown away.
+ */
+const ROSTER_INCLUDES = ['households'] as const;
+
+/** The same, for the reads whose question *is* how somebody can be reached. */
+const CONTACT_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
 
 /**
  * Households are one request each (JSON:API cannot include
@@ -188,6 +197,9 @@ const ROSTER_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
  * student is never near this; a person in a commune-sized household would be.
  */
 const MAX_HOUSEHOLD_FETCHES = 8;
+
+/** One person's household reads in flight at once. See `STRAGGLER_CONCURRENCY`. */
+const HOUSEHOLD_CONCURRENCY = 4;
 
 /**
  * People fetched one at a time before the roster gives up and says so.
@@ -216,6 +228,14 @@ const MAX_INDIVIDUAL_LOOKUPS = 60;
  * client sleeps on `Retry-After` inside the request.
  */
 const STRAGGLER_CONCURRENCY = 4;
+
+/**
+ * Pages of a whole-church sweep in flight at once, for the reason above.
+ *
+ * Nobody sees a name until the last page is in, so a church of a thousand
+ * children was ten round trips laid end to end.
+ */
+const SWEEP_CONCURRENCY = 4;
 
 /* -------------------------------------------------------------------------- */
 /* The roster                                                                  */
@@ -373,11 +393,12 @@ async function hydratePeople(
 
   const found = new Map<string, PcoPerson>();
 
-  for await (const page of client.paginate<PcoPerson>('/people', {
-    include: includes,
-    order: 'last_name',
-    where: { child: true },
-  })) {
+  const sweep = client.paginate<PcoPerson>(
+    '/people',
+    { include: includes, order: 'last_name', where: { child: true } },
+    { concurrency: SWEEP_CONCURRENCY },
+  );
+  for await (const page of sweep) {
     for (const person of page.data) {
       if (wanted.has(person.id)) found.set(person.id, person);
     }
@@ -635,11 +656,12 @@ export function reachableAdultsCacheKey(baseUrl: string): string {
 async function sweepReachableAdults(client: PcoClient): Promise<Map<string, string[]>> {
   const byHousehold = new Map<string, string[]>();
 
-  for await (const page of client.paginate<PcoPerson>('/people', {
-    include: [...ROSTER_INCLUDES],
-    order: 'last_name',
-    where: { child: false },
-  })) {
+  const sweep = client.paginate<PcoPerson>(
+    '/people',
+    { include: [...CONTACT_INCLUDES], order: 'last_name', where: { child: false } },
+    { concurrency: SWEEP_CONCURRENCY },
+  );
+  for await (const page of sweep) {
     // Per page: the emails and phone numbers side-loaded with it belong to the
     // people on it, and holding the whole church's contact records in one index
     // would be the mirror this module exists to avoid.
@@ -678,12 +700,25 @@ export async function fetchAdultContactStatus(
 
   const before = cache.stats.misses;
 
-  const hydrated = await hydratedRoster(options, now);
-  const adults = await cache.get(
-    reachableAdultsCacheKey(config.baseUrl),
-    () => sweepReachableAdults(client),
-    options.force,
-  );
+  // Two sweeps of different people, so neither waits for the other. The roster's
+  // failure is still the one reported when both fail, which is what the handler
+  // on the second is for: nobody is left to await it by then.
+  const roster = hydratedRoster(options, now);
+  //
+  // A roster of nobody (every student belongs to another backend) has no use
+  // for the adults, and reading all of them to fill in an empty record is the
+  // most expensive way to say so.
+  const sweep =
+    options.personIds.length === 0
+      ? Promise.resolve(new Map<string, string[]>())
+      : cache.get(
+          reachableAdultsCacheKey(config.baseUrl),
+          () => sweepReachableAdults(client),
+          options.force,
+        );
+  sweep.catch(() => {});
+  const hydrated = await roster;
+  const adults = await sweep;
 
   const reachable: Record<string, boolean> = {};
   for (const [personId, householdIds] of Object.entries(hydrated.households)) {
@@ -774,11 +809,18 @@ export async function searchPeople(options: {
       })
     : null;
 
-  for await (const page of options.client.paginate<PcoPerson>('/people', {
-    where: { search_name_or_email: query },
-    order: 'last_name',
-    ...(a32FieldId ? { include: ['field_data'] } : {}),
-  })) {
+  const pages = options.client.paginate<PcoPerson>(
+    '/people',
+    {
+      where: { search_name_or_email: query },
+      order: 'last_name',
+      ...(a32FieldId ? { include: ['field_data'] } : {}),
+    },
+    // Every hit is a row, so one page of `limit` is the whole answer. The
+    // default of a hundred sent four people for each one a "Lee" search shows.
+    { perPage: limit },
+  );
+  for await (const page of pages) {
     const aliases = a32FieldId ? a32AliasesFromIncluded(page.included, a32FieldId) : {};
     for (const person of page.data) {
       const mapped = mapPersonToStudent(person, {
@@ -842,7 +884,7 @@ export async function loadPersonWithHousehold(
   households?: HouseholdMemo,
 ): Promise<LoadedPerson | null> {
   const body = await client.get<PcoPerson>(`/people/${encodeURIComponent(personId)}`, {
-    include: [...ROSTER_INCLUDES, 'households.people'],
+    include: [...CONTACT_INCLUDES, 'households.people'],
   });
 
   const person = Array.isArray(body.data) ? body.data[0] : body.data;
@@ -1078,27 +1120,30 @@ async function hydrateHouseholds(
   person: PcoPerson,
   memo?: HouseholdMemo,
 ): Promise<void> {
-  let fetched = 0;
-  for (const householdId of householdIdsOf(person)) {
-    if (fetched >= MAX_HOUSEHOLD_FETCHES) return;
-    fetched += 1;
+  const read = (householdId: string): Promise<JsonApiResource[]> => {
+    const held = memo?.get(householdId);
+    if (held) return held;
 
-    if (!memo) {
-      addToIncludedIndex(index, await householdResources(client, householdId));
-      continue;
-    }
+    const pending = householdResources(client, householdId);
+    memo?.set(householdId, pending);
+    // Never remember a failure — the next student in this household deserves
+    // a real attempt — and the handler here is also what keeps a rejection
+    // nobody else got round to awaiting from surfacing as an unhandled one.
+    pending.catch(() => {
+      if (memo?.get(householdId) === pending) memo.delete(householdId);
+    });
+    return pending;
+  };
 
-    let pending = memo.get(householdId);
-    if (!pending) {
-      pending = householdResources(client, householdId);
-      memo.set(householdId, pending);
-      // Never remember a failure — the next student in this household deserves
-      // a real attempt — and the handler here is also what keeps a rejection
-      // nobody else got round to awaiting from surfacing as an unhandled one.
-      pending.catch(() => {
-        if (memo.get(householdId) === pending) memo.delete(householdId);
-      });
-    }
-    addToIncludedIndex(index, await pending);
+  /*
+   * A few at a time, because a child of separated parents is in two households
+   * and neither read needs the other. Awaited and indexed in the person's own
+   * order all the same: the index keeps the first copy of a resource it sees,
+   * so who wins must not depend on which household answered first.
+   */
+  const householdIds = householdIdsOf(person).slice(0, MAX_HOUSEHOLD_FETCHES);
+  for (let start = 0; start < householdIds.length; start += HOUSEHOLD_CONCURRENCY) {
+    const batch = householdIds.slice(start, start + HOUSEHOLD_CONCURRENCY).map(read);
+    for (const pending of batch) addToIncludedIndex(index, await pending);
   }
 }

@@ -33,7 +33,15 @@
  * this screen does not subscribe to, and a plausible-looking wrong number is
  * worse than no number when it is what a leader is chasing.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, EmptyState, EventIcon, SkeletonRows } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
@@ -79,125 +87,139 @@ function sameDay(a: Date, b: Date): boolean {
 /* Rows                                                                        */
 /* -------------------------------------------------------------------------- */
 
-function EventRow({
-  event,
-  now,
-  onUncancel,
-  uncancelling,
-}: {
-  event: TallyEvent;
-  now: Date;
-  /** Absent for a viewer, who reads that a gathering was cancelled and cannot undo it. */
-  onUncancel?: (event: TallyEvent) => void;
-  uncancelling: boolean;
-}) {
-  const time = useTimeFormats();
-  const t = useTranslations('Events');
-  const cancelled = event.status === 'cancelled';
-  // Admin-only, and only where there is a fence. See `NarrowedBadge`.
-  const narrowed = useNarrowedCount(event);
+/**
+ * One gathering ahead, redrawn only when it changes or the day does.
+ *
+ * Every minute tick and every dialog opened on this page redrew every row, and
+ * "Later" runs to the recurrence horizon. The clock is compared by its day
+ * because that is all a row reads off it: today, tomorrow, or a date.
+ */
+const EventRow = memo(
+  function EventRow({
+    event,
+    now,
+    onUncancel,
+    uncancelling,
+  }: {
+    event: TallyEvent;
+    now: Date;
+    /** Absent for a viewer, who reads that a gathering was cancelled and cannot undo it. */
+    onUncancel?: (event: TallyEvent) => void;
+    uncancelling: boolean;
+  }) {
+    const time = useTimeFormats();
+    const t = useTranslations('Events');
+    const cancelled = event.status === 'cancelled';
+    // Admin-only, and only where there is a fence. See `NarrowedBadge`.
+    const narrowed = useNarrowedCount(event);
 
-  const badges = [
-    narrowed !== null ? <NarrowedBadge key="narrowed" count={narrowed} /> : null,
-    event.mode === 'oneoff' ? <Badge key="oneoff" tone="brand">{t('badgeOneOff')}</Badge> : null,
-    // A Friday gathering on a Saturday reads as a mistake unless it says why.
-    event.extra ? <Badge key="extra" tone="brand">{t('badgeExtraDate')}</Badge> : null,
-    cancelled ? <Badge key="cancelled" tone="danger">{t('badgeCancelled')}</Badge> : null,
-    // Neutral, not `warn`. Amber is the token for something the reader has to
-    // act on, and on a page whose subject is which gatherings are blocked it was
-    // the only warm mark on the screen — out-shouting the title of the one row
-    // that is not blocked. `Check-out` beside it already sets the precedent: a
-    // mode a gathering runs in is not a caution.
-    event.requiresRsvp ? <Badge key="rsvp" tone="neutral">{t('badgeRsvpOnly')}</Badge> : null,
-    event.requiresCheckOut ? (
-      <Badge key="checkout" tone="neutral">{t('badgeCheckOut')}</Badge>
-    ) : null,
-  ].filter(Boolean);
+    const badges = [
+      narrowed !== null ? <NarrowedBadge key="narrowed" count={narrowed} /> : null,
+      event.mode === 'oneoff' ? <Badge key="oneoff" tone="brand">{t('badgeOneOff')}</Badge> : null,
+      // A Friday gathering on a Saturday reads as a mistake unless it says why.
+      event.extra ? <Badge key="extra" tone="brand">{t('badgeExtraDate')}</Badge> : null,
+      cancelled ? <Badge key="cancelled" tone="danger">{t('badgeCancelled')}</Badge> : null,
+      // Neutral, not `warn`. Amber is the token for something the reader has to
+      // act on, and on a page whose subject is which gatherings are blocked it was
+      // the only warm mark on the screen — out-shouting the title of the one row
+      // that is not blocked. `Check-out` beside it already sets the precedent: a
+      // mode a gathering runs in is not a caution.
+      event.requiresRsvp ? <Badge key="rsvp" tone="neutral">{t('badgeRsvpOnly')}</Badge> : null,
+      event.requiresCheckOut ? (
+        <Badge key="checkout" tone="neutral">{t('badgeCheckOut')}</Badge>
+      ) : null,
+    ].filter(Boolean);
 
-  return (
-    // `min-w-0` at every level of the flex chain: a flex item defaults to
-    // `min-width: auto`, which refuses to shrink below its content and pushes
-    // the whole page sideways when an event has a long location.
-    <li className="flex min-w-0 items-stretch gap-2">
-      <Link
-        to={`/events/${event.id}`}
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl bg-ink-900 px-3 py-3 ring-1 ring-ink-800 hover:bg-ink-800/40 active:bg-ink-800"
-      >
-        <EventIcon name={event.icon} size="md" />
+    return (
+      // `min-w-0` at every level of the flex chain: a flex item defaults to
+      // `min-width: auto`, which refuses to shrink below its content and pushes
+      // the whole page sideways when an event has a long location.
+      <li className="flex min-w-0 items-stretch gap-2">
+        <Link
+          to={`/events/${event.id}`}
+          className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl bg-ink-900 px-3 py-3 ring-1 ring-ink-800 hover:bg-ink-800/40 active:bg-ink-800"
+        >
+          <EventIcon name={event.icon} size="md" />
 
-        <span className="min-w-0 flex-1">
-          <span
-            className={cn(
-              'block truncate font-semibold',
-              cancelled ? 'text-ink-500 line-through' : 'text-ink-100',
-            )}
-          >
-            {event.title}
-          </span>
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn(
+                'block truncate font-semibold',
+                cancelled ? 'text-ink-500 line-through' : 'text-ink-100',
+              )}
+            >
+              {event.title}
+            </span>
 
-          {/* Five of these rows say "Friday Fellowship" and five say "Sunday
-              School", so the date is the only thing that tells them apart — and
-              it used to be the quietest mark in the row.
+            {/* Five of these rows say "Friday Fellowship" and five say "Sunday
+                School", so the date is the only thing that tells them apart — and
+                it used to be the quietest mark in the row.
 
-              Allowed to wrap, too. Truncating this line dropped the room off
-              every row, at a different point on each one because the dates are
-              different widths: a ragged column of ellipses promising a location
-              twenty times and delivering it never. The locked heads below wrap
-              for the same reason, and there was no reason the rows the reader
-              can actually open should keep the recipe rejected next door. */}
-          <span className="mt-0.5 block text-xs leading-snug text-ink-400">
-            {event.location
-              ? t('whenWithLocation', {
-                  when: t('when', {
+                Allowed to wrap, too. Truncating this line dropped the room off
+                every row, at a different point on each one because the dates are
+                different widths: a ragged column of ellipses promising a location
+                twenty times and delivering it never. The locked heads below wrap
+                for the same reason, and there was no reason the rows the reader
+                can actually open should keep the recipe rejected next door. */}
+            <span className="mt-0.5 block text-xs leading-snug text-ink-400">
+              {event.location
+                ? t('whenWithLocation', {
+                    when: t('when', {
+                      day: time.eventDay(event.startAt, now),
+                      window: time.eventWindow(event),
+                    }),
+                    location: event.location,
+                  })
+                : t('when', {
                     day: time.eventDay(event.startAt, now),
                     window: time.eventWindow(event),
-                  }),
-                  location: event.location,
-                })
-              : t('when', {
-                  day: time.eventDay(event.startAt, now),
-                  window: time.eventWindow(event),
-                })}
+                  })}
+            </span>
+
+            {/*
+              Only what makes this row different from the sixteen around it.
+
+              Every recurring row carried a grey "Recurring" chip on a line of its
+              own — a badge on every row is not information, it is a repeated
+              word, and it cost a line of height each while the one genuinely
+              different gathering, a retreat with an RSVP list, had to compete
+              with sixteen decoys wearing the same chip shape.
+            */}
+            {badges.length > 0 ? (
+              <span className="mt-1.5 flex flex-wrap items-center gap-1">{badges}</span>
+            ) : null}
           </span>
 
-          {/*
-            Only what makes this row different from the sixteen around it.
+          {/* `ink-400`, not `ink-600`. At 2.67:1 against the page this was below
+              the floor for a non-text indicator, on the mark that distinguishes a
+              row which navigates from a group head which expands in place. */}
+          <span aria-hidden="true" className="shrink-0 text-lg text-ink-400">
+            ›
+          </span>
+        </Link>
 
-            Every recurring row carried a grey "Recurring" chip on a line of its
-            own — a badge on every row is not information, it is a repeated
-            word, and it cost a line of height each while the one genuinely
-            different gathering, a retreat with an RSVP list, had to compete
-            with sixteen decoys wearing the same chip shape.
-          */}
-          {badges.length > 0 ? (
-            <span className="mt-1.5 flex flex-wrap items-center gap-1">{badges}</span>
-          ) : null}
-        </span>
-
-        {/* `ink-400`, not `ink-600`. At 2.67:1 against the page this was below
-            the floor for a non-text indicator, on the mark that distinguishes a
-            row which navigates from a group head which expands in place. */}
-        <span aria-hidden="true" className="shrink-0 text-lg text-ink-400">
-          ›
-        </span>
-      </Link>
-
-      {/* Outside the link rather than inside it: nesting a button in an anchor
-          makes both targets ambiguous to a thumb and to a screen reader. */}
-      {cancelled && onUncancel ? (
-        <button
-          type="button"
-          onClick={() => onUncancel(event)}
-          disabled={uncancelling}
-          aria-label={t('unCancelAria', { title: event.title })}
-          className="min-h-16 shrink-0 rounded-xl bg-ink-800 px-3 text-xs font-semibold text-brand-300 ring-1 ring-ink-700 active:bg-ink-700 disabled:opacity-50"
-        >
-          {t('unCancel')}
-        </button>
-      ) : null}
-    </li>
-  );
-}
+        {/* Outside the link rather than inside it: nesting a button in an anchor
+            makes both targets ambiguous to a thumb and to a screen reader. */}
+        {cancelled && onUncancel ? (
+          <button
+            type="button"
+            onClick={() => onUncancel(event)}
+            disabled={uncancelling}
+            aria-label={t('unCancelAria', { title: event.title })}
+            className="min-h-16 shrink-0 rounded-xl bg-ink-800 px-3 text-xs font-semibold text-brand-300 ring-1 ring-ink-700 active:bg-ink-700 disabled:opacity-50"
+          >
+            {t('unCancel')}
+          </button>
+        ) : null}
+      </li>
+    );
+  },
+  (previous, next) =>
+    previous.event === next.event &&
+    previous.uncancelling === next.uncancelling &&
+    previous.onUncancel === next.onUncancel &&
+    sameDay(previous.now, next.now),
+);
 
 function RowSection({
   title,
@@ -461,6 +483,14 @@ export function EventsPage() {
   const now = useNow(60_000);
 
   const [editor, setEditor] = useState<EditorTarget | null>(null);
+  /*
+   * The editor waits for its first press. It is the longest form in the app and
+   * a shut one drew all of it — on arrival, on every minute tick, and for
+   * viewers, who can never open it. Kept once it has been up, so a save still
+   * in flight behind a closed dialog keeps the state that says so.
+   */
+  const editorWanted = useRef(false);
+  if (editor !== null) editorWanted.current = true;
   const [importing, setImporting] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [uncancelling, setUncancelling] = useState<string | null>(null);
@@ -603,6 +633,14 @@ export function EventsPage() {
     }
   };
 
+  // One function for as long as the page is up, calling whatever the latest
+  // render made. A fresh one per render would redraw every row it is handed to.
+  const latestUncancel = useRef(handleUncancel);
+  useLayoutEffect(() => {
+    latestUncancel.current = handleUncancel;
+  });
+  const uncancel = useCallback((target: TallyEvent) => void latestUncancel.current(target), []);
+
   if (loading && events.length === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-4">
@@ -611,7 +649,7 @@ export function EventsPage() {
     );
   }
 
-  const onUncancel = readOnly ? undefined : (target: TallyEvent) => void handleUncancel(target);
+  const onUncancel = readOnly ? undefined : uncancel;
   // A viewer keeps the "already scheduled" rows, which are links, and loses
   // the "schedule next" ones, which are writes.
   const shownQuickActions = readOnly ? quickActions.filter(({ existing }) => existing) : quickActions;
@@ -807,12 +845,14 @@ export function EventsPage() {
         </div>
       </div>
 
-      <EventEditorModal
-        open={editor !== null}
-        onClose={() => setEditor(null)}
-        event={editor?.event ?? null}
-        defaults={editor?.defaults}
-      />
+      {editorWanted.current ? (
+        <EventEditorModal
+          open={editor !== null}
+          onClose={() => setEditor(null)}
+          event={editor?.event ?? null}
+          defaults={editor?.defaults}
+        />
+      ) : null}
 
       <ImportCheckInsModal open={importing} onClose={() => setImporting(false)} />
 

@@ -271,3 +271,28 @@ describe('importMeetHistory', () => {
     expect(db.get(`events/${keptId}`)).toMatchObject({ a32GatheringId: evening.id });
   });
 });
+
+describe('overlapped reads', () => {
+  // The attendance walk fails first in time; the gathering one is what a serial
+  // read would have met, so it is the one to report.
+  const failing: A32Client = {
+    ...({} as A32Client),
+    paginate<T>(path: string) {
+      return (async function* (): AsyncGenerator<{ data: T[]; totalCount: number; pageIndex: number }> {
+        if (path.includes('gathering')) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          throw new Error('gatherings failed');
+        }
+        if (path.includes('attendance')) throw new Error('attendance failed');
+        yield { data: [{ slug: 'm', display_name: 'M' } as T], totalCount: 1, pageIndex: 0 };
+      })();
+    },
+  };
+
+  it('reports the gathering failure first, from both walks', async () => {
+    await expect(listImportableMeets({ client: failing, db })).rejects.toThrow('gatherings failed');
+    await expect(
+      importMeetHistory({ db, client: failing, config, meetSlug: 'm', uid: 'u', now: NOW }),
+    ).rejects.toThrow('gatherings failed');
+  });
+});

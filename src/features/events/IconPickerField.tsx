@@ -12,7 +12,7 @@
  * screens of thumb-sized tiles, and a picker that pushes the Save button off
  * the bottom of the form is a picker people close without choosing anything.
  */
-import { useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { EventIcon } from '@/components/ui/EventIcon';
 import { TextField } from '@/components/ui';
 import { findEventIcon, type EventIconDef } from '@/lib/eventIcons';
@@ -27,7 +27,55 @@ export interface IconPickerFieldProps {
   hint?: string;
 }
 
-export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps) {
+/**
+ * One icon in the grid.
+ *
+ * Memoised because the search box above is this field's own state: each letter
+ * only takes tiles away, but it was rendering — and translating, twice — every
+ * one of the hundred-odd that stayed.
+ */
+const IconTile = memo(function IconTile({
+  icon,
+  active,
+  label,
+  onChoose,
+}: {
+  icon: EventIconDef;
+  active: boolean;
+  label: (icon: EventIconDef) => string;
+  onChoose: (name: string | null) => void;
+}) {
+  const name = label(icon);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onChoose(active ? null : icon.name)}
+        aria-pressed={active}
+        title={name}
+        className={cn(
+          // No focus ring here, and no `focus:outline-none`: a
+          // `ring` is a box-shadow painted outside the button, and
+          // this grid is the inside of a `max-h-56 overflow-y-auto`
+          // box — so the top and bottom rows of icons had theirs
+          // cut in half. The app's own ring is drawn inward and
+          // survives the scroller.
+          'flex aspect-square w-full items-center justify-center rounded-lg',
+          active
+            ? 'bg-brand-500/20 text-brand-300 ring-1 ring-brand-500/40'
+            : 'text-ink-300 active:bg-ink-800 pointer-fine:hover:bg-ink-900',
+        )}
+      >
+        <svg viewBox="0 -960 960 960" fill="currentColor" className="size-6">
+          <path d={icon.path} />
+        </svg>
+        <span className="sr-only">{name}</span>
+      </button>
+    </li>
+  );
+});
+
+export const IconPickerField = memo(function IconPickerField({ value, onChange, hint }: IconPickerFieldProps) {
   const t = useTranslations('Events');
   /*
    * The catalogue's own namespace, keyed by the Material name. A dynamic
@@ -57,13 +105,18 @@ export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps)
   const selected = findEventIcon(value);
   const results = useMemo(() => searchEventIcons(query, label), [query, label]);
 
-  const choose = (name: string | null) => {
-    onChange(name);
-    setOpen(false);
-    // Next time it opens it should be the whole catalogue again: a stale search
-    // reads as "these are the only icons there are".
-    setQuery('');
-  };
+  // Steady for as long as the caller's own handler is, because every tile in
+  // the grid is handed it.
+  const choose = useCallback(
+    (name: string | null) => {
+      onChange(name);
+      setOpen(false);
+      // Next time it opens it should be the whole catalogue again: a stale search
+      // reads as "these are the only icons there are".
+      setQuery('');
+    },
+    [onChange],
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 pointer-fine:gap-1">
@@ -110,36 +163,15 @@ export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps)
             </p>
           ) : (
             <ul className="scroll-touch grid max-h-56 grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-1 overflow-y-auto">
-              {results.map((icon) => {
-                const active = icon.name === value;
-                return (
-                  <li key={icon.name}>
-                    <button
-                      type="button"
-                      onClick={() => choose(active ? null : icon.name)}
-                      aria-pressed={active}
-                      title={label(icon)}
-                      className={cn(
-                        // No focus ring here, and no `focus:outline-none`: a
-                        // `ring` is a box-shadow painted outside the button, and
-                        // this grid is the inside of a `max-h-56 overflow-y-auto`
-                        // box — so the top and bottom rows of icons had theirs
-                        // cut in half. The app's own ring is drawn inward and
-                        // survives the scroller.
-                        'flex aspect-square w-full items-center justify-center rounded-lg',
-                        active
-                          ? 'bg-brand-500/20 text-brand-300 ring-1 ring-brand-500/40'
-                          : 'text-ink-300 active:bg-ink-800 pointer-fine:hover:bg-ink-900',
-                      )}
-                    >
-                      <svg viewBox="0 -960 960 960" fill="currentColor" className="size-6">
-                        <path d={icon.path} />
-                      </svg>
-                      <span className="sr-only">{label(icon)}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              {results.map((icon) => (
+                <IconTile
+                  key={icon.name}
+                  icon={icon}
+                  active={icon.name === value}
+                  label={label}
+                  onChoose={choose}
+                />
+              ))}
             </ul>
           )}
 
@@ -158,4 +190,4 @@ export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps)
       {hint ? <p className="text-xs leading-snug text-ink-500">{hint}</p> : null}
     </div>
   );
-}
+});

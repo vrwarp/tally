@@ -26,7 +26,7 @@
  * place in this file that raises a toast on success, and the toast carries the
  * Undo — one tap, restoring the status the student had rather than a bare `yes`.
  */
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -80,6 +80,59 @@ interface RsvpRow {
   name: string;
 }
 
+/**
+ * One name on the sheet, redrawn only when its own tick changes.
+ *
+ * Ticking a student, and every letter typed in the search box, redrew all ~500
+ * candidates.
+ */
+const CandidateRow = memo(function CandidateRow({
+  student,
+  checked,
+  onToggle,
+}: {
+  student: Student;
+  checked: boolean;
+  onToggle: (studentId: string) => void;
+}) {
+  const grades = useGrades();
+
+  return (
+    <li>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        onClick={() => onToggle(student.id)}
+        className={cn(
+          'flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 transition-colors',
+          checked
+            ? 'bg-brand-500/15 ring-brand-500/40'
+            : 'bg-ink-950 ring-ink-800 active:bg-ink-800',
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ring-1',
+            checked
+              ? 'bg-brand-500 text-white ring-brand-400'
+              : 'bg-ink-900 text-transparent ring-ink-700',
+          )}
+        >
+          ✓
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-100">
+          {studentFullName(student)}
+        </span>
+        <span className="shrink-0 text-xs text-ink-500">
+          {gradeLabel(grades, student) ?? grades('none')}
+        </span>
+      </button>
+    </li>
+  );
+});
+
 function AddStudentsModal({
   open,
   onClose,
@@ -91,7 +144,6 @@ function AddStudentsModal({
   candidates: readonly Student[];
   onAdd: (studentIds: string[]) => Promise<void>;
 }) {
-  const grades = useGrades();
   const t = useTranslations('Rsvp');
   const tCommon = useTranslations('Common');
   const [query, setQuery] = useState('');
@@ -114,14 +166,14 @@ function AddStudentsModal({
     return candidates.filter((student) => matcher.matches(student.searchName));
   }, [open, candidates, query]);
 
-  const toggle = (studentId: string) => {
+  const toggle = useCallback((studentId: string) => {
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(studentId)) next.delete(studentId);
       else next.add(studentId);
       return next;
     });
-  };
+  }, []);
 
   const close = () => {
     setQuery('');
@@ -199,43 +251,14 @@ function AddStudentsModal({
             />
           ) : (
             <ul className="flex flex-col gap-2">
-              {visible.map((student) => {
-                const checked = selected.has(student.id);
-                return (
-                  <li key={student.id}>
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      onClick={() => toggle(student.id)}
-                      className={cn(
-                        'flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left ring-1 transition-colors',
-                        checked
-                          ? 'bg-brand-500/15 ring-brand-500/40'
-                          : 'bg-ink-950 ring-ink-800 active:bg-ink-800',
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ring-1',
-                          checked
-                            ? 'bg-brand-500 text-white ring-brand-400'
-                            : 'bg-ink-900 text-transparent ring-ink-700',
-                        )}
-                      >
-                        ✓
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-100">
-                        {studentFullName(student)}
-                      </span>
-                      <span className="shrink-0 text-xs text-ink-500">
-                        {gradeLabel(grades, student) ?? grades('none')}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
+              {visible.map((student) => (
+                <CandidateRow
+                  key={student.id}
+                  student={student}
+                  checked={selected.has(student.id)}
+                  onToggle={toggle}
+                />
+              ))}
             </ul>
           )}
         </div>
@@ -244,12 +267,134 @@ function AddStudentsModal({
   );
 }
 
+interface AnswerRowProps {
+  /** The RSVP's own id, which is how the handlers find their row again. */
+  id: string;
+  /** Null when the student record is gone but the RSVP document survived. */
+  student: Student | null;
+  name: string;
+  rsvpStatus: RsvpStatus;
+  /** On `no`, on an event whose roster is this list. */
+  offRoster: boolean;
+  readOnly: boolean;
+  removing: boolean;
+  saving: boolean;
+  onStatus: (id: string, status: RsvpStatus) => void;
+  onRemove: (id: string) => void;
+}
+
+/**
+ * One student's answer, redrawn only when that answer changes.
+ *
+ * A status tap used to redraw every row on the list — five translated labels
+ * and four buttons each — three times over: once as it went pending, once when
+ * the snapshot landed and once as it cleared. The fields rather than the RSVP
+ * itself, because every snapshot decodes the whole list into new objects.
+ */
+const AnswerRow = memo(function AnswerRow({
+  id,
+  student,
+  name,
+  rsvpStatus,
+  offRoster,
+  readOnly,
+  removing,
+  saving,
+  onStatus,
+  onRemove,
+}: AnswerRowProps) {
+  const grades = useGrades();
+  const t = useTranslations('Rsvp');
+
+  return (
+    /*
+     * One line where there is a pointer, two where there is a thumb.
+     *
+     * `order` rather than a second copy of the remove button: the
+     * segmented control takes the whole width below `lg`, which
+     * wraps it under the name, and moves between the name and the ×
+     * above it. One button, one accessible name, both layouts.
+     */
+    <li className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-950 p-3 ring-1 ring-ink-800">
+      <div className="order-1 min-w-0 flex-1">
+        <p className="flex items-baseline gap-2">
+          <span className="truncate font-semibold text-ink-50">{name}</span>
+          {student ? (
+            <span className="shrink-0 text-xs text-ink-500">
+              {gradeLabel(grades, student) ?? grades('none')}
+            </span>
+          ) : null}
+        </p>
+        {/* Said on the row it is true of, because with `requiresRsvp`
+            a declined student is not merely marked — they are off
+            the check-in roster and search will not find them. */}
+        {offRoster ? (
+          <p className="mt-0.5 text-xs text-ink-500">{t('notOnRoster')}</p>
+        ) : null}
+      </div>
+
+      {readOnly ? (
+        /* The answer as a word, where the three buttons would be. */
+        <span className="order-2 shrink-0 text-sm font-semibold text-ink-300">
+          {t(STATUS_OPTIONS.find((option) => option.value === rsvpStatus)?.label ?? 'statusMaybe')}
+        </span>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => onRemove(id)}
+            disabled={removing}
+            aria-label={t('removeAria', { name })}
+            className="order-2 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-xl text-xl leading-none text-ink-500 hover:bg-ink-800 active:bg-ink-800 disabled:opacity-50 lg:order-3"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+
+          {/*
+            Three equal columns with air between them, 48px tall.
+            "No" is the destructive third — it takes a student off the
+            roster entirely on an RSVP-only event — and it used to be
+            the smallest target on the row.
+          */}
+          <div
+            role="group"
+            aria-label={t('rsvpForAria', { name })}
+            className="order-3 grid w-full max-w-xs grid-cols-3 gap-2 lg:order-2 lg:w-64 lg:shrink-0"
+          >
+            {STATUS_OPTIONS.map((option) => {
+              const active = rsvpStatus === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={t('statusOptionAria', { option: t(option.label), name })}
+                  disabled={saving}
+                  onClick={() => onStatus(id, option.value)}
+                  className={cn(
+                    'min-h-12 w-full rounded-xl px-2 text-sm font-semibold ring-1',
+                    'transition-colors disabled:opacity-50 pointer-fine:min-h-10',
+                    active
+                      ? option.active
+                      : 'bg-ink-900 text-ink-400 ring-ink-800 hover:bg-ink-800 hover:text-ink-200 active:bg-ink-800',
+                  )}
+                >
+                  {t(option.label)}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </li>
+  );
+});
+
 export interface RsvpManagerProps {
   event: TallyEvent;
 }
 
 export function RsvpManager({ event }: RsvpManagerProps) {
-  const grades = useGrades();
   const t = useTranslations('Rsvp');
   const { students } = useData();
   const { user } = useAuth();
@@ -386,6 +531,24 @@ export function RsvpManager({ event }: RsvpManagerProps) {
     }
   };
 
+  /*
+   * The two handlers as the rows see them: one pair for as long as the card is
+   * up, reading whatever the latest render closed over. A fresh pair per render
+   * would redraw every row and undo `AnswerRow`.
+   */
+  const latest = useRef({ handleStatus, handleRemove, rows });
+  useLayoutEffect(() => {
+    latest.current = { handleStatus, handleRemove, rows };
+  });
+  const onStatus = useCallback((id: string, status: RsvpStatus) => {
+    const row = latest.current.rows.find((each) => each.rsvp.id === id);
+    if (row) latest.current.handleStatus(row, status);
+  }, []);
+  const onRemove = useCallback((id: string) => {
+    const row = latest.current.rows.find((each) => each.rsvp.id === id);
+    if (row) latest.current.handleRemove(row);
+  }, []);
+
   return (
     <Card>
       <CardHeader
@@ -429,95 +592,21 @@ export function RsvpManager({ event }: RsvpManagerProps) {
           />
         ) : (
           <ul className="flex flex-col gap-2">
-            {rows.map((row) => {
-              const { rsvp } = row;
-
-              return (
-                /*
-                 * One line where there is a pointer, two where there is a thumb.
-                 *
-                 * `order` rather than a second copy of the remove button: the
-                 * segmented control takes the whole width below `lg`, which
-                 * wraps it under the name, and moves between the name and the ×
-                 * above it. One button, one accessible name, both layouts.
-                 */
-                <li
-                  key={rsvp.id}
-                  className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-950 p-3 ring-1 ring-ink-800"
-                >
-                  <div className="order-1 min-w-0 flex-1">
-                    <p className="flex items-baseline gap-2">
-                      <span className="truncate font-semibold text-ink-50">{row.name}</span>
-                      {row.student ? (
-                        <span className="shrink-0 text-xs text-ink-500">
-                          {gradeLabel(grades, row.student) ?? grades('none')}
-                        </span>
-                      ) : null}
-                    </p>
-                    {/* Said on the row it is true of, because with `requiresRsvp`
-                        a declined student is not merely marked — they are off
-                        the check-in roster and search will not find them. */}
-                    {event.requiresRsvp && rsvp.status === 'no' ? (
-                      <p className="mt-0.5 text-xs text-ink-500">{t('notOnRoster')}</p>
-                    ) : null}
-                  </div>
-
-                  {readOnly ? (
-                    /* The answer as a word, where the three buttons would be. */
-                    <span className="order-2 shrink-0 text-sm font-semibold text-ink-300">
-                      {t(STATUS_OPTIONS.find((option) => option.value === rsvp.status)?.label ?? 'statusMaybe')}
-                    </span>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(row)}
-                        disabled={pending.has(`${rsvp.studentId}:remove`)}
-                        aria-label={t('removeAria', { name: row.name })}
-                        className="order-2 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-xl text-xl leading-none text-ink-500 hover:bg-ink-800 active:bg-ink-800 disabled:opacity-50 lg:order-3"
-                      >
-                        <span aria-hidden="true">×</span>
-                      </button>
-
-                      {/*
-                        Three equal columns with air between them, 48px tall.
-                        "No" is the destructive third — it takes a student off the
-                        roster entirely on an RSVP-only event — and it used to be
-                        the smallest target on the row.
-                      */}
-                      <div
-                        role="group"
-                        aria-label={t('rsvpForAria', { name: row.name })}
-                        className="order-3 grid w-full max-w-xs grid-cols-3 gap-2 lg:order-2 lg:w-64 lg:shrink-0"
-                      >
-                        {STATUS_OPTIONS.map((option) => {
-                          const active = rsvp.status === option.value;
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              aria-pressed={active}
-                              aria-label={t('statusOptionAria', { option: t(option.label), name: row.name })}
-                              disabled={pending.has(`${rsvp.studentId}:status`)}
-                              onClick={() => handleStatus(row, option.value)}
-                              className={cn(
-                                'min-h-12 w-full rounded-xl px-2 text-sm font-semibold ring-1',
-                                'transition-colors disabled:opacity-50 pointer-fine:min-h-10',
-                                active
-                                  ? option.active
-                                  : 'bg-ink-900 text-ink-400 ring-ink-800 hover:bg-ink-800 hover:text-ink-200 active:bg-ink-800',
-                              )}
-                            >
-                              {t(option.label)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </li>
-              );
-            })}
+            {rows.map((row) => (
+              <AnswerRow
+                key={row.rsvp.id}
+                id={row.rsvp.id}
+                rsvpStatus={row.rsvp.status}
+                student={row.student}
+                name={row.name}
+                offRoster={event.requiresRsvp && row.rsvp.status === 'no'}
+                readOnly={readOnly}
+                removing={pending.has(`${row.rsvp.studentId}:remove`)}
+                saving={pending.has(`${row.rsvp.studentId}:status`)}
+                onStatus={onStatus}
+                onRemove={onRemove}
+              />
+            ))}
           </ul>
         )}
       </div>

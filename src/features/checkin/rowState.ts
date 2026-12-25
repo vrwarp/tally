@@ -6,12 +6,12 @@
  * is; the state a student is in, the clocks and the sentence a screen reader
  * hears are the same facts, and are worked out here once.
  */
-import { useTranslations } from 'use-intl';
+import { useLocale, useMessages, useTranslations } from 'use-intl';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { gradeLabel, gradeSentence } from '@/lib/grades';
 import { sameItems } from '@/lib/utils';
-import { studentFullName, type RosterEntry } from '@/types';
+import { studentFullName, type RosterEntry, type Student } from '@/types';
 
 /**
  * What the row is being used for.
@@ -53,6 +53,41 @@ export function sameEntry(a: RosterEntry, b: RosterEntry): boolean {
   );
 }
 
+/** The words on a row that turn on the student alone. */
+interface StudentWords {
+  /** The grade as printed, never blank. */
+  grade: string;
+  /** Who this row is about, as one noun phrase. */
+  who: string;
+  /** What a tap does to somebody not here yet, once a row has had to say it. */
+  checkIn?: string;
+}
+
+interface Words {
+  messages: unknown;
+  locale: string;
+  /** Printed and spoken. There are fifteen grades and hundreds of rows. */
+  grades: Map<Student['grade'], { printed: string | null; spoken: string | null }>;
+  students: WeakMap<Student, StudentWords>;
+}
+
+let words: Words | null = null;
+
+/**
+ * What has been said in this language already.
+ *
+ * Four sentences a row, and use-intl serialises the message, the formats and the
+ * options to find each one's formatter again. Rows mount by the hundred when a
+ * search is cleared or a wider list opened, for the same students every time. A
+ * student record is replaced rather than edited, so its words cannot go stale.
+ */
+function wordsIn(messages: unknown, locale: string): Words {
+  if (words === null || words.messages !== messages || words.locale !== locale) {
+    words = { messages, locale, grades: new Map(), students: new WeakMap() };
+  }
+  return words;
+}
+
 export function useRowState(
   entry: RosterEntry,
   {
@@ -76,7 +111,30 @@ export function useRowState(
   const tCheckIn = useTranslations('CheckIn');
   const { student, former, attendance } = entry;
   const name = former ? tCheckIn('formerStudent') : studentFullName(student);
-  const grade = gradeLabel(grades, student);
+
+  const said = wordsIn(useMessages(), useLocale());
+  // A former row's placeholder is minted afresh on every rebuild.
+  let own = former ? undefined : said.students.get(student);
+  if (!own) {
+    let grade = said.grades.get(student.grade);
+    if (!grade) {
+      // Spoken is null for somebody Planning Center holds no grade for — an
+      // adult on a hand-picked roster. The clause goes rather than announcing a
+      // grade Tally invented, which on this screen is read aloud beside a name.
+      grade = { printed: gradeLabel(grades, student), spoken: gradeSentence(grades, student) };
+      said.grades.set(student.grade, grade);
+    }
+    /*
+     * One noun phrase rather than a name with a clause appended. English puts
+     * the grade after a comma; Chinese puts it in brackets — and every sentence
+     * below takes the finished phrase, so a translator moves it once rather than
+     * in eight places.
+     */
+    const who = grade.spoken ? t('whoWithGrade', { name, grade: grade.spoken }) : name;
+    own = { grade: grade.printed ?? grades('none'), who };
+    if (!former) said.students.set(student, own);
+  }
+  const { who } = own;
 
   const swapping = mode === 'swap';
   const here = attendance !== null;
@@ -107,17 +165,6 @@ export function useRowState(
    */
   const unavailable = swapping && (isSwapSource || here);
 
-  // Null for somebody Planning Center holds no grade for — an adult on a
-  // hand-picked roster. The clause goes rather than announcing a grade Tally
-  // invented, which on this screen is read aloud beside a name.
-  const spokenGrade = gradeSentence(grades, student);
-  /*
-   * Who this row is about, as one noun phrase rather than a name with a
-   * clause appended. English puts the grade after a comma; Chinese puts it in
-   * brackets — and every sentence below takes the finished phrase, so a
-   * translator moves it once rather than in eight places.
-   */
-  const who = spokenGrade ? t('whoWithGrade', { name, grade: spokenGrade }) : name;
   const action = swapping
     ? isSwapSource
       ? t('ariaSwapSource', { who })
@@ -130,7 +177,7 @@ export function useRowState(
         ? t('ariaMoreCheckedIn', { who, time: inClock })
         : readOnly
           ? t('ariaNotCheckedIn', { who })
-          : t('ariaCheckIn', { who });
+          : (own.checkIn ??= t('ariaCheckIn', { who }));
   /*
    * Nothing inside the row is announced on its own, so the note has to be part
    * of a label or it is not read out at all — and this is the label it belongs
@@ -144,8 +191,9 @@ export function useRowState(
   const label = allergyNote ? t('ariaWithAllergy', { action, note: allergyNote }) : action;
 
   return {
-    /** The grade as printed, never blank. */
-    grade: grade ?? grades('none'),
+    /** The row's own translator, handed back so that five hundred rows do not each build a second. */
+    t,
+    grade: own.grade,
     name,
     who,
     label,

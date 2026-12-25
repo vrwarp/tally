@@ -10,7 +10,7 @@
  * Its own module, and a leaf one: it imports nothing from the app, on purpose.
  * The cache used to live in `time.ts`, which also needs `@/lib/materialize` and
  * `@/types`; `birthday.ts` wants the same cache and is itself a leaf whose only
- * import is one date-fns function. Exporting this from `time.ts` would have
+ * import is this one. Exporting this from `time.ts` would have
  * dragged materialize into the import graph of every birthday consumer —
  * `birthdayField.ts`, `StudentsPage`, `StudentDetailPage`, `RowBadgeModal` —
  * and that weight lands on the check-in path, which is the last place to spend
@@ -57,5 +57,20 @@ export function relativeFormat(locale: string): Intl.RelativeTimeFormat {
   // because it changes an answer today.
   const made = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
   relativeFormatters.set(locale, made);
+  return made;
+}
+
+const listFormatters = new Map<string, Intl.ListFormat>();
+
+/**
+ * And for `Intl.ListFormat`, on the same terms as `relativeFormat`: one option
+ * set in the app — the "Fri, Sat and Sun" of `describeRecurrence` — so the locale
+ * is the whole of the key, and a second set would have to join it.
+ */
+export function listFormat(locale: string): Intl.ListFormat {
+  const hit = listFormatters.get(locale);
+  if (hit) return hit;
+  const made = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
+  listFormatters.set(locale, made);
   return made;
 }

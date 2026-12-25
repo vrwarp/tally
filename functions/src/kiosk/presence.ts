@@ -76,8 +76,10 @@ export async function syncKioskPresence(
   await db.runTransaction(async (tx) => {
     const leftRef = was !== null && was !== is ? db.doc(`${PATHS.kioskPresence}/${was}`) : null;
     const onRef = is !== null ? db.doc(`${PATHS.kioskPresence}/${is}`) : null;
-    const left = leftRef ? await tx.get(leftRef) : null;
-    const on = onRef ? await tx.get(onRef) : null;
+    const [left, on] = await Promise.all([
+      leftRef ? tx.get(leftRef) : null,
+      onRef ? tx.get(onRef) : null,
+    ]);
 
     if (leftRef && left?.exists) {
       const devices = devicesOf(left.data());

@@ -7,7 +7,7 @@
  * isolation*, because a bug there is invisible (the Recent list still looks
  * plausible) and it silently destroys the feature's value.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildRoster,
   buildSeriesHistory,
@@ -478,6 +478,22 @@ describe('buildRoster: the 2-of-3 rule', () => {
     expect(view.counts.historyWindow).toBe(3);
   });
 
+  it('does not let an extra date push a real night out of the window', () => {
+    const party = makeEvent({
+      id: 'extra-party',
+      seriesId: FRIDAY,
+      extra: true,
+      startAt: new Date(weekC!.startAt.getTime() + 86_400_000),
+    });
+    const view = roster({
+      students: [regular, occasional],
+      history: [...history, held(party, [occasional.id])],
+    });
+
+    expect(ids(predicted(view))).toEqual([regular.id]);
+    expect(ids(waiting(view))).toEqual([occasional.id]);
+  });
+
   it('reports hits, window and the verdict on every entry', () => {
     const view = roster({ students: [regular, occasional], history });
 
@@ -679,6 +695,34 @@ describe('buildRoster: custom thresholds', () => {
     expect(view.counts.historyWindow).toBe(2);
     expect(ids(predicted(view))).toEqual([showedUpLastWeek.id]);
     expect(ids(waiting(view))).toEqual([showedUpLongAgo.id]);
+  });
+});
+
+describe('buildRoster: reading the past once', () => {
+  const [older, newer] = pastFridays(2);
+
+  it('does not read the registers again for a keystroke, and does for new ones', () => {
+    const ada = makeStudent({ id: 'ada', firstName: 'Ada', lastName: 'Lee' });
+    const history = [held(older!, ['ada']), held(newer!, ['ada'])];
+    const reads = history.map((snapshot) =>
+      vi.spyOn(snapshot.presentStudentIds as Set<string>, Symbol.iterator),
+    );
+    const counted = () => reads.reduce((sum, read) => sum + read.mock.calls.length, 0);
+
+    const first = roster({ students: [ada], history });
+    const once = counted();
+    const typed = roster({ students: [ada], history, filters: { query: 'ada' } });
+    expect(counted()).toBe(once);
+    expect(typed.entries[0]).toMatchObject({ recentHits: 2, hasParticipated: true });
+    expect(typed.counts.participationWindow).toBe(first.counts.participationWindow);
+
+    // Another night's list, and a history that has moved on, are other questions.
+    const sunday = makeEvent({ id: 'sunday', seriesId: SUNDAY });
+    expect(roster({ event: sunday, students: [ada], history }).entries[0]!.recentHits).toBe(0);
+    const moved = [held(older!, ['ada']), held(newer!)];
+    expect(roster({ students: [ada], history: moved }).entries[0]!.recentHits).toBe(1);
+    const narrow = makeSettings({ predictiveOfLastN: 1 });
+    expect(roster({ students: [ada], history, settings: narrow }).entries[0]!.recentHits).toBe(1);
   });
 });
 
