@@ -151,6 +151,32 @@ describe('grafting the membership onto the surviving record', () => {
     expect(old?.notes).toBe('peanut-free table');
   });
 
+  it('moves the membership in one commit, not a write per document', async () => {
+    h.db.seed('students/pco_101', { status: 'active' });
+    let commits = 0;
+    const counted = Object.assign(Object.create(h.db) as FakeFirestore, {
+      doc: (path: string) => ({
+        ...h.db.doc(path),
+        set: () => Promise.reject(new Error(`${path} was written on its own`)),
+      }),
+      batch: () => {
+        const batch = h.db.batch();
+        return {
+          ...batch,
+          commit: async () => {
+            commits += 1;
+            await batch.commit();
+          },
+        };
+      },
+    });
+
+    await graftMergedStudent(counted, 'pco_101', '202');
+
+    expect(commits).toBe(1);
+    expect(h.db.writtenPaths('students/')).toEqual(['students/pco_202', 'students/pco_101']);
+  });
+
   it('repoints a visitor document in place, keeping its id', async () => {
     h.db.seed('students/tally-abc', { status: 'active', pcoPersonId: '101' });
 
