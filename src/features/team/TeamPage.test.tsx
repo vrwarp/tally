@@ -946,6 +946,32 @@ describe('TeamPage — finding somebody', () => {
     expect(screen.getByText('Nobody on the team matches “Marcus”.')).toBeInTheDocument();
   });
 
+  it('folds the leavers away again when the search is cleared', async () => {
+    const user = arrive();
+    const field = screen.getByPlaceholderText('Find by name');
+    const fold = () => screen.getByText('No longer on the team · 1').closest('details');
+
+    await user.type(field, 'Marcus');
+    expect(fold()).toHaveAttribute('open');
+    // The browser reports the opening a task later, as it would a press.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await user.clear(field);
+    expect(fold()).not.toHaveAttribute('open');
+
+    // A press is still a choice, and survives a search.
+    await user.click(screen.getByText('No longer on the team · 1'));
+    await waitFor(() => expect(fold()).toHaveAttribute('open'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await user.type(field, 'Marcus');
+    await user.clear(field);
+    expect(fold()).toHaveAttribute('open');
+  });
+
   it('does not find everybody because the church is in their address', async () => {
     const at = (id: string, email: string, displayName: string) =>
       makeUser({ id, email, displayName });

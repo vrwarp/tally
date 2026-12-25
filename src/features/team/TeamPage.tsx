@@ -954,7 +954,17 @@ export function TeamPage() {
                   <details
                     className="group"
                     open={foldOpen}
-                    onToggle={(event) => setFoldChosen(event.currentTarget.open)}
+                    onToggle={(event) => {
+                      /*
+                       * `toggle` fires when a search opens the fold as well as
+                       * when a press does. Only a press is a choice; taking
+                       * both for one left every leaver on the screen after the
+                       * search was cleared.
+                       */
+                      if (event.currentTarget.open !== foldOpen) {
+                        setFoldChosen(event.currentTarget.open);
+                      }
+                    }}
                   >
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg text-xs font-bold uppercase tracking-wider text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-500">
                       <span>{t('noLongerOnTeam', { count: left.length })}</span>
