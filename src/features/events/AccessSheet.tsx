@@ -995,9 +995,11 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
                             survives the suspension. */}
                         {!member.active ? <SuspendedBadge /> : null}
                       </span>
-                      {member.role === 'admin' ? (
+                      {member.role === 'admin' && member.active ? (
                         /* Admins pass the gate whatever this list says, so a
-                           Remove here would be a control that does nothing. */
+                           Remove here would be a control that does nothing. A
+                           suspended one passes nothing, and is a name on the
+                           list like any other. */
                         <span className="text-xs uppercase tracking-wider text-ink-600">
                           {t('always')}
                         </span>

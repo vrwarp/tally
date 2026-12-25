@@ -548,6 +548,22 @@ function asking(rows: Record<string, unknown>[]) {
   );
 }
 
+describe('a suspended admin on the list', () => {
+  it('is not said to be always in, and can be taken off', async () => {
+    const user = userEvent.setup();
+    roster = team.map((member) =>
+      member.id === 'sam' ? { ...member, role: 'admin' as const, active: false } : member,
+    );
+    show(restricted());
+
+    expect(screen.queryByText('Always')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(removeChainMember).toHaveBeenCalledWith('sunday-school', 'sam', 'miriam'),
+    );
+  });
+});
+
 describe('a reader the gathering refuses', () => {
   const jo: Reader = { profile: team[3]!, can: (role) => role === 'counselor' };
 
