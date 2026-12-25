@@ -61,12 +61,17 @@ const reading = new Map<string, Promise<EventAttendanceRead>>();
 /** Reads these registers, joining whichever of them are already being read. */
 function readRegisters(eventIds: readonly string[]): Promise<EventAttendanceRead> {
   const fresh = eventIds.filter((id) => !reading.has(id));
-  const reads = new Set(
-    eventIds.flatMap((id) => {
-      const out = reading.get(id);
-      return out ? [out] : [];
-    }),
-  );
+  const joined = new Map<Promise<EventAttendanceRead>, string[]>();
+  for (const id of eventIds) {
+    const out = reading.get(id);
+    if (!out) continue;
+    const wanted = joined.get(out);
+    if (wanted) wanted.push(id);
+    else joined.set(out, [id]);
+  }
+  // A read that was joined and then failed is somebody else's failure: ask
+  // again before this question hears anything, or it pays with its one retry.
+  const reads = [...joined].map(([out, wanted]) => out.catch(() => readRegisters(wanted)));
 
   if (fresh.length > 0) {
     const read = fetchAttendanceByEvent(fresh);
@@ -77,7 +82,7 @@ function readRegisters(eventIds: readonly string[]): Promise<EventAttendanceRead
       for (const id of fresh) if (reading.get(id) === read) reading.delete(id);
     };
     read.then(done, done);
-    reads.add(read);
+    reads.push(read);
   }
 
   return Promise.all(reads).then((answers) => ({

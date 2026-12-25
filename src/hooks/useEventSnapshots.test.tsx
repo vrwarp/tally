@@ -1192,4 +1192,30 @@ describe('a register that is already being read', () => {
     await act(async () => out[0]!.land());
     expect([...later.result.current.snapshots[0]!.presentStudentIds]).toEqual(['evt_1#1']);
   });
+
+  it('does not spend its retry on a joined read that failed', async () => {
+    const night = makeEvent({ id: 'evt_1' });
+    fetchAttendanceByEvent.mockReset();
+    let fail = () => {};
+    fetchAttendanceByEvent.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('unavailable'));
+        }),
+    );
+    // Its own first read fails as well, so it needs the retry it still has.
+    fetchAttendanceByEvent.mockRejectedValueOnce(new Error('unavailable'));
+    fetchAttendanceByEvent.mockResolvedValue({
+      byEvent: new Map([['evt_1', { present: new Set(['stu_1']), checkedOut: new Set() }]]),
+      denied: new Set<string>(),
+    });
+
+    renderHook(() => useEventSnapshots([night])).unmount();
+    const later = renderHook(() => useEventSnapshots([night]));
+    await act(async () => fail());
+
+    await waitFor(() => expect(later.result.current.snapshots).toHaveLength(1));
+    expect(later.result.current.error).toBeNull();
+    expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(3);
+  });
 });
