@@ -23,6 +23,7 @@ import { useAuth } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { fullName, useTeam } from '@/features/events/useTeam';
 import { useChainRequests } from '@/features/events/useAccessRequests';
+import { startOfDay } from '@/lib/time';
 import { askToBeAdded } from '@/services/accessRequests';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
@@ -84,13 +85,20 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
    */
   if (mine?.clearedAt) {
     const who = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
-    const when = time.clock(mine.clearedAt);
+    /*
+     * The clock alone only where the day is today. The row stands for a week,
+     * and Friday's "cleared this at 7:01" read on Sunday is an answer nobody
+     * gave this morning.
+     */
+    const today =
+      startOfDay(mine.clearedAt).getTime() === startOfDay(new Date()).getTime();
+    const when = today ? time.clock(mine.clearedAt) : time.relative(mine.clearedAt);
     return (
       <Standing>
         <p className="text-sm text-ink-200">
           {who
-            ? t('askCleared', { name: fullName(who), when })
-            : t('askClearedNoName', { when })}
+            ? t(today ? 'askCleared' : 'askClearedEarlier', { name: fullName(who), when })
+            : t(today ? 'askClearedNoName' : 'askClearedEarlierNoName', { when })}
         </p>
       </Standing>
     );

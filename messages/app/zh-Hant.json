@@ -1306,6 +1306,8 @@
     "askedNobody": "系統不會發送通知。該聚會的同工皆可看見此請求——若無人在現場，請找輔導協助。",
     "askCleared": "{name} 已於 {when} 清除此請求——請直接當面詢問。",
     "askClearedNoName": "已有人於 {when} 清除此請求——請當面找輔導詢問。",
+    "askClearedEarlier": "{name} 已於 {when} 清除此請求——請直接當面詢問。",
+    "askClearedEarlierNoName": "已有人於 {when} 清除此請求——請當面找輔導詢問。",
     "askRowWhen": "於 {when} 提出請求",
     "clear": "清除",
     "clearAsk": "要清除 {name} 的請求嗎？對方會看見請求已獲處理，且是由你處理的。",

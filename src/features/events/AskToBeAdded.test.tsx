@@ -165,7 +165,7 @@ describe('once it is on the list', () => {
         name: 'Sam Whitfield',
         askedAt: new Date('2026-09-06T18:00:00'),
         clearedBy: 'miriam',
-        clearedAt: new Date('2026-09-06T19:01:00'),
+        clearedAt: new Date(),
       },
     ]);
     show();
@@ -174,6 +174,27 @@ describe('once it is on the list', () => {
       await screen.findByText(/Miriam Achebe cleared this at .* — ask them in person/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+  });
+
+  it('does not pass off an answer from another day as one from tonight', async () => {
+    // The row stands for a week, so a clear on Friday is read on Sunday, where
+    // a bare "at 7:01 PM" is a time that has not happened yet.
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 2 * 86_400_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(Date.now() - 2 * 86_400_000),
+      },
+    ]);
+    show();
+
+    expect(
+      await screen.findByText('Miriam Achebe cleared this 2 days ago — ask them in person.'),
+    ).toBeInTheDocument();
   });
 
   it('still says it was answered when the directory cannot name who did it', async () => {
@@ -185,7 +206,7 @@ describe('once it is on the list', () => {
         name: 'Sam Whitfield',
         askedAt: new Date('2026-09-06T18:00:00'),
         clearedBy: 'somebody-who-left',
-        clearedAt: new Date('2026-09-06T19:01:00'),
+        clearedAt: new Date(),
       },
     ]);
     show();

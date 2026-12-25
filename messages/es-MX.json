@@ -1306,6 +1306,8 @@
     "askedNobody": "No se le avisa a nadie. Quien esté en esta reunión lo va a ver — si no hay nadie aquí, ve a buscar a un líder.",
     "askCleared": "{name} atendió esto a las {when} — pídeselo en persona.",
     "askClearedNoName": "Alguien atendió esto a las {when} — pídeselo a un líder en persona.",
+    "askClearedEarlier": "{name} atendió esto {when} — pídeselo en persona.",
+    "askClearedEarlierNoName": "Alguien atendió esto {when} — pídeselo a un líder en persona.",
     "askRowWhen": "lo pidió {when}",
     "clear": "Quitar",
     "clearAsk": "¿Quitar la petición de {name}? Va a ver que se atendió, y que fuiste tú.",

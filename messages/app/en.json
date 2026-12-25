@@ -1306,6 +1306,8 @@
     "askedNobody": "Nobody is told. Anybody on this gathering will see it — if nobody is here, go and find a leader.",
     "askCleared": "{name} cleared this at {when} — ask them in person.",
     "askClearedNoName": "Somebody cleared this at {when} — ask a leader in person.",
+    "askClearedEarlier": "{name} cleared this {when} — ask them in person.",
+    "askClearedEarlierNoName": "Somebody cleared this {when} — ask a leader in person.",
     "askRowWhen": "asked {when}",
     "clear": "Clear",
     "clearAsk": "Clear {name}’s ask? They will see it was answered, and that it was you.",

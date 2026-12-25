@@ -7443,6 +7443,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Access.askClearedEarlier": {
+    "source": "{name} cleared this {when} — ask them in person.",
+    "context": "On the page of a gathering the reader is not on, after somebody dismissed their request to be added on an earlier day. {when} is relative: \"2 days ago\", \"yesterday\". The same-day version gives a clock time.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.askClearedEarlierNoName": {
+    "source": "Somebody cleared this {when} — ask a leader in person.",
+    "context": "As askClearedEarlier, when the person who dismissed it cannot be named. {when} is relative: \"2 days ago\".",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askRowWhen": {
     "source": "asked {when}",
     "es-MX": "machine",

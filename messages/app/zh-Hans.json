@@ -1306,6 +1306,8 @@
     "askedNobody": "系统不会主动通知任何人。负责此聚会的任何同工均可看到此申请——若现场没有同工，请去找辅导。",
     "askCleared": "{name} 已于 {when} 清除此申请——请当面询问对方。",
     "askClearedNoName": "有人已于 {when} 清除此申请——请当面联系辅导。",
+    "askClearedEarlier": "{name} 已于 {when} 清除此申请——请当面询问对方。",
+    "askClearedEarlierNoName": "有人已于 {when} 清除此申请——请当面联系辅导。",
     "askRowWhen": "申请时间 {when}",
     "clear": "清除",
     "clearAsk": "清除 {name} 的申请？对方会看到申请已处理，且是由你操作的。",
