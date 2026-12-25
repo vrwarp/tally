@@ -48,6 +48,7 @@ import { emailKey, sameAccount, type Role } from './pco/mapping.js';
 import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import {
   asToken,
+  isChainKey,
   linkRole,
   placeOnGatherings,
   readLink,
@@ -86,10 +87,16 @@ async function carryOutInvitation(
   caller: VerifiedCaller,
   email: string,
   now: Date,
+  /** The uid this mailbox used before, when it has had one. */
+  earlierUid?: string,
 ): Promise<{ placed: GatheringName[]; skipped: GatheringName[] }> {
-  const gatherings = Array.isArray(invitation.data.gatherings)
+  const asked = Array.isArray(invitation.data.gatherings)
     ? invitation.data.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
+  const gatherings =
+    earlierUid && invitation.data.resolvedAt != null
+      ? await stillOn(db, earlierUid, asked)
+      : asked;
   const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : '';
 
   const placement: Placement =
@@ -131,6 +138,74 @@ function readRole(value: unknown): Role | null {
   return value === 'admin' || value === 'core' || value === 'counselor' || value === 'viewer'
     ? value
     : null;
+}
+
+/** What somebody an admin has suspended is told, by whichever door they came. */
+function paused(): ProvisionAccessResult {
+  return {
+    status: 'inactive',
+    role: null,
+    message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
+  };
+}
+
+const ROLE_RANK: Record<Role, number> = { viewer: 0, counselor: 1, core: 2, admin: 3 };
+
+function lowerRole(a: Role, b: Role): Role {
+  return ROLE_RANK[a] <= ROLE_RANK[b] ? a : b;
+}
+
+/**
+ * The profile this mailbox last used under a different uid, if there is one.
+ *
+ * Anybody signed in may delete their own Firebase account, and signing in again
+ * with the same Google address then arrives as a new uid with no profile. The
+ * invitation they first came on is kept as a record rather than consumed, so
+ * without this a suspended or demoted person could undo the decision themselves.
+ *
+ * The most recently used profile speaks for the mailbox: an admin who suspended
+ * a stale duplicate has not suspended the person. Read only once an invitation
+ * or a link has been found, so a stranger cannot cause the scan, and only while
+ * the caller has no profile of their own.
+ */
+async function findEarlierProfile(
+  db: FirestoreLike,
+  uid: string,
+  email: string,
+): Promise<{ id: string; data: Record<string, unknown> } | null> {
+  const millis = (value: unknown): number => (value instanceof Timestamp ? value.toMillis() : 0);
+  const lastUsed = (data: Record<string, unknown>): number =>
+    Math.max(millis(data.lastSeenAt), millis(data.createdAt));
+
+  const users = await db.collection(PATHS.users).get();
+  let latest: { id: string; data: Record<string, unknown> } | null = null;
+  for (const entry of users.docs) {
+    const data = entry.data() ?? {};
+    if (entry.id === uid || typeof data.email !== 'string' || !sameAccount(data.email, email)) {
+      continue;
+    }
+    if (!latest || lastUsed(data) > lastUsed(latest.data)) latest = { id: entry.id, data };
+  }
+  return latest;
+}
+
+/**
+ * Of the gatherings a spent invitation named, the ones the earlier profile is
+ * still allowed on. Being taken off one is a decision a new account must not
+ * undo either.
+ */
+async function stillOn(
+  db: FirestoreLike,
+  uid: string,
+  gatherings: readonly string[],
+): Promise<string[]> {
+  const kept: string[] = [];
+  for (const chain of gatherings.filter(isChainKey)) {
+    const access = (await db.doc(`${PATHS.eventAccess}/${chain}`).get()).data() ?? {};
+    const members: unknown[] = Array.isArray(access.members) ? access.members : [];
+    if (access.restricted !== true || members.includes(uid)) kept.push(chain);
+  }
+  return kept;
 }
 
 /**
@@ -191,13 +266,7 @@ export async function provisionAccessForCaller(
   }
 
   if (existingSnapshot.exists) {
-    if (existing.active !== true) {
-      return {
-        status: 'inactive',
-        role: null,
-        message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
-      };
-    }
+    if (existing.active !== true) return paused();
 
     // An admin who promoted somebody inside Tally must not be demoted by the
     // invitation they originally arrived on, so the profile wins over it.
@@ -215,6 +284,9 @@ export async function provisionAccessForCaller(
     };
   }
 
+  const earlier = await findEarlierProfile(db, caller.uid, email);
+  if (earlier && earlier.data.active !== true) return paused();
+
   /*
    * The role, and nothing else.
    *
@@ -230,7 +302,8 @@ export async function provisionAccessForCaller(
    * deliberately not read: treating a stale `active: false` as a refusal would
    * turn a flag nobody can see any more into a locked door nobody can explain.
    */
-  const role = readRole(invitation.data.role) ?? 'counselor';
+  const invited = readRole(invitation.data.role) ?? 'counselor';
+  const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
   await writeProfile(
     userRef,
     caller,
@@ -240,7 +313,7 @@ export async function provisionAccessForCaller(
     now,
     typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null,
   );
-  const outcome = await carryOutInvitation(db, invitation, caller, email, now);
+  const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
   return { status: 'granted', role, message: 'Welcome to Tally.', ...outcome };
 }
 
@@ -301,12 +374,11 @@ export async function redeemLinkForCaller(
   const seeded = seededAdmins.some((admin) => sameAccount(admin, email));
   const existingRole = readRole(existing.role);
   if (existingSnapshot.exists && existing.active !== true && !seeded) {
-    return {
-      status: 'inactive',
-      role: null,
-      message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
-      linkStatus: 'ok',
-    };
+    return { ...paused(), linkStatus: 'ok' };
+  }
+  if (!existingSnapshot.exists && !seeded) {
+    const earlier = await findEarlierProfile(db, caller.uid, email);
+    if (earlier && earlier.data.active !== true) return { ...paused(), linkStatus: 'ok' };
   }
 
   const role: Role = seeded

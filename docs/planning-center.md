@@ -581,7 +581,10 @@ flowchart LR
    originally arrived on.
 3. **`invitations/{emailKey}`** — an admin, or a core member inviting a counselor, said this address
    may sign in, and with what starting role. An invite *link* takes the other door,
-   `redeemInvitation`; see [data-model.md](./data-model.md#invitationsemailkey--link_hash). Read on first sign-in and never again.
+   `redeemInvitation`; see [data-model.md](./data-model.md#invitationsemailkey--link_hash). Read on
+   first sign-in and never again. A new account for a mailbox that already had a profile stays
+   suspended if that profile is, and gets no higher role than it held: deleting an account and signing
+   in again is not a way round an admin's decision.
 
 Anything else is "not on the roster", reported as a refusal rather than an error: a volunteer who has
 not been added yet is a normal thing to be.
