@@ -46,8 +46,17 @@ const NONE: ChainRequests = { outstanding: [], mine: null, settled: false };
  * closed sheet holds no listener. A `false` answers the empty shape rather
  * than a previous gathering's rows, so a chip cannot keep a dot from a
  * gathering the reader has navigated away from.
+ *
+ * `members` is who is on the gathering now, for a caller that shows the
+ * outstanding half. Only **Add** on the ask itself clears a row; somebody put
+ * on by name, or from their own page, leaves theirs unmarked, and it is not
+ * asking for anything any more.
  */
-export function useChainRequests(chain: string | null, enabled: boolean): ChainRequests {
+export function useChainRequests(
+  chain: string | null,
+  enabled: boolean,
+  members?: ReadonlySet<string>,
+): ChainRequests {
   const { profile } = useAuth();
   /*
    * Kept with the gathering they answer for. Moving from one narrowed
@@ -83,10 +92,12 @@ export function useChainRequests(chain: string | null, enabled: boolean): ChainR
     const nowMs = Date.now();
     return {
       outstanding: rows
-        .filter((row) => row.uid !== uid && isOutstanding(row, nowMs))
+        .filter(
+          (row) => row.uid !== uid && !members?.has(row.uid) && isOutstanding(row, nowMs),
+        )
         .sort((a, b) => (a.askedAt?.getTime() ?? 0) - (b.askedAt?.getTime() ?? 0)),
       mine: rows.find((row) => row.uid === uid) ?? null,
       settled: true,
     };
-  }, [rows, uid]);
+  }, [rows, uid, members]);
 }

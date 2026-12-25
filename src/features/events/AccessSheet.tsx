@@ -604,7 +604,7 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
   };
 
   /** Who could add a reader the gathering refuses, and the admin fallback. */
-  const asks = useChainRequests(restricted ? chain : null, open);
+  const asks = useChainRequests(restricted ? chain : null, open, list?.members);
   const canAdd = !onIt ? rankApprovers(list?.members ?? [], byUid, now) : [];
   const fallback = !onIt ? approversFallback(tEvents, team) : null;
 

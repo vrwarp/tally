@@ -64,3 +64,18 @@ describe('moving from one gathering to another', () => {
     expect(result.current).toEqual({ outstanding: [], mine: null, settled: true });
   });
 });
+
+describe('an ask by somebody who is on the gathering by now', () => {
+  it('stops being outstanding however they were added', () => {
+    // Added by name in the sheet or from their own page, which clears nothing.
+    const { result, rerender } = renderHook(
+      ({ members }) => useChainRequests('friday', true, members),
+      { wrapper, initialProps: { members: new Set(['miriam']) } },
+    );
+    publish('friday', [ask('friday', 'jo'), ask('friday', 'lee')]);
+    expect(result.current.outstanding.map((row) => row.uid)).toEqual(['jo', 'lee']);
+
+    rerender({ members: new Set(['miriam', 'jo']) });
+    expect(result.current.outstanding.map((row) => row.uid)).toEqual(['lee']);
+  });
+});

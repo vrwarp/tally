@@ -171,7 +171,7 @@ export const EventHeader = memo(function EventHeader({
    * the sheet would never learn. Only for a restricted gathering: nobody asks
    * to be added to one everybody can already work.
    */
-  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted);
+  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted, list?.members);
   const asking = asks.outstanding.length > 0;
 
   /*
