@@ -229,9 +229,12 @@ export async function recreateStudent(
 
   // The membership moves to a document named after the new person, pointered
   // both ways — the same shape as a merge graft, so attendance history stays
-  // anchored and nothing renders under a dead id.
+  // anchored and nothing renders under a dead id. One commit for the pair: a
+  // write each was a second round trip, with both documents active between them.
   const newStudentId = pcoStudentId(createdId);
-  await db.doc(`${PATHS.students}/${newStudentId}`).set(
+  const batch = db.batch();
+  batch.set(
+    db.doc(`${PATHS.students}/${newStudentId}`),
     {
       pcoPersonId: createdId,
       status: 'active',
@@ -242,7 +245,8 @@ export async function recreateStudent(
     },
     { merge: true },
   );
-  await ref.set({ status: 'inactive', recreatedAsStudentId: newStudentId }, { merge: true });
+  batch.set(ref, { status: 'inactive', recreatedAsStudentId: newStudentId }, { merge: true });
+  await batch.commit();
 
   logger.info(
     match
