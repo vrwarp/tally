@@ -195,6 +195,27 @@ describe('PersonPanel — how access began and ended', () => {
     expect(screen.getByText('Access restored')).toBeInTheDocument();
   });
 
+  it('writes the year on every access date', () => {
+    // Read years later, by somebody asking who could see the children when.
+    show({
+      ...SAM,
+      createdAt: new Date('2022-02-03T12:00:00Z'),
+      accessEndedAt: new Date('2024-06-14T12:00:00Z'),
+      accessRestoredAt: new Date('2025-08-30T12:00:00Z'),
+    });
+
+    expect(screen.getByText('Feb 3, 2022')).toBeInTheDocument();
+    expect(screen.getByText('Jun 14, 2024')).toBeInTheDocument();
+    expect(screen.getByText('Aug 30, 2025')).toBeInTheDocument();
+  });
+
+  it('says an ending from before the stamp is not recorded, rather than nothing', () => {
+    show({ ...SAM, active: false, invitedBy: MIRIAM.id, accessEndedAt: null });
+
+    expect(screen.getByText('Access ended')).toBeInTheDocument();
+    expect(screen.getByText(/Not recorded \(before .*2026\)/)).toBeInTheDocument();
+  });
+
   it('says outright that there is no membership history', () => {
     show(SAM);
 

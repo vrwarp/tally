@@ -59,7 +59,7 @@ import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
 import type { AccessRequest, UserProfile, KioskDevice } from '@/types';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 /**
  * The uid `provisionAccess` stamps for an address the deployment pins.
@@ -194,6 +194,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
+  const locale = useLocale();
   const { profile, can } = useAuth();
   const { access } = useData();
   const { show } = useToast();
@@ -320,6 +321,19 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   };
 
   /**
+   * A day with its year, unlike every other date in the app.
+   *
+   * The rest of Tally writes about this month and leaves the year off. These
+   * dates answer "who could see the children, and when", years afterwards, and
+   * "Sun, Jun 14" for somebody who left in 2024 is the wrong answer.
+   */
+  const datedDay = (date: Date): string =>
+    new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).format(
+      date,
+    );
+  const notRecorded = t('invitedByNotRecorded', { when: datedDay(INVITED_BY_RECORDED_FROM) });
+
+  /**
    * Who let this person in, said honestly.
    *
    * Three answers, and the third is the one that matters: a profile written
@@ -328,9 +342,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
    */
   const invitedByLine = (): string => {
     if (member.invitedBy === DEPLOYMENT) return t('invitedByDeployment');
-    if (!member.invitedBy) {
-      return t('invitedByNotRecorded', { when: time.shortDate(INVITED_BY_RECORDED_FROM) });
-    }
+    if (!member.invitedBy) return notRecorded;
     const inviter = byUid.get(member.invitedBy);
     return inviter ? inviter.displayName || inviter.email : t('someoneNoLongerHere');
   };
@@ -345,7 +357,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
    */
   const endedLine = (endedAt: Date): string => {
     const by = member.accessEndedBy ? byUid.get(member.accessEndedBy) : undefined;
-    const when = time.weekdayDate(endedAt);
+    const when = datedDay(endedAt);
     return by ? t('endedByWhen', { when, name: by.displayName || by.email }) : when;
   };
 
@@ -360,13 +372,17 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
           {member.lastSeenAt ? time.relative(member.lastSeenAt, now) : t('neverSignedIn')}
         </Fact>
         <Fact label={t('factInvitedBy')}>{invitedByLine()}</Fact>
-        <Fact label={t('factAccessBegan')}>{time.weekdayDate(member.createdAt)}</Fact>
+        <Fact label={t('factAccessBegan')}>{datedDay(member.createdAt)}</Fact>
         {member.accessEndedAt ? (
           <Fact label={t('factAccessEnded')}>{endedLine(member.accessEndedAt)}</Fact>
+        ) : !member.active ? (
+          // Ended before the stamp existed. Leaving the line out would draw the
+          // dates of somebody whose access never ended.
+          <Fact label={t('factAccessEnded')}>{notRecorded}</Fact>
         ) : null}
         {member.accessRestoredAt ? (
           <Fact label={t('factAccessRestored')}>
-            {time.weekdayDate(member.accessRestoredAt)}
+            {datedDay(member.accessRestoredAt)}
           </Fact>
         ) : null}
       </dl>
