@@ -690,12 +690,18 @@ export async function fetchAdultContactStatus(
 
   const before = cache.stats.misses;
 
-  const hydrated = await hydratedRoster(options, now);
-  const adults = await cache.get(
+  // Two sweeps of different people, so neither waits for the other. The roster's
+  // failure is still the one reported when both fail, which is what the handler
+  // on the second is for: nobody is left to await it by then.
+  const roster = hydratedRoster(options, now);
+  const sweep = cache.get(
     reachableAdultsCacheKey(config.baseUrl),
     () => sweepReachableAdults(client),
     options.force,
   );
+  sweep.catch(() => {});
+  const hydrated = await roster;
+  const adults = await sweep;
 
   const reachable: Record<string, boolean> = {};
   for (const [personId, householdIds] of Object.entries(hydrated.households)) {

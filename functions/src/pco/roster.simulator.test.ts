@@ -754,6 +754,13 @@ describe('fetchAdultContactStatus', () => {
     expect(JSON.stringify(status)).not.toMatch(/555|@example\.org/);
   });
 
+  it('sweeps the children and the adults at the same time', async () => {
+    const world = harness();
+    await fetchAdultContactStatus({ ...world, config: baseConfig(), personIds: ROSTER });
+
+    expect(world.flight.max).toBeGreaterThan(1);
+  });
+
   it('reuses the roster read it shares with the check-in screen', async () => {
     const world = harness();
     const config = baseConfig();
