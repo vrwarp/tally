@@ -452,7 +452,6 @@ export function EventsPage() {
   const tErrors = useTranslations('Errors');
   const t = useTranslations('Events');
   const { events, series, loading, canWork, streamErrors } = useData();
-  const tErrors = useTranslations('Errors');
   // A calendar that could not be read is not an empty one.
   const calendarUnread = streamErrors?.events !== undefined;
   const { user } = useAuth();
