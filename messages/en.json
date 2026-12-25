@@ -1311,6 +1311,7 @@
     "appliesToSeries": "Changing this affects every {title}, past and future.",
     "alreadyOn": "{count, plural, one {{names} is already on this gathering.} other {{names} are already on this gathering.}}",
     "noTeamMatch": "Nobody on the team matches “{query}”.",
+    "noTeamMatchNext": "Somebody who has been invited has to sign in to Tally once before you can add them. If they haven't been invited, the core team or an admin can do that on the Team screen.",
     "askHeading": "Asking to be added",
     "askToBeAdded": "Ask to be added",
     "askFailed": "Could not put your name on the list. Ask a leader instead.",

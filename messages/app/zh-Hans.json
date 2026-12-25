@@ -1311,6 +1311,7 @@
     "appliesToSeries": "改动这一项会影响每一场 {title}，包括过去和将来的。",
     "alreadyOn": "{count, plural, other {{names} 已经在这场聚会上了。}}",
     "noTeamMatch": "团队里没有符合“{query}”的人。",
+    "noTeamMatchNext": "已受邀的人需要先登录一次 Tally，你才能添加。若尚未受邀，核心同工或管理员可以在“团队”页面邀请。",
     "askHeading": "申请加入的同工",
     "askToBeAdded": "申请加入",
     "askFailed": "无法将你加入申请名单。请直接联系辅导。",

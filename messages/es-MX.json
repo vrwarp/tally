@@ -1311,6 +1311,7 @@
     "appliesToSeries": "Cambiar esto afecta a todas las {title}, pasadas y futuras.",
     "alreadyOn": "{count, plural, one {{names} ya está en esta reunión.} other {{names} ya están en esta reunión.}}",
     "noTeamMatch": "Nadie del equipo coincide con “{query}”.",
+    "noTeamMatchNext": "Alguien que ya recibió invitación tiene que iniciar sesión en Tally una vez antes de que puedas agregarlo. Si no tiene invitación, el equipo central o un administrador puede invitarlo en la pantalla Equipo.",
     "askHeading": "Están pidiendo que los agreguen",
     "askToBeAdded": "Pedir que me agreguen",
     "askFailed": "No se pudo poner tu nombre en la lista. Mejor pídeselo a un líder.",

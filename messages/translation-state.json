@@ -7486,6 +7486,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Access.noTeamMatchNext": {
+    "source": "Somebody who has been invited has to sign in to Tally once before you can add them. If they haven't been invited, the core team or an admin can do that on the Team screen.",
+    "context": "Second line under 'Nobody on the team matches', in the search for somebody to add to a gathering. An invited person only appears in the search after their first sign-in. 'Team' is the name of the screen.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askHeading": {
     "source": "Asking to be added",
     "es-MX": "machine",

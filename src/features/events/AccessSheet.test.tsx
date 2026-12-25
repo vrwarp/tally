@@ -720,6 +720,8 @@ describe('searching the team for somebody to add', () => {
     await user.type(screen.getByLabelText('Add somebody'), 'zebedee');
 
     expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
+    // And what to do about it: they may be invited and not have arrived.
+    expect(screen.getByText(/has to sign in to Tally once/)).toBeInTheDocument();
   });
 
   it('tells "already on this gathering" apart from "no such person"', async () => {

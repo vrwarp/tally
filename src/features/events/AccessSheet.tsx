@@ -964,9 +964,16 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
                     })}
                   </p>
                 ) : (
-                  <p className="px-2 pt-2 text-sm text-ink-400">
-                    {t('noTeamMatch', { query: query.trim() })}
-                  </p>
+                  /* Two facts, because the person may exist and not be here
+                     yet: an invitation makes nobody a profile until they
+                     sign in, and "nobody matches" alone reads as "go and
+                     invite them again". */
+                  <div className="flex flex-col gap-1 px-2 pt-2">
+                    <p className="text-sm text-ink-400">
+                      {t('noTeamMatch', { query: query.trim() })}
+                    </p>
+                    <p className="text-xs leading-snug text-ink-500">{t('noTeamMatchNext')}</p>
+                  </div>
                 )}
               </section>
             ) : null}
