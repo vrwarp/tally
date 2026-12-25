@@ -22,6 +22,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskDevice, Role } from '@/types';
 import type { KioskStatus } from '@/services/functions';
+import zhHans from '../../../messages/zh-Hans.json';
+import zhHant from '../../../messages/zh-Hant.json';
 
 const getKioskStatus = vi.fn();
 const approveKioskPairing = vi.fn();
@@ -153,6 +155,13 @@ describe('the way out to the staging page', () => {
     // A new tab, because the reader is mid-pairing — and `/setup` is its own
     // entry, so following it in place would drop the app.
     expect(link).toHaveAttribute('target', '_blank');
+  });
+});
+
+describe('the introduction, in Chinese', () => {
+  // A kiosk has an identity of its own; it is never signed in as the approver.
+  it.each([zhHans, zhHant])('does not say the kiosk signs in as whoever types the code', (messages) => {
+    expect(messages.KioskPair.intro).not.toMatch(/以你的身[份分]/);
   });
 });
 

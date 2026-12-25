@@ -1056,7 +1056,7 @@
   },
   "KioskPair": {
     "title": "配对签到台",
-    "intro": "在签到台设备上打开 <mono>/kiosk</mono>。它会显示一个六位代码——在这里输入，就把那台签到台以你的身份登录。",
+    "intro": "在签到台设备上打开 <mono>/kiosk</mono>。它会显示一个六位代码——在这里输入，就能让那台签到台接入。",
     "viewerCannotPair": "此账号只能查看，不能更改任何内容，所以不能配对签到台。请找辅导在 Tally 里选择“签到台”，输入代码。",
     "backToCheckIn": "签到",
     "whatIsKiosk": "<mono>/kiosk</mono> 是供大堂平板使用的自助签到界面，方便家庭按姓名或电话号码办理签到。",
