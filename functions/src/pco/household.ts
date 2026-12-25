@@ -315,6 +315,9 @@ export async function findAdultCandidates(options: {
   return candidates.map((entry) => entry.candidate);
 }
 
+/** Household rosters being read at once for one candidate. */
+const HOUSEHOLDS_IN_FLIGHT = 4;
+
 /**
  * The families an adult heads — but only when which one matters.
  *
@@ -340,9 +343,9 @@ async function withHouseholds(
 ): Promise<HouseholdSummary[] | undefined> {
   const householdIds = householdIdsOf(person);
   if (householdIds.length < 2) return undefined;
+  const ownName = personName(person);
 
-  const summaries: HouseholdSummary[] = [];
-  for (const householdId of householdIds) {
+  const describe = async (householdId: string): Promise<HouseholdSummary> => {
     const household = getIncluded<PcoHousehold>(index, PCO_TYPES.household, householdId);
     const memberNames: string[] = [];
     try {
@@ -354,18 +357,27 @@ async function withHouseholds(
           const name = trimmed(membership.attributes?.person_name);
           // Everyone *else*: "the household with Dana Fields" said to Dana
           // Fields distinguishes nothing.
-          if (name && name !== personName(person)) memberNames.push(name);
+          if (name && name !== ownName) memberNames.push(name);
         }
       }
     } catch {
       // Named by whatever we already had. A household with no members listed
       // is still a real option, and refusing to offer it would be worse.
     }
-    summaries.push({
+    return {
       id: householdId,
       name: trimmed(household?.attributes?.name) ?? 'Household',
       memberNames,
-    });
+    };
+  };
+
+  // Asked together rather than in turn: a reviewer's card waits on the slowest
+  // of these instead of on their sum. A few at a time, for the rate limit.
+  const summaries: HouseholdSummary[] = [];
+  for (let from = 0; from < householdIds.length; from += HOUSEHOLDS_IN_FLIGHT) {
+    summaries.push(
+      ...(await Promise.all(householdIds.slice(from, from + HOUSEHOLDS_IN_FLIGHT).map(describe))),
+    );
   }
   return summaries;
 }

@@ -800,6 +800,42 @@ describe('findAdultCandidates against the simulator', () => {
     expect(candidate?.households).toBeUndefined();
   });
 
+  it('reads an adult’s families side by side, and lists them in the same order', async () => {
+    const parent = h.store.createPerson({ first_name: 'Twice', last_name: 'Over', child: false });
+    for (const first_name of ['Ada', 'Bo', 'Cy']) {
+      const child = h.store.createPerson({ first_name, last_name: 'Over', child: true });
+      h.store.createHousehold({
+        attributes: { name: 'Over Household', primary_contact_id: parent.id },
+        memberIds: [parent.id, child.id],
+      });
+    }
+    const simulator = createSimulatorFetch(h.store);
+    let inFlight = 0;
+    let peak = 0;
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: SIMULATOR_ORIGIN,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+
+    const [candidate] = await findAdultCandidates({ client, firstName: 'Twice', lastName: 'Over' });
+
+    expect(candidate?.households?.map((household) => household.memberNames)).toEqual([
+      ['Ada Over'],
+      ['Bo Over'],
+      ['Cy Over'],
+    ]);
+    expect(peak).toBe(3);
+  });
+
   it('names both families, and their members, for an adult who heads two', async () => {
     const parent = h.store.createPerson({ first_name: 'Twice', last_name: 'Over', child: false });
     const first = h.store.createPerson({ first_name: 'Ada', last_name: 'Over', child: true });
