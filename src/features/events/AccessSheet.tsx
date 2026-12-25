@@ -448,7 +448,13 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
         ? t('couldNotReadRegistersKept', { kept: keptCount })
         : t('couldNotReadRegisters');
     }
-    const losing = Math.max(0, activeTeam.length - written);
+    /*
+     * Admins pass every gathering whatever its list says, so an admin who is
+     * not ticked is losing nothing — counting them made the number the press
+     * decides on wrong by however many admins the ministry has.
+     */
+    const staying = new Set([uid, ...[...willKeep.kept, ...willKeep.takers].map((member) => member.id)]);
+    const losing = activeTeam.filter((member) => member.role !== 'admin' && !staying.has(member.id)).length;
     return list
       ? t('wouldKeepGroups', { kept: keptCount, takers: takersCount, count: losing })
       : t('wouldKeepTakers', { takers: takersCount, count: losing });

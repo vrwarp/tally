@@ -302,6 +302,16 @@ describe('what the sheet says before it writes', () => {
     expect(restrictChain).not.toHaveBeenCalled();
   });
 
+  it('does not count an admin among the people who would lose it', async () => {
+    roster = team.map((member) =>
+      member.id === 'jo' ? { ...member, role: 'admin' as const } : member,
+    );
+    show();
+
+    // Priya loses it. Jo is an admin and passes every gathering.
+    expect(await screen.findByText(/Would keep 3 people .* — 1 would lose it/)).toBeInTheDocument();
+  });
+
   it('says when the registers could not be read, rather than posing as "nobody"', async () => {
     recentRegisterTakers.mockRejectedValueOnce(new Error('refused'));
     const user = userEvent.setup();
