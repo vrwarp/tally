@@ -138,15 +138,20 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
 
   const firestore = {
     doc: refOf,
-    collection: (name: string) => ({
-      get: async () => {
+    collection: (name: string) => {
+      const read = async (fields?: string[]) => {
         store.trips.push([name]);
         await answered();
         const inside = (path: string) =>
           path.startsWith(`${name}/`) && !path.slice(name.length + 1).includes('/');
-        return { docs: [...store.documents.keys()].filter(inside).map(snapshotOf) };
-      },
-    }),
+        const rows = [...store.documents.keys()].filter(inside).map(snapshotOf);
+        return { docs: rows.map((row) => masked(row, fields)) };
+      };
+      return {
+        get: () => read(),
+        select: (...fields: string[]) => ({ get: () => read(fields) }),
+      };
+    },
     collectionGroup: () => attendance(null, Infinity, 0),
     getAll: async (...asked: Array<FakeRef | { fieldMask: string[] }>) => {
       const refs = asked.filter((entry): entry is FakeRef => 'path' in entry);
