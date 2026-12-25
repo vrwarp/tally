@@ -408,6 +408,11 @@ async function findInvitation(
  * `createdAt` is preserved so "member since" does not reset every time somebody
  * signs in. The write merges, so any field a sign-in has no opinion about is
  * left as it was.
+ *
+ * `role` and `active` are written only when this sign-in changes them. Every
+ * open of the app comes through here, and repeating what was read a moment ago
+ * would put it back over an admin who suspended or demoted this person in
+ * between — undoing the one act that has to stick.
  */
 async function writeProfile(
   userRef: { set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<unknown> },
@@ -433,8 +438,8 @@ async function writeProfile(
     {
       email,
       displayName: caller.displayName ?? existing.displayName ?? null,
-      role,
-      active: true,
+      ...(existing.role === role ? {} : { role }),
+      ...(existing.active === true ? {} : { active: true }),
       createdAt: existing.createdAt ?? Timestamp.fromDate(now),
       lastSeenAt: Timestamp.fromDate(now),
       ...(existing.invitedBy == null && invitedBy != null ? { invitedBy } : {}),

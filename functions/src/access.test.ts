@@ -35,6 +35,31 @@ function userPath(uid = CALLER.uid): string {
   return `${PATHS.users}/${uid}`;
 }
 
+/** Lands an admin's change right after the first read of a profile. */
+function suspendAfterRead(
+  db: FakeFirestore,
+  path: string,
+  change: Record<string, unknown>,
+): void {
+  const original = db.doc.bind(db);
+  let landed = false;
+  db.doc = (asked: string) => {
+    const ref = original(asked);
+    if (asked !== path) return ref;
+    return {
+      ...ref,
+      get: async () => {
+        const snapshot = await ref.get();
+        if (!landed) {
+          landed = true;
+          db.seed(path, { ...db.get(path), ...change });
+        }
+        return snapshot;
+      },
+    };
+  };
+}
+
 describe('isGoogleSignIn', () => {
   it('accepts a Google account', () => {
     expect(isGoogleSignIn({ email: 'a@b.org', firebase: { sign_in_provider: 'google.com' } })).toBe(
@@ -378,6 +403,18 @@ describe('provisionAccessForCaller', () => {
       db.seed(userPath(), { email: CALLER.email, role: 'counselor', active: true });
 
       expect((await provisionAccessForCaller(db, CALLER, NOW, [])).status).toBe('granted');
+    });
+
+    it('does not undo a suspension that lands while the sign-in is running', async () => {
+      // The app asks on every open. An admin suspending and demoting somebody
+      // between this call's read and its write must win.
+      const db = new FakeFirestore();
+      db.seed(userPath(), { email: CALLER.email, role: 'admin', active: true });
+      suspendAfterRead(db, userPath(), { role: 'counselor', active: false });
+
+      await provisionAccessForCaller(db, CALLER, NOW, []);
+
+      expect(db.get(userPath())).toMatchObject({ role: 'counselor', active: false });
     });
 
     it('does not reset "member since"', async () => {
