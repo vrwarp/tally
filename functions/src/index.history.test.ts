@@ -255,6 +255,24 @@ describe('getStudentAttendance', () => {
     expect(seen.slice(0, 3)).toEqual(['night-1', 'night-2', 'night-4']);
   });
 
+  it('offers the nights left in a short last batch once the page has filled', async () => {
+    seedHistory('counselor', 'counselor');
+
+    for (const pageSize of [4, 6, 7, 8, 11, 20]) {
+      const seen: string[] = [];
+      let cursor: { checkedInAt: number; path: string } | null | undefined = null;
+      for (;;) {
+        const page = await ask('counselor', { studentId: 'kid', pageSize, cursor });
+        seen.push(...page.records!.map((record) => record.eventId));
+        if (!page.hasMore) break;
+        cursor = page.cursor;
+      }
+      expect(seen).toEqual(
+        [...Array(NIGHTS).keys()].filter((night) => !isNursery(night)).map((n) => `night-${n}`),
+      );
+    }
+  });
+
   it('fetches only what decides a chain when all it needs is which nights', async () => {
     seedHistory('counselor', 'counselor');
 

@@ -3243,8 +3243,6 @@ export const getStudentAttendance = onCall<
       exhausted = true;
       break;
     }
-    if (batch.docs.length < pageSize) exhausted = true;
-
     /*
      * In waves of however many rows the page still needs. A row fills at most
      * one place, so every row of a wave would have been looked at anyway: the
@@ -3286,6 +3284,10 @@ export const getStudentAttendance = onCall<
         records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
       }
     }
+
+    // A short batch is the end only once every row of it has been looked at. A
+    // page that fills partway through one still has nights behind it.
+    if (batch.docs.length < pageSize && from >= batch.docs.length) exhausted = true;
   }
 
   return {
