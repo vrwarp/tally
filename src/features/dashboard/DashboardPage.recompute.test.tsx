@@ -147,4 +147,21 @@ describe('DashboardPage, left open', () => {
     act(() => clock.tick(new Date(leaves + 1)));
     expect(vi.mocked(insights.nameArrivals).mock.lastCall![0]).toHaveLength(0);
   });
+
+  it('works out no call list for the list of gatherings, which shows none', () => {
+    mount('/dashboard');
+
+    expect(insights.computeMiaByGathering).not.toHaveBeenCalled();
+    expect(insights.computeOneOffOnly).not.toHaveBeenCalled();
+  });
+
+  it('works out the unclaimed only where they are shown', () => {
+    const { unmount } = mount('/dashboard?gathering=friday-fellowship');
+    expect(insights.computeMiaByGathering).toHaveBeenCalled();
+    expect(insights.computeOneOffOnly).not.toHaveBeenCalled();
+    unmount();
+
+    mount('/dashboard?show=others');
+    expect(insights.computeOneOffOnly).toHaveBeenCalled();
+  });
 });

@@ -289,14 +289,26 @@ export function DashboardPage() {
   const restingHere = activeKey ? (resting.get(activeKey) ?? null) : null;
 
   /*
+   * Whether this view has the people no gathering can claim on it, and whether
+   * it has any call list at all. The list of gatherings, which is what the
+   * screen opens on, has neither, and working them out anyway put a pass over
+   * the roster for every gathering's nights behind each check-in that moved it.
+   */
+  const showsUnclaimed = showOthers || (active !== null && offered.length === 1);
+  const showsCalls = active !== null || showsUnclaimed;
+
+  /*
    * Computed over the whole window and filtered afterwards, never computed from
    * the filtered history: which gathering a first-timer walked into is a fact
    * about the calendar, and a window narrowed to Sunday would attribute a
    * Friday arrival to Sunday.
    */
   const miaRows = useMemo(
-    () => computeMiaByGathering(students, snapshots, settings, series, transitions, resting),
-    [students, snapshots, settings, series, transitions, resting],
+    () =>
+      showsCalls
+        ? computeMiaByGathering(students, snapshots, settings, series, transitions, resting)
+        : [],
+    [showsCalls, students, snapshots, settings, series, transitions, resting],
   );
   // Rows for one gathering, or the ones no gathering can claim.
   const mia = useMemo(
@@ -410,6 +422,7 @@ export function DashboardPage() {
    * stood down rather than dropped.
    */
   const ledgerRows = useMemo<LedgerRow[]>(() => {
+    if (!showsCalls) return [];
     const scoped = activeKey
       ? transitions.filter((transition) => transition.chainKey === activeKey)
       : transitions;
@@ -436,7 +449,7 @@ export function DashboardPage() {
         ),
       };
     });
-  }, [transitions, activeKey, planned, gatherings, students, t]);
+  }, [showsCalls, transitions, activeKey, planned, gatherings, students, t]);
 
   const handleLedgerUndo = useCallback(
     async (transition: Transition) => {
@@ -579,9 +592,10 @@ export function DashboardPage() {
   // Somebody new at the retreat is a new face, and is on that list with a name
   // and a date. Once is enough.
   const oneOffOnly = useMemo(() => {
+    if (!showsUnclaimed) return [];
     const fresh = new Set(newVisitors.map((row) => row.student.id));
     return computeOneOffOnly(students, snapshots).filter((row) => !fresh.has(row.student.id));
-  }, [students, snapshots, newVisitors]);
+  }, [showsUnclaimed, students, snapshots, newVisitors]);
 
   if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
 
