@@ -521,6 +521,15 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a way on while the profile behind a used link never arrives', async () => {
+    auth('loading', EMAIL);
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Tally' }));
+    expect(navigate).toHaveBeenCalledWith('/', { replace: true });
+  });
+
   it('says an expired link expired', async () => {
     invitation({ status: 'expired', gatherings: [] });
     renderJoin();

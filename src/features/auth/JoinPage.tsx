@@ -473,10 +473,19 @@ export function JoinPage() {
       ) : status === 'loading' ? (
         // Whether this is their own link is not known yet, and "ask for a new
         // one" is the wrong thing to flash at somebody whose it is.
-        <div className="flex items-center gap-3 text-sm text-ink-400">
-          <Spinner label={tAuth('checkingAria')} />
-          <span>{tAuth('signingIn')}</span>
-        </div>
+        <>
+          <div className="flex items-center gap-3 text-sm text-ink-400">
+            <Spinner label={tAuth('checkingAria')} />
+            <span>{tAuth('signingIn')}</span>
+          </div>
+          {/* Some networks never answer for the profile. The app's own door
+              says when that is happening; this screen does not. */}
+          {user ? (
+            <Button variant="secondary" fullWidth onClick={() => navigate('/', { replace: true })}>
+              {t('openTally')}
+            </Button>
+          ) : null}
+        </>
       ) : (
         <>
           <p className="text-sm text-ink-300">{t('spentBody')}</p>
