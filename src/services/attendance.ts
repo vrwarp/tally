@@ -361,12 +361,16 @@ export async function fetchAttendanceByEvent(
        */
       try {
         const snapshot = await getDocs(collection(db, paths.attendanceCollection(eventId)));
-        byEvent.set(eventId, {
-          present: new Set(snapshot.docs.map((d) => d.id)),
-          checkedOut: new Set(
-            snapshot.docs.filter((d) => d.get('checkedOutAt') != null).map((d) => d.id),
-          ),
-        });
+        const present = new Set<string>();
+        const checkedOut = new Set<string>();
+        // `docs` is a getter that wraps every document again each time it is
+        // asked, and a cold dashboard comes through here for hundreds of
+        // nights — so it is asked once.
+        for (const document of snapshot.docs) {
+          present.add(document.id);
+          if (document.get('checkedOutAt') != null) checkedOut.add(document.id);
+        }
+        byEvent.set(eventId, { present, checkedOut });
       } catch (cause) {
         if (!isPermissionDenied(cause)) throw cause;
         denied.add(eventId);

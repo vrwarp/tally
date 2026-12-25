@@ -514,6 +514,20 @@ describe('fetchAttendanceByEvent', () => {
     expect(result.byEvent.get('event-1')?.checkedOut).toEqual(new Set(['gone-home']));
   });
 
+  it('walks a night’s documents once for both answers', async () => {
+    // `docs` builds a snapshot per document each time it is read.
+    const docs = vi.fn(() => [{ id: 'student-1', get: () => null }]);
+    getDocs.mockResolvedValue({
+      get docs() {
+        return docs();
+      },
+    });
+
+    await fetchAttendanceByEvent(['event-1']);
+
+    expect(docs).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for nothing when given nothing', async () => {
     const result = await fetchAttendanceByEvent([]);
 
