@@ -687,12 +687,16 @@ describe('what has happened to the printer', () => {
   });
 
   it('lists recent events, newest first, with how long ago', () => {
+    // The ages are from when the events were written, not from however long a
+    // loaded machine took to get here.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     mount(handleWith(detection(), events));
 
     const rows = screen.getAllByText(/ago|just now/).map((node) => node.textContent);
     expect(rows).toEqual(['just now', '2 min ago']);
     expect(screen.getByText('transport open interfaceNumber=0')).toBeInTheDocument();
     expect(screen.getByText('usb disconnect ours=true')).toBeInTheDocument();
+    clock.mockRestore();
   });
 
   it('says so when nothing has been written down yet', () => {
