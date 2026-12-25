@@ -39,7 +39,7 @@ import {
   statusOf,
 } from './mapping.js';
 import { followA32PersonLink } from './personLink.js';
-import { API, type A32Attendee, type A32FolkAttendee } from './types.js';
+import { A32_FAMILY_CATEGORY, API, type A32Attendee, type A32FolkAttendee } from './types.js';
 
 export interface A32FlowOptions {
   client: A32Client;
@@ -415,10 +415,15 @@ export async function fetchAdultContactStatus(
   // Family edges ride on every swept row, so the folk -> members index is
   // free — this is the sweep the Planning Center side has to do as its own
   // second query.
+  //
+  // Families only: Attendees files other groupings as folks too, and
+  // `findContactCandidates` reads nothing but families. Collecting a large
+  // group's members again for every student in it is work thrown away.
   const membersByFolk = new Map<string, A32FolkAttendee[]>();
   for (const attendee of swept.values()) {
     for (const edge of attendee.folkattendee_set ?? []) {
       if (edge.is_removed === true) continue;
+      if (edge.folk.category !== A32_FAMILY_CATEGORY) continue;
       const existing = membersByFolk.get(edge.folk.id);
       if (existing) existing.push(edge);
       else membersByFolk.set(edge.folk.id, [edge]);
@@ -433,11 +438,14 @@ export async function fetchAdultContactStatus(
       unresolved.push(personId);
       continue;
     }
-    const ownEdges = attendee.folkattendee_set ?? [];
-    const familyEdges = ownEdges
-      .flatMap((edge) => membersByFolk.get(edge.folk.id) ?? [])
-      .filter((edge, index, all) => all.findIndex((other) => other.id === edge.id) === index);
-    const candidates = findContactCandidates(personId, familyEdges, relations);
+    // By edge id: a student with two edges into one folk reaches it twice.
+    const familyEdges = new Map<number, A32FolkAttendee>();
+    for (const own of attendee.folkattendee_set ?? []) {
+      for (const edge of membersByFolk.get(own.folk.id) ?? []) {
+        if (!familyEdges.has(edge.id)) familyEdges.set(edge.id, edge);
+      }
+    }
+    const candidates = findContactCandidates(personId, [...familyEdges.values()], relations);
     reachable[studentIdFor('a32', personId)] = candidates.some((candidate) => {
       const parent = swept.get(candidate.id);
       if (!parent) return false;
