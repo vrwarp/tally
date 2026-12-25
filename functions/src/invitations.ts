@@ -432,10 +432,18 @@ export async function resolveChainNames(
     return snapshot.exists ? snapshot : null;
   };
 
-  for (const key of new Set(keys.filter(isChainKey).slice(0, MAX_GATHERINGS))) {
-    const series = await read(`${PATHS.eventSeries}/${key}`);
-    const event = series ? null : await read(`${PATHS.events}/${key}`);
-    const data = (series ?? event)?.data() ?? {};
+  // Side by side, so a link naming twenty gatherings costs the person waiting
+  // on it two round trips rather than forty.
+  const wanted = [...new Set(keys.filter(isChainKey).slice(0, MAX_GATHERINGS))];
+  const found = await Promise.all(
+    wanted.map(
+      async (key) =>
+        (await read(`${PATHS.eventSeries}/${key}`)) ?? (await read(`${PATHS.events}/${key}`)),
+    ),
+  );
+
+  for (const [index, key] of wanted.entries()) {
+    const data = found[index]?.data() ?? {};
     const startAt = data.startAt;
     names[key] = {
       title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : key,

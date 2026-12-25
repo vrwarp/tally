@@ -39,6 +39,28 @@ function stamp(at: Date): Timestamp {
   return Timestamp.fromDate(at);
 }
 
+/** The same database with reads that take a moment, counting how many overlap. */
+function overlapping(db: FakeFirestore): { db: FakeFirestore; peak: () => number } {
+  let inFlight = 0;
+  let peak = 0;
+  const watched = {
+    doc: (path: string) => {
+      const ref = db.doc(path);
+      return {
+        ...ref,
+        get: async () => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          inFlight -= 1;
+          return ref.get();
+        },
+      };
+    },
+  };
+  return { db: watched as unknown as FakeFirestore, peak: () => peak };
+}
+
 describe('tokens', () => {
   it('mints something long, url-safe and never the same twice', () => {
     const first = mintToken();
@@ -383,6 +405,18 @@ describe('naming a gathering on the grant screen', () => {
       // An unnamed gathering on a grant screen is better than a blank.
       mystery: { title: 'mystery', oneOffAt: null },
     });
+  });
+
+  it('asks about every gathering at once', async () => {
+    const db = new FakeFirestore();
+    db.seed('eventSeries/a', { title: 'A' });
+    db.seed('events/b', { title: 'B' });
+    const watched = overlapping(db);
+
+    const names = await resolveChainNames(watched.db, ['a', 'b', 'c', 'a']);
+
+    expect(Object.keys(names)).toEqual(['a', 'b', 'c']);
+    expect(watched.peak()).toBe(3);
   });
 
   it('dates a one-off, because "the retreat" and "the retreat on the 12th" are different grants', async () => {
