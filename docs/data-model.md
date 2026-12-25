@@ -1133,8 +1133,9 @@ SHA-256 — *as the document id*, `link_<hash>`, so redeeming is one `get()` at 
 than a scan an unauthenticated caller could provoke — and hands over `/join/<token>` as a link to
 send or a QR to hold up. A link is **single-use**, lives fourteen days (ten minutes when re-minted
 as a QR, whose whole safety property is that both people are in the room), and grants **counselor**
-whoever minted it: a core-team link that leaked in a screenshot would open Insights, Students and
-Settings. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
+unless an admin picked another role when minting it: a core-team link that leaked in a screenshot
+would open Insights, Students and Settings. Redeeming checks that whoever minted an elevated link is
+still an active admin, and grants counselor if not. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
 dead, the row moved to the new id with `label`, `gatherings`, `invitedBy` and `invitedAt` carried
 across. At most twenty links that still open exist at once; extending one that has expired takes a
 place like minting does.
@@ -1142,7 +1143,7 @@ place like minting does.
 | Field | Meaning |
 | --- | --- |
 | `email` | The address as typed. Absent on a link until somebody redeems it. |
-| `role` | What they arrive as. A link is always `counselor`. |
+| `role` | What they arrive as. A link is `counselor` unless an admin chose otherwise. |
 | `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. |
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
