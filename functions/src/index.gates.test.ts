@@ -146,3 +146,46 @@ describe('getStudentAttendance', () => {
     expect(seen).toEqual(['o1', 'o2', 'o3', 'o4', 'o5']);
   });
 });
+
+describe('materializeOccurrence', () => {
+  const DAY = 86_400_000;
+  let next: Date;
+
+  beforeEach(() => {
+    // The callable reads the calendar on the ministry's clock; so must this.
+    process.env.TZ = 'America/Los_Angeles';
+    // Last week at noon, weekly, so next week's is a night the rule describes.
+    const startAt = new Date(Date.now() - 7 * DAY);
+    startAt.setHours(12, 0, 0, 0);
+    next = new Date(startAt);
+    next.setDate(next.getDate() + 14);
+    db.seed('events/friday', {
+      title: 'Friday Fellowship',
+      mode: 'recurring',
+      seriesId: null,
+      recurrenceRootId: null,
+      recurrence: { frequency: 'weekly', interval: 1, weekdays: [startAt.getDay()] },
+      status: 'scheduled',
+      startAt,
+      endAt: new Date(startAt.getTime() + 3_600_000),
+      checkInOpensAt: startAt,
+      checkInClosesAt: new Date(startAt.getTime() + 3_600_000),
+    });
+  });
+
+  it('writes nothing for a viewer', async () => {
+    await expect(
+      call('materializeOccurrence', person('viewer'), { chain: 'friday', startAt: next.getTime() }),
+    ).rejects.toEqual(refusedAs('auth.readOnly'));
+    expect(db.writtenPaths('events/')).toEqual([]);
+  });
+
+  it('still brings the night into being for a counselor', async () => {
+    await expect(
+      call('materializeOccurrence', person('counselor'), {
+        chain: 'friday',
+        startAt: next.getTime(),
+      }),
+    ).resolves.toMatchObject({ created: true });
+  });
+});

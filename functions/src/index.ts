@@ -2853,8 +2853,8 @@ export const drainUpstreamEdits = onSchedule(
  * screen, a leader cancelling or editing it. After this returns, the id the app
  * was already showing names a real document.
  *
- * Any active member may call it, which is the point — check-in is a counselor's
- * job and `events` is core-team-writable. Safety comes from the request being
+ * Anybody who checks in may call it, which is the point — that is a counselor's
+ * job and `events` is core-team-writable. A viewer may not: this writes. Safety comes from the request being
  * unable to say anything that matters: `chain` and `startAt` are a *question*,
  * and `materializeOne` refuses unless the projection independently agrees that
  * the occurrence exists. The document's id and every field of it are derived
@@ -2902,7 +2902,10 @@ export const materializeOccurrence = onCall<
    * drawn and the hold doing nothing. What holds a kiosk's attendance writes to
    * one gathering is `kioskBoundTo` in the rules, not this.
    */
-  if (identity.kind === 'member') await requireOnChain(identity.uid, chain);
+  if (identity.kind === 'member') {
+    await requireWriter(identity.uid);
+    await requireOnChain(identity.uid, chain);
+  }
 
   const result = await materializeOne(
     db(),
