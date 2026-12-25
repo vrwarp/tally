@@ -99,23 +99,34 @@ export function subscribeEventAccess(
  * Reads a handful of recent nights rather than a year. Three is enough to
  * distinguish the team from a one-off stand-in, and this runs while somebody
  * waits for a sheet to open.
+ *
+ * Rejects when there were nights to read and not one of them could be. That is
+ * not "nobody has taken this register", and the sheet has a sentence for the
+ * difference: answering an empty set there offers to narrow the gathering to
+ * the reader alone as though that were what the registers said.
  */
 export async function recentRegisterTakers(
   events: readonly { id: string }[],
 ): Promise<Set<string>> {
   const takers = new Set<string>();
+  let unread = 0;
+  let refusal: unknown;
 
   const registers = await Promise.all(
     events.map(async (event) => {
       try {
         return await fetchAttendance(event.id);
-      } catch {
+      } catch (cause) {
         // One unreadable night should not stop the sheet opening; a shorter
         // suggestion is better than none, and the person can add anybody.
+        unread += 1;
+        refusal = cause;
         return [];
       }
     }),
   );
+
+  if (events.length > 0 && unread === events.length) throw refusal;
 
   for (const records of registers) {
     for (const record of records) takers.add(record.checkedInBy);
