@@ -440,6 +440,7 @@ function approximatelyIncludes(text: string, needle: string, budget: number): bo
 
   for (let i = 1; i <= m; i += 1) {
     row[0] = i;
+    let best = i;
     for (let j = 1; j <= n; j += 1) {
       const same = needle[i - 1] === text[j - 1];
       let cost = prev[j - 1]! + (same ? 0 : 1); // substitute (or free match)
@@ -452,7 +453,18 @@ function approximatelyIncludes(text: string, needle: string, budget: number): bo
         if (transposition < cost) cost = transposition;
       }
       row[j] = cost;
+      if (cost < best) best = cost;
     }
+    /*
+     * A row wholly over budget never comes back under it. A cell only copies or
+     * adds to the row behind, and a transposition adds one to the row behind
+     * that, whose cheapest cell can be at most one below this row's. So the many
+     * names nothing like what was typed go after the needle's first few letters
+     * rather than all of them.
+     */
+    // Stryker disable next-line ConditionalExpression: a short cut to the
+    // answer the final row would have given anyway.
+    if (best > budget) return false;
     // Rotate: this row becomes `prev`, and the row before it becomes `twoBack`.
     const recycled = twoBack;
     twoBack = prev;
