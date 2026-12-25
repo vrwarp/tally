@@ -342,7 +342,7 @@ export async function drainEdit(edit: EditRecord, deps: DrainDeps): Promise<Edit
 /**
  * The body of a drain, for a caller that is already holding the student.
  *
- * Split out so that folding and running happen under *one* claim. Folding is
+ * Split out so that folding and running happen under *one* claim. Folding was
  * two writes — retire the superseded jobs, then move their patch onto the
  * primary — and it used to run before anything was claimed. A second drain
  * reading between those two writes sees a primary still carrying its
@@ -472,7 +472,7 @@ export async function drainStudent(
   /*
    * Claimed once, around the folding as well as the running.
    *
-   * Folding is two writes — retire the superseded jobs, then move their patch
+   * Folding was two writes — retire the superseded jobs, then move their patch
    * onto the primary — and it used to happen before anything was claimed,
    * with only the upstream write itself serialised. Two drains arriving
    * together (a browser's poke and the sweep, which is now the ordinary case
@@ -527,24 +527,25 @@ async function drainClaimedStudent(
      */
     if (round > 0) await extendClaim(deps.db, studentId, nowMs);
 
-    if (folded) {
-      // Retire the ones folded in before running, so a worker that dies partway
-      // cannot run them again as separate edits.
+    if (folded && folded.superseded.length > 0) {
+      // Retired before running, so a worker that dies partway cannot run them
+      // again as separate edits — and in one commit with the patch they hand
+      // over, rather than a round trip for each before anything is sent.
+      const batch = deps.db.batch();
       for (const spent of folded.superseded) {
-        await deps.db.doc(`${UPSTREAM_EDITS}/${spent.id}`).update({
+        batch.update(deps.db.doc(`${UPSTREAM_EDITS}/${spent.id}`), {
           state: 'cancelled',
           message: 'Folded into a later edit of the same student.',
           updatedAt: deps.now(),
           settledAt: deps.now(),
         });
       }
-      if (folded.superseded.length > 0) {
-        await deps.db.doc(`${UPSTREAM_EDITS}/${folded.run.id}`).update({
-          patch: folded.run.patch,
-          baseline: folded.run.baseline,
-          updatedAt: deps.now(),
-        });
-      }
+      batch.update(deps.db.doc(`${UPSTREAM_EDITS}/${folded.run.id}`), {
+        patch: folded.run.patch,
+        baseline: folded.run.baseline,
+        updatedAt: deps.now(),
+      });
+      await batch.commit();
     }
 
     const state = await runClaimedEdit(next, deps);
