@@ -416,6 +416,31 @@ describe('invitations', () => {
       );
     });
 
+    it('grow, on somebody else’s invitation, only by what the writer is on', async () => {
+      // The row is placed on its original inviter's standing — here an admin's,
+      // which passes every gathering — so whoever adds a gathering to it has to
+      // be on that gathering themselves.
+      await assertSucceeds(
+        setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), invitationDoc()),
+      );
+      const add = (uid: string, gatherings: string[]) =>
+        setDoc(
+          doc(asUser(env, uid), paths.invitation(key)),
+          { email: 'newcomer@example.org', role: 'counselor', gatherings },
+          { merge: true },
+        );
+      await assertFails(add(UID.outsiderCore, [ID.restrictedSeries]));
+      await assertFails(add(UID.outsiderCore, [ID.series, ID.restrictedSeries]));
+      // An open gathering is anybody's to name, and core is on the narrowed one.
+      await assertSucceeds(add(UID.outsiderCore, [ID.series]));
+      // Five at once is the most, and has to fit the rules' expression limit.
+      const five = ['a', 'b', 'c', 'd', ID.restrictedSeries];
+      await assertFails(add(UID.outsiderCore, five));
+      await assertSucceeds(add(UID.core, five));
+      // What is already there is not being handed out again.
+      await assertSucceeds(add(UID.outsiderCore, five));
+    });
+
     it('are capped, so one invitation cannot name the whole calendar', async () => {
       await assertFails(
         setDoc(

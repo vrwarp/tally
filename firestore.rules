@@ -370,6 +370,34 @@ service cloud.firestore {
               && (resource == null || resource.data.get('role', 'counselor') == 'counselor'));
       }
 
+      /**
+       * Adding a gathering to a row somebody else wrote.
+       *
+       * The person is placed on the *inviter's* standing, so on another
+       * person's row — an admin's above all — a core member may add only what
+       * they are on themselves. Rules cannot walk a list, so five additions
+       * are spelled out: more in one write is refused, and each one costs a
+       * lookup. Your own row needs none of this; redeeming it re-checks you.
+       */
+      function mayAdd(added, i) {
+        // `onChain` without its admin clause: spelled out five times, that
+        // clause alone passes the 1000-expression limit and refuses the write.
+        return added.size() <= i
+          || !exists(accessPath(added[i]))
+          || get(accessPath(added[i])).data.get('restricted', false) != true
+          || request.auth.uid in get(accessPath(added[i])).data.get('members', []);
+      }
+
+      function mayWriteGatherings() {
+        let added = request.resource.data.get('gatherings', [])
+          .removeAll(resource.data.get('gatherings', []));
+        return isAdmin()
+          || resource.data.get('invitedBy', '') == request.auth.uid
+          || (added.size() <= 5
+              && mayAdd(added, 0) && mayAdd(added, 1) && mayAdd(added, 2)
+              && mayAdd(added, 3) && mayAdd(added, 4));
+      }
+
       /*
        * Core and up read the pending list. The documented reason for admin-only
        * was that a counselor's phone has no business holding staff addresses;
@@ -399,6 +427,7 @@ service cloud.firestore {
       allow update: if mayWriteRole()
                     && validInvitation()
                     && touchesOnly(clientKeys())
+                    && mayWriteGatherings()
                     && request.resource.data.invitedBy == resource.data.invitedBy;
 
       /*
