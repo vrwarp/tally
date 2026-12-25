@@ -4152,11 +4152,12 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
      * Resolved beside the sweep, which it has nothing to do with. The list is
      * the one that has to wait: a family that has just expired is not on it.
      */
-    const [registry] = await Promise.all([
-      createRegistry(database),
-      sweepRegistrations(database, now),
-    ]);
-    return listPending(database, now, { registry, logger });
+    const resolving = createRegistry(database);
+    // Heard only once the sweep has finished: answering early would leave it
+    // running after the response, where the instance may not be given the CPU.
+    resolving.catch(() => undefined);
+    await sweepRegistrations(database, now);
+    return listPending(database, now, { registry: await resolving, logger });
   },
 );
 
