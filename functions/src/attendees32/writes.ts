@@ -1187,46 +1187,42 @@ async function withFolks(
     // Named by the folks alone — still real options, thinly labelled.
   }
 
+  const families = [...folks]
+    .sort((a, b) => compareIds(a.folk.id, b.folk.id))
+    .map((edge) => ({
+      folk: edge.folk,
+      memberIds: edgesForPerson
+        .filter(
+          (other) =>
+            other.folk.id === edge.folk.id &&
+            other.attendee !== attendee.id &&
+            other.is_removed !== true,
+        )
+        .map((other) => other.attendee),
+    }));
+
+  // Who gets named is settled before anything is asked, in the order the card
+  // lists them, so the lookups can overlap and a shared member is one request.
+  const lookups = [...new Set(families.flatMap((family) => family.memberIds))].slice(
+    0,
+    MAX_FOLK_MEMBER_LOOKUPS,
+  );
   const names = new Map<string, string>();
-  let looked = 0;
-  const nameOf = async (personId: string): Promise<string | null> => {
-    if (names.has(personId)) return names.get(personId)!;
-    if (looked >= MAX_FOLK_MEMBER_LOOKUPS) return null;
-    looked += 1;
+  await mapA32Reads(lookups, async (personId) => {
     try {
       const member = await getA32Attendee(options.client, personId);
       const name = `${displayFirstNameOf(member)} ${member.last_name ?? ''}`.trim();
       if (name) names.set(personId, name);
-      return name || null;
     } catch {
-      return null;
+      // Left out of the list; the rest still tell the families apart.
     }
-  };
+  });
 
-  const summaries: HouseholdSummary[] = [];
-  for (const edge of [...folks].sort((a, b) => compareIds(a.folk.id, b.folk.id))) {
-    const memberIds = edgesForPerson
-      .filter(
-        (other) =>
-          other.folk.id === edge.folk.id &&
-          other.attendee !== attendee.id &&
-          other.is_removed !== true,
-      )
-      .map((other) => other.attendee);
-
-    const memberNames: string[] = [];
-    for (const memberId of memberIds) {
-      const name = await nameOf(memberId);
-      if (name) memberNames.push(name);
-    }
-
-    summaries.push({
-      id: edge.folk.id,
-      name: trimmed(edge.folk.display_name) ?? 'Family',
-      memberNames,
-    });
-  }
-  return summaries;
+  return families.map(({ folk, memberIds }) => ({
+    id: folk.id,
+    name: trimmed(folk.display_name) ?? 'Family',
+    memberNames: memberIds.flatMap((memberId) => names.get(memberId) ?? []),
+  }));
 }
 
 /**
@@ -1273,7 +1269,7 @@ export async function findAdultCandidates(
   const relations = await loadRelations(options);
   const wantedName = buildSearchName(firstName, lastName);
 
-  const candidates: AdultCandidate[] = [];
+  const adults: A32Attendee[] = [];
   for await (const page of client.paginate<A32Attendee>(
     API.attendee,
     { searchValue: `${firstName} ${lastName}` },
@@ -1285,25 +1281,30 @@ export async function findAdultCandidates(
       if (buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '') !== wantedName) {
         continue;
       }
-      const { phone: onFile, email } = contactsOf(attendee);
-      candidates.push({
-        personId: attendee.id,
-        name: adultContactOf(attendee).contactName ?? `${firstName} ${lastName}`.trim(),
-        reachable: onFile !== null || email !== null,
-        corroborated: phone
-          ? allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))
-          : false,
-        /*
-         * Free here, unlike Planning Center. `folkattendee_set` rides on every
-         * search row — `isChildAttendee` above already depends on it — so the
-         * folks this adult heads, and their display names, cost no request at
-         * all. Only the *membership* of each one does, and that is fetched
-         * past the same threshold for the same reason: see `withFolks`.
-         */
-        households: await withFolks(options, attendee),
-      });
+      adults.push(attendee);
     }
   }
+
+  // Two at a time: each may be a family read and several names deep.
+  const candidates = await mapA32Reads(adults, async (attendee): Promise<AdultCandidate> => {
+    const { phone: onFile, email } = contactsOf(attendee);
+    return {
+      personId: attendee.id,
+      name: adultContactOf(attendee).contactName ?? `${firstName} ${lastName}`.trim(),
+      reachable: onFile !== null || email !== null,
+      corroborated: phone
+        ? allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))
+        : false,
+      /*
+       * Free here, unlike Planning Center. `folkattendee_set` rides on every
+       * search row — `isChildAttendee` above already depends on it — so the
+       * folks this adult heads, and their display names, cost no request at
+       * all. Only the *membership* of each one does, and that is fetched
+       * past the same threshold for the same reason: see `withFolks`.
+       */
+      households: await withFolks(options, attendee),
+    };
+  }, 2);
   return candidates.sort((a, b) => compareIds(a.personId, b.personId));
 }
 

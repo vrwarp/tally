@@ -1230,6 +1230,44 @@ describe('findAdultCandidates', () => {
     expect(candidates.find((c) => c.personId === namesake.id)?.corroborated).toBe(false);
   });
 
+  it('names the members of each family in order, within the lookup cap, once each', async () => {
+    const adult = store.createAttendee({ firstName: 'Test', lastName: 'Person' });
+    const folks = [store.createFolk(0, 'First family'), store.createFolk(0, 'Second family')];
+    const childRole = store.relations.find((relation) => relation.title === 'child')!.id;
+    const parentRole = store.relations.find((relation) => relation.title === 'parent')!.id;
+    for (const folk of folks) store.addFolkAttendee(folk.id, adult.id, parentRole);
+    const members = Array.from({ length: 10 }, (_, index) =>
+      store.createAttendee({ firstName: `Kid${index}`, lastName: 'Person' }),
+    );
+    // Kid0 to Kid5 in one family; Kid5 again, then Kid6 to Kid9, in the other.
+    members.forEach((member, index) => {
+      if (index <= 5) store.addFolkAttendee(folks[0]!.id, member.id, childRole);
+      if (index >= 5) store.addFolkAttendee(folks[1]!.id, member.id, childRole);
+    });
+
+    const [candidate] = await findAdultCandidates({
+      db, client, config, cache, firstName: 'Test', lastName: 'Person',
+    });
+
+    const named = Object.fromEntries(
+      candidate!.households!.map((household) => [household.name, household.memberNames]),
+    );
+    const lookups = store.requests.filter((request) =>
+      members.some((member) => request.path.includes(member.id)),
+    );
+    expect(lookups).toHaveLength(8);
+    expect(new Set(lookups.map((request) => request.path)).size).toBe(8);
+    // Eight people, listed in folk order; the shared one is in both lists.
+    const first = ['Kid0', 'Kid1', 'Kid2', 'Kid3', 'Kid4', 'Kid5'];
+    const second = ['Kid5', 'Kid6', 'Kid7', 'Kid8', 'Kid9'];
+    const listed = (names: string[]) => names.map((name) => name.split(' ')[0]!);
+    expect(first).toEqual(expect.arrayContaining(listed(named['First family']!)));
+    expect(second).toEqual(expect.arrayContaining(listed(named['Second family']!)));
+    expect([...listed(named['First family']!)]).toEqual([...listed(named['First family']!)].sort());
+    expect([...listed(named['Second family']!)]).toEqual([...listed(named['Second family']!)].sort());
+    expect(new Set([...listed(named['First family']!), ...listed(named['Second family']!)]).size).toBe(8);
+  });
+
   it('leaves out the family’s own children', async () => {
     const parent = store.createAttendee({ firstName: 'Test', lastName: 'Person' });
     const candidates = await findAdultCandidates({
