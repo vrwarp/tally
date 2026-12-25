@@ -339,6 +339,17 @@ describe('loading the roster', () => {
     expect(firestore.commits).toBe(1);
   });
 
+  it('splits a freeze too big for one batch', async () => {
+    const missing = Array.from({ length: 501 }, (_, index) => String(index));
+    for (const id of missing) firestore.seed(`students/pco_${id}`, { status: 'active' });
+    answering({ missing });
+
+    await call('getRoster', undefined);
+
+    expect(firestore.commits).toBe(2);
+    expect(firestore.writes).toHaveLength(501);
+  });
+
   it('folds the pairs a second backend brings side by side', async () => {
     const a32Aliases: Record<string, string> = {};
     for (let index = 0; index < 50; index += 1) {

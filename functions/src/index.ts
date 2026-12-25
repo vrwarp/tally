@@ -848,7 +848,7 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
        * re-creates the record. Only `missing` (confirmed gone) freezes:
        * `unresolved` also holds students a busy pass could not look at, and
        * being unlucky must not read as being deleted. Written only on change,
-       * so a settled roster costs no writes — and in one commit when it is not,
+       * so a settled roster costs no writes — and batched when it is not,
        * because whoever is waiting on this read is waiting on these as well.
        */
       const flags = new Map<string, boolean>();
@@ -864,9 +864,12 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
           flags.set(studentDoc, false);
         }
       }
-      if (flags.size > 0) {
+      // A batch tops out at 500 writes; same headroom as `eventDeletion`.
+      const FLAG_BATCH_LIMIT = 400;
+      const changed = [...flags];
+      for (let from = 0; from < changed.length; from += FLAG_BATCH_LIMIT) {
         const batch = database.batch();
-        for (const [studentDoc, upstreamRecordMissing] of flags) {
+        for (const [studentDoc, upstreamRecordMissing] of changed.slice(from, from + FLAG_BATCH_LIMIT)) {
           batch.set(
             database.doc(`${PATHS.students}/${studentDoc}`),
             { upstreamRecordMissing },
