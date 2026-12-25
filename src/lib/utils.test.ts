@@ -5,7 +5,7 @@
  * and a student whose name they cannot spell, and it is used by the roster on
  * every keystroke.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSearchMatcher, formatPhone, formatPhoneInput, initials, matchesQuery, nameSortKey, normalizeForSearch, partition, sameItems, sortByName } from '@/lib/utils';
 
 describe('matchesQuery', () => {
@@ -492,6 +492,26 @@ describe('sortByName', () => {
 });
 
 describe('nameSortKey', () => {
+  it('reads a romanization back once per person, however many comparisons ask', () => {
+    const people = Array.from({ length: 40 }, (_, i) => {
+      const firstName = `林${String.fromCharCode(0x4e00 + i)}`;
+      return { firstName, lastName: '', searchName: `${firstName} lin${(i * 17) % 40}` };
+    });
+    const split = vi.spyOn(String.prototype, 'split');
+    people.sort(sortByName);
+    // Two per person: the search name, and the name it opens with.
+    const calls = split.mock.calls.length;
+    split.mockRestore();
+    expect(calls).toBeLessThanOrEqual(people.length * 2);
+  });
+
+  it('never answers for one name with the key read for another', () => {
+    const searchName = '安琪 陈 anqi chen';
+    expect(nameSortKey({ firstName: '安琪', lastName: '陈', searchName })).toBe('anqi');
+    expect(nameSortKey({ firstName: '安琪', lastName: '', searchName })).toBe('安琪');
+    expect(nameSortKey({ firstName: '安琪', lastName: '陈', searchName })).toBe('anqi');
+  });
+
   it('is the name itself when the name is written in letters', () => {
     expect(nameSortKey({ firstName: 'Ada', searchName: 'ada lovelace' })).toBe('Ada');
   });
