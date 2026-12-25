@@ -184,6 +184,16 @@ export const A32_READ_CONCURRENCY = 4;
 export const A32_FULL_WALK = { readAhead: A32_READ_CONCURRENCY - 1 } as const;
 
 /**
+ * A read started before its answer is needed, so it overlaps the one being
+ * waited on. It fails where it is awaited and nowhere else: if the caller stops
+ * first, over an earlier error or an early answer, a rejection goes unheard.
+ */
+export function startEarly<T>(read: Promise<T>): Promise<T> {
+  read.catch(() => {});
+  return read;
+}
+
+/**
  * `read` over every item, a few at a time, answered in item order.
  *
  * Reads only. A failure stops new ones starting and is thrown once those
@@ -430,11 +440,7 @@ export function createA32Client(options: A32ClientOptions): A32Client {
         const end = Math.min(pageIndex + 2 + readAhead, Math.ceil(totalCount / pageSize), maxPages);
         for (let next = pageIndex + 1; next < end; next += 1) {
           if (ahead.has(next)) continue;
-          const pending = read(next);
-          // Reported when its turn comes; a walk abandoned before then must not
-          // leave an unhandled rejection behind.
-          pending.catch(() => {});
-          ahead.set(next, pending);
+          ahead.set(next, startEarly(read(next)));
         }
       }
 

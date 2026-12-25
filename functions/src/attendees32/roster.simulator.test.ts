@@ -266,6 +266,28 @@ describe('searchPeople', () => {
 });
 
 describe('fetchPersonDetails', () => {
+  it('asks for the person and their family at once, one request each', async () => {
+    const priya = idOf('Priya');
+    const releases: Array<() => void> = [];
+    const held: A32Client = {
+      ...client,
+      get: async <T>(path: string) => {
+        await new Promise<void>((resolve) => releases.push(resolve));
+        return client.get<T>(path);
+      },
+    };
+    const reading = fetchPersonDetails({ client: held, config, cache, personId: priya });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The person has not answered yet and their family has already been asked for.
+    expect(requests.filter((url) => url.includes('familyattendees'))).toHaveLength(1);
+
+    const pump = setInterval(() => releases.splice(0).forEach((release) => release()), 1);
+    const details = await reading;
+    clearInterval(pump);
+    expect(details?.householdAdult).toBe(true);
+    expect(requests.filter((url) => url.includes('familyattendees'))).toHaveLength(1);
+  });
+
   it('treats a soft-deleted attendee as gone, not as a person with no details', async () => {
     // attendees32 answers 200 with is_removed: true for a deleted record.
     store.attendees.get(idOf('Priya'))!.isRemoved = true;

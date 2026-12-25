@@ -23,6 +23,7 @@ import {
   A32_FULL_WALK,
   isA32GoneError,
   mapA32Reads,
+  startEarly,
   type A32Client,
   getA32Attendee,
 } from './client.js';
@@ -331,6 +332,13 @@ export async function fetchPersonDetails(
        */
       let personId = options.personId;
       let attendee: A32Attendee;
+      /*
+       * Asked alongside the person rather than after them: nearly every id is
+       * still its own, and the family is keyed by that same id. A merged
+       * person's family is asked for again below, under the id that holds it.
+       */
+      let edgesRead = startEarly(loadFamilyEdges(client, personId));
+      const relationsRead = startEarly(loadRelations(options));
       try {
         attendee = await getA32Attendee(client, personId);
       } catch (error) {
@@ -339,12 +347,10 @@ export async function fetchPersonDetails(
         if (link.outcome !== 'live') return null;
         personId = link.personId;
         attendee = link.attendee;
+        edgesRead = startEarly(loadFamilyEdges(client, personId));
       }
 
-      const [edges, relations] = await Promise.all([
-        loadFamilyEdges(client, personId),
-        loadRelations(options),
-      ]);
+      const [edges, relations] = await Promise.all([edgesRead, relationsRead]);
       const candidates = findContactCandidates(personId, edges, relations);
 
       let contact = { contactName: null as string | null, contactPhone: null as string | null, contactEmail: null as string | null };
