@@ -83,6 +83,34 @@ describe('studentDocFor / linkageOfStudentDoc', () => {
     expect(studentDocFor(scan, 'pco', '777')).toBeUndefined();
     expect(linkageOfStudentDoc(scan, 'vis-queued')).toBeNull();
   });
+
+  it('walks the roster once however many people are looked up', async () => {
+    const db = new FakeFirestore();
+    for (let index = 0; index < 50; index += 1) {
+      db.seed(`students/pco_${index}`, { status: 'active' });
+      db.seed(`students/vis-${index}`, { status: 'active', pcoPersonId: `linked-${index}` });
+    }
+    const scan = await scanRoster(db);
+
+    let walks = 0;
+    scan.personIds.pco = new Proxy(scan.personIds.pco, {
+      get: (target, key, receiver) => {
+        if (key === 'length' || key === 'includes') walks += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    studentDocFor(scan, 'pco', '0');
+    const afterFirst = walks;
+    for (let index = 0; index < 50; index += 1) {
+      expect(studentDocFor(scan, 'pco', `${index}`)).toBe(`pco_${index}`);
+      expect(studentDocFor(scan, 'pco', `linked-${index}`)).toBe(`vis-${index}`);
+      expect(linkageOfStudentDoc(scan, `vis-${index}`)).toEqual({
+        backendId: 'pco',
+        personId: `linked-${index}`,
+      });
+    }
+    expect(walks).toBe(afterFirst);
+  });
 });
 
 describe('linkageOfData', () => {
