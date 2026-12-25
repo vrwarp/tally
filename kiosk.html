@@ -10,16 +10,6 @@
     <meta name="theme-color" content="#0f172a" />
     <meta name="robots" content="noindex" />
     <title>Tally Kiosk</title>
-    <!--
-      The hosts every boot asks before its roster is live, one after another:
-      the session's token, the account behind it, then Firestore. Connected to
-      now, while the Firebase chunks that will call them are still on their way.
-      All three `crossorigin`, Firestore's too: the lite SDK is plain `fetch`
-      without credentials, unlike the stream index.html preconnects for.
-    -->
-    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
 
     <!--
       Installable as its own app, and still deliberately tiny.

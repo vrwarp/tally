@@ -23,22 +23,6 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Tally</title>
     <!--
-      Open the connections the roster waits on while the bundle is still loading.
-
-      A signed-in cold start talks to three hosts one after another: a phone
-      that has been in a pocket all week renews its token, then the SDK looks
-      the account up, then the first listener opens. Each host is a DNS lookup,
-      a TCP handshake and a TLS one, and none of them used to start until all of
-      the JavaScript had been downloaded and run.
-
-      `crossorigin` has to match how each is called or the browser opens a
-      second connection anyway: Auth fetches without credentials, Firestore's
-      WebChannel asks for them.
-    -->
-    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://firestore.googleapis.com" />
-    <!--
       Theme before first paint.
 
       React cannot do this: by the time the bundle has parsed the browser has
