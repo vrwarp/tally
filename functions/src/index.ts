@@ -14,7 +14,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { withPinyin } from './names/pinyin.js';
@@ -1879,16 +1879,28 @@ export const importPlanningCenterList = onCall<
     return reportBackendFailure(backend.displayName, error, 'read that Planning Center list', 'backend.unreachable.listMembers');
   }
 
-  const database = db();
-  const batch = database.batch();
+  const firestore = getFirestore();
+  const refs = personIds.map((personId) =>
+    firestore.doc(`${PATHS.students}/${pcoStudentId(personId)}`),
+  );
+  // Whose rows already exist, a chunk per round trip: one point read per person
+  // on the list was four hundred of them end to end before anything was
+  // written. `getAll` bills the same reads and answers in the order asked.
+  const LIST_LOOKUP_CHUNK = 300;
+  const held: DocumentSnapshot[] = [];
+  for (let from = 0; from < refs.length; from += LIST_LOOKUP_CHUNK) {
+    held.push(...(await firestore.getAll(...refs.slice(from, from + LIST_LOOKUP_CHUNK))));
+  }
+
+  const batch = firestore.batch();
   const now = Timestamp.now();
   let added = 0;
   let restored = 0;
   let alreadyOnRoster = 0;
 
-  for (const personId of personIds) {
-    const ref = database.doc(`${PATHS.students}/${pcoStudentId(personId)}`);
-    const snapshot = await ref.get();
+  for (const [index, personId] of personIds.entries()) {
+    const ref = refs[index]!;
+    const snapshot = held[index]!;
     const existing = snapshot.exists ? (snapshot.data() ?? {}) : {};
 
     if (snapshot.exists && existing.status === 'active') {

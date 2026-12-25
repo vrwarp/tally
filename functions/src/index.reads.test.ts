@@ -118,3 +118,37 @@ describe('the connection status', () => {
     },
   );
 });
+
+describe('importing a Planning Center list', () => {
+  it('asks which rows exist in chunks, not one person at a time', async () => {
+    const personIds = Array.from({ length: 400 }, (_, index) => String(index));
+    state.backend.fetchListMemberIds = async () => personIds;
+    firestore.seed('students/pco_0', { status: 'active' });
+    firestore.seed('students/pco_399', { status: 'inactive', createdAt: 'kept' });
+
+    expect(await call('importPlanningCenterList', { listId: '7' })).toEqual({
+      added: 398,
+      restored: 1,
+      alreadyOnRoster: 1,
+      total: 400,
+    });
+
+    expect(firestore.waves.flat().filter((label) => label.startsWith('getAll'))).toEqual([
+      'getAll(300)',
+      'getAll(100)',
+    ]);
+    expect(firestore.get('students/pco_0')).toEqual({ status: 'active' });
+    expect(firestore.get('students/pco_399')).toMatchObject({
+      status: 'active',
+      pcoPersonId: '399',
+      createdAt: 'kept',
+    });
+    expect(firestore.get('students/pco_1')).toMatchObject({ pcoPersonId: '1', status: 'active' });
+  });
+
+  it('writes nothing for an empty list', async () => {
+    state.backend.fetchListMemberIds = async () => [];
+    expect(await call('importPlanningCenterList', { listId: '7' })).toMatchObject({ total: 0 });
+    expect(firestore.writes).toEqual([]);
+  });
+});
