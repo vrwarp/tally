@@ -432,12 +432,21 @@ export function DashboardPage() {
     for (const entry of [...planned, ...gatherings]) titles.set(entry.key, entry.title);
     const byChain = new Map(gatherings.map((gathering) => [gathering.key, gathering.snapshots]));
 
+    /*
+     * Every id a student answers to, own and merged, indexed once: a search of
+     * the roster per release was a season of releases times the whole ministry,
+     * and one naming somebody no longer on it read to the end every time. The
+     * first student to claim an id keeps it.
+     */
+    const byId = new Map<string, Student>();
+    for (const student of students) {
+      for (const id of [student.id, ...(student.mergedFromStudentIds ?? [])]) {
+        if (!byId.has(id)) byId.set(id, student);
+      }
+    }
+
     return scoped.map((transition) => {
-      const student = students.find(
-        (candidate) =>
-          candidate.id === transition.studentId ||
-          (candidate.mergedFromStudentIds ?? []).includes(transition.studentId),
-      );
+      const student = byId.get(transition.studentId);
       return {
         transition,
         studentName: student ? studentFullName(student) : t('Dashboard.someoneUnknown'),

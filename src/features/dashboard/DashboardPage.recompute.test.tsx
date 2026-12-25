@@ -6,10 +6,12 @@
  * the derivations and the rows each of those costs.
  */
 import { act, render, screen } from '@/test/rtl';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import * as insights from '@/features/dashboard/insights';
+import type { Transition } from '@/types';
 import { NOW, makeSettings, makeSnapshot, makeStudent, makeWeeklyEvents } from '../../../tests/factories';
 
 const clock = vi.hoisted(() => ({ tick: (_: Date) => {}, start: new Date(0) }));
@@ -22,6 +24,7 @@ const contact = vi.hoisted(() => ({
   error: null,
   refresh: () => {},
 }));
+const releases = vi.hoisted(() => ({ current: [] as Transition[] }));
 const rowRendered = vi.hoisted(() => vi.fn());
 
 vi.mock('@/hooks/useNow', async () => {
@@ -46,8 +49,8 @@ vi.mock('@/context/authContext', () => ({
   useReadOnly: () => false,
 }));
 vi.mock('@/services/transitions', () => ({
-  subscribeTransitions: (onChange: (transitions: never[]) => void) => {
-    onChange([]);
+  subscribeTransitions: (onChange: (transitions: Transition[]) => void) => {
+    onChange(releases.current);
     return () => {};
   },
   releaseStudent: vi.fn(),
@@ -102,6 +105,7 @@ describe('DashboardPage, left open', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clock.start = START;
+    releases.current = [];
     data.current = {
       students: STUDENTS,
       events: [...FRIDAYS, ...SUNDAYS],
@@ -163,5 +167,32 @@ describe('DashboardPage, left open', () => {
 
     mount('/dashboard?show=others');
     expect(insights.computeOneOffOnly).toHaveBeenCalled();
+  });
+
+  it('names a release by whichever student answers to its id, merged ids included', async () => {
+    const release = (studentId: string, days: number) =>
+      ({
+        id: `release-${studentId}`,
+        chainKey: 'friday-fellowship',
+        studentId,
+        reason: 'moved-on',
+        note: '',
+        releasedAt: new Date(NOW.getTime() - days * 86_400_000),
+        releasedByName: 'Dana',
+      }) as unknown as Transition;
+    releases.current = [release('bo', 1), release('old-cal', 2), release('nobody', 3)];
+    data.current.students = [
+      STUDENTS[0]!,
+      { ...STUDENTS[1]!, mergedFromStudentIds: ['old-cal', 'bo'] },
+      { ...person('dee', 'Dee'), mergedFromStudentIds: ['old-cal'] },
+    ];
+    const user = userEvent.setup();
+    mount('/dashboard?gathering=friday-fellowship');
+
+    await user.click(screen.getByRole('button', { name: /3 / }));
+    const rows = screen
+      .getAllByRole('button', { name: 'Undo' })
+      .map((button) => button.closest('li')!.querySelector('p')!.textContent);
+    expect(rows).toEqual(['Bo Reed', 'Cal Reed', 'Someone no longer on the roster']);
   });
 });
