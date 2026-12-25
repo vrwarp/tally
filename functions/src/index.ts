@@ -3185,7 +3185,12 @@ export const deleteEvents = onCall<
 
   if (scope === 'event') {
     const eventId = request.data?.eventId;
-    if (typeof eventId !== 'string' || eventId.trim().length === 0) {
+    /*
+     * A slash would make this a longer path, and `events/{id}/attendance/{child}`
+     * is one check-in: it would be asked about as a gathering nobody has
+     * narrowed, and then deleted out of one somebody had.
+     */
+    if (typeof eventId !== 'string' || eventId.trim().length === 0 || eventId.includes('/')) {
       throw new HttpsError('invalid-argument', 'eventId is required.');
     }
     target = { scope: 'event', eventId };

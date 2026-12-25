@@ -79,3 +79,19 @@ describe('importCheckInsEvent', () => {
     expect(importHistory).toHaveBeenCalledOnce();
   });
 });
+
+describe('deleteEvents', () => {
+  it('will not take one check-in out of a narrowed gathering by its path', async () => {
+    db.seed('events/nursery', { title: 'Nursery', seriesId: null, recurrenceRootId: null });
+    db.seed('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
+    db.seed('events/nursery/attendance/child', { studentId: 'child', seriesId: null });
+    const uid = person('core');
+
+    for (const preview of [true, false]) {
+      await expect(
+        call('deleteEvents', uid, { scope: 'event', eventId: 'nursery/attendance/child', preview }),
+      ).rejects.toMatchObject({ code: 'invalid-argument' });
+    }
+    expect(db.get('events/nursery/attendance/child')).toBeDefined();
+  });
+});
