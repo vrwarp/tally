@@ -35,6 +35,7 @@ import {
   a32AliasPairs,
   collapseAliasPair,
   existingStudentIdByA32Uuid,
+  type AliasPair,
 } from './backends/aliases.js';
 import {
   createRegistry,
@@ -656,6 +657,44 @@ interface RosterResponse {
   perBackend: RosterBackendStatus[];
 }
 
+/** How many pairs are folded side by side. */
+const FOLD_CONCURRENCY = 20;
+
+/**
+ * Folds every pair the roster read found, a wave at a time.
+ *
+ * Usually none or one. The exception is the first read after a church connects
+ * its second backend, when everybody is a pair at once: two writes each, end to
+ * end, is eight hundred round trips in front of a roster of four hundred.
+ *
+ * Two people pointing at one Attendees record are folded in the order they were
+ * found and never side by side, because the pointer left behind is the last
+ * one's.
+ */
+async function foldAliasPairs(database: FirestoreLike, pairs: readonly AliasPair[]): Promise<void> {
+  const byFold = new Map<string, AliasPair[]>();
+  for (const pair of pairs) {
+    const sharing = byFold.get(pair.foldDoc);
+    if (sharing) sharing.push(pair);
+    else byFold.set(pair.foldDoc, [pair]);
+  }
+
+  const groups = [...byFold.values()];
+  for (let from = 0; from < groups.length; from += FOLD_CONCURRENCY) {
+    await Promise.all(
+      groups.slice(from, from + FOLD_CONCURRENCY).map(async (sharing) => {
+        for (const pair of sharing) {
+          await collapseAliasPair(database, pair);
+          logger.info('Folded one student held by both backends', {
+            keeper: pair.keeperDoc,
+            folded: pair.foldDoc,
+          });
+        }
+      }),
+    );
+  }
+}
+
 /**
  * The youth roster: Tally's membership, with Planning Center's names on it.
  *
@@ -746,13 +785,7 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
     const aliasPairs = pcoResult?.ok ? a32AliasPairs(scan, pcoResult.a32Aliases) : [];
     if (aliasPairs.length > 0) {
       const folded = new Set(aliasPairs.map((pair) => pair.a32PersonId));
-      for (const pair of aliasPairs) {
-        await collapseAliasPair(database, pair);
-        logger.info('Folded one student held by both backends', {
-          keeper: pair.keeperDoc,
-          folded: pair.foldDoc,
-        });
-      }
+      await foldAliasPairs(database, aliasPairs);
       for (const result of results) {
         if (result.backendId !== 'a32' || !result.ok) continue;
         result.people = result.people.filter((person) => !folded.has(person.pcoPersonId));

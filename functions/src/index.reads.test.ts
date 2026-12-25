@@ -35,7 +35,17 @@ class CountingFirestore extends FakeFirestore {
 
   override doc(path: string): DocumentRefLike {
     const ref = super.doc(path);
-    return { ...ref, get: () => this.arrive([path]).then(() => ref.get()) };
+    return {
+      ...ref,
+      get: () => this.arrive([path]).then(() => ref.get()),
+      set: async (value, options) => {
+        this.writing += 1;
+        this.mostWriting = Math.max(this.mostWriting, this.writing);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        this.writing -= 1;
+        return ref.set(value, options);
+      },
+    };
   }
 
   override collection(path: string) {
@@ -62,6 +72,9 @@ class CountingFirestore extends FakeFirestore {
   }
 
   commits = 0;
+  private writing = 0;
+  /** The most single-document writes in flight at once. */
+  mostWriting = 0;
 
   override batch() {
     const batch = super.batch();
@@ -296,6 +309,32 @@ describe('loading the roster', () => {
       { path: 'students/pco_4', data: { upstreamRecordMissing: false } },
     ]);
     expect(firestore.commits).toBe(1);
+  });
+
+  it('folds the pairs a second backend brings side by side', async () => {
+    const a32Aliases: Record<string, string> = {};
+    for (let index = 0; index < 50; index += 1) {
+      a32Aliases[index] = `uuid-${index}`;
+      firestore.seed(`students/pco_${index}`, { status: 'active' });
+      firestore.seed(`students/a32_uuid-${index}`, { status: 'active' });
+    }
+    // Two people upstream pointing at one Attendees record: the last one wins.
+    a32Aliases[1] = 'uuid-0';
+    answering({ a32Aliases });
+
+    await call('getRoster', undefined);
+
+    expect(firestore.get('students/a32_uuid-0')).toEqual({
+      status: 'inactive',
+      mergedIntoStudentId: 'pco_1',
+    });
+    expect(firestore.get('students/a32_uuid-1')).toEqual({ status: 'active' });
+    expect(firestore.get('students/a32_uuid-49')).toEqual({
+      status: 'inactive',
+      mergedIntoStudentId: 'pco_49',
+    });
+    expect(firestore.writes).toHaveLength(100);
+    expect(firestore.mostWriting).toBe(20);
   });
 
   it('writes nothing when nothing changed', async () => {
