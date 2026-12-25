@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchAttendanceByEvent, type EventAttendanceIds } from '@/services/attendance';
+import { onAccessChange } from '@/lib/sessionMemory';
 import type { EventAttendanceSnapshot, TallyEvent } from '@/types';
 
 /**
@@ -22,9 +23,28 @@ const cache = new Map<string, EventAttendanceIds>();
  * and asking again on every render produces it forever.
  *
  * Cleared with the cache: the one thing that changes a refusal is somebody
- * adding you to the gathering, and the access stream firing is what clears it.
+ * adding you to the gathering, and the access stream saying so is what clears
+ * it — see `forgetSnapshots`.
  */
 const refused = new Set<string>();
+
+/** Every mounted hook's way of being told to ask again. */
+const listeners = new Set<() => void>();
+
+/**
+ * Drops everything, and has every screen that is open ask again.
+ *
+ * For when *who may read what* has changed rather than one register: the
+ * reader was added to a gathering, taken off one, or is somebody else now.
+ * `invalidateSnapshotCache` alone leaves a mounted screen on its old answer,
+ * because nothing in the hook watches the module.
+ */
+export function forgetSnapshots(): void {
+  invalidateSnapshotCache();
+  for (const wake of [...listeners]) wake();
+}
+
+onAccessChange(forgetSnapshots);
 
 /**
  * Counts the times this session has been told to forget what it read.
@@ -92,6 +112,14 @@ export function useEventSnapshots(events: readonly TallyEvent[]): EventSnapshots
   /** The request that already spent its one retry. See the catch below. */
   /* Stryker disable next-line StringLiteral: a sentinel, as above. */
   const failedKey = useRef<string>('');
+
+  useEffect(() => {
+    const wake = () => setVersion((current) => current + 1);
+    listeners.add(wake);
+    return () => {
+      listeners.delete(wake);
+    };
+  }, []);
 
   // Identity of the request, so re-renders with an equivalent list do not refetch.
   const key = useMemo(

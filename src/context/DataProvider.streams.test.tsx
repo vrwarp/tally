@@ -18,6 +18,7 @@ import { act, render, waitFor } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/context/DataProvider';
 import { useData, type DataContextValue } from '@/context/dataContext';
+import { onAccessChange } from '@/lib/sessionMemory';
 import { makeEvent, makeSettings, makeStudent } from '../../tests/factories';
 import type { AppSettings, EventAccess, EventSeries, Student, TallyEvent } from '@/types';
 
@@ -96,6 +97,10 @@ vi.mock('@/services/roster', () => ({
 
 vi.mock('@/context/authContext', () => ({ useAuth: () => auth }));
 
+/** Stands in for the hook that remembers past registers. */
+const forgetSnapshots = vi.fn();
+onAccessChange(forgetSnapshots);
+
 let latest: DataContextValue | null = null;
 
 function Probe() {
@@ -133,6 +138,43 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('what past registers are remembered through', () => {
+  const off = () => new Map([['friday-fellowship', access()]]);
+  const on = () =>
+    new Map([['friday-fellowship', access({ members: new Set(['uid-counselor']) })]]);
+
+  it('forgets them when the reader is put on a gathering, or taken off one', () => {
+    forgetSnapshots.mockClear();
+    mount();
+
+    // The first answer is not a change, whatever it says.
+    act(() => streams.access.deliver(off()));
+    expect(forgetSnapshots).not.toHaveBeenCalled();
+
+    act(() => streams.access.deliver(on()));
+    expect(forgetSnapshots).toHaveBeenCalledTimes(1);
+
+    act(() => streams.access.deliver(off()));
+    expect(forgetSnapshots).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps them when somebody else is added', () => {
+    forgetSnapshots.mockClear();
+    mount();
+    act(() => streams.access.deliver(on()));
+
+    act(() =>
+      streams.access.deliver(
+        new Map([
+          ['friday-fellowship', access({ members: new Set(['uid-counselor', 'uid-priya']) })],
+        ]),
+      ),
+    );
+
+    expect(forgetSnapshots).not.toHaveBeenCalled();
+  });
 });
 
 describe('the loading gate', () => {

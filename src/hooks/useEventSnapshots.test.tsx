@@ -10,7 +10,7 @@
  */
 import { act, renderHook, waitFor } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
+import { forgetSnapshots, invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
 import type { TallyEvent } from '@/types';
 import { makeEvent } from '../../tests/factories';
 
@@ -53,6 +53,21 @@ describe('useEventSnapshots', () => {
     expect(result.current.snapshots).toBe(settled);
     // And no second read either: the cache already holds both nights.
     expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again on an open screen once a refusal has been lifted', async () => {
+    fetchAttendanceByEvent.mockResolvedValueOnce({
+      byEvent: new Map(),
+      denied: new Set(['evt_1']),
+    });
+    const events = [makeEvent({ id: 'evt_1' })];
+    const { result } = renderHook(() => useEventSnapshots(events));
+    await waitFor(() => expect(result.current.denied.has('evt_1')).toBe(true));
+
+    act(() => forgetSnapshots());
+
+    await waitFor(() => expect(result.current.snapshots).toHaveLength(1));
+    expect(result.current.denied.size).toBe(0);
   });
 
   it('publishes a new answer when the window actually moves', async () => {

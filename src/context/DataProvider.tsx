@@ -15,6 +15,7 @@ import { useNow } from '@/hooks/useNow';
 import { calendarSignature, projectEvents } from '@/lib/eventProjection';
 import { canWorkChain } from '@/lib/eventAccess';
 import { chainKey } from '@/lib/materialize';
+import { accessChanged } from '@/lib/sessionMemory';
 import { pcoErrorReport } from '@/lib/pcoErrors';
 import { isServerText } from '@/lib/serverCodes';
 import { useServerText } from '@/hooks/useServerText';
@@ -862,6 +863,34 @@ export function DataProvider({ children }: { children: ReactNode }) {
       canWorkChain(access.get(chainKey(event)), profile?.id ?? '', can('admin')),
     [access, profile?.id, can],
   );
+
+  /**
+   * The gatherings this reader is off, as one string — or null until the list
+   * has been read, because "nothing has answered" is not "nothing is locked".
+   */
+  const lockedOut = useMemo(() => {
+    if (!ready.access) return null;
+    return [...access]
+      .filter(([, list]) => !canWorkChain(list, profile?.id ?? '', can('admin')))
+      .map(([key]) => key)
+      .sort()
+      .join('\n');
+  }, [ready.access, access, profile?.id, can]);
+
+  /*
+   * Past registers are read once and remembered for the session, refusals
+   * included. So somebody added to a gathering while Insights was open went on
+   * being told its nights were not theirs until they reloaded, and somebody
+   * taken off one went on reading the registers already held. Forgotten only
+   * when the set moves, and never for its first answer: a read already out at
+   * startup is a read under the same rules.
+   */
+  const lastLockedOut = useRef<string | null>(null);
+  useEffect(() => {
+    const before = lastLockedOut.current;
+    lastLockedOut.current = lockedOut;
+    if (before !== null && before !== lockedOut) accessChanged();
+  }, [lockedOut]);
 
   const value = useMemo<DataContextValue>(
     () => ({
