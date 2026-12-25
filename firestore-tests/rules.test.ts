@@ -3861,6 +3861,15 @@ describe('kiosk', () => {
       );
     });
 
+    it('keeps who retired it, and when: a second Retire does not sign it again', async () => {
+      await assertFails(
+        updateDoc(doc(asUser(env, UID.core), paths.kioskDevice(DEVICE.retired)), {
+          retiredAt: serverTimestamp(),
+          retiredBy: UID.core,
+        }),
+      );
+    });
+
     it('stays retired: nobody un-retires from a client — pairing again is the server\'s to do', async () => {
       await assertFails(
         updateDoc(doc(asUser(env, UID.admin), paths.kioskDevice(DEVICE.retired)), {

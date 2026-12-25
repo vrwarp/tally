@@ -1726,7 +1726,10 @@ service cloud.firestore {
 
       function validRetirement() {
         let d = request.resource.data;
-        return d.retiredAt is timestamp && d.retiredBy == request.auth.uid;
+        // Once: a second Retire, from a page that had not heard of the first,
+        // would overwrite who put the kiosk down and when.
+        return resource.data.get('retiredAt', null) == null
+          && d.retiredAt is timestamp && d.retiredBy == request.auth.uid;
       }
 
       // `kioskName` in src/lib/kioskDevice.ts tidies a name and holds it to 40

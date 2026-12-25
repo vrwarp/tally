@@ -217,7 +217,7 @@ The authorisation table. Document id is the Firebase Auth uid.
 | `role` | `'viewer' \| 'counselor' \| 'core' \| 'admin'` | Ranked; see above. `viewer` is read-only. |
 | `active` | boolean | The switch. `false` means signed in but not admitted. |
 | `createdAt` | Timestamp | Preserved across re-provisioning, so "member since" does not reset on every sign-in. |
-| `lastSeenAt` | Timestamp \| null | Bumped by the app itself. |
+| `lastSeenAt` | Timestamp \| null | Bumped by the app itself, always to the server's time — the rules take no other value from the person. |
 | `pcoPersonId` | string \| null | The Planning Center person this counselor was matched to, by email. A leftover of the Planning Center allowlist: nothing writes it any more. |
 | `invitedBy` | string, or absent | Who let them in: the inviter's uid, or `'deployment'` for an address in `TALLY_ADMIN_EMAILS`. Stamped once, on the sign-in that first admitted them. Absent on a profile older than the stamp whose invitation did not survive. |
 | `accessEndedAt`, `accessEndedBy` | Timestamp, string, or absent | When somebody was last suspended, and by whom. Kept when they are let back in. |
@@ -726,7 +726,7 @@ person who approved the pairing touches nothing.
 | `waitingCount`, `waitingSinceAt`, `allInAt` | number / timestamp, or absent | What the kiosk said, on its last call to `landKioskRecords`, was still on the tablet: how many, and since when the oldest. `allInAt` is when a tablet that held records reported none; it held them if an earlier call said so, or this call brought records over ten minutes old (`HELD_LATE_MS`). Written only by the callable; absent on a kiosk that has never sent one. |
 | `waitingReportedAt` | timestamp, or absent | When the report behind those counts was made. The callable writes them in a transaction and ignores a report older than the one it holds, so a call that times out and finishes after its retry cannot put an older count back. |
 | `firstLandingAt` | timestamp, or absent | When this tablet first sent a record through `landKioskRecords`. **Once set, the rules refuse the tablet's own attendance and student writes** — the road the kiosk bundle before `landKioskRecords` used, which dropped a refused check-in behind a green tick. A tablet that has never spoken through the callable keeps that road, so one that was switched off all week and boots last month's bundle on Sunday still records; see [kiosk-offline-recovery.md, Phase 2](./kiosk-offline-recovery.md#phase-2--tally-says-what-it-knows). |
-| `retiredAt`, `retiredBy` | — | Set by core and up, in their own name. Never cleared from a client: pairing again is how a retired tablet comes back, and the claim resets the row's standing — who approved it, when, its binding, its retirement and its battery — while keeping its name (unless the pairing gave it a new one), its counts and `firstLandingAt`. |
+| `retiredAt`, `retiredBy` | — | Set by core and up, in their own name, once: a second retirement is refused rather than signed over the first. Never cleared from a client: pairing again is how a retired tablet comes back, and the claim resets the row's standing — who approved it, when, its binding, its retirement and its battery — while keeping its name (unless the pairing gave it a new one), its counts and `firstLandingAt`. |
 
 **Who writes: the server, at claim time.** The kiosk may update only `lastSeenAt`,
 `boundTo` and `boundChain` on its own row, and only while the row is not retired. Core and up may
