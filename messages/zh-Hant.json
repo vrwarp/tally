@@ -128,6 +128,8 @@
     "incompleteDenied": "只有核心同工可以看到哪些資料不全。",
     "incompleteUnreachable": "無法查詢哪些資料不全——教會名錄沒有回應。",
     "olderGatherings": "無法載入更早的聚會。",
+    "calendarUnreadTitle": "行事曆沒有載入",
+    "calendarUnreadBody": "可能有聚會沒有顯示在這裡。請檢查網路連線，然後重新載入頁面。",
     "auth": {
       "signIn": "請先登入。",
       "signInToRequest": "請先登入再申請權限。",

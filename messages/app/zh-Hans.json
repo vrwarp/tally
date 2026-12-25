@@ -128,6 +128,8 @@
     "incompleteDenied": "只有核心同工可以看到哪些资料不全。",
     "incompleteUnreachable": "无法查询哪些资料不全——教会名录没有回应。",
     "olderGatherings": "无法加载更早的聚会。",
+    "calendarUnreadTitle": "日历没有加载出来",
+    "calendarUnreadBody": "可能有聚会没有显示在这里。请检查网络连接，然后重新加载页面。",
     "auth": {
       "signIn": "请先登录。",
       "signInToRequest": "请先登录再申请权限。",

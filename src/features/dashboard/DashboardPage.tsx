@@ -88,6 +88,7 @@ export function DashboardPage() {
     rosterSettled,
     rosterBackends,
     canWork,
+    streamErrors,
   } = useData();
   const now = useNow(60_000);
   // In the address rather than in state, so Back leaves a gathering for the list
@@ -650,7 +651,15 @@ export function DashboardPage() {
 
       {offered.length === 0 ? (
         <Card>
-          <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
+          {streamErrors?.events !== undefined ? (
+            /* A refused calendar arrives as an empty one. */
+            <EmptyState
+              title={t('Errors.calendarUnreadTitle')}
+              description={t('Errors.calendarUnreadBody')}
+            />
+          ) : (
+            <EmptyState title={t('Dashboard.emptyTitle')} description={t('Dashboard.emptyBody')} />
+          )}
         </Card>
       ) : active && restingHere ? (
         /* What it was, and nothing asked about it: nobody can miss a gathering

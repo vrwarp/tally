@@ -128,6 +128,8 @@
     "incompleteDenied": "Solo el equipo central puede ver qué perfiles están incompletos.",
     "incompleteUnreachable": "No se pudo revisar qué perfiles están incompletos — el directorio de tu iglesia no respondió.",
     "olderGatherings": "No se pudieron cargar reuniones anteriores.",
+    "calendarUnreadTitle": "El calendario no se cargó",
+    "calendarUnreadBody": "Puede haber reuniones que no aparecen aquí. Revisa la conexión y vuelve a cargar la página.",
     "auth": {
       "signIn": "Primero inicia sesión.",
       "signInToRequest": "Inicia sesión antes de pedir acceso.",

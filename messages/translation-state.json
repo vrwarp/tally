@@ -745,6 +745,20 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Errors.calendarUnreadTitle": {
+    "source": "The calendar did not load",
+    "context": "Title where the calendar would be, when the list of gatherings could not be read. Stands in for \"Nothing on today\", which would be untrue.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.calendarUnreadBody": {
+    "source": "There may be gatherings that are not shown here. Check the connection, then reload the page.",
+    "context": "Under \"The calendar did not load\", on the check-in chooser, Events and Insights.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Errors.auth.signIn": {
     "source": "Sign in first.",
     "context": "Refusal shown when an action needs a signed-in person and nobody is. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",

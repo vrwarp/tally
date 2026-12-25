@@ -127,8 +127,12 @@ function CatchUp({ before, now }: { before: Date; now: Date }) {
 export function ChooseEvent({ events, now }: ChooseEventProps) {
   const t = useTranslations('ChooseEvent');
   const canSee = useCanSee();
+  const tErrors = useTranslations('Errors');
   const readOnly = useReadOnly();
-  const { canWork } = useData();
+  const { canWork, streamErrors } = useData();
+  // A refused calendar arrives as an empty one, and "Nothing on today" over it
+  // sends a volunteer home from a gathering that is happening behind the door.
+  const calendarUnread = streamErrors?.events !== undefined;
 
   const { dayStart, today } = useMemo(() => {
     /*
@@ -240,6 +244,13 @@ export function ChooseEvent({ events, now }: ChooseEventProps) {
               ))}
             </div>
           </section>
+        ) : calendarUnread && locked.length === 0 ? (
+          <EmptyState
+            className="py-8"
+            icon="🗓"
+            title={tErrors('calendarUnreadTitle')}
+            description={tErrors('calendarUnreadBody')}
+          />
         ) : (
           <EmptyState
             className="py-8"

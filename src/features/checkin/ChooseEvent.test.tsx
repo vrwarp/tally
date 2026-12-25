@@ -362,6 +362,28 @@ describe('a gathering the counselor is not on', () => {
 });
 
 describe('when nothing is on', () => {
+  it.each(['viewer', 'counselor', 'core'] as const)(
+    'does not tell a %s nothing is on when the calendar could not be read',
+    async (role) => {
+      render(
+        <AuthContext.Provider value={auth(role)}>
+          <DataContext.Provider
+            value={{ ...data(), streamErrors: { events: 'Could not load events: refused' } }}
+          >
+            <MemoryRouter>
+              <ChooseEvent events={[]} now={NOW} />
+            </MemoryRouter>
+          </DataContext.Provider>
+        </AuthContext.Provider>,
+      );
+
+      expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing on today')).not.toBeInTheDocument();
+      expect(screen.queryByText(/nothing is scheduled/i)).not.toBeInTheDocument();
+      await settle();
+    },
+  );
+
   it('points the core team at the calendar', async () => {
     show([], 'core');
 

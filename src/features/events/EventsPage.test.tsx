@@ -84,6 +84,8 @@ interface ShowOptions {
   access?: DataContextValue['access'];
   /** Which gatherings are this reader's. Everything, unless a test says otherwise. */
   canWork?: DataContextValue['canWork'];
+  /** Streams the rules or the network refused. */
+  streamErrors?: DataContextValue['streamErrors'];
   /** `can('admin')`, which passes the access gate unconditionally. */
   admin?: boolean;
   /** The reader's language; English unless a test is about another. */
@@ -109,6 +111,7 @@ function show(events: readonly TallyEvent[], options: ShowOptions = {}) {
     // Nothing restricted, which is the state every screen has to keep working in.
     access: options.access ?? new Map(),
     canWork: options.canWork ?? (() => true),
+    streamErrors: options.streamErrors ?? {},
     refreshRoster: async () => {},
     applyRosterPerson: () => {},
     upstreamEdits: [],
@@ -382,6 +385,14 @@ describe('the bands', () => {
 
     expect(screen.getByText(/use “new event” above/i)).toBeInTheDocument();
     expect(screen.queryByText(/use a quick action above/i)).not.toBeInTheDocument();
+    await settle();
+  });
+
+  it('does not say nothing is scheduled over a calendar it could not read', async () => {
+    show([], { streamErrors: { events: 'Could not load events: refused' } });
+
+    expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing scheduled yet')).not.toBeInTheDocument();
     await settle();
   });
 
