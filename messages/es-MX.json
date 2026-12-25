@@ -632,6 +632,12 @@
     "emptyTitle": "Hoy no hay nada",
     "emptyLockedBody": "{count, plural, one {Hay una reunión hoy} other {Hay # reuniones hoy}} a las que no te han agregado. Están abajo — pídele a quien aparezca ahí que te agregue.",
     "emptyCoreBody": "Hoy no hay nada programado. El calendario, y todo lo que ya está guardado, está en la pestaña de Eventos.",
+    "startBody": "Tally todavía no tiene reuniones. Empieza con esto.",
+    "startAria": "Preparar Tally",
+    "startGathering": "Agrega tu primera reunión",
+    "startStudents": "Agrega a tus estudiantes",
+    "startTeam": "Invita a tu equipo",
+    "startKiosk": "Vincula un kiosco para la entrada, si tienes uno",
     "emptyBody": "Hoy no hay nada programado. Pregúntale al equipo central si falta alguna reunión.",
     "goToEvents": "Ir a eventos"
   },

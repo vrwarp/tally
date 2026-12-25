@@ -3450,6 +3450,48 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "ChooseEvent.startBody": {
+    "source": "Tally has no gatherings yet. Start with these.",
+    "context": "Check-in chooser on a brand new install, core team and admins only: no gathering has ever been held or scheduled. Followed by the list of set-up steps.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startAria": {
+    "source": "Set Tally up",
+    "context": "Accessible name of the list of set-up steps on a brand new install. Not visible.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startGathering": {
+    "source": "Add your first gathering",
+    "context": "Set-up step, a link to the Events tab, where New event is.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startStudents": {
+    "source": "Add your students",
+    "context": "Set-up step, a link to the Students tab. Shown only while the roster is empty.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startTeam": {
+    "source": "Invite your team",
+    "context": "Set-up step, a link to the Team screen, where other volunteers are invited.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "ChooseEvent.startKiosk": {
+    "source": "Pair a lobby kiosk, if you have one",
+    "context": "Set-up step, a link to the kiosk pairing screen. Optional: check-in works from a phone without one.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "ChooseEvent.emptyBody": {
     "source": "Nothing is scheduled for today. Ask the core team if a gathering is missing.",
     "es-MX": "machine",

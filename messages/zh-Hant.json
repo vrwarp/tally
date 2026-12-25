@@ -632,6 +632,12 @@
     "emptyTitle": "今天沒有聚會",
     "emptyLockedBody": "今天有 {count, plural, other {# 場聚會}}還沒有把你加進去。它們列在下面——請找下面寫的負責人把你加上。",
     "emptyCoreBody": "今天沒有排任何聚會。行事曆和已經辦過的聚會都在「活動」頁。",
+    "startBody": "Tally 裡還沒有任何聚會。先從這幾項開始。",
+    "startAria": "設定 Tally",
+    "startGathering": "新增第一場聚會",
+    "startStudents": "新增學生",
+    "startTeam": "邀請同工",
+    "startKiosk": "配對大廳簽到台（如果有）",
     "emptyBody": "今天沒有排任何聚會。如果少了一場，請問核心同工。",
     "goToEvents": "前往活動"
   },

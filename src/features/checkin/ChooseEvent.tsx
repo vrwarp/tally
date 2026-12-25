@@ -22,13 +22,13 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { PageFrame } from '@/components/PageFrame';
 import { EmptyState } from '@/components/ui';
-import { useCanSee, useReadOnly } from '@/context/authContext';
+import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
 import { EventHeroCard } from '@/features/events/EventHeroCard';
 import { LockedGatherings } from '@/features/events/LockedGatherings';
 import { PastEventRow } from '@/features/events/PastGatherings';
 import { useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { useData } from '@/context/dataContext';
-import { usePastEvents } from '@/hooks/usePastEvents';
+import { usePastEvents, type PastEventsResult } from '@/hooks/usePastEvents';
 import { isCheckInOpen, startOfDay } from '@/lib/time';
 import { cn } from '@/lib/cn';
 import type { TallyEvent } from '@/types';
@@ -51,9 +51,9 @@ export interface ChooseEventProps {
 
 /* -------------------------------------------------------------------------- */
 
-function CatchUp({ before, now }: { before: Date; now: Date }) {
+function CatchUp({ past, now }: { past: PastEventsResult; now: Date }) {
   const t = useTranslations('ChooseEvent');
-  const { events, loading } = usePastEvents(before, CATCH_UP);
+  const { events, loading } = past;
   const { canWork } = useData();
   const readOnly = useReadOnly();
 
@@ -124,12 +124,57 @@ function CatchUp({ before, now }: { before: Date; now: Date }) {
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * What to do first, for whoever set Tally up.
+ *
+ * "Go to events" was the only way on from here, and three of the four things a
+ * new ministry needs are not there — two of them are behind the account menu.
+ * It goes once the first gathering is on the calendar, because from then on
+ * this screen has its real job to do.
+ */
+function GettingStarted({ rosterEmpty }: { rosterEmpty: boolean }) {
+  const t = useTranslations('ChooseEvent');
+  const steps = [
+    { to: '/events', label: t('startGathering') },
+    ...(rosterEmpty ? [{ to: '/students', label: t('startStudents') }] : []),
+    { to: '/team', label: t('startTeam') },
+    { to: '/pair-kiosk', label: t('startKiosk') },
+  ];
+
+  return (
+    <div>
+      <EmptyState
+        className="pb-4 pt-8"
+        icon="🗓"
+        title={t('emptyTitle')}
+        description={t('startBody')}
+      />
+      <ul aria-label={t('startAria')} className="mx-auto flex max-w-sm flex-col gap-2">
+        {steps.map((step) => (
+          <li key={step.to}>
+            <Link
+              to={step.to}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-ink-900 px-4 text-sm font-semibold text-ink-100 ring-1 ring-ink-800 hover:bg-ink-800"
+            >
+              {step.label}
+              <span aria-hidden className="text-ink-500">
+                ›
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ChooseEvent({ events, now }: ChooseEventProps) {
   const t = useTranslations('ChooseEvent');
   const canSee = useCanSee();
   const tErrors = useTranslations('Errors');
   const readOnly = useReadOnly();
-  const { canWork, streamErrors } = useData();
+  const { can } = useAuth();
+  const { canWork, streamErrors, students } = useData();
   // A refused calendar arrives as an empty one, and "Nothing on today" over it
   // sends a volunteer home from a gathering that is happening behind the door.
   const calendarUnread = streamErrors?.events !== undefined;
@@ -172,6 +217,22 @@ export function ChooseEvent({ events, now }: ChooseEventProps) {
         }),
     };
   }, [events, now]);
+
+  const past = usePastEvents(dayStart, CATCH_UP);
+
+  /*
+   * The first evening of an install: nothing ahead, and history answered and
+   * had nothing in it either. Both, because a ministry back from a long summer
+   * has an empty calendar and does not need telling how to begin — and only
+   * for somebody who may do what the steps ask.
+   */
+  const brandNew =
+    can('core') &&
+    !calendarUnread &&
+    events.length === 0 &&
+    !past.loading &&
+    past.error === null &&
+    past.events.length === 0;
 
   /*
    * Yours, and everybody else's.
@@ -251,6 +312,8 @@ export function ChooseEvent({ events, now }: ChooseEventProps) {
             title={tErrors('calendarUnreadTitle')}
             description={tErrors('calendarUnreadBody')}
           />
+        ) : brandNew ? (
+          <GettingStarted rosterEmpty={students.length === 0} />
         ) : (
           <EmptyState
             className="py-8"
@@ -291,7 +354,7 @@ export function ChooseEvent({ events, now }: ChooseEventProps) {
       <div className="contents lg:flex lg:w-96 lg:shrink-0 lg:flex-col lg:gap-8">
         <LockedGatherings events={locked} hasOwn={mine.length > 0} />
 
-        <CatchUp before={dayStart} now={now} />
+        <CatchUp past={past} now={now} />
       </div>
     </PageFrame>
   );

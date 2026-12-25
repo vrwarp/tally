@@ -632,6 +632,12 @@
     "emptyTitle": "Nothing on today",
     "emptyLockedBody": "{count, plural, one {One gathering is} other {# gatherings are}} on today that you have not been added to. They are listed below — ask whoever is named to add you.",
     "emptyCoreBody": "Nothing is scheduled for today. The calendar, and everything already held, is on the Events tab.",
+    "startBody": "Tally has no gatherings yet. Start with these.",
+    "startAria": "Set Tally up",
+    "startGathering": "Add your first gathering",
+    "startStudents": "Add your students",
+    "startTeam": "Invite your team",
+    "startKiosk": "Pair a lobby kiosk, if you have one",
     "emptyBody": "Nothing is scheduled for today. Ask the core team if a gathering is missing.",
     "goToEvents": "Go to events"
   },

@@ -632,6 +632,12 @@
     "emptyTitle": "今天没有聚会",
     "emptyLockedBody": "今天有 {count, plural, other {# 场聚会}}还没有把你加进去。它们列在下面——请找下面写的负责人把你加上。",
     "emptyCoreBody": "今天没有排任何聚会。日历以及已经办过的记录都在“活动”页。",
+    "startBody": "Tally 里还没有任何聚会。先从这几项开始。",
+    "startAria": "设置 Tally",
+    "startGathering": "新建第一场聚会",
+    "startStudents": "添加学生",
+    "startTeam": "邀请同工",
+    "startKiosk": "配对大厅签到台（如果有）",
     "emptyBody": "今天没有排任何聚会。如果少了一场，请问核心同工。",
     "goToEvents": "前往活动"
   },
