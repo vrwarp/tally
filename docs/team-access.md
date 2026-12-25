@@ -803,8 +803,8 @@ token's header read "Good until in 10 minutes", a relative time poured into an a
 **Three acts that were one tap.** *Clear* on an ask sat thirteen unbordered pixels from *Add*, and
 writes the one thing the design went out of its way to avoid saying by accident — that somebody
 looked and said no. **Everyone on the team** sat eight pixels above the option a thumb aims at to
-leave things alone, and threw a gathering's whole list away, on every gathering in the repeat, with
-no undo. Both are armed now, in the shape P9 already established. The third was quieter: a
+leave things alone, and opens every gathering in the repeat to the whole team (the list itself is
+kept, P14, and the confirm says so). Both are armed now, in the shape P9 already established. The third was quieter: a
 one-field form whose keyboard **Go** key minted a link with no gathering ticked, silently, on the
 screen where the ticks sit at the keyboard line — the form now says what an untouched fieldset
 means before the press rather than after the weekend.
@@ -850,7 +850,7 @@ right now. An admin who believes it walks away from a kiosk that goes on filing 
 says *on every phone they have signed in on*, which is what it does.
 
 **The sheet did not lead with the ask.** P6 says it does, and the walkthrough caption says it does,
-and it was third — under a scope switch that throws a gathering's list away — with an empty
+and it was third — under a scope switch that opens every gathering in the repeat — with an empty
 directory search below it wearing an autofocus ring brighter than the primary action. The ask is
 first now, `Modal` takes an opt-out on the focus, *Add* and *Clear* sit at opposite edges of the
 card rather than seven pixels apart in the middle of thumb territory, and the widening confirm

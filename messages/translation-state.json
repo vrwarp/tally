@@ -7567,10 +7567,10 @@
     "zh-Hant": "reviewed"
   },
   "Access.armReopen": {
-    "source": "Opens {title} to everybody on the team. The {count, plural, one {# person} other {# people}} on it now stop being a list, so limiting it again later means adding them one at a time.",
+    "source": "Opens {title} to everybody on the team. {count, plural, one {The # person on it now is kept} other {The # people on it now are kept}} for when you limit it again.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Access.armReopenYes": {
     "source": "Yes, open it to everyone",

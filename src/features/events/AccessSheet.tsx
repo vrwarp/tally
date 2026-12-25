@@ -753,10 +753,12 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
               />
               {/*
                 * Armed, because the two directions are not symmetrical.
-                * Narrowing shows a kept list before it writes anything and can
-                * be undone by adding somebody back; widening throws the list
-                * away, on every gathering in the repeat, and there is no undo
-                * for a list. It sat eight pixels above the option a thumb aims
+                * Narrowing shows a kept list before it writes anything;
+                * widening shows every register in the repeat to the whole team
+                * the moment it lands. The list itself is kept — `reopenChain`
+                * leaves `members` alone — and the sentence says so, because a
+                * person who believes it is thrown away will not reopen for the
+                * summer. It sat eight pixels above the option a thumb aims
                 * at to leave things as they are — and it renders under both
                 * options rather than between them, so the safe one does not
                 * move sixty pixels while a thumb is already travelling to it.

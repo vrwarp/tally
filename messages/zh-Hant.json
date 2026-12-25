@@ -1324,7 +1324,7 @@
     "clearAsk": "要清除 {name} 的請求嗎？對方會看見請求已獲處理，且是由你處理的。",
     "clearAskYes": "是，清除請求",
     "leaveIt": "保留",
-    "armReopen": "{count, plural, other {向團隊全體成員開放 {title}。目前名單上的 # 位同工將不再組成限定名單，日後若再次限制，必須逐一重新加入。}}",
+    "armReopen": "{count, plural, other {向團隊全體成員開放 {title}。目前名單上的 # 位同工會保留下來，日後再次限制時可直接沿用。}}",
     "armReopenYes": "是，向全體開放",
     "cleared": "已清除 {name} 的請求。",
     "addedFromAsk": "已將 {name} 加入此聚會。",

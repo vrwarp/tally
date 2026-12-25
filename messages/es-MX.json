@@ -1324,7 +1324,7 @@
     "clearAsk": "¿Quitar la petición de {name}? Va a ver que se atendió, y que fuiste tú.",
     "clearAskYes": "Sí, quitarla",
     "leaveIt": "Dejarla",
-    "armReopen": "Abre {title} a todo el equipo. {count, plural, one {La # persona que está} other {Las # personas que están}} en ella dejan de ser una lista, así que volver a limitarla después significa agregarlos uno por uno.",
+    "armReopen": "Abre {title} para todo el equipo. {count, plural, one {Se guarda a la # persona que está ahora} other {Se guarda a las # personas que están ahora}} para cuando vuelvas a limitarla.",
     "armReopenYes": "Sí, abrirla para todos",
     "cleared": "Se quitó la petición de {name}.",
     "addedFromAsk": "{name} ya está en esta reunión.",

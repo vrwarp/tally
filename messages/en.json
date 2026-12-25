@@ -1324,7 +1324,7 @@
     "clearAsk": "Clear {name}’s ask? They will see it was answered, and that it was you.",
     "clearAskYes": "Yes, clear it",
     "leaveIt": "Leave it",
-    "armReopen": "Opens {title} to everybody on the team. The {count, plural, one {# person} other {# people}} on it now stop being a list, so limiting it again later means adding them one at a time.",
+    "armReopen": "Opens {title} to everybody on the team. {count, plural, one {The # person on it now is kept} other {The # people on it now are kept}} for when you limit it again.",
     "armReopenYes": "Yes, open it to everyone",
     "cleared": "Cleared {name}’s ask.",
     "addedFromAsk": "{name} is on this gathering.",

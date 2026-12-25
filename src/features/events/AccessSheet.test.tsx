@@ -214,19 +214,18 @@ describe('which state looks like the current one', () => {
 });
 
 describe('opening a narrowed gathering back up', () => {
-  it('asks first, and names what the list costs to rebuild', async () => {
+  it('asks first, and says the list is kept', async () => {
     const user = userEvent.setup();
     show(restricted());
 
     await user.click(option('Everyone on the team'));
 
-    // Nothing written on the first press. The two directions are not
-    // symmetrical: narrowing previews a kept list and can be undone by adding
-    // somebody back, and this throws the list away on every gathering in the
-    // repeat.
+    // Nothing written on the first press: this shows every register in the
+    // repeat to the whole team. What it does not do is lose the list, and the
+    // sentence used to say it did.
     expect(reopenChain).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      /Opens Sunday School to everybody on the team\. The 2 people on it now/,
+      'Opens Sunday School to everybody on the team. The 2 people on it now are kept for when you limit it again.',
     );
 
     await user.click(screen.getByRole('button', { name: 'Yes, open it to everyone' }));

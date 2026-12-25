@@ -1324,7 +1324,7 @@
     "clearAsk": "清除 {name} 的申请？对方会看到申请已处理，且是由你操作的。",
     "clearAskYes": "是，清除",
     "leaveIt": "保留",
-    "armReopen": "将 {title} 对团队所有人开放。现有的 {count, plural, other {# 位同工}}将不再作为专属名单保留，若日后重新限制则需逐一重新添加。",
+    "armReopen": "将 {title} 对团队所有人开放。现有的 {count, plural, other {# 位同工}}会保留在名单中，日后重新限制时可直接沿用。",
     "armReopenYes": "是，对所有人开放",
     "cleared": "已清除 {name} 的申请。",
     "addedFromAsk": "{name} 已加入此聚会。",
