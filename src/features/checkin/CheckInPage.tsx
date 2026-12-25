@@ -432,6 +432,14 @@ export function CheckInPage() {
    */
   const refusals = useRef({ chain: '', count: 0 });
   const [refusedOn, setRefusedOn] = useState<string | null>(null);
+  /**
+   * A write that landed is the gathering letting them in, whatever it said a
+   * minute ago: somebody added them, or the refusals were about something else.
+   */
+  const noteLanded = useCallback(() => {
+    refusals.current = { chain: '', count: 0 };
+    setRefusedOn(null);
+  }, []);
 
   /**
    * The last event this page had a roster mounted for.
@@ -873,6 +881,7 @@ export function CheckInPage() {
          * attended as an absence for every student, for good.
          */
         forgetCachedHistory(attendanceCount);
+        noteLanded();
       } catch (cause) {
         const sentence = typeof failure === 'function' ? failure(cause) : failure;
         setAnnouncement(sentence);
@@ -884,7 +893,7 @@ export function CheckInPage() {
         }
       }
     },
-    [setBusy, show, forgetCachedHistory],
+    [setBusy, show, forgetCachedHistory, noteLanded],
   );
 
   /**

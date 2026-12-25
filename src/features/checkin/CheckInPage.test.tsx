@@ -945,6 +945,37 @@ describe('what the page says without being asked', () => {
     said.mockRestore();
   });
 
+  describe('after refusals', () => {
+    const refuse = async () => {
+      throw Object.assign(new Error('no'), { code: 'permission-denied' });
+    };
+    const land = async () => {};
+    const tap = async (answer: () => Promise<void>) => {
+      services.checkIn.mockImplementation(answer);
+      const row = handed().entries.find((entry) => entry.student.id === 'ada')!;
+      await act(async () => handed().onPress(row));
+    };
+
+    it('stops saying so once a check-in lands', async () => {
+      open();
+      for (let refused = 0; refused < 3; refused += 1) await tap(refuse);
+      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+
+      // Somebody added them, and the next tap works.
+      await tap(land);
+      expect(bar().queryByRole('status')).toBeNull();
+    });
+
+    it('does not add up refusals with check-ins landing between them', async () => {
+      open();
+      await tap(refuse);
+      await tap(refuse);
+      await tap(land);
+      await tap(refuse);
+      expect(bar().queryByRole('status')).toBeNull();
+    });
+  });
+
   it('puts a dead attendance read in the bar while there are names to keep still', () => {
     live.attendanceError = 'Could not load check-ins.';
     open();

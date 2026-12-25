@@ -665,7 +665,8 @@ the stale invitation at whatever rank it carries.
   already flips the page for the ordinary case. What remains is the cheap, honest version: the
   page counts refused check-ins per gathering, and at the third — three refusals cannot be three
   frozen students — replaces the third toast with one banner, "This gathering isn't letting you
-  check in — see Who's on", with the sheet one tap away. It says what it knows and nothing more.
+  check in — see Who's on", with the sheet one tap away. It says what it knows and nothing more, and a write
+  that lands takes it down and starts the count again.
 - **The header select demotes, never hides**: locked gatherings sit in an `<optgroup>` labelled
   "Not yours" at the foot, with a lock, and choosing one opens the "Who's on" sheet in place
   (P6) — who can add you, and the ask — rather than a page, so the night being worked is never
