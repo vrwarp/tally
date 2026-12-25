@@ -27,7 +27,7 @@ import {
   type PlannedStudent,
 } from '../pco/checkins.js';
 import { occurrenceId } from '../generated/materialize.js';
-import type { A32Client } from './client.js';
+import { A32_FULL_WALK, type A32Client } from './client.js';
 import { API, A32_CATEGORY, type A32Attendance, type A32Gathering, type A32Meet } from './types.js';
 
 /** `createdBy`/`checkedInBy` on everything an Attendees import writes. */
@@ -65,6 +65,15 @@ function a32Provenance(meetSlug: string, gatheringIdByEventDoc: Map<string, numb
         ? { upstreamBackend: 'a32', upstreamPersonId: student.personId }
         : {},
   };
+}
+
+/** Every row one meet has on a list endpoint, in the server's order. */
+async function readAll<T>(client: A32Client, path: string, meetSlug: string): Promise<T[]> {
+  const rows: T[] = [];
+  for await (const page of client.paginate<T>(path, { 'meets[]': [meetSlug] }, A32_FULL_WALK)) {
+    rows.push(...page.data);
+  }
+  return rows;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -156,22 +165,16 @@ export async function importMeetHistory(args: {
   const rootEventId = a32RootEventId(meetSlug);
   const warnings: string[] = [];
 
-  const gatherings: A32Gathering[] = [];
-  for await (const page of client.paginate<A32Gathering>(API.gatherings, {
-    'meets[]': [meetSlug],
-  })) {
-    gatherings.push(...page.data);
-  }
-
-  const rows: A32Attendance[] = [];
-  for await (const page of client.paginate<A32Attendance>(API.attendances, {
-    'meets[]': [meetSlug],
-  })) {
-    rows.push(...page.data);
-  }
-
-  const meetName =
-    gatherings.length > 0 ? await meetDisplayName(client, meetSlug) : meetSlug;
+  // Three independent reads, and the attendance one is years long: a row per
+  // person per night. They overlap rather than queue behind each other.
+  const gatheringsRead = readAll<A32Gathering>(client, API.gatherings, meetSlug);
+  const [gatherings, rows, meetName] = await Promise.all([
+    gatheringsRead,
+    readAll<A32Attendance>(client, API.attendances, meetSlug),
+    gatheringsRead.then((found) =>
+      found.length > 0 ? meetDisplayName(client, meetSlug) : meetSlug,
+    ),
+  ]);
 
   /* ---- events ------------------------------------------------------------ */
 
