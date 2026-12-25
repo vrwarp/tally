@@ -549,14 +549,12 @@ describe('an invitation that says what it is for', () => {
       invitedBy: 'uid-miriam',
       gatherings: ['sunday-school'],
     });
-    const original = db.doc.bind(db);
-    db.doc = (path: string) =>
-      path === 'eventAccess/sunday-school'
-        ? { ...original(path), set: () => Promise.reject(new Error('UNAVAILABLE')) }
-        : original(path);
+    // Each gathering is placed in a transaction of its own.
+    const original = db.runTransaction.bind(db);
+    db.runTransaction = () => Promise.reject(new Error('UNAVAILABLE'));
 
     await expect(provisionAccessForCaller(db, JO, NOW, [])).rejects.toThrow('UNAVAILABLE');
-    db.doc = original;
+    db.runTransaction = original;
     const result = await provisionAccessForCaller(db, JO, NOW, []);
 
     expect(result.placed).toEqual([{ title: 'Sunday School', oneOffAt: null }]);

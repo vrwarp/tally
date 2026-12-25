@@ -7,18 +7,20 @@
  * holds the wiring in `index.ts` to the same answers the rules give.
  */
 import { Timestamp } from 'firebase-admin/firestore';
+import type * as AdminFirestore from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Registry from './backends/registry.js';
 import { FakeFirestore } from './testing/fakeFirestore.js';
 
 const held = vi.hoisted(() => ({ db: null as unknown, registry: null as unknown }));
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 vi.mock('firebase-admin/firestore', async (original) => ({
-  ...(await original<typeof import('firebase-admin/firestore')>()),
+  ...(await original<typeof AdminFirestore>()),
   getFirestore: () => held.db,
 }));
 vi.mock('./backends/registry.js', async (original) => ({
-  ...(await original<typeof import('./backends/registry.js')>()),
+  ...(await original<typeof Registry>()),
   createRegistry: async () => held.registry,
 }));
 
