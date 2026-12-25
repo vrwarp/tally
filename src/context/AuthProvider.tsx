@@ -296,6 +296,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const next = await getUserProfileFromServer(current.uid);
+      // Somebody else signed in on this device while the read was out. Their
+      // session must not open on the last person's role.
+      if (uid.current !== current.uid) return;
       setProfile(next);
       setProfileResolved(true);
     } catch {

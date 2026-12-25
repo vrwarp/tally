@@ -1041,6 +1041,26 @@ describe('the heartbeat, once per person', () => {
   });
 });
 
+describe('refreshProfile, overtaken by a different person', () => {
+  it('does not hand the last person\'s role to the next one', async () => {
+    let answer: (profile: UserProfile) => void = () => {};
+    getUserProfileFromServer.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await signedIn(null);
+    firebaseAuth.currentUser = { uid: 'uid-miriam' };
+    const asked = latest?.refreshProfile();
+
+    act(() => announce(null));
+    act(() => announce({ uid: 'uid-dana' }));
+    await act(async () => {
+      answer(makeProfile({ role: 'admin' }));
+      await asked;
+    });
+
+    expect(latest?.status).toBe('loading');
+    expect(latest?.can('admin')).toBe(false);
+  });
+});
+
 describe('refreshProfile, asked twice', () => {
   it('restarts the listener each time', async () => {
     // The epoch has to keep moving: two people approved in a row is two
