@@ -383,17 +383,21 @@ export async function redeemLinkForCaller(
   if (existingSnapshot.exists && existing.active !== true && !seeded) {
     return { ...paused(), linkStatus: 'ok' };
   }
+  /** What an earlier account of this mailbox held: the most a new one gets. */
+  let ceiling: Role | null = null;
   if (!existingSnapshot.exists && !seeded) {
     const earlier = await findEarlierProfile(db, caller.uid, email);
     if (earlier && earlier.data.active !== true) return { ...paused(), linkStatus: 'ok' };
+    if (earlier) ceiling = readRole(earlier.data.role) ?? 'counselor';
   }
 
   // A member who follows a link was let in by somebody else, before it existed:
   // where that was never recorded, the link's maker is not the answer.
   const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
-  const role: Role = seeded
+  const granted: Role = seeded
     ? 'admin'
     : (existingRole ?? (await grantedByLink(db, lookup.record)));
+  const role = ceiling ? lowerRole(granted, ceiling) : granted;
   await writeProfile(
     userRef,
     caller,

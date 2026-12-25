@@ -656,6 +656,20 @@ describe('a new account for a mailbox that was here before', () => {
     expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-miriam']);
   });
 
+  it('does not let a link restore a role an admin has since taken away', async () => {
+    const db = returning({ role: 'viewer', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-miriam',
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+
+    expect((await redeemLinkForCaller(db, JO, token, NOW, [])).role).toBe('viewer');
+    expect(db.get(userPath('uid-jo'))).toMatchObject({ role: 'viewer' });
+  });
+
   it('puts them back on a gathering the earlier account is still on', async () => {
     const db = returning({ role: 'counselor', active: true }, ['uid-miriam', 'uid-jo-before']);
 
