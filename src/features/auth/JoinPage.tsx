@@ -40,6 +40,7 @@ import { useServerText } from '@/hooks/useServerText';
 import { googleSignInStrategy, isEmbeddedBrowser } from '@/lib/embeddedBrowser';
 import { firebaseApp } from '@/lib/firebase';
 import { GoogleMark } from '@/components/GoogleMark';
+import { LanguageChoice } from '@/components/LanguageChoice';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
 import { PlacementNotes } from '@/features/auth/placement';
 import { forgetJoinToken, rememberJoinToken, rememberedJoinToken } from '@/features/auth/joinToken';
@@ -543,6 +544,11 @@ export function JoinPage() {
         <div className="mt-5 flex flex-col gap-3" aria-live="polite">
           {body}
         </div>
+        {/* For the reason the sign-in screen has it, and here first: this is the
+            first of Tally a newcomer sees, and the account menu's switcher is on
+            the far side of the button they cannot read. Outside the live region,
+            which is for what happened. */}
+        {status === 'ready' ? null : <LanguageChoice className="mt-10" />}
       </div>
     </div>
   );

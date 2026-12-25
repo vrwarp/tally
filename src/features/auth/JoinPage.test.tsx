@@ -149,6 +149,17 @@ describe('JoinPage — before signing in', () => {
     ).toBeInTheDocument();
   });
 
+  it('can be read in the language of whoever was invited', async () => {
+    invitation();
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Español' }));
+
+    expect(await screen.findByRole('button', { name: 'Continuar con Google' })).toBeInTheDocument();
+    // The invitation is still in hand, and was not asked for a second time.
+    expect(readInvitation).toHaveBeenCalledTimes(1);
+  });
+
   it('asks Google for the account', async () => {
     invitation();
     renderJoin();
