@@ -163,6 +163,26 @@ describe('re-minting', () => {
     expect((row.tokenExpiresAt as Timestamp).toMillis()).toBe(later.getTime() + QR_LIFE_MS);
   });
 
+  it('leaves one live token when it is extended twice at once', async () => {
+    const db = new FakeFirestore();
+    const first = await createLink(db, {
+      invitedBy: MIRIAM,
+      label: 'Jo, nursery',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+    });
+
+    // The inviter on her phone, and an admin on theirs.
+    const minted = await Promise.all([
+      refreshLink(db, { id: first.id, life: 'link', now: NOW }),
+      refreshLink(db, { id: first.id, life: 'qr', now: NOW }),
+    ]);
+
+    expect(minted.filter((each) => each !== null)).toHaveLength(1);
+    expect(await countLiveLinks(db, NOW)).toBe(1);
+  });
+
   it('carries the role a link was minted for', async () => {
     const db = new FakeFirestore();
     const first = await createLink(db, {

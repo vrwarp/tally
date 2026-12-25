@@ -248,43 +248,49 @@ export async function createLink(
  * Re-mints an existing link: the same invitation, a new token, a new life.
  *
  * Both **Extend** and **QR** are this. A new document under the new hash and
- * the old one deleted, in one batch, so there is never a moment when two
- * tokens open the same invitation and never one where the row has vanished.
+ * the old one deleted, in one transaction, so there is never a moment when two
+ * tokens open the same invitation and never one where the row has vanished. A
+ * transaction rather than a batch because the row is read first: a second
+ * Extend, a withdrawal or a redemption landing in between has to win, or this
+ * would mint a second live token for it.
  */
 export async function refreshLink(
   db: FirestoreLike,
   input: { id: string; life: InviteLife; now: Date },
 ): Promise<{ id: string; token: string; expiresAt: Date } | null> {
+  if (!isLinkId(input.id)) return null;
   const ref = db.doc(`${PATHS.invitations}/${input.id}`);
-  const snapshot = await ref.get();
-  if (!snapshot.exists || !isLinkId(input.id)) return null;
-
-  const held = (snapshot.data() ?? {}) as InvitationRecord;
-  // A redeemed invitation is a record of what happened, not a credential to
-  // reissue: whoever is being invited again is a new invitation.
-  if (held.resolvedAt != null) return null;
 
   const token = mintToken();
   const expiresAt = new Date(input.now.getTime() + lifeMs(input.life));
   const id = linkId(token);
 
-  const batch = db.batch();
-  batch.set(db.doc(`${PATHS.invitations}/${id}`), {
-    kind: 'link',
-    // Carried: extending a link is not deciding again what it grants.
-    role: linkRole(held.role),
-    label: held.label ?? '',
-    gatherings: held.gatherings ?? [],
-    invitedBy: held.invitedBy ?? '',
-    // Carried, not restamped: the row says when this person was invited, and
-    // extending a link is not inviting them again.
-    invitedAt: held.invitedAt ?? Timestamp.fromDate(input.now),
-    tokenExpiresAt: Timestamp.fromDate(expiresAt),
-  });
-  batch.delete(ref);
-  await batch.commit();
+  const moved = await db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return false;
 
-  return { id, token, expiresAt };
+    const held = (snapshot.data() ?? {}) as InvitationRecord;
+    // A redeemed invitation is a record of what happened, not a credential to
+    // reissue: whoever is being invited again is a new invitation.
+    if (held.resolvedAt != null) return false;
+
+    tx.set(db.doc(`${PATHS.invitations}/${id}`), {
+      kind: 'link',
+      // Carried: extending a link is not deciding again what it grants.
+      role: linkRole(held.role),
+      label: held.label ?? '',
+      gatherings: held.gatherings ?? [],
+      invitedBy: held.invitedBy ?? '',
+      // Carried, not restamped: the row says when this person was invited, and
+      // extending a link is not inviting them again.
+      invitedAt: held.invitedAt ?? Timestamp.fromDate(input.now),
+      tokenExpiresAt: Timestamp.fromDate(expiresAt),
+    });
+    tx.delete(ref);
+    return true;
+  });
+
+  return moved ? { id, token, expiresAt } : null;
 }
 
 /* -------------------------------------------------------------------------- */

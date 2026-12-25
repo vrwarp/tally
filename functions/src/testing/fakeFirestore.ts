@@ -196,6 +196,15 @@ export class FakeFirestore implements FirestoreLike {
         queued.push(() => this.write(ref.path, value, true));
         return transaction;
       },
+      delete: (ref) => {
+        wrote = true;
+        queued.push(() => {
+          this.data.delete(ref.path);
+          this.writes.push({ path: ref.path, data: { deleted: true } });
+          this.touched(ref.path);
+        });
+        return transaction;
+      },
     };
     const result = await update(transaction);
     for (const [path, version] of read) {
