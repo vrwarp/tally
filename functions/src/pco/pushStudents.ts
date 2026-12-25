@@ -676,7 +676,12 @@ export async function pushPendingStudents(options: {
 
   if (options.config.writeBack === 'off') return result;
 
-  const snapshot = await options.db.collection(PATHS.students).get();
+  // Only what the filter and the lines below look at: this walks everybody
+  // ever on the roster to find a handful, and `pushStudent` reads those again.
+  const snapshot = await options.db
+    .collection(PATHS.students)
+    .select('upstreamPushPending', 'pcoPersonId', 'upstreamPersonId', 'pendingReview', 'lastName')
+    .get();
   const pending = snapshot.docs
     .filter((doc: DocumentSnapshotLike) => {
       const data = doc.data() ?? {};
