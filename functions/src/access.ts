@@ -302,7 +302,7 @@ export async function provisionAccessForCaller(
    * deliberately not read: treating a stale `active: false` as a refusal would
    * turn a flag nobody can see any more into a locked door nobody can explain.
    */
-  const invited = readRole(invitation.data.role) ?? 'counselor';
+  const invited = await grantedByAddress(db, invitation.data);
   const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
   /*
    * The gatherings first, the profile last. The profile is what stops the
@@ -439,6 +439,26 @@ async function grantedByLink(db: FirestoreLike, record: InvitationRecord): Promi
   const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
   const data = inviter.exists ? (inviter.data() ?? {}) : {};
   return data.active === true && data.role === 'admin' ? role : 'counselor';
+}
+
+/**
+ * The role an address invitation grants a newcomer.
+ *
+ * A core or admin invitation written by somebody since suspended grants
+ * counselor, so that whoever was put out cannot have left a door open behind
+ * them. Deliberately narrower than `grantedByLink`, which asks for a current
+ * admin: `invitedBy` is write-once, so an admin who raises a core member's
+ * invitation leaves that core member's name on it, and the rules already hold
+ * writing an elevated role to admins.
+ */
+async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
+  const role = readRole(record.role) ?? 'counselor';
+  if (role === 'counselor' || role === 'viewer') return role;
+  const invitedBy = typeof record.invitedBy === 'string' ? record.invitedBy : '';
+  // Written by a client, and about to be a document path.
+  if (!invitedBy || invitedBy.includes('/')) return role;
+  const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
+  return inviter.exists && inviter.data()?.active !== true ? 'counselor' : role;
 }
 
 /**

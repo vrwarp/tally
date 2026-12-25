@@ -1173,7 +1173,8 @@ carrying it out happens at the one moment Tally can confirm it, which is when th
 `provisionAccess` (address) and `redeemInvitation` (link) both re-check that the inviter is *still*
 an admin, or *still* on each chain as counselor or above — handing out access you no longer hold is the one way this could
 become an escalation — and add the new uid to `eventAccess.members`. A chain nobody has restricted
-counts as placed, because "you're on Sunday School" is true. Then the outcome is stamped back onto
+counts as placed, because "you're on Sunday School" is true. A core or admin invitation by address
+whose writer has since been suspended grants counselor. Then the outcome is stamped back onto
 the invitation, which stops being a credential and becomes the record: the pending card reads it as
 **Arrived this week**, and a skip sits there as an outstanding item until somebody resolves it.
 

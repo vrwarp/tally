@@ -574,6 +574,35 @@ describe('an invitation that says what it is for', () => {
   });
 });
 
+describe('an elevated invitation by address, and what became of its writer', () => {
+  function invitedAs(role: string, inviter: Record<string, unknown>): FakeFirestore {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', ...inviter });
+    db.seed(invitationPath(JO.email), { email: JO.email, role, invitedBy: 'uid-ada' });
+    return db;
+  }
+
+  it('grants counselor when the writer has been suspended since', async () => {
+    const db = invitedAs('admin', { role: 'admin', active: false });
+
+    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('counselor');
+    expect(db.get(userPath('uid-jo'))?.role).toBe('counselor');
+  });
+
+  it('grants what an admin raised a core member’s invitation to', async () => {
+    // `invitedBy` is write-once, so it still names the core member.
+    const db = invitedAs('core', { role: 'core', active: true });
+
+    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('core');
+  });
+
+  it('does not raise a viewer invitation to counselor', async () => {
+    const db = invitedAs('viewer', { role: 'admin', active: false });
+
+    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('viewer');
+  });
+});
+
 describe('a new account for a mailbox that was here before', () => {
   // Deleting your own Firebase account and signing in again is a new uid with
   // no profile, while the invitation it first arrived on is still there.
