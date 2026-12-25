@@ -359,38 +359,39 @@ export async function placeOnGatherings(
 
   for (const chain of chains) {
     const ref = db.doc(`${PATHS.eventAccess}/${chain}`);
-    const snapshot = await ref.get();
-    const access = snapshot.exists ? (snapshot.data() ?? {}) : {};
+    // One transaction per gathering: two people redeeming in the same second,
+    // or a leader editing the list meanwhile, must not write over each other.
+    const onIt = await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      const access = snapshot.exists ? (snapshot.data() ?? {}) : {};
+      if (access.restricted !== true) return true;
 
-    if (access.restricted !== true) {
-      placed.push(chain);
-      continue;
-    }
+      const members = Array.isArray(access.members)
+        ? access.members.filter((uid: unknown): uid is string => typeof uid === 'string')
+        : [];
 
-    const members = Array.isArray(access.members)
-      ? access.members.filter((uid: unknown): uid is string => typeof uid === 'string')
-      : [];
+      if (!inviterIsAdmin && !(inviterIsActive && members.includes(input.invitedBy))) {
+        return false;
+      }
 
-    if (!inviterIsAdmin && !(inviterIsActive && members.includes(input.invitedBy))) {
-      skipped.push(chain);
-      continue;
-    }
-
-    if (!members.includes(input.uid)) {
-      await ref.set(
-        {
-          chainKey: chain,
-          restricted: true,
-          members: [...members, input.uid],
-          updatedAt: Timestamp.fromDate(input.now),
-          // The inviter's decision, carried out at the moment it can be: the
-          // new member did not put themselves on this.
-          updatedBy: input.invitedBy,
-        },
-        { merge: true },
-      );
-    }
-    placed.push(chain);
+      if (!members.includes(input.uid)) {
+        tx.set(
+          ref,
+          {
+            chainKey: chain,
+            restricted: true,
+            members: [...members, input.uid],
+            updatedAt: Timestamp.fromDate(input.now),
+            // The inviter's decision, carried out at the moment it can be: the
+            // new member did not put themselves on this.
+            updatedBy: input.invitedBy,
+          },
+          { merge: true },
+        );
+      }
+      return true;
+    });
+    (onIt ? placed : skipped).push(chain);
   }
 
   return { placed, skipped };

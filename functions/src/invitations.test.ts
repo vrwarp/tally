@@ -358,6 +358,32 @@ describe('placing somebody on the gatherings their invitation named', () => {
     expect(db.writtenPaths('eventAccess')).toEqual([]);
   });
 
+  it('keeps everybody when several people redeem for one gathering in the same second', async () => {
+    const db = withInviter('core');
+    db.seed('eventAccess/sunday-school', {
+      chainKey: 'sunday-school',
+      restricted: true,
+      members: [MIRIAM],
+    });
+
+    const arrivals = ['uid-jo', 'uid-sam', 'uid-pat'];
+    const outcomes = await Promise.all(
+      arrivals.map((uid) =>
+        placeOnGatherings(db, {
+          uid,
+          invitedBy: MIRIAM,
+          gatherings: ['sunday-school'],
+          now: NOW,
+        }),
+      ),
+    );
+
+    for (const outcome of outcomes) expect(outcome.placed).toEqual(['sunday-school']);
+    expect([...(db.get('eventAccess/sunday-school')!.members as string[])].sort()).toEqual(
+      [MIRIAM, ...arrivals].sort(),
+    );
+  });
+
   it('never turns a chain key into a path', async () => {
     const db = withInviter('admin');
     const outcome = await placeOnGatherings(db, {
