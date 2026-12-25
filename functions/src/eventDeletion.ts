@@ -48,6 +48,14 @@ import type { DocumentSnapshotLike, FirestoreLike, FunctionLogger } from './fire
  */
 const BATCH_LIMIT = 400;
 
+/**
+ * How many gatherings are enumerated, or batches committed, at once. A chain
+ * two years old is a hundred nights, and asking about them one after another
+ * is a hundred round trips with somebody watching the dialog; all at once is
+ * every register the ministry has, in memory together.
+ */
+const CONCURRENCY = 10;
+
 /** What a delete is aimed at. Mirrors `DeletionTarget` in src/services/events.ts. */
 export type DeletionTarget =
   /** One gathering, whatever else shares its chain. */
@@ -113,6 +121,22 @@ async function childrenOf(firestore: FirestoreLike, eventId: string): Promise<Pi
   };
 }
 
+/** `childrenOf` for a whole chain, a few gatherings at a time, in the order asked. */
+async function childrenOfAll(
+  firestore: FirestoreLike,
+  eventIds: readonly string[],
+): Promise<Pick<Plan, 'checkIns' | 'rsvps'>[]> {
+  const found: Pick<Plan, 'checkIns' | 'rsvps'>[] = [];
+  for (let index = 0; index < eventIds.length; index += CONCURRENCY) {
+    found.push(
+      ...(await Promise.all(
+        eventIds.slice(index, index + CONCURRENCY).map((id) => childrenOf(firestore, id)),
+      )),
+    );
+  }
+  return found;
+}
+
 /**
  * What the request describes, read from the database rather than taken from the
  * caller. Null when the named event does not exist.
@@ -149,7 +173,12 @@ async function planDeletion(
   // on one day is not a thing a chain does.
   let latest = -Infinity;
 
-  for (const doc of members) {
+  const children = await childrenOfAll(
+    firestore,
+    members.map((doc) => doc.id),
+  );
+
+  for (const [index, doc] of members.entries()) {
     const startAt = doc.data()?.startAt;
     const at =
       startAt instanceof Date
@@ -163,9 +192,8 @@ async function planDeletion(
     }
 
     plan.events.push(`${EVENTS}/${doc.id}`);
-    const children = await childrenOf(firestore, doc.id);
-    plan.checkIns.push(...children.checkIns);
-    plan.rsvps.push(...children.rsvps);
+    plan.checkIns.push(...children[index]!.checkIns);
+    plan.rsvps.push(...children[index]!.rsvps);
   }
 
   /*
