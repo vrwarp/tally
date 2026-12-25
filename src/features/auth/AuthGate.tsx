@@ -20,22 +20,34 @@
  * counselors. It is a UX affordance only — Firestore rules are the real fence.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useCanSee, useReadOnly, type AuthStage } from '@/context/authContext';
 import { provisionAccess, type ProvisionAccessResult } from '@/services/functions';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
+import { loginPathFor } from '@/features/auth/loginNext';
 import { PlacementNotes } from '@/features/auth/placement';
 import type { Role } from '@/types';
 import { useTranslations } from 'use-intl';
 
 export function AuthGate({ children }: { children: ReactNode }): ReactNode {
   const { status, stage } = useAuth();
+  const location = useLocation();
+
+  /*
+   * Whether anybody has been signed in under this gate. The page somebody
+   * signed out on is not where the next person to use the device was going, so
+   * only an arrival with no session carries its address through sign-in.
+   */
+  const hadSession = useRef(false);
+  useEffect(() => {
+    if (status === 'ready' || status === 'pending') hadSession.current = true;
+  }, [status]);
 
   switch (status) {
     case 'loading':
       return <RestoringSession stage={stage} />;
     case 'signedOut':
-      return <Navigate to="/login" replace />;
+      return <Navigate to={hadSession.current ? '/login' : loginPathFor(location)} replace />;
     case 'pending':
       return <PendingScreen />;
     case 'ready':

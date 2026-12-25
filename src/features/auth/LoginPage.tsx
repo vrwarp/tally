@@ -17,6 +17,7 @@ import { useAuth } from '@/context/authContext';
 import { Button, ErrorBanner, LoadingScreen } from '@/components/ui';
 import { googleSignInStrategy, isEmbeddedBrowser } from '@/lib/embeddedBrowser';
 import { firebaseApp } from '@/lib/firebase';
+import { pathAfterLogin } from '@/features/auth/loginNext';
 import { useTranslations } from 'use-intl';
 import { GoogleMark } from '@/components/GoogleMark';
 import { LanguageChoice } from '@/components/LanguageChoice';
@@ -59,7 +60,10 @@ export function LoginPage() {
   if (status === 'loading') return <LoadingScreen message={t('checkingSession')} />;
   // `pending` redirects too: somebody who has just signed in but has no profile
   // yet gets the holding screen inside the app, not this form again.
-  if (status === 'ready' || status === 'pending') return <Navigate to="/" replace />;
+  // To the page they asked for, when a link is what brought them here.
+  if (status === 'ready' || status === 'pending') {
+    return <Navigate to={pathAfterLogin(searchParams)} replace />;
+  }
 
   async function handleGoogle() {
     setGooglePending(true);
