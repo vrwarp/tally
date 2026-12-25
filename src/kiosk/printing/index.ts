@@ -1851,6 +1851,10 @@ const queue = createLabelQueue({
     // `allergyFor`'s hands before the next one can evict it. See
     // `LabelJob.prepare`.
     job.prepare?.();
+    // Started alongside the note rather than after it. For the first label of
+    // the evening the worker has a script to load, and for a flagged child the
+    // note is a request: one after the other, the sticker waits for both.
+    rasterWorker();
     const allergy = await allergyFor(job.studentId);
     return rasterInWorker(
       config,

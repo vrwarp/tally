@@ -1309,6 +1309,24 @@ describe('rastering', () => {
     expect(worker.posted).toHaveLength(2);
   });
 
+  it('has the worker loading while the note is still on its way', async () => {
+    // Otherwise the first label of the evening waits for a lookup and then for
+    // a thread to start, when the two have nothing to say to each other.
+    configured();
+    usb.paired = [makeDevice()];
+    const printing = await load();
+    await printing.ready();
+    worker.reply = (request) => ({ id: request.id, ok: true, job: new Uint8Array(1), pageCount: 1 });
+
+    const drawing = queue.options.raster(JOB);
+    // The stub's note resolves a microtask from now, so this is before it.
+    expect(worker.started).toBe(1);
+    expect(worker.posted).toHaveLength(0);
+
+    await drawing;
+    expect(worker.started).toBe(1);
+  });
+
   it('folds the allergy note in when there is one', async () => {
     configured();
     usb.paired = [makeDevice()];
