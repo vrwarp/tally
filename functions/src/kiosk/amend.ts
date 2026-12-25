@@ -73,7 +73,7 @@ import {
   type FirestoreLike,
   type FunctionLogger,
 } from '../firestore.js';
-import { dropFromPhonesNow, patchPhonesNow, recordPendingLast4 } from './phoneIndex.js';
+import { movePhonesNow, recordPendingLast4 } from './phoneIndex.js';
 import { bumpPulse, type PulseChannel } from './pulse.js';
 import {
   REGISTRATIONS_COLLECTION,
@@ -507,7 +507,7 @@ async function amendGuardian(context: {
   /* ---- The digits the family will type next week -------------------------- */
 
   /*
-   * Both halves, in this order, and neither is optional.
+   * Both halves, in one write, and neither is optional.
    *
    * Adding the new bucket without dropping the old one leaves the children
    * answering to digits that are now a *stranger's* — which is how a newcomer
@@ -527,8 +527,7 @@ async function amendGuardian(context: {
         { registrationId, last4: newLast4, studentIds: record.studentIds },
         now,
       );
-      await patchPhonesNow(db, newLast4, record.studentIds);
-      if (oldLast4) await dropFromPhonesNow(db, oldLast4, record.studentIds);
+      await movePhonesNow(db, { from: oldLast4, to: newLast4 }, record.studentIds);
     } catch (error) {
       logger.warn('Could not move a corrected family between phone buckets', {
         registrationId,

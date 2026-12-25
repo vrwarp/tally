@@ -265,7 +265,7 @@ export async function recordVisitorParent(
       { registrationId: request.registrationId, last4, studentIds: [request.studentId] },
       now,
     );
-    await patchPhonesNow(db, last4, [request.studentId]);
+    await patchPhonesNow(db, [last4], [request.studentId]);
     await bumpPulse(db, ['phones'], now, { logger });
   } catch (error) {
     logger.warn('Could not patch the kiosk phone index for a recorded contact', {

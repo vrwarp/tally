@@ -907,7 +907,7 @@ export async function registerFamily(
       );
       // Every bucket the family already answers to, not only the first — a
       // household with two numbers on file must not start answering to one.
-      for (const digits of last4List) await patchPhonesNow(db, digits, studentIds);
+      await patchPhonesNow(db, last4List, studentIds);
     }
   } catch (error) {
     // The nightly rebuild picks the overlay up either way; what is lost is only

@@ -141,7 +141,10 @@ export async function last4ForStudents(
   const wanted = new Set(studentIds);
   const found = new Set<string>();
 
-  const live = await db.doc(PHONE_INDEX_DOC).get();
+  const [live, overlay] = await Promise.all([
+    db.doc(PHONE_INDEX_DOC).get(),
+    db.doc(PENDING_LAST4_DOC).get(),
+  ]);
   for (const [last4, ids] of Object.entries(
     (live.data()?.last4 ?? {}) as Record<string, unknown>,
   )) {
@@ -150,7 +153,6 @@ export async function last4ForStudents(
     }
   }
 
-  const overlay = await db.doc(PENDING_LAST4_DOC).get();
   for (const entry of readPendingEntries(overlay.data()).values()) {
     if (entry.studentIds.some((id) => wanted.has(id))) found.add(entry.last4);
   }
@@ -166,24 +168,38 @@ export async function last4ForStudents(
  * instant can drop one of the two unions, and the next rebuild restores it from
  * the overlay. The alternative — a transaction on the ministry's whole phone
  * index while a parent waits at a screen — costs more than the failure does.
+ *
+ * Every bucket in one read and one write: this is the ministry's whole index,
+ * and a household with two numbers used to fetch it twice.
  */
 export async function patchPhonesNow(
   db: FirestoreLike,
-  last4: string,
+  last4s: readonly string[],
   studentIds: readonly string[],
 ): Promise<void> {
   const ref = db.doc(PHONE_INDEX_DOC);
-  const snapshot = await ref.get();
-  const existing = ((snapshot.data()?.last4 ?? {}) as Record<string, unknown>)[last4];
+  const buckets = ((await ref.get()).data()?.last4 ?? {}) as Record<string, unknown>;
+  await ref.set(
+    {
+      last4: Object.fromEntries(
+        last4s.map((last4) => [last4, withStudents(buckets[last4], studentIds)]),
+      ),
+    },
+    { merge: true },
+  );
+}
+
+/** One stored bucket with these students in it. */
+function withStudents(existing: unknown, studentIds: readonly string[]): string[] {
   const held = Array.isArray(existing)
     ? existing.filter((id): id is string => typeof id === 'string')
     : [];
-  const merged = [...new Set([...held, ...studentIds])].sort();
-  await ref.set({ last4: { [last4]: merged } }, { merge: true });
+  return [...new Set([...held, ...studentIds])].sort();
 }
 
 /**
- * Takes a family back out of four digits they should never have answered to.
+ * Moves a family out of four digits they should never have answered to, and
+ * into the right ones.
  *
  * The counterpart of `patchPhonesNow`, and it exists for exactly one caller: a
  * reviewer correcting the number a parent mistyped at the kiosk
@@ -198,26 +214,30 @@ export async function patchPhonesNow(
  * reached a backend, so the only reason they are in this map at all is the
  * patch their own registration made.
  *
- * One key, written back as a shorter list — the same read-modify-write on the
+ * Both buckets in one read and one write — the same read-modify-write on the
  * same document as `patchPhonesNow`, with the same benign race. A bucket that
  * empties is left as `[]` rather than removed, because a merged write has no
  * way to say "this key is gone" without `FieldValue`, which nothing in
  * `functions/src` uses; an empty bucket answers nobody, and the nightly rebuild
  * rewrites the map from scratch anyway.
  */
-export async function dropFromPhonesNow(
+export async function movePhonesNow(
   db: FirestoreLike,
-  last4: string,
+  /** `from` is empty when the family answered to nothing before. */
+  move: { from: string; to: string },
   studentIds: readonly string[],
 ): Promise<void> {
   const ref = db.doc(PHONE_INDEX_DOC);
-  const snapshot = await ref.get();
-  const existing = ((snapshot.data()?.last4 ?? {}) as Record<string, unknown>)[last4];
-  if (!Array.isArray(existing)) return;
-  const dropping = new Set(studentIds);
-  const kept = existing.filter((id): id is string => typeof id === 'string' && !dropping.has(id));
-  if (kept.length === existing.length) return;
-  await ref.set({ last4: { [last4]: kept.sort() } }, { merge: true });
+  const buckets = ((await ref.get()).data()?.last4 ?? {}) as Record<string, unknown>;
+  const patch: Record<string, string[]> = { [move.to]: withStudents(buckets[move.to], studentIds) };
+
+  const leaving = move.from === '' ? undefined : buckets[move.from];
+  if (Array.isArray(leaving)) {
+    const dropping = new Set(studentIds);
+    const kept = leaving.filter((id): id is string => typeof id === 'string' && !dropping.has(id));
+    if (kept.length !== leaving.length) patch[move.from] = kept.sort();
+  }
+  await ref.set({ last4: patch }, { merge: true });
 }
 
 /**
