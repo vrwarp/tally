@@ -121,6 +121,7 @@
     "rosterUnreachable": "無法連線教會名錄來讀取名單。請檢查網路後再試一次。",
     "couldNotLoadStream": "無法載入{stream}：{reason}",
     "accessStreamHint": "無法確認今晚各場聚會的名單——若有聚會無法進入，請輔導將你加入名單。",
+    "changeRefused": "Tally 沒有允許這項變更。你可能已不在這場聚會的名單上，或角色權限已變更——請找管理員協助。",
     "theBackend": "教會名錄",
     "contactDetailsDenied": "只有核心同工可以看到聯絡方式。",
     "contactDetailsUnreachable": "無法連線 {backend} 來取得這些資料。",

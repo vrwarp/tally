@@ -65,6 +65,7 @@ import {
   isCheckInOpen,
 } from '@/lib/time';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { gradeLabel } from '@/lib/grades';
 import { ensureMaterialized, setEventStatus } from '@/services/events';
 import { studentFullName } from '@/types';
@@ -88,6 +89,7 @@ export function EventDetailPage() {
   const gradeSpan = useGradeSpan();
   const t = useTranslations('EventDetail');
   const tEvents = useTranslations('Events');
+  const tErrors = useTranslations('Errors');
   const recurrenceStrings = useRecurrenceStrings();
   const { eventId } = useParams();
   const { events, series, students, loading, canWork, access, rosterBackends } = useData();
@@ -259,8 +261,10 @@ export function EventDetailPage() {
       show(cancelled ? t('backOn', { title: event.title }) : t('cancelled', { title: event.title }), {
         tone: 'success',
       });
-    } catch {
-      show(t('changeFailed'), { tone: 'error' });
+    } catch (cause) {
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('changeFailed'), {
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }

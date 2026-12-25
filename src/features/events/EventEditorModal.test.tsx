@@ -603,6 +603,19 @@ describe('EventEditorModal: an extra date', () => {
 });
 
 describe('EventEditorModal: a save that fails', () => {
+  it('names access as the likely reason when the rules refused it', async () => {
+    const user = userEvent.setup();
+    updateEvent.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'permission-denied' }),
+    );
+    show(calendar[1]!);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/You may be off this gathering/)).toBeInTheDocument();
+    expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
+  });
+
   it('says so inside the dialog, which covers any toast', async () => {
     const user = userEvent.setup();
     updateEvent.mockRejectedValueOnce(new Error('offline'));

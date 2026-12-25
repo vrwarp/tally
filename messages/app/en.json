@@ -121,6 +121,7 @@
     "rosterUnreachable": "Could not reach your church directory to load the roster. Check the wifi, then try again.",
     "couldNotLoadStream": "Could not load {stream}: {reason}",
     "accessStreamHint": "Who's on tonight's gatherings couldn't be checked — if one refuses you, ask a leader to add you.",
+    "changeRefused": "Tally did not allow that. You may be off this gathering, or your role may have changed — ask an admin.",
     "theBackend": "your church directory",
     "contactDetailsDenied": "Only the core team can see contact details.",
     "contactDetailsUnreachable": "Could not reach {backend} for these details.",

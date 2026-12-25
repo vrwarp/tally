@@ -58,6 +58,7 @@ import {
   type RecurrenceProblem,
 } from '@/lib/recurrence';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { addMinutes, fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/time';
 import { restrictChain } from '@/services/eventAccess';
 import { createEvent, ensureMaterialized, updateEvent, type EventDraft } from '@/services/events';
@@ -410,6 +411,7 @@ export function EventEditorModal({
 }: EventEditorModalProps) {
   const t = useTranslations('EventEditor');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const locale = useLocale();
   const time = useTimeFormats();
   const { events, series, access, canWork } = useData();
@@ -651,8 +653,8 @@ export function EventEditorModal({
       show(event ? t('saved') : t('scheduled', { title: draft.title }), { tone: 'success' });
       onSaved?.(eventId);
       onClose();
-    } catch {
-      setSaveError(t('saveFailed'));
+    } catch (cause) {
+      setSaveError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('saveFailed'));
     } finally {
       setSaving(false);
     }

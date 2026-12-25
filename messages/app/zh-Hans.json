@@ -121,6 +121,7 @@
     "rosterUnreachable": "无法连接教会名录来读取名单。请检查网络后再试一次。",
     "couldNotLoadStream": "无法加载{stream}：{reason}",
     "accessStreamHint": "无法查询今晚聚会的参与同工——若无法进入，请让辅导为你添加。",
+    "changeRefused": "Tally 没有允许这项更改。你可能已不在这场聚会的名单上，或角色权限已更改——请找管理员帮忙。",
     "theBackend": "教会名录",
     "contactDetailsDenied": "只有核心同工可以看到联系方式。",
     "contactDetailsUnreachable": "无法连接 {backend} 来获取这些资料。",

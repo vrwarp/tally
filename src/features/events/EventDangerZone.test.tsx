@@ -91,6 +91,20 @@ describe('a gathering whose register could not be read', () => {
 });
 
 describe('a gathering somebody attended', () => {
+  it('names access as the likely reason when the server refuses the delete', async () => {
+    const user = userEvent.setup();
+    deleteEvents.mockRejectedValue(
+      Object.assign(new Error('refused'), { code: 'functions/permission-denied' }),
+    );
+    show(friday(), 11);
+
+    await user.click(screen.getByRole('button', { name: /delete this gathering/i }));
+    await user.type(screen.getByLabelText(/type delete to confirm/i), 'delete');
+    await user.click(deleteButton());
+
+    expect(await screen.findByText(/You may be off this gathering/)).toBeInTheDocument();
+  });
+
   it('offers the delete that used to be refused outright', () => {
     show(friday(), 11);
 

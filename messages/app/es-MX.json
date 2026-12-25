@@ -121,6 +121,7 @@
     "rosterUnreachable": "No se pudo conectar con el directorio de la iglesia para cargar la lista. Revisa el wifi y prueba otra vez.",
     "couldNotLoadStream": "No se pudo cargar {stream}: {reason}",
     "accessStreamHint": "No se pudo revisar quién está en las reuniones de hoy — si alguna te rechaza, pídele a un líder que te agregue.",
+    "changeRefused": "Tally no permitió ese cambio. Puede que ya no estés en esta reunión o que tu rol haya cambiado — pídele ayuda a un administrador.",
     "theBackend": "el directorio de tu iglesia",
     "contactDetailsDenied": "Solo el equipo central puede ver los datos de contacto.",
     "contactDetailsUnreachable": "No se pudo conectar con {backend} para estos datos.",

@@ -32,6 +32,7 @@ import { Button, Card, CardHeader, ErrorBanner, Modal, TextField } from '@/compo
 import { useToast } from '@/context/toastContext';
 import { confirmationPhrase, matchesConfirmation } from '@/features/events/deleteConfirmation';
 import { chainKey } from '@/lib/materialize';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import {
   deleteEvents,
   previewEventDeletion,
@@ -112,6 +113,7 @@ function DeleteGatheringModal({
   const time = useTimeFormats();
   const t = useTranslations('DangerZone');
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const { show } = useToast();
   const chain = chainKey(event);
   const eventId = event.id;
@@ -157,8 +159,9 @@ function DeleteGatheringModal({
       .then((result) => {
         if (!cancelled) setSummary(result);
       })
-      .catch(() => {
-        if (!cancelled) setError(t('summaryFailed'));
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('summaryFailed'));
       })
       .finally(() => {
         if (!cancelled) setCounting(false);
@@ -167,7 +170,7 @@ function DeleteGatheringModal({
     return () => {
       cancelled = true;
     };
-  }, [open, scope, chain, eventId, unread, t]);
+  }, [open, scope, chain, eventId, unread, t, tErrors]);
 
   const handleDelete = async () => {
     if (!ready) return;
@@ -194,8 +197,8 @@ function DeleteGatheringModal({
         { tone: 'success' },
       );
       onDeleted();
-    } catch {
-      setError(t('deleteFailed'));
+    } catch (cause) {
+      setError(isPermissionDenied(cause) ? tErrors('changeRefused') : t('deleteFailed'));
     } finally {
       setBusy(false);
     }
@@ -315,6 +318,7 @@ export function EventDangerZone({
   gatheringTitle = event.title,
 }: EventDangerZoneProps) {
   const t = useTranslations('DangerZone');
+  const tErrors = useTranslations('Errors');
   const tCommon = useTranslations('Common');
   const { show } = useToast();
   const [confirming, setConfirming] = useState<Scope | null>(null);
@@ -343,10 +347,12 @@ export function EventDangerZone({
         { tone: 'success' },
       );
       onDeleted();
-    } catch {
+    } catch (cause) {
       // The confirmation stays up: a failure here is almost always a hallway
       // connection, and asking again should be one tap rather than two.
-      show(t('deleteEventFailed'), { tone: 'error' });
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('deleteEventFailed'), {
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }

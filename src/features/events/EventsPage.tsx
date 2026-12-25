@@ -58,6 +58,7 @@ import {
   startOfDay,
 } from '@/lib/time';
 import { cn } from '@/lib/cn';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import { setEventStatus, type EventDraft } from '@/services/events';
 import type { EventSeries, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -448,6 +449,7 @@ function QuickAction({
 
 export function EventsPage() {
   const tCommon = useTranslations('Common');
+  const tErrors = useTranslations('Errors');
   const t = useTranslations('Events');
   const { events, series, loading, canWork } = useData();
   const { user } = useAuth();
@@ -596,8 +598,10 @@ export function EventsPage() {
     try {
       await setEventStatus(event.id, 'scheduled', user.uid);
       show(t('backOn', { title: event.title }), { tone: 'success' });
-    } catch {
-      show(t('unCancelFailed'), { tone: 'error' });
+    } catch (cause) {
+      show(isPermissionDenied(cause) ? tErrors('changeRefused') : t('unCancelFailed'), {
+        tone: 'error',
+      });
     } finally {
       setUncancelling(null);
     }
