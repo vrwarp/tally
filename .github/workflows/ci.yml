@@ -127,6 +127,8 @@ jobs:
           - chromium-mobile
           - webkit-desktop
           - webkit-mobile
+    env:
+      BROWSER: ${{ startsWith(matrix.project, 'webkit') && 'webkit' || 'chromium' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -150,12 +152,16 @@ jobs:
           version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Only the engine this job's project runs in. Each browser brings its own
+      # apt packages and binaries, and no spec launches the other one. The
+      # engine is part of the key because the first job to finish writes the
+      # cache, which would otherwise hold one browser for all four.
       - name: Cache the browsers
         id: browser-cache
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ env.BROWSER }}
 
       # System dependencies are not cached, so they are installed either way;
       # only the browser binaries themselves come from the cache. That apt run
@@ -175,7 +181,7 @@ jobs:
         # lets the job carry on to the retry below.
         timeout-minutes: 5
         continue-on-error: true
-        run: npm run e2e:install
+        run: npx playwright install --with-deps "$BROWSER"
       - name: Install browsers (retry)
         if: steps.install-browsers.outcome == 'failure'
         timeout-minutes: 5
@@ -184,7 +190,7 @@ jobs:
           # A first attempt killed mid-unpack leaves dpkg half-configured, and
           # apt refuses to install anything until that is put right.
           sudo dpkg --configure -a
-          npm run e2e:install
+          npx playwright install --with-deps "$BROWSER"
 
       - name: Resolve the Firebase CLI version
         id: firebase-tools
