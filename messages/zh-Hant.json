@@ -1057,6 +1057,7 @@
   "KioskPair": {
     "title": "配對簽到台",
     "intro": "在簽到台裝置上開啟 <mono>/kiosk</mono>。它會顯示一個六位代碼——在這裡輸入，就把那台簽到台以你的身分登入。",
+    "viewerCannotPair": "此帳號只能檢視，無法變更任何內容，因此無法配對簽到台。請找輔導在 Tally 選擇「簽到台」，輸入代碼。",
     "backToCheckIn": "簽到",
     "whatIsKiosk": "<mono>/kiosk</mono> 是供大廳平板使用的自助簽到畫面，方便家庭按姓名或電話號碼辦理簽到。",
     "setupPage": "受管平板所需的一切——Chrome 的印表機規則、用於佈建裝置的 QR code，以及每一項的用途——都在 <link>/setup</link>。",

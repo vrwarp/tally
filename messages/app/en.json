@@ -1057,6 +1057,7 @@
   "KioskPair": {
     "title": "Pair a kiosk",
     "intro": "On the kiosk device, open <mono>/kiosk</mono>. It shows a six-character code — type it here to let that kiosk in.",
+    "viewerCannotPair": "This account can look but not change anything, so it can’t pair a kiosk. Ask a leader to choose Kiosk in Tally and type the code.",
     "backToCheckIn": "Check in",
     "whatIsKiosk": "<mono>/kiosk</mono> is a self-serve check-in screen for lobby tablets, allowing families to check in by name or phone number.",
     "setupPage": "Everything a managed tablet needs — the printer rule for its Chrome, the QR that provisions it, and what each one is for — is at <link>/setup</link>.",

@@ -117,6 +117,14 @@ describe('who the kiosk screen is for', () => {
     expect(screen.getByRole('button', { name: 'Approve this kiosk' })).toBeInTheDocument();
   });
 
+  it('tells a viewer pairing is not theirs, and whose it is, instead of offering a field that always fails', () => {
+    renderAs('viewer', OK);
+    expect(screen.queryByLabelText('Pairing code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve this kiosk' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ask a leader to choose Kiosk in Tally/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Check in/ })).toHaveAttribute('href', '/');
+  });
+
   it('does not put a counselor a question the server will refuse', async () => {
     renderAs('counselor', OK);
     // `getKioskStatus` is guarded by `requireCoreTeam`. Asking anyway would

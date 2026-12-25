@@ -17,7 +17,9 @@
  *
  * Who sees what:
  *
- * - **Anybody active** gets the code field, the reasons a paired kiosk might
+ * - **A viewer** is told that pairing is not theirs, and whose it is. The app
+ *   never links one here, but the kiosk's own screen names this page.
+ * - **Counselors and up** get the code field, the reasons a paired kiosk might
  *   still be waiting, and the footnotes. A kiosk gets an identity of its own
  *   rather than the approver's, so approving asks nothing of the approver's
  *   rank — and the person setting up the lobby screen on a Friday evening is
@@ -87,6 +89,9 @@ export function KioskPage() {
   const t = useTranslations('KioskPair');
   const { can } = useAuth();
   const core = can('core');
+  // Pairing is a write: `approveKioskPairing` refuses a viewer, so the field
+  // would only ever answer that the server could not be reached.
+  const pairs = can('counselor');
   const signing = useSigningStatus(core);
 
   return (
@@ -101,13 +106,15 @@ export function KioskPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-bold text-ink-50">{t('title')}</h1>
         <p className="max-w-prose text-sm text-ink-300">
-          {t.rich('intro', {
-            mono: (chunks) => <span className="font-mono text-ink-100">{chunks}</span>,
-          })}
+          {pairs
+            ? t.rich('intro', {
+                mono: (chunks) => <span className="font-mono text-ink-100">{chunks}</span>,
+              })
+            : t('viewerCannotPair')}
         </p>
       </header>
 
-      <PairForm blocked={signing.status?.state === 'denied'} />
+      {pairs ? <PairForm blocked={signing.status?.state === 'denied'} /> : null}
 
       {core ? <KioskList /> : null}
 
@@ -134,9 +141,9 @@ export function KioskPage() {
             <PhoneSearchSection />
           </div>
         </div>
-      ) : (
+      ) : pairs ? (
         <StuckKioskSection granted className="border-t border-ink-800 pt-6" />
-      )}
+      ) : null}
 
       <div className="flex flex-col gap-2 border-t border-ink-800 pt-6">
         <p className="max-w-prose text-xs leading-relaxed text-ink-500">

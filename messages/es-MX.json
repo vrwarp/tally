@@ -1057,6 +1057,7 @@
   "KioskPair": {
     "title": "Vincular un kiosco",
     "intro": "En el dispositivo del kiosco, abre <mono>/kiosk</mono>. Va a mostrar un código de seis caracteres — escríbelo aquí para dejar entrar a ese kiosco.",
+    "viewerCannotPair": "Esta cuenta puede ver, pero no cambiar nada, así que no puede vincular un kiosco. Pídele a un líder que elija Kiosco en Tally y escriba el código.",
     "backToCheckIn": "Pasar lista",
     "whatIsKiosk": "<mono>/kiosk</mono> es una pantalla de autorregistro para tabletas de vestíbulo, donde las familias registran su entrada por nombre o por número de teléfono.",
     "setupPage": "Todo lo que necesita una tableta administrada — la regla de la impresora para su Chrome, el código QR que la aprovisiona y para qué sirve cada cosa — está en <link>/setup</link>.",
