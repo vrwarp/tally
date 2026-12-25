@@ -4111,7 +4111,7 @@ describe('the viewer role', () => {
     await assertFails(updateDoc(doc(db, paths.user(UID.viewer)), { role: 'counselor' }));
   });
 
-  it('clears nobody else’s ask, and may take back its own', async () => {
+  it('clears nobody’s ask, its own included', async () => {
     const ask = (chainKey: string, uid: string) => ({
       chainKey,
       uid,
@@ -4129,7 +4129,7 @@ describe('the viewer role', () => {
     });
     const clear = { clearedBy: UID.viewer, clearedAt: serverTimestamp() };
     await assertFails(updateDoc(doc(viewer(), paths.accessRequest(ID.series, UID.outsider)), clear));
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(viewer(), paths.accessRequest(ID.restrictedSeries, UID.viewer)), clear),
     );
   });
