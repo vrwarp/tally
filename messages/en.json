@@ -288,6 +288,7 @@
     "signingIn": "Signing you in…",
     "slowTitle": "This is taking longer than usual.",
     "slowBody": "Restoring your session is taking longer than expected. Check your connection, then reload or sign in again.",
+    "slowBodySession": "Restoring your session is taking longer than expected. Check your connection, then reload.",
     "reload": "Reload",
     "signInAgain": "Sign in again",
     "coreOnlyTitle": "Core team only",

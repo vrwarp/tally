@@ -30,6 +30,7 @@ import type { Role } from '@/types';
 import { useTranslations } from 'use-intl';
 
 export function AuthGate({ children }: { children: ReactNode }): ReactNode {
+  const t = useTranslations('Auth');
   const { status, stage } = useAuth();
   const location = useLocation();
 
@@ -64,7 +65,7 @@ export function AuthGate({ children }: { children: ReactNode }): ReactNode {
 
   switch (status) {
     case 'loading':
-      return <RestoringSession stage={stage} />;
+      return <RestoringSession stage={stage} message={t('signingIn')} />;
     case 'signedOut':
       return <Navigate to={hadSession.current ? '/login' : loginPathFor(location)} replace />;
     case 'ready':
@@ -85,8 +86,9 @@ const SLOW_RESTORE_MS = 8000;
  * forever, which is the single worst thing to hand a volunteer with a queue at
  * the door: nothing to read, nothing to press, no way to tell broken from slow.
  */
-function RestoringSession({ stage }: { stage: AuthStage }) {
+export function RestoringSession({ stage, message }: { stage: AuthStage; message: string }) {
   const t = useTranslations('Auth');
+  const { signOut } = useAuth();
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!slow) return <LoadingScreen message={t('signingIn')} />;
+  if (!slow) return <LoadingScreen message={message} />;
 
   /*
    * Two different waits, two different pieces of advice.
@@ -103,6 +105,11 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
    * network problem, and "check the wifi" is the right thing to say. `profile`
    * means the session is fine and Firestore has not delivered the document that
    * says what this person may do, which reloading rarely fixes.
+   *
+   * "Sign in again" is a sign-out, and only offered on `profile`. It used to be
+   * a link to /login, which waits on this same status — a second spinner with
+   * nothing to press. On `session` a sign-out would queue behind the very
+   * restore that is stuck, so reloading is the only honest offer.
    *
    * The `data-stage` attribute is not decoration: a stuck app is the hardest
    * thing to diagnose from a volunteer's description, and it is what a failing
@@ -117,18 +124,15 @@ function RestoringSession({ stage }: { stage: AuthStage }) {
       <Spinner className="size-8" />
       <div>
         <p className="font-medium text-ink-200">{t('slowTitle')}</p>
-        <p className="mt-1 max-w-sm text-sm text-ink-500">{t('slowBody')}</p>
+        <p className="mt-1 max-w-sm text-sm text-ink-500">{stage === 'profile' ? t('slowBody') : t('slowBodySession')}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button variant="secondary" onClick={() => window.location.reload()}>
           {t('reload')}
         </Button>
-        <Link
-          to="/login"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white"
-        >
-          {t('signInAgain')}
-        </Link>
+        {stage === 'profile' ? (
+          <Button onClick={() => void signOut()}>{t('signInAgain')}</Button>
+        ) : null}
       </div>
     </div>
   );

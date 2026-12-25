@@ -288,6 +288,7 @@
     "signingIn": "正在为你登录…",
     "slowTitle": "这次比平常久了一点。",
     "slowBody": "恢复登录状态的时间比预期要长。请检查网络连接，然后重新加载或重新登录。",
+    "slowBodySession": "恢复登录状态的时间比预期要长。请检查网络连接，然后重新加载。",
     "reload": "重新加载",
     "signInAgain": "重新登录",
     "coreOnlyTitle": "仅限核心同工",

@@ -288,6 +288,7 @@
     "signingIn": "Iniciando tu sesión…",
     "slowTitle": "Esto tarda más de lo normal.",
     "slowBody": "Restaurar tu sesión está tardando más de lo esperado. Revisa tu conexión y luego recarga o inicia sesión de nuevo.",
+    "slowBodySession": "Restaurar tu sesión está tardando más de lo esperado. Revisa tu conexión y luego recarga.",
     "reload": "Recargar",
     "signInAgain": "Iniciar sesión de nuevo",
     "coreOnlyTitle": "Solo para el equipo central",

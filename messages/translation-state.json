@@ -1542,6 +1542,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Auth.slowBodySession": {
+    "source": "Restoring your session is taking longer than expected. Check your connection, then reload.",
+    "context": "slowBody for the case where Google sign-in itself has not answered yet, so Reload is the only button beside it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Auth.reload": {
     "source": "Reload",
     "es-MX": "machine",

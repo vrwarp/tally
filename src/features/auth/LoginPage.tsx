@@ -14,7 +14,8 @@
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/authContext';
-import { Button, ErrorBanner, LoadingScreen } from '@/components/ui';
+import { Button, ErrorBanner } from '@/components/ui';
+import { RestoringSession } from '@/features/auth/AuthGate';
 import { googleSignInStrategy, isEmbeddedBrowser } from '@/lib/embeddedBrowser';
 import { firebaseApp } from '@/lib/firebase';
 import { pathAfterLogin } from '@/features/auth/loginNext';
@@ -24,7 +25,7 @@ import { LanguageChoice } from '@/components/LanguageChoice';
 
 export function LoginPage() {
   const t = useTranslations('Login');
-  const { status, error, signInWithGoogle } = useAuth();
+  const { status, stage, error, signInWithGoogle } = useAuth();
 
   /*
    * Decided once on mount, not on click: telling someone up front that a button
@@ -57,7 +58,9 @@ export function LoginPage() {
    */
   const googleUnavailable = strategy === 'unavailable';
 
-  if (status === 'loading') return <LoadingScreen message={t('checkingSession')} />;
+  if (status === 'loading') {
+    return <RestoringSession stage={stage} message={t('checkingSession')} />;
+  }
   // `pending` redirects too: somebody who has just signed in but has no profile
   // yet gets the holding screen inside the app, not this form again.
   // To the page they asked for, when a link is what brought them here.
