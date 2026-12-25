@@ -16,7 +16,7 @@
  * one-shot read the predictive roster uses, so scrolling back over a window the
  * roster has already loaded costs nothing.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, EmptyState, ErrorBanner } from '@/components/ui';
 import { EventIcon } from '@/components/ui/EventIcon';
@@ -28,6 +28,7 @@ import { useNow } from '@/hooks/useNow';
 import { usePastEvents } from '@/hooks/usePastEvents';
 import { isCheckInOpen } from '@/lib/time';
 import { cn } from '@/lib/cn';
+import { sameItems } from '@/lib/utils';
 import type { TallyEvent } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -256,6 +257,99 @@ export function PastEventRow({
   );
 }
 
+interface MonthSectionProps {
+  label: string;
+  events: readonly TallyEvent[];
+  /** Head counts for the whole list, keyed by event id. */
+  counts: ReadonlyMap<string, number>;
+  canWork: (event: TallyEvent) => boolean;
+}
+
+/**
+ * One month of the list, redrawn only when something in that month changed.
+ *
+ * The list grows a page at a time for as long as somebody keeps scrolling, and
+ * a page landing, its head counts landing and the page above opening a dialog
+ * each redrew every row back to the start of history. The arrays and the count
+ * map are rebuilt on each of those, so this compares what is in them.
+ */
+const MonthSection = memo(
+  function MonthSection({ label, events, counts, canWork }: MonthSectionProps) {
+    // Descending: this list reads backwards, so the date a locked chain's
+    // head advertises is the latest one gone by.
+    const { own, locked } = partitionBand(events, canWork, 'desc');
+
+    return (
+      <div>
+        {/* One eyebrow style for both halves of the calendar. This was a
+            step quieter and a step lighter than the bands opposite it,
+            which put the structure at the same value as the rows it
+            governs.
+
+            And it sticks, because it is the ruler and the rows are
+            measured against it. A row here reads "Fri 24 · 7:00 PM" and
+            deliberately does not name its month — the heading was
+            supposed to carry that. But a 64px row on a 72px pitch means
+            a month with two series running is 648–720px on its own, and
+            one flick into a five-Friday month left eight rows on screen
+            with the month nowhere on it. "Fri 24" happens in July, in
+            April and in January, and opening the right weekday in the
+            wrong month means reading the wrong head count off it.
+
+            Opaque `ink-950` — the page's own ground, and a token because
+            the ramp flips wholesale in daylight. Not the translucent
+            band the roster's headings use: the rows passing under this
+            one are `ink-900` cards, and they smear through a blur.
+
+            `top` is measured rather than assumed: the phone's app bar is
+            sticky at the top of the same scroller and carries a
+            safe-area inset on a notched phone, and it is not there at
+            all on a desktop. Same idiom as the check-in roster's own
+            sticky headings. Costs the desktop column nothing. */}
+        <h3
+          style={{ top: 'var(--app-header-h, 0px)' }}
+          className="sticky z-10 bg-ink-950 pt-1 pb-2 text-xs font-bold uppercase tracking-wider text-ink-400"
+        >
+          {label}
+        </h3>
+        <ul className="flex flex-col gap-2">
+          {own.map((event) => (
+            <PastEventRow
+              key={event.id}
+              event={event}
+              count={counts.get(event.id)}
+              // The calendar sends every other row to the event page, and
+              // for a one-off already held this row is the only way there.
+              destination="page"
+            />
+          ))}
+        </ul>
+
+        {/* Below a rule when the month has one of the reader's own in it,
+            and flush when it does not — the rule is the demotion boundary,
+            and a rule under nothing is a rule about nothing. */}
+        {locked.length > 0 ? (
+          <ul
+            className={cn(
+              'flex flex-col gap-2',
+              own.length > 0 && 'mt-2 border-t border-ink-800 pt-2',
+            )}
+          >
+            {locked.map((chain) => (
+              <LockedChainGroup key={chain.key} chain={chain} lead="latest" />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    );
+  },
+  (previous, next) =>
+    previous.label === next.label &&
+    previous.canWork === next.canWork &&
+    sameItems(previous.events, next.events) &&
+    next.events.every((event) => previous.counts.get(event.id) === next.counts.get(event.id)),
+);
+
 export interface PastGatheringsProps {
   /**
    * Where history starts. Midnight this morning, passed in rather than read
@@ -276,10 +370,16 @@ export function PastGatherings({ before }: PastGatheringsProps) {
   // Read back by when it started, so a gathering that began before midnight
   // and is still open comes back here too. It is on the calendar above as
   // today's — see `EventsPage` — and a night is listed once.
-  const events = useMemo(
-    () => fetched.filter((event) => !isCheckInOpen(event, now)),
-    [fetched, now],
-  );
+  //
+  // Handed back as the same array while the clock moves nothing: a fresh one
+  // each minute re-sorted the snapshot key, rewrapped every register and
+  // regrouped the months for an identical list.
+  const listed = useRef<TallyEvent[]>([]);
+  const events = useMemo(() => {
+    const next = fetched.filter((event) => !isCheckInOpen(event, now));
+    if (!sameItems(listed.current, next)) listed.current = next;
+    return listed.current;
+  }, [fetched, now]);
   /*
    * Narrowed to the gatherings this counselor may actually work, before the
    * read rather than after.
@@ -360,75 +460,15 @@ export function PastGatherings({ before }: PastGatheringsProps) {
       ) : null}
 
       <div className="flex flex-col gap-5">
-        {groups.map((group) => {
-          // Descending: this list reads backwards, so the date a locked chain's
-          // head advertises is the latest one gone by.
-          const { own, locked } = partitionBand(group.events, canWork, 'desc');
-
-          return (
-            <div key={group.key}>
-              {/* One eyebrow style for both halves of the calendar. This was a
-                  step quieter and a step lighter than the bands opposite it,
-                  which put the structure at the same value as the rows it
-                  governs.
-
-                  And it sticks, because it is the ruler and the rows are
-                  measured against it. A row here reads "Fri 24 · 7:00 PM" and
-                  deliberately does not name its month — the heading was
-                  supposed to carry that. But a 64px row on a 72px pitch means
-                  a month with two series running is 648–720px on its own, and
-                  one flick into a five-Friday month left eight rows on screen
-                  with the month nowhere on it. "Fri 24" happens in July, in
-                  April and in January, and opening the right weekday in the
-                  wrong month means reading the wrong head count off it.
-
-                  Opaque `ink-950` — the page's own ground, and a token because
-                  the ramp flips wholesale in daylight. Not the translucent
-                  band the roster's headings use: the rows passing under this
-                  one are `ink-900` cards, and they smear through a blur.
-
-                  `top` is measured rather than assumed: the phone's app bar is
-                  sticky at the top of the same scroller and carries a
-                  safe-area inset on a notched phone, and it is not there at
-                  all on a desktop. Same idiom as the check-in roster's own
-                  sticky headings. Costs the desktop column nothing. */}
-              <h3
-                style={{ top: 'var(--app-header-h, 0px)' }}
-                className="sticky z-10 bg-ink-950 pt-1 pb-2 text-xs font-bold uppercase tracking-wider text-ink-400"
-              >
-                {group.label}
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {own.map((event) => (
-                  <PastEventRow
-                    key={event.id}
-                    event={event}
-                    count={counts.get(event.id)}
-                    // The calendar sends every other row to the event page, and
-                    // for a one-off already held this row is the only way there.
-                    destination="page"
-                  />
-                ))}
-              </ul>
-
-              {/* Below a rule when the month has one of the reader's own in it,
-                  and flush when it does not — the rule is the demotion boundary,
-                  and a rule under nothing is a rule about nothing. */}
-              {locked.length > 0 ? (
-                <ul
-                  className={cn(
-                    'flex flex-col gap-2',
-                    own.length > 0 && 'mt-2 border-t border-ink-800 pt-2',
-                  )}
-                >
-                  {locked.map((chain) => (
-                    <LockedChainGroup key={chain.key} chain={chain} lead="latest" />
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          );
-        })}
+        {groups.map((group) => (
+          <MonthSection
+            key={group.key}
+            label={group.label}
+            events={group.events}
+            counts={counts}
+            canWork={canWork}
+          />
+        ))}
       </div>
 
       {error ? (
