@@ -1611,13 +1611,13 @@
     "zh-Hant": "reviewed"
   },
   "Auth.skipped": {
-    "source": "{count, plural, one {{gatherings} couldn't be added — the leader who invited you is no longer on it. Ask that leader, or an admin, to add you.} other {{gatherings} couldn't be added — the leader who invited you is no longer on them. Ask that leader, or an admin, to add you.}}",
+    "source": "{count, plural, one {{gatherings} couldn't be added — the leader who invited you can no longer add people to it. Ask an admin, or somebody on it, to add you.} other {{gatherings} couldn't be added — the leader who invited you can no longer add people to them. Ask an admin, or somebody on them, to add you.}}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Auth.skippedByName": {
-    "source": "{count, plural, one {{gatherings} couldn't be added — {name} is no longer on it. Ask {name}, or an admin, to add you.} other {{gatherings} couldn't be added — {name} is no longer on them. Ask {name}, or an admin, to add you.}}",
+    "source": "{count, plural, one {{gatherings} couldn't be added — {name} can no longer add people to it. Ask an admin, or somebody on it, to add you.} other {{gatherings} couldn't be added — {name} can no longer add people to them. Ask an admin, or somebody on them, to add you.}}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5294,7 +5294,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.skipDetail": {
-    "source": "{gathering} wasn’t added: {inviter} was no longer on it.",
+    "source": "{gathering} wasn’t added: {inviter} could no longer add people to it.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"

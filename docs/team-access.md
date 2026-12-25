@@ -390,8 +390,8 @@ A skip is a fact somebody has to receive, and a success is confirmed at the one 
 confirm the text message Jo is holding:
 
 - The grant screen names what happened: "You're on the team as Counselor. You've been put on
-  Sunday School." / "… Sunday School couldn't be added — Miriam is no longer on it. Ask her, or an
-  admin." / "put on the retreat (Sep 12 only)" for a one-off, because the difference between a
+  Sunday School." / "… Sunday School couldn't be added — Miriam can no longer add people to it. Ask an
+  admin, or somebody on it, to add you." / "put on the retreat (Sep 12 only)" for a one-off, because the difference between a
   gathering and every gathering in its repeat is invisible to the person added and permanent.
 - The outcome is written back onto the invitation (`resolvedAt`, `placed`, `skipped`). The
   pending card carries **Arrived this week** — seven days from `resolvedAt`, rendering nothing when

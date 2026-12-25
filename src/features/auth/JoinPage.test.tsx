@@ -243,8 +243,8 @@ describe('JoinPage — naming the account before anything is spent', () => {
      */
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — Miriam Achebe is no longer on it. " +
-          'Ask Miriam Achebe, or an admin, to add you.',
+        "Sunday School couldn't be added — Miriam Achebe can no longer add people to it. " +
+          'Ask an admin, or somebody on it, to add you.',
       ),
     ).toBeInTheDocument();
   });

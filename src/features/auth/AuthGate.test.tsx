@@ -230,8 +230,8 @@ describe('AuthGate — let in', () => {
     // this screen cannot name the inviter the way the join screen can.
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — the leader who invited you is no longer on it. " +
-          'Ask that leader, or an admin, to add you.',
+        "Sunday School couldn't be added — the leader who invited you can no longer add people to it. " +
+          'Ask an admin, or somebody on it, to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -247,8 +247,8 @@ describe('AuthGate — let in', () => {
 
     expect(
       await screen.findByText(
-        "Sunday School and Nursery couldn't be added — the leader who invited you is no longer " +
-          'on them. Ask that leader, or an admin, to add you.',
+        "Sunday School and Nursery couldn't be added — the leader who invited you can no longer " +
+          'add people to them. Ask an admin, or somebody on them, to add you.',
       ),
     ).toBeInTheDocument();
   });
