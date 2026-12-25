@@ -426,7 +426,7 @@ export async function findExistingAttendees(
   relations: ReadonlyMap<number, A32Relation>,
   scale: GradeScale,
   /** The name search, when the caller already has it in flight. */
-  namesakes: Promise<A32Attendee[]> = searchNamesakes(client, firstName, lastName),
+  namesakes: Promise<A32Attendee[]> = searchNamesakes(client, splitFirstName(firstName).firstName, lastName),
 ): Promise<A32Attendee[]> {
   const wanted = nameGradeKey(firstName, lastName, grade);
 
@@ -453,7 +453,16 @@ export async function findExistingAttendees(
   return matches;
 }
 
-/** Everybody a name search turns up, before any of the matching rules. */
+/** How far a name search is read: a hundred people, however many share the name. */
+const NAMESAKE_PAGES = 4;
+
+/**
+ * Everybody a name search turns up, before any of the matching rules.
+ *
+ * Stops by walking away rather than through `maxPages`, which is a tripwire: it
+ * throws, so a name shared by more people than one page holds could not be
+ * pushed at all.
+ */
 async function searchNamesakes(
   client: A32Client,
   firstName: string,
@@ -462,10 +471,11 @@ async function searchNamesakes(
   const found: A32Attendee[] = [];
   for await (const page of client.paginate<A32Attendee>(
     API.attendee,
-    { searchValue: `${splitFirstName(firstName).firstName} ${lastName}`.trim() },
-    { pageSize: 25, maxPages: 1 },
+    { searchValue: `${firstName} ${lastName}`.trim() },
+    { pageSize: 25 },
   )) {
     found.push(...page.data);
+    if (page.pageIndex + 1 >= NAMESAKE_PAGES) break;
   }
   return found;
 }
@@ -512,7 +522,7 @@ export async function findStudentCandidates(
   if (!firstName && !lastName) return [];
 
   // Started beside the vocabularies it is filtered by, which fail first as before.
-  const namesakes = startEarly(searchNamesakes(client, firstName, lastName));
+  const namesakes = startEarly(searchNamesakes(client, splitFirstName(firstName).firstName, lastName));
   const [relations, scale] = await Promise.all([loadRelations(options), loadGradeScale(options)]);
   const matches = await findExistingAttendees(
     client,
@@ -990,30 +1000,24 @@ export async function addParent(
       // record for the same parent is exactly the duplicate this flow exists
       // to avoid. The caller shows the candidates and a human chooses.
       const candidates: ExistingPerson[] = [];
-      for await (const page of options.client.paginate<A32Attendee>(
-        API.attendee,
-        { searchValue: `${firstName} ${lastName}` },
-        { pageSize: 25, maxPages: 1 },
-      )) {
-        for (const attendee of page.data) {
-          if (attendee.id === studentPersonId) continue;
-          // A parent search stays off children — the guard Planning Center
-          // gets from `where[child]=false`. A junior sharing his father's
-          // name is the ordinary case this keeps out of the parent seat.
-          if (isChildAttendee(attendee, relations)) continue;
-          const name = buildSearchName(firstName, lastName);
-          const theirs = buildSearchName(
-            displayFirstNameOf(attendee),
-            attendee.last_name ?? '',
-          );
-          if (name !== theirs) continue;
-          const contact = adultContactOf(attendee);
-          candidates.push({
-            pcoPersonId: attendee.id,
-            name: contact.contactName ?? `${firstName} ${lastName}`,
-            reachable: contact.contactPhone !== null || contact.contactEmail !== null,
-          });
-        }
+      for (const attendee of await searchNamesakes(options.client, firstName, lastName)) {
+        if (attendee.id === studentPersonId) continue;
+        // A parent search stays off children — the guard Planning Center
+        // gets from `where[child]=false`. A junior sharing his father's
+        // name is the ordinary case this keeps out of the parent seat.
+        if (isChildAttendee(attendee, relations)) continue;
+        const name = buildSearchName(firstName, lastName);
+        const theirs = buildSearchName(
+          displayFirstNameOf(attendee),
+          attendee.last_name ?? '',
+        );
+        if (name !== theirs) continue;
+        const contact = adultContactOf(attendee);
+        candidates.push({
+          pcoPersonId: attendee.id,
+          name: contact.contactName ?? `${firstName} ${lastName}`,
+          reachable: contact.contactPhone !== null || contact.contactEmail !== null,
+        });
       }
       if (candidates.length > 0) {
         return refuse(
@@ -1290,19 +1294,7 @@ export async function findAdultCandidates(
   const excluded = new Set(options.excludePersonIds ?? []);
   // The search needs no vocabulary, only the filter below does: asked for
   // together, a cold cache costs the review screen one wait rather than two.
-  const searchRead = startEarly(
-    (async () => {
-      const found: A32Attendee[] = [];
-      for await (const page of client.paginate<A32Attendee>(
-        API.attendee,
-        { searchValue: `${firstName} ${lastName}` },
-        { pageSize: 25, maxPages: 1 },
-      )) {
-        found.push(...page.data);
-      }
-      return found;
-    })(),
-  );
+  const searchRead = startEarly(searchNamesakes(client, firstName, lastName));
   const relations = await loadRelations(options);
   const wantedName = buildSearchName(firstName, lastName);
 
@@ -1522,25 +1514,19 @@ export async function createFamily(
 
   if (parentId === null && phone && options.createNewParent !== true) {
     const corroborated: string[] = [];
-    for await (const page of client.paginate<A32Attendee>(
-      API.attendee,
-      { searchValue: `${firstName} ${lastName}` },
-      { pageSize: 25, maxPages: 1 },
-    )) {
-      for (const attendee of page.data) {
-        if (childIds.has(attendee.id)) continue;
-        // Every child, not just this run's. Attendees has no `child` flag to
-        // filter the search by, so the guard Planning Center gets from
-        // `where[child]=false` is applied here instead — see `isChildAttendee`.
-        if (isChildAttendee(attendee, relations)) continue;
-        const theirs = buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '');
-        if (theirs !== wantedName) continue;
-        // Every number on file, not the first slot alone: a parent whose work
-        // number happens to sort first is the same parent, and reading past
-        // them creates the duplicate this check exists to prevent.
-        if (allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))) {
-          corroborated.push(attendee.id);
-        }
+    for (const attendee of await searchNamesakes(client, firstName, lastName)) {
+      if (childIds.has(attendee.id)) continue;
+      // Every child, not just this run's. Attendees has no `child` flag to
+      // filter the search by, so the guard Planning Center gets from
+      // `where[child]=false` is applied here instead — see `isChildAttendee`.
+      if (isChildAttendee(attendee, relations)) continue;
+      const theirs = buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '');
+      if (theirs !== wantedName) continue;
+      // Every number on file, not the first slot alone: a parent whose work
+      // number happens to sort first is the same parent, and reading past
+      // them creates the duplicate this check exists to prevent.
+      if (allPhonesOf(attendee).some((held) => phoneDigits(held) === phoneDigits(phone))) {
+        corroborated.push(attendee.id);
       }
     }
     // One corroborated match is the same person. Several is ambiguity, and

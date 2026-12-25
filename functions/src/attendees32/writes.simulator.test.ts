@@ -1049,6 +1049,52 @@ describe('recreateStudent + checkPerson', () => {
 /* createFamily — the same judgement as Planning Center, over folks            */
 /* -------------------------------------------------------------------------- */
 
+describe('a name more people share than one page of a search holds', () => {
+  const PHONE = '(808) 555-0177';
+  beforeEach(() => {
+    for (let index = 0; index < 30; index += 1) {
+      store.createAttendee({
+        firstName: 'Test',
+        lastName: 'Person',
+        infos: index === 29 ? { contacts: { phone1: PHONE } } : {},
+      });
+    }
+  });
+
+  it('still pushes a student', async () => {
+    db.seed('students/t-1', {
+      firstName: 'Test', lastName: 'Person', grade: 8, status: 'active', upstreamPushPending: true,
+    });
+    const result = await pushStudent({ db, client, config, cache, studentId: 't-1' });
+    expect(['created', 'linked']).toContain(result.status);
+  });
+
+  it('offers all of them as a parent, and finds the one with the number', async () => {
+    const search = { db, client, config, cache, firstName: 'Test', lastName: 'Person' };
+    expect(await findAdultCandidates(search)).not.toHaveLength(0);
+
+    const child = { firstName: 'Lani', lastName: 'Kahale', grade: 8, status: 'active' };
+    db.seed('students/t-2', { ...child, upstreamPushPending: true });
+    const { pcoPersonId } = await pushStudent({ db, client, config, cache, studentId: 't-2' });
+    const refused = await addParent({ ...search, studentId: 't-2' });
+    expect(refused.status).toBe('existing-people');
+
+    const before = store.attendees.size;
+    await createFamily({ ...search, studentIds: ['t-2'], phone: PHONE });
+    expect(pcoPersonId).toBeTruthy();
+    expect(store.attendees.size).toBe(before);
+  });
+
+  it('stops reading at a hundred', async () => {
+    for (let index = 0; index < 100; index += 1) {
+      store.createAttendee({ firstName: 'Test', lastName: 'Person' });
+    }
+    store.requests.length = 0;
+    await findAdultCandidates({ db, client, config, cache, firstName: 'Test', lastName: 'Person' });
+    expect(store.requests.filter((request) => request.path.includes('datagrid_data_attendee'))).toHaveLength(4);
+  });
+});
+
 describe('createFamily', () => {
   /** A child Tally pushed a moment ago: linked, in the folk the push minted. */
   const pushed = async (studentId: string, firstName: string, lastName: string) => {
