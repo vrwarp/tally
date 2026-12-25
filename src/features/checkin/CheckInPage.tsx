@@ -1064,9 +1064,12 @@ export function CheckInPage() {
    */
   const handleSwapPick = useCallback(
     async (entry: RosterEntry) => {
-      if (!event || !user || !swapSource) return;
+      // Through the ref, not the closure: the source is looked up afresh for
+      // every record that lands, so closing over it rebuilt this handler, and
+      // repainted every row, for each check-in made while the picker is up.
+      const from = swapSourceRef.current;
+      if (!event || !user || !from) return;
       if (refuseFrozen(entry)) return;
-      const from = swapSource;
       const wrong = nameOf(from);
       const right = studentFullName(entry.student);
       const when = time.clock(from.record.checkedInAt);
@@ -1101,7 +1104,7 @@ export function CheckInPage() {
         );
       });
     },
-    [event, user, swapSource, flash, show, write, refuseFrozen, nameOf, unlessPast, t, time],
+    [event, user, flash, show, write, refuseFrozen, nameOf, unlessPast, t, time],
   );
 
   const lastCheckIn = useRef({ id: '', at: 0 });

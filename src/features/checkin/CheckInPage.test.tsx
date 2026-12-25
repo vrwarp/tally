@@ -371,6 +371,28 @@ describe('the callbacks the roster is handed', () => {
   });
 });
 
+describe('the callbacks the roster is handed while a check-in is moved', () => {
+  it('survive a record landing on the attendance stream', () => {
+    const wrong = makeAttendance({ studentId: 'ada', eventId: FRIDAY.id });
+    open(FRIDAY, [wrong]);
+    act(() => handed().onSwap?.(handed().entries.find((row) => row.student.id === 'ada')!));
+    const before = handed();
+    expect(before.mode).toBe('swap');
+
+    act(() => {
+      live.attendance.publish([
+        { ...wrong },
+        makeAttendance({ studentId: 'grace', eventId: FRIDAY.id }),
+      ]);
+    });
+
+    const after = handed();
+    expect(after.entries).not.toBe(before.entries);
+    expect(after.mode).toBe('swap');
+    expect(after.onPress).toBe(before.onPress);
+  });
+});
+
 /**
  * `EventHeader` is memoised so that typing does not repaint it, and a shallow
  * compare is only as good as the least steady prop it is given.
