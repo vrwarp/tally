@@ -153,12 +153,17 @@ async function planDeletion(
   target: DeletionTarget,
 ): Promise<Plan | null> {
   if (target.scope === 'event') {
+    // Asked together, because somebody is watching the dialog count. Whether
+    // there is an event still decides first: a failure among the children is
+    // held until they are awaited, and an absent event never awaits them.
+    const reading = childrenOf(firestore, target.eventId);
+    reading.catch(() => {});
     const snapshot = await firestore.doc(`${EVENTS}/${target.eventId}`).get();
     if (!snapshot.exists) return null;
 
     return {
       events: [`${EVENTS}/${target.eventId}`],
-      ...(await childrenOf(firestore, target.eventId)),
+      ...(await reading),
       unlink: [],
       title: str(snapshot.data()?.title),
     };

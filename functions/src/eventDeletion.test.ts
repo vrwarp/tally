@@ -303,6 +303,56 @@ describe('the order of the writes', () => {
   });
 });
 
+describe('the cost of one gathering', () => {
+  it('reads the event and what hangs off it in one round trip', async () => {
+    const db = new FakeFirestore();
+    seedEvent(db, 'friday', new Date(2026, 6, 24, 19, 0), 2);
+
+    let inFlight = 0;
+    let peak = 0;
+    const slowly = async <T>(read: () => Promise<T>): Promise<T> => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      inFlight -= 1;
+      return read();
+    };
+    const counting = {
+      doc: (path: string) => ({ get: () => slowly(() => db.doc(path).get()) }),
+      collection: (path: string) => ({
+        select: () => ({ get: () => slowly(() => db.collection(path).select().get()) }),
+      }),
+    };
+
+    const summary = await deleteEvents(
+      counting as unknown as FakeFirestore,
+      { scope: 'event', eventId: 'friday' },
+      SILENT_LOGGER,
+    );
+
+    expect(summary).toMatchObject({ events: 1, checkIns: 2, rsvps: 1 });
+    expect(peak).toBe(3);
+  });
+
+  it('answers for an absent event even when its children could not be read', async () => {
+    const db = new FakeFirestore();
+    const broken = {
+      doc: (path: string) => db.doc(path),
+      collection: () => ({
+        select: () => ({ get: () => Promise.reject(new Error('unavailable')) }),
+      }),
+    };
+
+    expect(
+      await deleteEvents(
+        broken as unknown as FakeFirestore,
+        { scope: 'event', eventId: 'nobody' },
+        SILENT_LOGGER,
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('the cost of a chain', () => {
   it('asks about several gatherings at once, and not about all of them', async () => {
     const db = new FakeFirestore();
