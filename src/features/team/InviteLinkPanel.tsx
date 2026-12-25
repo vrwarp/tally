@@ -23,6 +23,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import type { InviteLife } from '@/services/functions';
+import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
 
@@ -86,9 +87,12 @@ type QrState =
 
 export function InviteLinkPanel({
   minted,
+  usedBy = null,
   onDismiss,
 }: {
   minted: MintedLink;
+  /** Who has joined with this link while it was on screen, once somebody has. */
+  usedBy?: string | null;
   onDismiss: () => void;
 }) {
   const t = useTranslations('Team');
@@ -108,6 +112,10 @@ export function InviteLinkPanel({
 
   const url = `${window.location.origin}/join/${minted.token}`;
   const expiresAt = new Date(minted.expiresAt);
+  // Ten minutes is short enough to run out while the phone is being held up,
+  // and a dead code looks exactly like a live one to whoever is scanning it.
+  const now = useNow(minted.life === 'qr' ? 5_000 : 30_000);
+  const expired = now.getTime() >= minted.expiresAt;
 
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -215,6 +223,22 @@ export function InviteLinkPanel({
     }
   };
 
+  if (usedBy || expired) {
+    return (
+      <div className="flex flex-col items-start gap-3 border-b border-ink-800 px-4 py-3">
+        <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-ink-50">
+          {t('linkReadyTitle', { label: minted.label })}
+        </h3>
+        <p role="status" className={usedBy ? 'text-sm text-ink-300' : 'text-sm text-warn-400'}>
+          {usedBy ? t('linkUsedNow', { name: usedBy }) : t('linkRanOut')}
+        </p>
+        <Button variant="secondary" onClick={onDismiss}>
+          {tCommon('done')}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3">
       <div>
@@ -227,7 +251,7 @@ export function InviteLinkPanel({
         </h3>
         <p className="mt-0.5 text-xs text-ink-400">
           {minted.life === 'qr'
-            ? t('linkLifeQr', { when: time.relative(expiresAt) })
+            ? t('linkLifeQr', { when: time.relative(expiresAt, now) })
             : t('linkLifeLink', { when: time.weekdayDate(expiresAt) })}
         </p>
         {/*

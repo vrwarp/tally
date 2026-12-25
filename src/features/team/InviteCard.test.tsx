@@ -243,4 +243,31 @@ describe('the token in hand', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(row('Sam')).getByRole('button', { name: 'Extend' })).toBeEnabled();
   });
+
+  it('goes away with the invitation when that is withdrawn', async () => {
+    const user = userEvent.setup();
+    draw([link()]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' }));
+    await screen.findByRole('heading', { name: /A link for Jo/ });
+    act(() => deliver([link({ id: 'link_new' })]));
+
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
+
+    expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+  });
+
+  it('says who joined with it, and stops offering it', async () => {
+    const user = userEvent.setup();
+    draw([link()]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'QR' }));
+    await screen.findByRole('heading', { name: /A link for Jo/ });
+    act(() =>
+      deliver([link({ id: 'link_new', resolvedAt: new Date(), redeemedName: 'Jo Smith' })]),
+    );
+
+    expect(screen.getByText(/Jo Smith has joined with this link/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+  });
 });

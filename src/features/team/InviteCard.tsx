@@ -255,6 +255,8 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
     setBusyId(invitation.id);
     try {
       await withdrawInvitation(invitation.id);
+      // Its link may be the one on screen, still offering Copy.
+      setMinted((current) => (current?.id === invitation.id ? null : current));
       if (invitation.kind === 'link') {
         /*
          * No Undo on a link, and the toast says why rather than leaving a gap
@@ -350,6 +352,11 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
   const mayAddTo = (chain: string) =>
     isAdmin || (can('core') && access.get(chain)?.members.has(uid) === true);
 
+  const spent = minted
+    ? invitations?.find((one) => one.id === minted.id && one.resolvedAt !== null)
+    : undefined;
+  const usedBy = spent ? spent.redeemedName || spent.redeemedEmail || t('somebody') : null;
+
   /** The token on screen exists nowhere else, so nothing may replace it unasked. */
   const holdingAnother = (invitation: Invitation) =>
     minted !== null && minted.id !== invitation.id;
@@ -431,7 +438,7 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
             only copy that will ever exist, and a form still on screen is an
             invitation to press Create again and lose it. */}
         {minted ? (
-          <InviteLinkPanel minted={minted} onDismiss={() => setMinted(null)} />
+          <InviteLinkPanel minted={minted} usedBy={usedBy} onDismiss={() => setMinted(null)} />
         ) : (
           <InviteForm
             members={members}

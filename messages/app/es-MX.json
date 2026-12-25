@@ -922,6 +922,8 @@
     "qrExplainLink": "Pídele que escanee este código con su cámara. Vence junto con el enlace.",
     "linkLifeQr": "Deja de funcionar {when}.",
     "linkLifeLink": "Sirve hasta {when}.",
+    "linkUsedNow": "{name} ya se unió con este enlace. Funciona una sola vez, así que no se puede volver a usar.",
+    "linkRanOut": "Este enlace dejó de funcionar. Presiona QR o Extender en su fila para obtener uno nuevo.",
     "noteLabel": "Nota (opcional)",
     "notePlaceholder": "Voluntario de los miércoles en la noche",
     "alreadyHasAccess": "{name} ya tiene acceso como {role}.",

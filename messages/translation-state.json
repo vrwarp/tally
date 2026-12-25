@@ -5131,6 +5131,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.linkUsedNow": {
+    "source": "{name} has joined with this link. It works once, so it cannot be used again.",
+    "context": "Replaces the link and its QR on the inviter's screen the moment somebody joins with it. {name} is the person who joined, by name or address. Links work once.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkRanOut": {
+    "source": "This link has stopped working. Press QR or Extend on its row for a new one.",
+    "context": "Replaces the link and its QR on the inviter's screen when it expires while being shown. QR and Extend are the buttons Team.qr and Team.extend on the invitation's row, lower on the same card.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.noteLabel": {
     "source": "Note (optional)",
     "es-MX": "machine",

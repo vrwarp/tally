@@ -922,6 +922,8 @@
     "qrExplainLink": "讓對方使用相機掃描此 QR 碼。隨連結一同失效。",
     "linkLifeQr": "於 {when} 失效。",
     "linkLifeLink": "有效期限至 {when}。",
+    "linkUsedNow": "{name} 已透過此連結加入。連結僅可使用一次，無法再次使用。",
+    "linkRanOut": "此連結已失效。請在其所在列點按「行動條碼」或「展延」取得新連結。",
     "noteLabel": "備註（選填）",
     "notePlaceholder": "週三晚間同工",
     "alreadyHasAccess": "{name} 已具備 {role} 權限。",

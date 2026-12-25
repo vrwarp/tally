@@ -922,6 +922,8 @@
     "qrExplainLink": "让对方使用相机扫描此二维码。随链接一同失效。",
     "linkLifeQr": "{when} 失效。",
     "linkLifeLink": "有效期至 {when}。",
+    "linkUsedNow": "{name} 已通过此链接加入。链接仅可使用一次，无法再次使用。",
+    "linkRanOut": "此链接已失效。请在其对应栏点按“二维码”或“延长”获取新链接。",
     "noteLabel": "备注（可选）",
     "notePlaceholder": "例如：周三晚间服事志愿者",
     "alreadyHasAccess": "{name} 已拥有 {role} 权限。",

@@ -20,7 +20,7 @@
  * would leave the dynamic import — the part that actually has a failure mode —
  * untested.
  */
-import { render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
@@ -94,5 +94,28 @@ describe('the link itself', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+  });
+});
+
+describe('a code that runs out while it is held up', () => {
+  it('comes off the screen and says where the next one is', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <InviteLinkPanel
+          minted={minted({ life: 'qr', expiresAt: Date.now() + 10 * 60_000 })}
+          onDismiss={() => {}}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+
+      act(() => void vi.advanceTimersByTime(10 * 60_000 + 5_000));
+
+      expect(screen.getByText(/has stopped working/)).toBeInTheDocument();
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
