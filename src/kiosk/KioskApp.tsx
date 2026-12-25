@@ -2081,14 +2081,23 @@ export function KioskApp() {
      * guard before this one. Only a scoped pool can hide a child the wider
      * roster holds, so only a scoped pool pays for the second look.
      */
-    if (searchable !== students && searchStudents(buffer, students, last4Index).results.length > 0) {
-      return;
-    }
+    const sweepUnlessHeld = () => {
+      if (
+        searchable !== students &&
+        searchStudents(buffer, students, last4Index).results.length > 0
+      ) {
+        return;
+      }
+      void runSweep();
+    };
     if (outcome.mode === 'phone') {
-      runSweep();
+      sweepUnlessHeld();
       return;
     }
-    const timer = setTimeout(runSweep, NO_MATCH_SWEEP_DEBOUNCE_MS);
+    // The second look waits for the typing to stop, like the sweep it guards.
+    // Asked here instead, it searched the whole church again on every letter of
+    // a name this gathering does not hold.
+    const timer = setTimeout(sweepUnlessHeld, NO_MATCH_SWEEP_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [outcome, searchable, buffer, students, last4Index, refresh, runSweep]);
 
