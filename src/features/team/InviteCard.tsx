@@ -45,7 +45,7 @@ import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { Identity, RoleTag } from '@/features/team/Identity';
 import { useChainTitles } from '@/features/team/gatherings';
-import { linkMaker } from '@/features/team/linkMaker';
+import { standsOn } from '@/features/team/standing';
 import { InviteForm } from '@/features/team/InviteForm';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
 import {
@@ -212,17 +212,20 @@ export const InviteCard = memo(function InviteCard({
   const inviterName = (invitation: Invitation): string => nameOf(invitation.invitedBy);
 
   /**
-   * A link the server no longer opens, because whoever made it is off the team
-   * — see `linkMaker`. Never guessed at from a roster that has not arrived.
+   * One that no longer lets anybody in, because whoever it stands on is off the
+   * team — see `standsOn`. Never guessed at from a roster that has not arrived.
+   * An address whose writer has no profile at all still works, as on the server.
    */
   const hasStopped = (invitation: Invitation): boolean => {
-    if (invitation.kind !== 'link' || !members) return false;
-    const maker = linkMaker(invitation);
-    return !maker || byUid.get(maker)?.active !== true;
+    if (!members) return false;
+    const maker = standsOn(invitation);
+    const profile = maker ? byUid.get(maker) : undefined;
+    return invitation.kind === 'link' ? profile?.active !== true : profile?.active === false;
   };
   /** One that had already run out was not what stopped them. */
   const needsAnother = (invitation: Invitation): boolean =>
-    hasStopped(invitation) && (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now();
+    hasStopped(invitation) &&
+    (invitation.kind !== 'link' || (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now());
 
   const gatheringNames = (invitation: Invitation): string | null => {
     const named = (invitation.gatherings ?? [])
@@ -240,7 +243,8 @@ export const InviteCard = memo(function InviteCard({
    * because an undo that returns somebody as a counselor they were not, on none
    * of the gatherings they were invited to, is not an undo. `invitedBy` is the
    * *original* inviter and not whoever pressed Undo: the field is write-once in
-   * the rules precisely so that this restore can put back what was there.
+   * the rules precisely so that this restore can put back what was there. It
+   * stands on whoever pressed Undo, though: they are who is letting them in.
    */
   const restoreInvitation = async (invitation: Invitation) => {
     if (!profile || !invitation.email) return;
@@ -252,6 +256,7 @@ export const InviteCard = memo(function InviteCard({
         invitation.invitedBy ?? profile.id,
         invitation.note,
         invitation.gatherings ?? [],
+        profile.id,
       );
       show(t('invitedAgain', { email: invitation.email }), { tone: 'success' });
     } catch {
@@ -281,7 +286,10 @@ export const InviteCard = memo(function InviteCard({
         // an irreversible act is the one toast in the app that offers nothing.
         show(t('withdrawn', { email: invitation.email ?? '' }), {
           tone: 'success',
-          action: { label: tCommon('undo'), onPress: () => void restoreInvitation(invitation) },
+          // Except on one that had stopped: putting it back would start it again.
+          ...(hasStopped(invitation)
+            ? {}
+            : { action: { label: tCommon('undo'), onPress: () => void restoreInvitation(invitation) } }),
         });
       }
     } catch (cause) {
@@ -385,8 +393,8 @@ export const InviteCard = memo(function InviteCard({
    * suggest opening it. At `lg` the card is forced open and the band is simply
    * on the page, which is why this was a phone-only blind spot.
    *
-   * A link that stopped with its maker is one of those: somebody is holding it
-   * and nothing else will say so before they are at the door with it.
+   * An invitation that stopped with whoever sent it is one of those: somebody
+   * is counting on it, and nothing else will say so before they are at the door.
    */
   const outstandingCount =
     lists && !invitationsError
@@ -569,7 +577,7 @@ export const InviteCard = memo(function InviteCard({
                     invitation.tokenExpiresAt !== null &&
                     invitation.tokenExpiresAt.getTime() < Date.now();
                   const stopped = hasStopped(invitation);
-                  const maker = linkMaker(invitation);
+                  const maker = standsOn(invitation);
                   const gatherings = gatheringNames(invitation);
 
                   return (
@@ -594,15 +602,25 @@ export const InviteCard = memo(function InviteCard({
                               {invitation.invitedAt ? (
                                 <span>· {time.relative(invitation.invitedAt)}</span>
                               ) : null}
-                              {link && maker !== invitation.invitedBy ? (
-                                <span>· {t('extendedBy', { name: nameOf(maker) })}</span>
+                              {maker !== invitation.invitedBy ? (
+                                <span>
+                                  ·{' '}
+                                  {t(link ? 'extendedBy' : 'reinvitedBy', { name: nameOf(maker) })}
+                                </span>
                               ) : null}
                             </p>
                             {stopped && !expired ? (
                               <p className="text-warn-400">
-                                {t(mayRemint(invitation) ? 'linkStopped' : 'linkStoppedNotYours', {
-                                  name: nameOf(maker),
-                                })}
+                                {t(
+                                  link
+                                    ? mayRemint(invitation)
+                                      ? 'linkStopped'
+                                      : 'linkStoppedNotYours'
+                                    : isAdmin || invitation.role === 'counselor'
+                                      ? 'addressStopped'
+                                      : 'addressStoppedNotYours',
+                                  { name: nameOf(maker) },
+                                )}
                               </p>
                             ) : link && invitation.tokenExpiresAt ? (
                               <p className={expired ? 'text-warn-400' : undefined}>

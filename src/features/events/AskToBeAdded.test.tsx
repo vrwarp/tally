@@ -123,14 +123,14 @@ describe('pressing it', () => {
 });
 
 describe('once it is on the list', () => {
-  it('offers no second press, because a second press is the same document', async () => {
+  it('offers no second press the same evening, because it is the same document', async () => {
     publish([
       {
         id: 'sunday-school__sam',
         chainKey: 'sunday-school',
         uid: 'sam',
         name: 'Sam Whitfield',
-        askedAt: new Date('2026-09-06T18:00:00'),
+        askedAt: new Date(Date.now() - 60 * 60_000),
         clearedBy: null,
         clearedAt: null,
       },
@@ -146,7 +146,28 @@ describe('once it is on the list', () => {
     expect(
       screen.getByText(/Nobody is told\. Miriam Achebe and Dana Ruiz will see it/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ask/ })).not.toBeInTheDocument();
+  });
+
+  it('lets somebody nobody answered ask again, under what they did last time', async () => {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 9 * 3_600_000),
+        clearedBy: null,
+        clearedAt: null,
+      },
+    ]);
+    show();
+
+    expect(await screen.findByText(/Your name went on the Add list 9 hours ago/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    expect(askAgain).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
+    expect(askToBeAdded).not.toHaveBeenCalled();
   });
 
   it('does not say the name is on the list before the server has it', async () => {

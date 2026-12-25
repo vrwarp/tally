@@ -193,6 +193,8 @@ describe('inviteToTally', async () => {
     await inviteToTally('miriam@example.org', 'core', 'uid-admin');
 
     expect(written().data).not.toHaveProperty('invitedBy');
+    // Theirs from here on, so it stops with them rather than with the inviter.
+    expect(written().data).toMatchObject({ sentBy: 'uid-admin' });
     expect(written().data).toMatchObject({ role: 'core', invitedAt: 'server-timestamp' });
   });
 

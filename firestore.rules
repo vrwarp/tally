@@ -341,7 +341,7 @@ service cloud.firestore {
        * in place must not be rejected as a shape nobody validates.
        */
       function clientKeys() {
-        return ['email', 'role', 'active', 'invitedAt', 'invitedBy', 'note', 'gatherings'];
+        return ['email', 'role', 'active', 'invitedAt', 'invitedBy', 'sentBy', 'note', 'gatherings'];
       }
 
       function serverKeys() {
@@ -404,6 +404,24 @@ service cloud.firestore {
       }
 
       /**
+       * `sentBy` is whoever last invited the address, and the invitation stops
+       * when their access ends (`standsOn` in functions/src/invitations.ts). So
+       * it is only ever the writer. A browser from before the field may leave
+       * it alone, but not while giving a role above counselor: that is the one
+       * write that must never stand on somebody who did not make it.
+       */
+      function sentByWriter() {
+        return request.resource.data.get('sentBy', '') == request.auth.uid;
+      }
+
+      function senderStands() {
+        return sentByWriter()
+          || (request.resource.data.get('sentBy', '') == resource.data.get('sentBy', '')
+              && (request.resource.data.role in ['viewer', 'counselor']
+                  || request.resource.data.role == resource.data.get('role', 'counselor')));
+      }
+
+      /**
        * Adding a gathering to a row somebody else wrote.
        *
        * The person is placed on the *inviter's* standing, so on another
@@ -456,14 +474,18 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly(clientKeys())
                     && request.resource.data.invitedBy is string
                     && request.resource.data.invitedBy.size() > 0
-                    && (isAdmin() || request.resource.data.invitedBy == request.auth.uid);
+                    && (isAdmin() || request.resource.data.invitedBy == request.auth.uid)
+                    && (sentByWriter()
+                        || (!('sentBy' in request.resource.data)
+                            && request.resource.data.invitedBy == request.auth.uid));
 
       allow update: if mayWriteRole()
                     && !isLinkId()
                     && validInvitation()
                     && touchesOnly(clientKeys())
                     && mayWriteGatherings()
-                    && inviterStands();
+                    && inviterStands()
+                    && senderStands();
 
       /*
        * Withdrawing. An admin may withdraw anything — including tidying a row
@@ -1350,10 +1372,11 @@ service cloud.firestore {
        * Mirrors `ASK_AGAIN_AFTER_MS` in src/services/accessRequests.ts. Somebody
        * who was added, and has come off since, was never told no.
        */
-      function answerHasStood() {
+      function mayAskAgain() {
         return answered()
-          && (resource.data.get('added', false) == true
-              || request.time >= resource.data.clearedAt + duration.value(8, 'h'));
+          ? (resource.data.get('added', false) == true
+              || request.time >= resource.data.clearedAt + duration.value(8, 'h'))
+          : request.time >= resource.data.askedAt + duration.value(8, 'h');
       }
 
       /*
@@ -1374,8 +1397,8 @@ service cloud.firestore {
       /*
        * Clearing is for somebody who could actually do something about it —
        * anybody on the gathering who may add to it, so not a viewer. Never the
-       * asker: an ask they could take back is one they could repeat all evening
-       * without anybody answering, and their own name would end up where the no
+       * asker: an ask they could take back is one they could answer themselves,
+       * and their own name would end up where the no
        * was. Marking rather than deleting is the whole point, so an update may
        * touch only the clearing fields.
        */
@@ -1387,12 +1410,12 @@ service cloud.firestore {
       /*
        * Asking again moves the moment of asking past the answer, and leaves the
        * answer where it is: whoever sees the new ask can then see that somebody
-       * said no to the last one, and who. While nobody has answered there is
-       * nothing to repeat, and the name is already on the list.
+       * said no to the last one, and who. An ask nobody has answered waits the
+       * same eight hours, so being missed is never worse than being told no.
        */
       allow update: if isActive()
                     && resource.data.uid == request.auth.uid
-                    && answerHasStood()
+                    && mayAskAgain()
                     && touchesOnly(['askedAt', 'name'])
                     && request.resource.data.askedAt == request.time
                     && request.resource.data.name is string

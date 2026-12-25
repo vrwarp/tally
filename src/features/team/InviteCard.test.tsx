@@ -176,8 +176,33 @@ describe('a link whose maker is no longer on the team', () => {
     expect(screen.queryByText(/Stopped working/)).not.toBeInTheDocument();
   });
 
-  it('does not say it of an address, which still lets somebody in', () => {
+  it('says it of an address too, which waits on nothing else', () => {
     draw([address({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
+
+    expect(
+      screen.getByText(
+        'Stopped working when Marcus Webb’s access ended — invite them again above',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 to do')).toBeInTheDocument();
+  });
+
+  it('sends a core member to an admin for an address invited above counselor', () => {
+    signInAs(CORE);
+    draw([address({ invitedBy: GONE.id, role: 'admin' })], [ADMIN, CORE, GONE]);
+
+    expect(screen.getByText(/ask an admin to invite them again/)).toBeInTheDocument();
+  });
+
+  it('lets an address stand on whoever invited it again', () => {
+    draw([address({ invitedBy: GONE.id, sentBy: CORE.id })], [ADMIN, CORE, GONE]);
+
+    expect(screen.queryByText(/Stopped working/)).not.toBeInTheDocument();
+    expect(screen.getByText('· invited again by Cal')).toBeInTheDocument();
+  });
+
+  it('says nothing of an address whose writer it has no record of', () => {
+    draw([address({ invitedBy: 'from-before' })], [ADMIN, CORE, GONE]);
 
     expect(screen.queryByText(/Stopped working/)).not.toBeInTheDocument();
   });

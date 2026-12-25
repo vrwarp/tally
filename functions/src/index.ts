@@ -83,7 +83,7 @@ import { isGoogleSignIn, redeemLinkForCaller } from './access.js';
 import {
   asToken,
   checkMaker,
-  linkMaker,
+  standsOn,
   onTheTeam,
   countLiveLinks,
   extendingExceedsCap,
@@ -3819,7 +3819,7 @@ export const readInvitation = onCall<
   const invitedBy = found.record.invitedBy ?? '';
   const [lookup, inviter, names] = await Promise.all([
     checkMaker(database, found),
-    found.state === 'unused' && invitedBy !== linkMaker(found.record)
+    found.state === 'unused' && invitedBy !== standsOn(found.record)
       ? onTheTeam(database, invitedBy)
       : null,
     found.state === 'unused'

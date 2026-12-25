@@ -105,7 +105,7 @@ import {
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
 import { Identity, ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
-import { openLinksBy } from '@/features/team/linkMaker';
+import { openAddressesBy, openLinksBy } from '@/features/team/standing';
 import { InviteCard } from '@/features/team/InviteCard';
 import { PersonPanel } from '@/features/team/PersonPanel';
 import { useChainTitles } from '@/features/team/gatherings';
@@ -298,47 +298,39 @@ function useConsequence(
       links: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(labels),
     };
 
+    // Not one whose address has signed in since: nothing is waiting on it.
+    const signedIn = new Set([...byUid.values()].map((one) => canonicalEmail(one.email)));
+    const byAddress = openAddressesBy(invitations ?? [], member.id).filter(
+      (one) => !signedIn.has(canonicalEmail(one.email ?? '')),
+    );
+    const addresses = byAddress.slice(0, 3).map((one) => one.email ?? '');
+    if (byAddress.length > 3) addresses.push(t('moreLinks', { count: byAddress.length - 3 }));
+    const addressesSaid = {
+      count: byAddress.length,
+      names: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(addresses),
+    };
+
     if (active) {
-      const restored =
+      const restored = [
         on.length > 0
           ? t('armRestoreOn', { name, role, gatherings: names(on) })
-          : t('armRestore', { name, role });
-      return links.length > 0 ? `${restored} ${t('armRestoreLinks', linksSaid)}` : restored;
+          : t('armRestore', { name, role }),
+      ];
+      if (links.length > 0) restored.push(t('armRestoreLinks', linksSaid));
+      if (byAddress.length > 0) restored.push(t('armRestoreByAddress', addressesSaid));
+      return restored.join(' ');
     }
 
     const parts = [t('armSuspend', { name })];
     if (on.length > 0) parts.push(t('armSuspendOn', { gatherings: names(on) }));
     if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
+    if (byAddress.length > 0) parts.push(t('armSuspendByAddress', addressesSaid));
+    // Or its silence would read as there being none.
+    if (invitations === null) parts.push(t('armSuspendUnchecked'));
     if (sole.length > 0) {
       // Counted as named: several unknown gatherings are one "a gathering",
       // and the sentence cannot then go on to call it "them".
       parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
-    }
-    /*
-     * And the invitations that do not stop. Once this sentence speaks of links,
-     * its silence about the addresses they typed would read as there being none.
-     */
-    const signedIn = new Set([...byUid.values()].map((one) => canonicalEmail(one.email)));
-    if (invitations === null) parts.push(t('armSuspendUnchecked'));
-    const byAddress = (invitations ?? []).filter(
-      (one) =>
-        one.email &&
-        one.kind !== 'link' &&
-        one.resolvedAt === null &&
-        one.invitedBy === member.id &&
-        !signedIn.has(canonicalEmail(one.email)),
-    );
-    if (byAddress.length > 0) {
-      // Named too: an address the admin does not know may be this person's own.
-      const addresses = byAddress.slice(0, 3).map((one) => one.email ?? '');
-      if (byAddress.length > 3) addresses.push(t('moreLinks', { count: byAddress.length - 3 }));
-      parts.push(
-        t('armSuspendByAddress', {
-          names: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
-            addresses,
-          ),
-        }),
-      );
     }
     return parts.join(' ');
   };

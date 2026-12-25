@@ -5386,6 +5386,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.reinvitedBy": {
+    "source": "invited again by {name}",
+    "context": "After \"Invited by …\" on an address's row, and after the inviter's name on the panel of whoever joined. {name} invited them again, or made them a new link.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.somebody": {
     "source": "somebody",
     "es-MX": "machine",
@@ -5427,6 +5434,20 @@
   "Team.linkStoppedNotYours": {
     "source": "Stopped working when {name}’s access ended — make a new one above, or ask an admin to extend it",
     "context": "As Team.linkStopped, for a core member who may not extend this link but can make a new one with the form above the list.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addressStopped": {
+    "source": "Stopped working when {name}’s access ended — invite them again above",
+    "context": "On the row of an unused invitation by email address, for a reader who may send it again with the form above the list. {name} sent it last.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addressStoppedNotYours": {
+    "source": "Stopped working when {name}’s access ended — ask an admin to invite them again",
+    "context": "As Team.addressStopped, for a core member looking at a core or admin invitation, which only an admin may send.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5604,8 +5625,8 @@
     "zh-Hant": "machine"
   },
   "Team.armSuspendByAddress": {
-    "source": "People they invited by email can still sign in: {names}.",
-    "context": "Follows Team.armSuspendLinks. These invitations do not stop. {names} is a list of email addresses.",
+    "source": "{count, plural, one {Their email invitation to {names} will stop working.} other {Their email invitations to {names} will stop working.}}",
+    "context": "Follows Team.armSuspendLinks. {names} is a list of email addresses; {count} is how many.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5632,6 +5653,13 @@
   "Team.armRestoreLinks": {
     "source": "{count, plural, one {Their invitation link for {links} will work again.} other {Their invitation links for {links} will work again.}}",
     "context": "The counterpart of Team.armSuspendLinks, in the paragraph that asks before giving access back.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armRestoreByAddress": {
+    "source": "{count, plural, one {Their email invitation to {names} will work again.} other {Their email invitations to {names} will work again.}}",
+    "context": "The counterpart of Team.armSuspendByAddress, in the paragraph that asks before giving access back.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

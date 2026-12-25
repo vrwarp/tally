@@ -49,7 +49,7 @@ import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import {
   asToken,
   isChainKey,
-  linkMaker,
+  standsOn,
   linkRole,
   placeOnGatherings,
   readLink,
@@ -104,7 +104,7 @@ async function carryOutInvitation(
     earlierUid && invitation.data.resolvedAt != null
       ? await stillOn(db, earlierUid, asked)
       : asked;
-  const invitedBy = linkMaker(invitation.data);
+  const invitedBy = standsOn(invitation.data);
 
   // Started here and collected at the end: what a gathering is called does not
   // depend on whether it was placed, and nobody should wait for it afterwards.
@@ -290,7 +290,9 @@ export async function provisionAccessForCaller(
   }
 
   const invitation = await findInvitation(db, email);
-  if (!invitation) {
+  const invited = invitation ? await grantedByAddress(db, invitation.data) : null;
+  // One that has stopped reads as no invitation. Why is not this person's news.
+  if (!invitation || !invited) {
     return {
       status: 'not-on-roster',
       role: null,
@@ -316,7 +318,6 @@ export async function provisionAccessForCaller(
    * deliberately not read: treating a stale `active: false` as a refusal would
    * turn a flag nobody can see any more into a locked door nobody can explain.
    */
-  const invited = await grantedByAddress(db, invitation.data);
   const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
   /*
    * The gatherings first, the profile last. The profile is what stops the
@@ -326,6 +327,8 @@ export async function provisionAccessForCaller(
    * they can press again after, and every step repeats safely.
    */
   const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
+  const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null;
+  const sender = standsOn(invitation.data);
   await writeProfile(
     userRef,
     caller,
@@ -333,7 +336,8 @@ export async function provisionAccessForCaller(
     role,
     existing,
     now,
-    typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null,
+    invitedBy,
+    sender && sender !== invitedBy ? sender : null,
   );
   return { status: 'granted', role, message: 'Welcome to Tally.', ...outcome };
 }
@@ -410,7 +414,7 @@ export async function redeemLinkForCaller(
   // A member who follows a link was let in by somebody else, before it existed:
   // where that was never recorded, the link's maker is not the answer.
   const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
-  const maker = linkMaker(lookup.record);
+  const maker = standsOn(lookup.record);
   const extendedBy = seeded || letInBy === null || maker === letInBy ? null : maker;
   const granted: Role = seeded
     ? 'admin'
@@ -462,25 +466,33 @@ function grantedByLink(record: InvitationRecord, maker: Record<string, unknown> 
 }
 
 /**
- * The role an address invitation grants a newcomer.
+ * The role an address invitation grants a newcomer, or null for none at all.
  *
- * A core or admin invitation written by somebody since suspended grants
- * counselor, so that whoever was put out cannot have left a door open behind
- * them. Deliberately narrower than `grantedByLink`, which asks for a current
- * admin: `invitedBy` is write-once, so an admin who raises a core member's
- * invitation leaves that core member's name on it, and the rules already hold
- * writing an elevated role to admins. The gap that leaves: raised by an admin
- * who is suspended afterwards, on a row in somebody else's name, it still
- * grants the role. The row does not record who raised it.
+ * An unused one stops with whoever it stands on, as a link does, so that
+ * suspending somebody cannot leave a door open behind them: they may have
+ * invited their own second address. A used one is the record of somebody who
+ * did arrive, read again only when they come back under a new account, and it
+ * is worth counselor at most once its writer has gone.
+ *
+ * A core or admin role is an admin's to give, and `sentBy` is whoever gave it,
+ * so where the row has one they must be an admin still. An older row may name
+ * the core member whose invitation an admin raised, and is taken at its word:
+ * the rules already held writing the role to admins.
  */
-async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
+async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role | null> {
   const role = readRole(record.role) ?? 'counselor';
-  if (role === 'counselor' || role === 'viewer') return role;
-  const invitedBy = typeof record.invitedBy === 'string' ? record.invitedBy : '';
+  const elevated = role === 'core' || role === 'admin';
+  const writer = standsOn(record);
   // Written by a client, and about to be a document path.
-  if (!invitedBy || invitedBy.includes('/')) return role;
-  const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
-  return inviter.exists && inviter.data()?.active !== true ? 'counselor' : role;
+  if (!writer || writer.includes('/')) return role;
+
+  const snapshot = await db.doc(`${PATHS.users}/${writer}`).get();
+  const profile = snapshot.exists ? (snapshot.data() ?? {}) : null;
+  if (profile && profile.active !== true) {
+    if (record.resolvedAt == null) return null;
+    return elevated ? 'counselor' : role;
+  }
+  return elevated && record.sentBy != null && profile?.role !== 'admin' ? 'counselor' : role;
 }
 
 /**
@@ -560,7 +572,7 @@ async function writeProfile(
    * says "Not recorded" rather than guessing.
    */
   invitedBy?: string | null,
-  /** Who made the link they came in on, when that was not the inviter. */
+  /** Whose invitation it was by the time they used it, when not the inviter's. */
   extendedBy?: string | null,
 ): Promise<void> {
   await userRef.set(

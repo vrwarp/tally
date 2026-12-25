@@ -357,7 +357,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     const inviter = nameOf(member.invitedBy);
     // Both, because the inviter's own access may have ended before this began.
     return member.extendedBy
-      ? `${inviter} · ${t('extendedBy', { name: nameOf(member.extendedBy) })}`
+      ? `${inviter} · ${t('reinvitedBy', { name: nameOf(member.extendedBy) })}`
       : inviter;
   };
 

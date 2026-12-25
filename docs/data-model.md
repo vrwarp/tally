@@ -562,7 +562,7 @@ the design does not make.
 | --- | --- |
 | `chainKey`, `uid` | The pair. The document id is `{chainKey}__{uid}`, so pressing twice addresses the row that already exists rather than stacking a second claim on somebody else's screen. |
 | `name` | Denormalised, so a roster can name the asker without reading `users`. |
-| `askedAt` | When they asked, by the server's clock. The rules refuse the asker a second write of their own row while it is unanswered or freshly answered, and the button is not offered then, or before the listener has said whether a row exists. |
+| `askedAt` | When they asked, by the server's clock. The rules refuse the asker a second write of their own row until it, or the answer to it, has stood for eight hours, and the button is not offered then, or before the listener has said whether a row exists. |
 | `clearedBy`, `clearedAt` | Set when somebody answers it, by the server's clock. An answer older than `askedAt` is to the ask before this one. |
 | `added` | `true` when the answer was a yes. Somebody added, and since taken off, was never refused: no wait, and nobody is shown a clear. |
 
@@ -577,14 +577,14 @@ until that job has had its night to run, because the asker's own screen does too
 the same sentence, and pressing it moves `askedAt` past the answer. The answer stays on the row, so
 whoever sees the new ask reads "Miriam Achebe cleared an earlier ask 13 hours ago": the person
 holding the roster this time may not be the one who said no. Eight, because a no then lasts the
-evening it was given on, and a clear on Saturday night has let go by Sunday morning. An unanswered
-ask cannot be repeated; the name is already on the list.
+evening it was given on, and a clear on Saturday night has let go by Sunday morning. An ask nobody
+answered can be made again after the same eight hours, so being missed is never worse than a no.
 
 **Who writes:** the asker, as themselves, and only about a gathering they cannot already work — a
 row from somebody who can work it is noise on somebody else's screen. Clearing is anybody on the
 gathering who could add them (admins included, as everywhere; a viewer not), and may touch only the
 clearing fields, so a clear can never quietly rewrite who asked. The asker cannot take an ask back:
-that would let them repeat one nobody has answered. `name` is what the asker's own browser wrote, so
+that would be answering themselves. `name` is what the asker's own browser wrote, so
 no screen shows it: a leader reads the directory's name for `uid`. **Who reads:** any active member.
 That is wider than who may act on one, on purpose: the asker has to be able to read their own row
 back to learn it was answered.
@@ -1171,6 +1171,7 @@ place like minting does.
 | `email` | The address as typed. Absent on a link until somebody redeems it. |
 | `role` | What they arrive as. A link is `counselor` unless an admin chose otherwise. |
 | `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. A core member can only write their own; an admin putting a withdrawn invitation back may name the original inviter. |
+| `sentBy` | Who last invited an address, always the person writing. The invitation lets somebody in only while they are on the team, and a core or admin role only while they are an admin. Absent on rows older than the field, which stand on `invitedBy`. |
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |
@@ -1186,8 +1187,8 @@ carrying it out happens at the one moment Tally can confirm it, which is when th
 `provisionAccess` (address) and `redeemInvitation` (link) both re-check that the inviter is *still*
 an admin, or *still* on each chain as counselor or above — handing out access you no longer hold is the one way this could
 become an escalation — and add the new uid to `eventAccess.members`. A chain nobody has restricted
-counts as placed, because "you're on Sunday School" is true. A core or admin invitation by address
-whose writer has since been suspended grants counselor. Then the outcome is stamped back onto
+counts as placed, because "you're on Sunday School" is true. An unused address invitation stops
+with whoever last sent it, as a link does, and works again if they are restored. Then the outcome is stamped back onto
 the invitation, which stops being a credential and becomes the record: the pending card reads it as
 **Arrived this week**, and a skip sits there as an outstanding item until somebody resolves it.
 

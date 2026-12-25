@@ -311,7 +311,8 @@ account the volunteer happened to pick, with nothing sent to anybody. Two doors 
   afterwards on the page of whoever joined. The person holding a stopped link reads that it has
   stopped working and to ask an admin or the core team for a new one, with no name and no reason.
 - **Invite by address**, for the case where the inviter knows the account — the church's
-  Workspace address. It keeps the optional note, and the address hint gains "For Gmail addresses,
+  Workspace address. An unused one stops with whoever last sent it, exactly as a link does;
+  inviting the address again makes it yours. It keeps the optional note, and the address hint gains "For Gmail addresses,
   dots and +tags don't matter" (P17).
 
 **Redeeming.** `/join/<token>` opens on who invited you and for what — "Miriam Achebe invited you
@@ -490,7 +491,7 @@ addresses on a document every active member reads, which is the line P4 is caref
   The answer holds for eight hours, which is the evening it was given on; then the button is back
   under the same sentence, and a second ask is announced like a first. The last answer stays on the
   document and is shown beside the new ask, because whoever holds the roster this time may not be
-  the one who said no.
+  the one who said no. An ask nobody answered can be made again after the same eight hours.
   Documents live seven days; the roster shows only today's; the person page (P10) shows the week's
   unanswered asks to an admin on Tuesday.
 
@@ -529,8 +530,7 @@ toast. "Ask to be added" (P7) stays on the page.
   otherwise return a former leader to Nursery with nothing on screen saying so.
 - The sentence also names the unused invitation links that stop with them (P2) — "Their invitation
   links for “Jo, nursery” and “Ben” will stop working" — because those are the people to send
-  another, and names the addresses they invited by email, who can still sign in. Those invitations do not
-  stop, and once the sentence speaks of links its silence would read as there being none.
+  another, and the addresses they invited by email, because one of those may be their own.
 - Role changes get a toast with **Undo**. No arm step: reversible and not destructive.
 - Suspension stamps `accessEndedAt` / `accessEndedBy`; un-suspending stamps `accessRestoredAt`;
   `provisionAccess` stamps `invitedBy` onto the profile when it resolves an invitation or a link,

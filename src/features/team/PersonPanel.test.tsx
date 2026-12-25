@@ -174,7 +174,7 @@ describe('PersonPanel — how access began and ended', () => {
     show({ ...SAM, invitedBy: MIRIAM.id, extendedBy: 'somebody-gone' });
 
     expect(
-      screen.getByText(/^Miriam .* · new link from somebody no longer on the team$/),
+      screen.getByText(/^Miriam .* · invited again by somebody no longer on the team$/),
     ).toBeInTheDocument();
   });
 

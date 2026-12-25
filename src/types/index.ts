@@ -240,6 +240,12 @@ export interface InvitationDoc {
    * absent on a link from before this was kept, which is its `invitedBy`'s.
    */
   mintedBy?: string;
+  /**
+   * Who last invited this address, which is whose invitation it is: it stops
+   * when their access ends. Absent on one from before this was kept, which is
+   * its `invitedBy`'s. Address invitations only.
+   */
+  sentBy?: string;
   /** When the token stops opening it. Links only. */
   tokenExpiresAt?: Timestamp;
 

@@ -52,18 +52,18 @@ export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
  * The sweep runs once a night, so an ask made at Friday's door is a week old
  * at next Friday's and not deleted until the small hours of Saturday. For that
  * whole evening the asker's own screen still reads the row back, says their
- * name is on the Add list, and cannot offer the button, because the rules
- * refuse a second write. So the Add list keeps it for as long as they are told
+ * name is on the Add list. So the Add list keeps it for as long as they are told
  * it is there.
  */
 export const ACCESS_REQUEST_SWEEP_LAG_MS = 86_400_000;
 
 /**
- * How long an answer stands before the same person may ask again.
+ * How long an answer stands before the same person may ask again, and how long
+ * an ask nobody answered does.
  *
  * Long enough that nobody is asked twice in one evening; short enough that a
  * clear on Saturday night, meant or not, has let go by Sunday morning. The
- * rules hold the same eight hours — see `answerHasStood` in `firestore.rules`.
+ * rules hold the same eight hours — see `mayAskAgain` in `firestore.rules`.
  */
 export const ASK_AGAIN_AFTER_MS = 8 * 3_600_000;
 
@@ -127,7 +127,7 @@ export function isOutstanding(request: AccessRequest, nowMs: number): boolean {
  *
  * Written as themselves — the rules pin `uid` to the caller — and once per
  * answer: the id is the pair, and the rules refuse the asker a second write of
- * their own row while it is unanswered or freshly answered. The button is not offered
+ * their own row until it has stood for `ASK_AGAIN_AFTER_MS`. The button is not offered
  * then, so the refusal is a fence rather than a path. Asking again after that
  * is `askAgain`.
  */
@@ -145,9 +145,9 @@ export async function askToBeAdded(
 }
 
 /**
- * Asks again, once the last answer has stood for `ASK_AGAIN_AFTER_MS`.
+ * Asks again, once the last ask or its answer has stood `ASK_AGAIN_AFTER_MS`.
  *
- * Moves the moment and leaves the answer on the row, so that whoever sees the
+ * Moves the moment and leaves any answer on the row, so that whoever sees the
  * new ask can see that somebody cleared the last one. The rules refuse a write
  * that would take the answer off.
  */

@@ -101,6 +101,7 @@ function toInvitation(snapshot: {
     ...(typeof data.note === 'string' && data.note ? { note: data.note } : {}),
     ...(typeof data.label === 'string' && data.label ? { label: data.label } : {}),
     ...(typeof data.mintedBy === 'string' ? { mintedBy: data.mintedBy } : {}),
+    ...(typeof data.sentBy === 'string' ? { sentBy: data.sentBy } : {}),
     tokenExpiresAt: toDateOrNull(data.tokenExpiresAt),
     gatherings: strings(data.gatherings),
     resolvedAt: toDateOrNull(data.resolvedAt),
@@ -168,7 +169,7 @@ function byInvitedAtThenName(a: Invitation, b: Invitation): number {
  * named its own writer would be refused whenever somebody else sent the first
  * one: an admin changing the role on a core member's invitation, or a second
  * core member inviting the same counselor. The original inviter stays on the
- * row instead.
+ * row instead, and `sentBy` says whose invitation it is now.
  */
 export async function inviteToTally(
   email: string,
@@ -181,6 +182,11 @@ export async function inviteToTally(
    * able to take it off again.
    */
   gatherings: readonly string[] = [],
+  /**
+   * Whoever is pressing the button, where `invitedBy` is somebody else. The
+   * invitation stands on them, and the rules take nobody else's name.
+   */
+  sentBy: string = invitedBy,
 ): Promise<void> {
   const address = email.trim().toLowerCase();
   if (!address) throw new Error('An email address is required.');
@@ -195,6 +201,7 @@ export async function inviteToTally(
     active: deleteField(),
     invitedAt: serverTimestamp(),
     ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
+    sentBy,
     gatherings: [...gatherings],
     ...(note?.trim() ? { note: note.trim() } : {}),
   };

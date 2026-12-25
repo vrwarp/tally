@@ -572,32 +572,76 @@ describe('an invitation that says what it is for', () => {
   });
 });
 
-describe('an elevated invitation by address, and what became of its writer', () => {
-  function invitedAs(role: string, inviter: Record<string, unknown>): FakeFirestore {
+describe('an invitation by address, and what became of its writer', () => {
+  function invitedAs(
+    role: string,
+    inviter: Record<string, unknown>,
+    row: Record<string, unknown> = {},
+  ): FakeFirestore {
     const db = ministry();
     db.seed(userPath('uid-ada'), { email: 'ada@example.org', ...inviter });
-    db.seed(invitationPath(JO.email), { email: JO.email, role, invitedBy: 'uid-ada' });
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    db.seed(invitationPath(JO.email), { email: JO.email, role, invitedBy: 'uid-ada', ...row });
     return db;
   }
+  const join = (db: FakeFirestore) => provisionAccessForCaller(db, JO, NOW, []);
 
-  it('grants counselor when the writer has been suspended since', async () => {
-    const db = invitedAs('admin', { role: 'admin', active: false });
+  it.each(['viewer', 'counselor', 'core', 'admin'])(
+    'lets nobody in as %s once the writer has been suspended, until they are back',
+    async (role) => {
+      const db = invitedAs(role, { role: 'admin', active: false });
 
-    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('counselor');
-    expect(db.get(userPath('uid-jo'))?.role).toBe('counselor');
+      expect(await join(db)).toMatchObject({ status: 'not-on-roster', role: null });
+      expect(db.get(userPath('uid-jo'))).toBeUndefined();
+
+      db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });
+      expect(await join(db)).toMatchObject({ status: 'granted', role });
+    },
+  );
+
+  it('stands on whoever invited the address last, and the profile names them both', async () => {
+    const db = invitedAs('core', { role: 'core', active: false }, { sentBy: 'uid-ruth' });
+
+    expect(await join(db)).toMatchObject({ status: 'granted', role: 'core' });
+    expect(db.get(userPath('uid-jo'))).toMatchObject({
+      invitedBy: 'uid-ada',
+      extendedBy: 'uid-ruth',
+    });
+  });
+
+  it('stops with an admin who raised somebody else’s invitation', async () => {
+    // The way back in: Marcus makes Ruth's counselor invitation an admin's,
+    // and Ruth, whose name is still on it, is not the one suspended.
+    const db = invitedAs('admin', { role: 'admin', active: false }, {
+      invitedBy: 'uid-ruth',
+      sentBy: 'uid-ada',
+    });
+
+    expect((await join(db)).status).toBe('not-on-roster');
+  });
+
+  it('grants counselor when whoever gave the role is no longer an admin', async () => {
+    const db = invitedAs('admin', { role: 'core', active: true }, { sentBy: 'uid-ada' });
+
+    expect((await join(db)).role).toBe('counselor');
   });
 
   it('grants what an admin raised a core member’s invitation to', async () => {
-    // `invitedBy` is write-once, so it still names the core member.
+    // A row from before `sentBy`: it names only the core member.
     const db = invitedAs('core', { role: 'core', active: true });
 
-    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('core');
+    expect((await join(db)).role).toBe('core');
   });
 
-  it('does not raise a viewer invitation to counselor', async () => {
-    const db = invitedAs('viewer', { role: 'admin', active: false });
+  it('goes on being the record of somebody who had already arrived on it', async () => {
+    // Under a new account now, the inviter having left in between.
+    const db = invitedAs(
+      'admin',
+      { role: 'admin', active: false },
+      { resolvedAt: Timestamp.fromDate(new Date('2026-01-01T00:00:00Z')) },
+    );
 
-    expect((await provisionAccessForCaller(db, JO, NOW, [])).role).toBe('viewer');
+    expect(await join(db)).toMatchObject({ status: 'granted', role: 'counselor' });
   });
 });
 

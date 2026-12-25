@@ -257,8 +257,8 @@ function renderTeam() {
 }
 
 /** The team list, delivered, so what follows is about invitations. */
-function settleUsers() {
-  act(() => usersListener([ADMIN, MATE]));
+function settleUsers(others: UserProfile[] = []) {
+  act(() => usersListener([ADMIN, MATE, ...others]));
 }
 
 function deliverInvitations(invitations: Invitation[]) {
@@ -629,9 +629,23 @@ describe('TeamPage — the way back from a delete', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() =>
-      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, []),
+      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, [], ADMIN.id),
     );
     expect(await screen.findByText(`${invitation.email} invited again`)).toBeInTheDocument();
+  });
+
+  it('offers no Undo on one that had stopped, which putting back would start again', async () => {
+    const gone = makeUser({ id: 'gone-1', email: 'gone@example.org', active: false });
+    const user = userEvent.setup();
+    renderTeam();
+    settleUsers([gone]);
+    const invitation = makeInvitation({ invitedBy: gone.id });
+    deliverInvitations([invitation]);
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
+
+    expect(await screen.findByText(`${invitation.email} withdrawn`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   it('says so when the restore fails, rather than nothing', async () => {
@@ -1131,9 +1145,9 @@ describe('TeamPage — ending and restoring access', () => {
     expect(
       screen.getByText(/Their invitation links for “one” and “two” will stop working\./),
     ).toBeInTheDocument();
-    // And the one that does not stop, or the sentence would read as all of it.
+    // Named as well: it may be this person's own second address.
     expect(
-      screen.getByText(/People they invited by email can still sign in: second@example\.org\./),
+      screen.getByText(/Their email invitation to second@example\.org will stop working\./),
     ).toBeInTheDocument();
   });
 
@@ -1147,10 +1161,14 @@ describe('TeamPage — ending and restoring access', () => {
         invitedBy: MARCUS.id,
         tokenExpiresAt: new Date(Date.now() + 86_400_000),
       }),
+      makeInvitation({ email: 'ben@example.org', invitedBy: ADMIN.id, sentBy: MARCUS.id }),
     ]);
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
 
     expect(screen.getByText(/Their invitation link for “Jo” will work again\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Their email invitation to ben@example\.org will work again\./),
+    ).toBeInTheDocument();
   });
 
   it('never reads out a document id for a gathering that has left the calendar', async () => {

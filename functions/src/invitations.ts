@@ -105,8 +105,10 @@ export interface InvitationRecord {
   gatherings?: string[];
   invitedBy?: string;
   invitedAt?: Timestamp;
-  /** Whoever made the token now in circulation. Read through `linkMaker`. */
+  /** Whoever made the token now in circulation. Read through `standsOn`. */
   mintedBy?: string;
+  /** Whoever last invited the address. Absent on older rows. Read through `standsOn`. */
+  sentBy?: string;
   tokenExpiresAt?: Timestamp;
   /** Whoever is joining on a link at this moment. See `redeemOnce`. */
   claimedBy?: string | null;
@@ -210,10 +212,11 @@ export function sanitizeGatherings(value: unknown): string[] {
  * The uid a link stands on: whoever made the token now in circulation.
  *
  * Links minted before `mintedBy` was kept name only the inviter, and stand on
- * them.
+ * them. An address invitation is the same with `sentBy`: whoever last invited
+ * that address, which is not always who invited it first.
  */
-export function linkMaker(record: InvitationRecord): string {
-  const uid = record.mintedBy ?? record.invitedBy;
+export function standsOn(record: InvitationRecord): string {
+  const uid = record.mintedBy ?? record.sentBy ?? record.invitedBy;
   return typeof uid === 'string' ? uid : '';
 }
 
@@ -252,7 +255,7 @@ export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<numb
     .filter((entry) => isLinkId(entry.id))
     .map((entry) => (entry.data() ?? {}) as InvitationRecord)
     .filter((record) => record.resolvedAt == null && !hasRunOut(record, now))
-    .map(linkMaker);
+    .map(standsOn);
 
   // One read for each person who sent any, not for each link.
   const people = [...new Set(makers)];
@@ -274,7 +277,7 @@ export async function extendingExceedsCap(
   held: InvitationRecord,
   now: Date,
 ): Promise<boolean> {
-  if (!hasRunOut(held, now) && (await onTheTeam(db, linkMaker(held)))) return false;
+  if (!hasRunOut(held, now) && (await onTheTeam(db, standsOn(held)))) return false;
   return (await countLiveLinks(db, now)) >= MAX_LIVE_LINKS;
 }
 
@@ -435,7 +438,7 @@ export async function checkMaker(db: FirestoreLike, found: FoundLink): Promise<L
   const { id, record, state } = found;
   if (!record) return { status: 'not-found', id, record, maker: null };
 
-  const maker = await onTheTeam(db, linkMaker(record));
+  const maker = await onTheTeam(db, standsOn(record));
   if (state === 'spent') return { status: 'spent', id, record, maker };
   if (!maker) return { status: 'stopped', id, record, maker };
   return { status: state === 'unused' ? 'ok' : state, id, record, maker };

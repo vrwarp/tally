@@ -72,7 +72,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
   const press = async () => {
     setBusy(true);
     try {
-      await (mine?.clearedAt ? askAgain : askToBeAdded)(chain, profile.id, fullName(profile));
+      await (mine ? askAgain : askToBeAdded)(chain, profile.id, fullName(profile));
       show(said, { tone: 'success' });
     } catch {
       show(t('askFailed'), { tone: 'error' });
@@ -80,6 +80,14 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
       setBusy(false);
     }
   };
+
+  const again = (
+    <div className="pt-3">
+      <Button variant="secondary" loading={busy} onClick={() => void press()}>
+        {t('askAgain')}
+      </Button>
+    </div>
+  );
 
   /*
    * Answered. The button goes for the evening — offering it at once would be
@@ -106,11 +114,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
             : t(today ? 'askClearedNoName' : 'askClearedEarlierNoName', { when })}
         </p>
         <OnceItHasStood since={mine.clearedAt}>
-          <div className="pt-3">
-            <Button variant="secondary" loading={busy} onClick={() => void press()}>
-              {t('askAgain')}
-            </Button>
-          </div>
+          {again}
         </OnceItHasStood>
       </Standing>
     );
@@ -136,6 +140,8 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
         <p className="max-w-[52ch] pt-0.5 text-sm leading-snug text-ink-400">
           {said}
         </p>
+        {/* Missed on Friday is not a no, and Sunday is a new roster. */}
+        <OnceItHasStood since={mine.askedAt}>{again}</OnceItHasStood>
       </Standing>
     );
   }
@@ -161,9 +167,9 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
 }
 
 /**
- * What to show once an answer has stood its eight hours.
+ * What to show once an ask, or the answer to it, has stood its eight hours.
  *
- * A component so that only a cleared row runs a clock, and a clock rather than
+ * A component so that only a standing row runs a clock, and a clock rather than
  * a look at the time, because the screen this is on is a phone left on a
  * gathering overnight.
  */
