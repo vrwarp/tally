@@ -90,6 +90,7 @@ import { chainKey } from '@/lib/materialize';
 import { isPermissionDenied } from '@/lib/permissionDenied';
 import { cn } from '@/lib/cn';
 import { recentChainInstances } from '@/lib/time';
+import { normalizeForSearch } from '@/lib/utils';
 import {
   addChainMembers,
   recentRegisterTakers,
@@ -147,6 +148,26 @@ interface Prefill {
 }
 
 const byName = (a: UserProfile, b: UserProfile) => fullName(a).localeCompare(fullName(b));
+
+/**
+ * Whether what was typed finds this person: by name with accents, spacing and
+ * punctuation forgiven, the way the roster's own search forgives them, or by
+ * the address they sign in with — which is all a core member may have for
+ * somebody she invited, and the only thing that tells two Sams apart.
+ *
+ * No typos, unlike the roster: a near miss here puts a different adult on a
+ * roster of minors. And only the part before the @ until an @ is typed, or
+ * "gmail" would find the whole ministry.
+ */
+function foundBy(member: UserProfile, query: string): boolean {
+  const gapless = (value: string) => normalizeForSearch(value).replace(/ /g, '');
+  const name = gapless(query);
+  if (name.length > 0 && gapless(fullName(member)).includes(name)) return true;
+  const typed = query.trim().toLowerCase();
+  const address = member.email.toLowerCase();
+  const searched = typed.includes('@') ? address : (address.split('@')[0] ?? '');
+  return typed.length > 0 && searched.includes(typed);
+}
 
 /**
  * One of the two states, drawn as a choice rather than as an availability.
@@ -468,20 +489,18 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
    * exist. This is what tells them apart.
    */
   const alreadyOn = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (needle.length === 0) return [];
+    if (query.trim().length === 0) return [];
     return team
       .filter((member) => list?.members.has(member.id) === true)
-      .filter((member) => fullName(member).toLowerCase().includes(needle))
+      .filter((member) => foundBy(member, query))
       .slice(0, 6);
   }, [team, query, list]);
 
   const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (needle.length === 0) return [];
+    if (query.trim().length === 0) return [];
     return team
       .filter((member) => member.active && !list?.members.has(member.id))
-      .filter((member) => fullName(member).toLowerCase().includes(needle))
+      .filter((member) => foundBy(member, query))
       .slice(0, 6);
   }, [team, query, list]);
 
@@ -889,8 +908,17 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
                           disabled={busy}
                           className="flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-left text-sm text-ink-200 hover:bg-ink-800"
                         >
-                          <span className="truncate">{fullName(member)}</span>
-                          <span className="text-xs uppercase tracking-wider text-ink-600">
+                          <span className="min-w-0">
+                            <span className="block truncate">{fullName(member)}</span>
+                            {/* The address, because it may be what was typed,
+                                and two people can share a name. */}
+                            {fullName(member) !== member.email ? (
+                              <span className="block truncate text-xs text-ink-500">
+                                {member.email}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="shrink-0 pl-2 text-xs uppercase tracking-wider text-ink-600">
                             {tTeam(ROLE_LABEL[member.role])}
                           </span>
                         </button>

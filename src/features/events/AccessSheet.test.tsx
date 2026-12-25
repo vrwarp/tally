@@ -696,6 +696,34 @@ describe('searching the team for somebody to add', () => {
     );
   });
 
+  it.each([
+    ['an accent left off', 'jose garcia', 'José García'],
+    ['the gap in a Chinese name', '王 小明', '王小明'],
+    ['the address they sign in with', 'wxm88@gm', '王小明'],
+    ['the front of an address', 'pepe.g', 'José García'],
+  ])('finds somebody by %s', async (_how, typed, name) => {
+    const user = userEvent.setup();
+    roster = [
+      ...team,
+      makeUser({ id: 'jose', displayName: 'José García', email: 'pepe.g@example.org' }),
+      makeUser({ id: 'wang', displayName: '王小明', email: 'wxm88@gmail.com' }),
+    ];
+    show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), typed);
+
+    expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
+  });
+
+  it('does not find the whole ministry by the part of an address they share', async () => {
+    const user = userEvent.setup();
+    show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), 'example');
+
+    expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
+  });
+
   it('prints the role as a word on the list too, and marks the reader', () => {
     show(restricted());
 
