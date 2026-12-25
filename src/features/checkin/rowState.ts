@@ -191,6 +191,8 @@ export function useRowState(
   const label = allergyNote ? t('ariaWithAllergy', { action, note: allergyNote }) : action;
 
   return {
+    /** The row's own translator, handed back so that five hundred rows do not each build a second. */
+    t,
     grade: own.grade,
     name,
     who,
