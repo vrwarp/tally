@@ -111,9 +111,11 @@ export function EventDetailPage() {
   // argument — hooks cannot be skipped, so the way to not mount one is to give
   // it nothing.
   const locked = event ? !canWork(event) : false;
-  const { attendance, error: attendanceError } = useAttendance(
-    locked ? null : (event?.id ?? null),
-  );
+  const {
+    attendance,
+    loading: attendanceLoading,
+    error: attendanceError,
+  } = useAttendance(locked ? null : (event?.id ?? null));
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
@@ -203,7 +205,11 @@ export function EventDetailPage() {
    * see `src/lib/sessionHistory.ts` — so this page says so rather than leaving a
    * leader to wonder why the night is missing from the trend strip.
    */
-  const readsAsCancelled = !cancelled && event.checkInClosesAt < now && attendance.length === 0;
+  // An empty list is only an empty register once it has been read: the access
+  // stream fails open, so a register can be refused on a page that is not locked.
+  const registerRead = !attendanceLoading && !attendanceError;
+  const readsAsCancelled =
+    registerRead && !cancelled && event.checkInClosesAt < now && attendance.length === 0;
 
   /*
    * Whether Attendance has anything to say yet, and therefore where it goes.
@@ -563,7 +569,7 @@ export function EventDetailPage() {
           {readOnly ? null : (
             <EventDangerZone
               event={event}
-              checkedIn={attendance.length}
+              checkedIn={registerRead ? attendance.length : null}
               gatheringTitle={
                 event.extra
                   ? (chainTemplate(events, chainKey(event))?.title ?? event.title)

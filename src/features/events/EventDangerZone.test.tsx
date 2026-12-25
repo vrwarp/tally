@@ -44,7 +44,7 @@ function friday(overrides: Partial<TallyEvent> = {}): TallyEvent {
   });
 }
 
-function show(event: TallyEvent, checkedIn: number) {
+function show(event: TallyEvent, checkedIn: number | null) {
   const toast: ToastContextValue = { toasts: [], show: vi.fn(), dismiss: vi.fn() };
 
   const tree: ReactNode = (
@@ -65,6 +65,30 @@ afterEach(() => {
 });
 
 /* -------------------------------------------------------------------------- */
+
+describe('a gathering whose register could not be read', () => {
+  it('asks the server what is in it, and for the phrase, rather than calling it empty', async () => {
+    const user = userEvent.setup();
+    previewEventDeletion.mockResolvedValue({
+      events: 1,
+      checkIns: 40,
+      rsvps: 0,
+      unlinked: 0,
+      title: null,
+    });
+    show(friday(), null);
+
+    expect(screen.queryByText(/nobody has been checked in/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete event' }));
+
+    expect(await screen.findByText('40 check-ins')).toBeInTheDocument();
+    expect(previewEventDeletion).toHaveBeenCalledWith({
+      scope: 'event',
+      eventId: 'friday-2026-07-24',
+    });
+    expect(deleteButton()).toBeDisabled();
+  });
+});
 
 describe('a gathering somebody attended', () => {
   it('offers the delete that used to be refused outright', () => {
