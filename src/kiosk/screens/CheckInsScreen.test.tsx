@@ -136,6 +136,35 @@ describe('the Check-ins screen', () => {
     }
   });
 
+  it('leaves the rows still waiting alone as each one ahead of them goes up', () => {
+    const renders: Record<string, number> = {};
+    (window as { __kioskPerf?: unknown }).__kioskPerf = { renders };
+    try {
+      const ids = ['a', 'b', 'c', 'd'];
+      // Read off the disk afresh each time, as the journal is.
+      const at = (left: readonly string[]) => (
+        <CheckInsScreen
+          records={left.map((id) => record({ id }))}
+          nameOf={() => null}
+          isHeld={() => false}
+          sending={{ total: 4, left: left.length }}
+          line={null}
+          returnsTo="staff"
+          onTryNow={() => undefined}
+          onDone={() => undefined}
+        />
+      );
+      const view = render(at(ids));
+      view.rerender(at(ids.slice(1)));
+      view.rerender(at(ids.slice(2)));
+
+      expect(screen.getAllByText('Ada Lovelace')).toHaveLength(2);
+      expect(renders.CheckInRecordRow).toBe(4);
+    } finally {
+      delete (window as { __kioskPerf?: unknown }).__kioskPerf;
+    }
+  });
+
   it('tries at once on Try now, and goes back where it came from', async () => {
     const handlers = renderScreen({ records: [record()] });
     await press(/Try now/);
