@@ -204,11 +204,14 @@ export async function searchPeople(options: {
   const limit = Math.max(1, Math.min(MAX_SEARCH_RESULTS, options.limit ?? MAX_SEARCH_RESULTS));
 
   // Never a bare list: `searchValue` narrows server-side against the infos
-  // blob, which carries the composed names.
+  // blob, which carries the composed names. And never a longer page than the
+  // picker will show: every row is a whole attendee, family edges and all.
   const results: PersonSearchResult[] = [];
-  for await (const page of options.client.paginate<A32Attendee>(API.attendee, {
-    searchValue: query,
-  })) {
+  for await (const page of options.client.paginate<A32Attendee>(
+    API.attendee,
+    { searchValue: query },
+    { pageSize: limit },
+  )) {
     for (const attendee of page.data) {
       results.push({
         pcoPersonId: attendee.id,

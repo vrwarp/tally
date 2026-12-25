@@ -244,6 +244,21 @@ describe('searchPeople', () => {
     expect(results[0]!.child).toBe(false);
   });
 
+  it('asks for no more rows than it will show, and answers with the same ones', async () => {
+    for (let index = 0; index < 40; index += 1) {
+      store.createAttendee({ firstName: 'Commonname', lastName: `Number${index}` });
+    }
+    const everyone = await searchPeople({ client, config, cache, query: 'Commonname' });
+    requests = [];
+    const few = await searchPeople({ client, config, cache, query: 'Commonname', limit: 10 });
+
+    expect(everyone).toHaveLength(25);
+    expect(few).toEqual(everyone.slice(0, 10));
+    const searches = requests.filter((url) => url.includes('searchValue'));
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).toContain('take=10');
+  });
+
   it('answers an empty query with nobody and no request', async () => {
     expect(await searchPeople({ client, config, cache, query: '  ' })).toEqual([]);
     expect(store.requests.length).toBe(0);
