@@ -795,6 +795,19 @@ describe('searching the team for somebody to add', () => {
     expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
   });
 
+  it('says somebody is suspended, rather than that they do not exist', async () => {
+    const user = userEvent.setup();
+    roster = team.map((member) => (member.id === 'jo' ? { ...member, active: false } : member));
+    show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+
+    expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
+    const row = screen.getByText('Jo Whitfield').closest('li')!;
+    expect(within(row).getByText('Suspended')).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('goes back to an empty field after an add, ready for the next name', async () => {
     const user = userEvent.setup();
     show(restricted());

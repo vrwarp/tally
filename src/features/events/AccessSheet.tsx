@@ -500,6 +500,15 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
       .slice(0, 6);
   }, [team, query, list]);
 
+  /** Found, and suspended: they have an account, and adding them would let nobody in. */
+  const suspendedMatches = useMemo(() => {
+    if (query.trim().length === 0) return [];
+    return team
+      .filter((member) => !member.active && !list?.members.has(member.id))
+      .filter((member) => foundBy(member, query))
+      .slice(0, 6);
+  }, [team, query, list]);
+
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);
@@ -963,6 +972,20 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
                       names: nameList(t, alreadyOn.map((member) => fullName(member))),
                     })}
                   </p>
+                ) : suspendedMatches.length > 0 ? (
+                  /* Named, not offered. "Nobody matches" sent the reader to
+                     invite somebody whose account is there and switched off. */
+                  <ul className="flex flex-col pt-1">
+                    {suspendedMatches.map((member) => (
+                      <li
+                        key={member.id}
+                        className="flex min-h-11 items-center justify-between gap-2 px-2 text-sm text-ink-400"
+                      >
+                        <span className="truncate">{fullName(member)}</span>
+                        <SuspendedBadge />
+                      </li>
+                    ))}
+                  </ul>
                 ) : (
                   /* Two facts, because the person may exist and not be here
                      yet: an invitation makes nobody a profile until they
