@@ -472,6 +472,31 @@ describe('the pulse', () => {
 
 
 
+  it('does not hold the phone index or the sweep behind the roster scan', async () => {
+    const db = dbWithEvent();
+    db.seed(`${REGISTRATIONS_COLLECTION}/long-gone`, { status: 'complete', createdAt: null });
+    let finishScan = (): void => {};
+    const scanning = new Promise<void>((resolve) => (finishScan = resolve));
+    const collection = db.collection.bind(db);
+    db.collection = (path) => {
+      const ref = collection(path);
+      if (path !== 'students') return ref;
+      return { ...ref, get: async () => scanning.then(() => ref.get()) };
+    };
+
+    const registering = run(db);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(channelRevs(db).phones).toBeDefined();
+    expect(db.get(`${REGISTRATIONS_COLLECTION}/long-gone`)).toBeUndefined();
+    // Still open: `complete` is written once everything it speaks for is done.
+    expect(recordFor(db).status).toBe('pending');
+
+    finishScan();
+    await registering;
+    expect(recordFor(db).status).toBe('complete');
+  });
+
   it('does not re-announce a replay of a completed registration', async () => {
     const db = dbWithEvent();
     await run(db);

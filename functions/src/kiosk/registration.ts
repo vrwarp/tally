@@ -547,13 +547,14 @@ export function isAlreadyExists(error: unknown): boolean {
  */
 export async function sweepRegistrations(db: FirestoreLike, now: Date): Promise<void> {
   const snapshot = await db.collection(REGISTRATIONS_COLLECTION).get();
-  for (const doc of snapshot.docs) {
-    const record = readRegistration(doc.data() ?? {});
-    const createdAt = record.createdAt;
-    if (createdAt === null || now.getTime() - createdAt.getTime() > REGISTRATION_DOC_TTL_MS) {
-      await db.doc(`${REGISTRATIONS_COLLECTION}/${doc.id}`).delete();
-    }
-  }
+  await Promise.all(
+    snapshot.docs.map(async (doc) => {
+      const createdAt = readRegistration(doc.data() ?? {}).createdAt;
+      if (createdAt === null || now.getTime() - createdAt.getTime() > REGISTRATION_DOC_TTL_MS) {
+        await db.doc(`${REGISTRATIONS_COLLECTION}/${doc.id}`).delete();
+      }
+    }),
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -673,14 +674,11 @@ export interface RegisterFamilyOptions {
  * not obeyed.
  */
 async function verifyAnchors(db: FirestoreLike, ids: readonly string[]): Promise<string[]> {
-  const verified: string[] = [];
-  for (const id of ids) {
-    const snapshot = await db.doc(`${PATHS.students}/${id}`).get();
-    if (!snapshot.exists) continue;
-    if ((snapshot.data() ?? {}).status === 'inactive') continue;
-    verified.push(id);
-  }
-  return verified;
+  const snapshots = await Promise.all(ids.map((id) => db.doc(`${PATHS.students}/${id}`).get()));
+  return ids.filter((_id, index) => {
+    const snapshot = snapshots[index]!;
+    return snapshot.exists && (snapshot.data() ?? {}).status !== 'inactive';
+  });
 }
 
 /**
@@ -710,9 +708,13 @@ export async function registerFamily(
   const now = options.now ?? new Date();
   const logger = options.logger ?? SILENT_LOGGER;
 
+  // Read together, answered in order: a gathering that is gone is still the
+  // refusal the family sees, whatever became of the siblings.
+  const verifying = verifyAnchors(db, request.anchorStudentIds);
+  verifying.catch(() => {});
   const event = await readEvent(db, context.eventId);
   const createdBy = context.uid;
-  const anchorStudentIds = await verifyAnchors(db, request.anchorStudentIds);
+  const anchorStudentIds = await verifying;
   if (request.guardian === null && anchorStudentIds.length === 0) {
     /*
      * Every claimed sibling turned out to be nobody. The request was a sibling
@@ -886,46 +888,58 @@ export async function registerFamily(
   }
   await batch.commit();
 
+  /*
+   * Everything from here to the closing write is independent of everything
+   * else in it, and the family is standing at the screen until the last of it
+   * answers — so it runs together: the phone index and its signal, the roster
+   * scan, and the sweep.
+   */
+  const sweeping = replaying ? Promise.resolve() : sweepRegistrations(db, now);
+  // Awaited at the end, where a failure has always been reported.
+  sweeping.catch(() => {});
+
   /* ---- Findable by phone, now --------------------------------------------- */
 
-  try {
-    if (last4 === '') {
-      /*
-       * A sibling registration whose family is in no index bucket at all —
-       * their household number never reached a backend and no overlay entry
-       * survives. Nothing to patch; the child is still on the roster and still
-       * checked in, and the family finds them by name until somebody reviews.
-       */
-      logger.warn('No phone digits found for a sibling registration; the index is unchanged', {
+  const makeFindable = async (): Promise<void> => {
+    try {
+      if (last4 === '') {
+        /*
+         * A sibling registration whose family is in no index bucket at all —
+         * their household number never reached a backend and no overlay entry
+         * survives. Nothing to patch; the child is still on the roster and still
+         * checked in, and the family finds them by name until somebody reviews.
+         */
+        logger.warn('No phone digits found for a sibling registration; the index is unchanged', {
+          registrationId: request.registrationId,
+        });
+      } else {
+        await recordPendingLast4(
+          db,
+          { registrationId: request.registrationId, last4, studentIds },
+          now,
+        );
+        // Every bucket the family already answers to, not only the first — a
+        // household with two numbers on file must not start answering to one.
+        await patchPhonesNow(db, last4List, studentIds);
+      }
+    } catch (error) {
+      // The nightly rebuild picks the overlay up either way; what is lost is only
+      // the immediacy, and the family is standing at a kiosk that already holds
+      // the answer locally.
+      logger.warn('Could not patch the kiosk phone index for a registration', {
         registrationId: request.registrationId,
+        error: String(error),
       });
-    } else {
-      await recordPendingLast4(
-        db,
-        { registrationId: request.registrationId, last4, studentIds },
-        now,
-      );
-      // Every bucket the family already answers to, not only the first — a
-      // household with two numbers on file must not start answering to one.
-      await patchPhonesNow(db, last4List, studentIds);
     }
-  } catch (error) {
-    // The nightly rebuild picks the overlay up either way; what is lost is only
-    // the immediacy, and the family is standing at a kiosk that already holds
-    // the answer locally.
-    logger.warn('Could not patch the kiosk phone index for a registration', {
-      registrationId: request.registrationId,
-      error: String(error),
-    });
-  }
 
-  /*
-   * Tell the other kiosks. Outside the try above on purpose: a failed phone
-   * patch is exactly when the roster half of the signal matters most.
-   */
-  const bumped: PulseChannel[] = ['roster'];
-  if (last4 !== '') bumped.push('phones');
-  await bumpPulse(db, bumped, now, { logger });
+    /*
+     * Tell the other kiosks. Outside the try above on purpose: a failed phone
+     * patch is exactly when the roster half of the signal matters most.
+     */
+    const bumped: PulseChannel[] = ['roster'];
+    if (last4 !== '') bumped.push('phones');
+    await bumpPulse(db, bumped, now, { logger });
+  };
 
   /* ---- What a reviewer will want to know ---------------------------------- */
 
@@ -936,17 +950,19 @@ export async function registerFamily(
    * commit would avoid that and cost the family the wait, which is the trade
    * the old refusal made and the reason it sat on the critical path.
    */
-  let possibleDuplicateOf: Record<string, string[]> = {};
-  try {
-    possibleDuplicateOf = await findRosterDuplicates(db, request.children, {
-      excludeStudentIds: studentIds,
-    });
-  } catch (error) {
-    logger.warn('Could not scan for possible duplicates; the review record has none', {
-      registrationId: request.registrationId,
-      error: String(error),
-    });
-  }
+  const scanRosterNames = async (): Promise<Record<string, string[]>> => {
+    try {
+      return await findRosterDuplicates(db, request.children, { excludeStudentIds: studentIds });
+    } catch (error) {
+      logger.warn('Could not scan for possible duplicates; the review record has none', {
+        registrationId: request.registrationId,
+        error: String(error),
+      });
+      return {};
+    }
+  };
+
+  const [possibleDuplicateOf] = await Promise.all([scanRosterNames(), makeFindable()]);
 
   await registrationRef.set(
     {
@@ -957,7 +973,7 @@ export async function registerFamily(
     },
     { merge: true },
   );
-  if (!replaying) await sweepRegistrations(db, now);
+  await sweeping;
 
   // Counts and ids. The guardian's name and number are on the document this
   // line is about; they are not going into a log as well.
