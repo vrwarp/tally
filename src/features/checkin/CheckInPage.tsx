@@ -75,6 +75,7 @@ import {
   buildRoster,
   formerStudent,
   type BuildRosterInput,
+  type GenderCounts,
   type GradeChoice,
   type RosterFocus,
 } from '@/features/roster/predictiveRoster';
@@ -697,10 +698,28 @@ export function CheckInPage() {
    */
   const [breakdownSheet, setBreakdownSheet] = useState(false);
   const [bandOpen, setBandOpen] = useState(readBandOpen);
-  const genderSum = useMemo(
-    () => (roster && event ? sumOf(roster.breakdown, event.requiresCheckOut) : undefined),
-    [roster, event],
-  );
+  /*
+   * The last sum again while the counts are the same. The roster is rebuilt on
+   * every keystroke and a search changes none of these numbers, so a fresh
+   * object each time was the one prop that repainted the memoised header, and
+   * the access sheet under it, for every letter typed.
+   */
+  const heldSum = useRef<GenderCounts | undefined>(undefined);
+  const genderSum = useMemo(() => {
+    const sum = roster && event ? sumOf(roster.breakdown, event.requiresCheckOut) : undefined;
+    const held = heldSum.current;
+    if (
+      sum &&
+      held &&
+      sum.male === held.male &&
+      sum.female === held.female &&
+      sum.unset === held.unset
+    ) {
+      return held;
+    }
+    heldSum.current = sum;
+    return sum;
+  }, [roster, event]);
   const showBreakdown = useCallback(() => {
     // `lg`, where the table has the width to sit above the roster.
     if (isWideScreen()) {
