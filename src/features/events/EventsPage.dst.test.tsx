@@ -153,7 +153,7 @@ describe('the bands across a clock change', () => {
     // Viewed on 31 Oct; 7 Nov is the seventh day and the band is inclusive of it.
     show([lateOn(2026, 10, 7, 'Saturday Social')], new Date(2026, 9, 31, 16, 15));
 
-    expect(within(band(/next seven days/i)).getByText('Saturday Social')).toBeInTheDocument();
+    expect(within(band(/next 7 days/i)).getByText('Saturday Social')).toBeInTheDocument();
     await act(async () => {});
   });
 });

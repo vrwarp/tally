@@ -181,7 +181,7 @@ describe('useAdultContact', () => {
     const offline = renderHook(() => useAdultContact());
     await waitFor(() =>
       expect(offline.result.current.error).toBe(
-        'Could not check which profiles are incomplete — your church directory did not answer.',
+        'Couldn’t check which profiles are incomplete because your church directory didn’t respond. Try again in a moment.',
       ),
     );
   });
@@ -191,7 +191,7 @@ describe('useAdultContact', () => {
 
     const { result } = renderHook(() => useAdultContact());
 
-    await waitFor(() => expect(result.current.error).toContain('did not answer'));
+    await waitFor(() => expect(result.current.error).toContain('didn’t respond'));
   });
 
   it('never claims an answer for a student the sweep said nothing about', async () => {
@@ -426,11 +426,11 @@ describe('useAdultContact', () => {
     it('says a failure already up in the new language', async () => {
       getParentContactStatus.mockRejectedValue(new Error('offline'));
       const { result } = withLocale();
-      await waitFor(() => expect(result.current.error).toContain('did not answer'));
+      await waitFor(() => expect(result.current.error).toContain('didn’t respond'));
 
       act(() => result.current.locale.setLocale('zh-Hant'));
 
-      expect(result.current.error).toBe('無法查詢哪些資料不全——教會名錄沒有回應。');
+      expect(result.current.error).toBe('無法查詢哪些資料不全，教會名錄未回應。請稍後再試。');
     });
   });
 });

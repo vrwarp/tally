@@ -296,7 +296,7 @@ describe('TeamPage — a failed read is not an empty list', () => {
     settleUsers();
     deliverInvitations([]);
 
-    expect(screen.getByText('No pending invitations.')).toBeInTheDocument();
+    expect(screen.getByText('No pending invitations')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
   });
 });
@@ -327,7 +327,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
     settleUsers();
     deliverInvitations([makeInvitation({ id: 'sam,example,org', email: 'Sam@Example.org' })]);
 
-    expect(screen.getByText('No pending invitations.')).toBeInTheDocument();
+    expect(screen.getByText('No pending invitations')).toBeInTheDocument();
   });
 
   it('counts what it lists', () => {
@@ -344,7 +344,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
     settleUsers();
     deliverInvitations([arrived]);
 
-    expect(screen.getByText('Everybody who has been invited has signed in.')).toBeInTheDocument();
+    expect(screen.getByText('Everyone who was invited has signed in.')).toBeInTheDocument();
   });
 
   it('waits for the roster before claiming anything is outstanding', () => {
@@ -354,7 +354,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
     deliverInvitations([arrived]);
 
     expect(screen.getByText('Loading invitations')).toBeInTheDocument();
-    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pending invitations')).not.toBeInTheDocument();
   });
 
   it('lists them unfiltered rather than emptied when the roster read fails', () => {
@@ -378,7 +378,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
       makeInvitation({ id: 'josmith@gmail,com', email: 'josmith+tally@googlemail.com' }),
     ]);
 
-    expect(screen.getByText('No pending invitations.')).toBeInTheDocument();
+    expect(screen.getByText('No pending invitations')).toBeInTheDocument();
   });
 
   it('does not merge two Workspace addresses that differ by a dot', () => {
@@ -411,11 +411,11 @@ describe('TeamPage — the rows the deployment pins', () => {
     renderTeam();
     act(() => usersListener([ADMIN, MATE, JO]));
 
-    expect(await screen.findByText('Pinned by the deployment')).toBeInTheDocument();
-    expect(screen.getByText('Changed by whoever deploys Tally, not here.')).toBeInTheDocument();
+    expect(await screen.findByText('Set during installation')).toBeInTheDocument();
+    expect(screen.getByText('Managed by whoever hosts Tally, not here.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Role for Jo Smith' })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('checkbox', { name: 'Jo Smith may sign in' }),
+      screen.queryByRole('checkbox', { name: 'Jo Smith can sign in' }),
     ).not.toBeInTheDocument();
     // The role still reads: between a deploy and the next sign-in it can be
     // something other than admin, and the row says what it is.
@@ -426,10 +426,10 @@ describe('TeamPage — the rows the deployment pins', () => {
     listPinnedAdmins.mockResolvedValue({ data: { emails: ['jo.smith@gmail.com'] } });
     renderTeam();
     act(() => usersListener([ADMIN, MATE, JO]));
-    await screen.findByText('Pinned by the deployment');
+    await screen.findByText('Set during installation');
 
     expect(screen.getByRole('combobox', { name: 'Role for Sam Counselor' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Sam Counselor may sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Sam Counselor can sign in' })).toBeInTheDocument();
   });
 
   it('matches a pinned Gmail address however the variable spelled it', async () => {
@@ -437,7 +437,7 @@ describe('TeamPage — the rows the deployment pins', () => {
     renderTeam();
     act(() => usersListener([ADMIN, JO]));
 
-    expect(await screen.findByText('Pinned by the deployment')).toBeInTheDocument();
+    expect(await screen.findByText('Set during installation')).toBeInTheDocument();
   });
 
   it('does not merge a Workspace address that differs by a dot', async () => {
@@ -447,7 +447,7 @@ describe('TeamPage — the rows the deployment pins', () => {
     await waitFor(() => expect(listPinnedAdmins).toHaveBeenCalled());
 
     expect(screen.getByRole('combobox', { name: 'Role for Sam Counselor' })).toBeInTheDocument();
-    expect(screen.queryByText('Pinned by the deployment')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
   });
 
   it('draws the controls while the answer is still in flight', () => {
@@ -457,7 +457,7 @@ describe('TeamPage — the rows the deployment pins', () => {
     act(() => usersListener([ADMIN, JO]));
 
     expect(screen.getByRole('combobox', { name: 'Role for Jo Smith' })).toBeInTheDocument();
-    expect(screen.queryByText('Pinned by the deployment')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
   });
 
   it('says what it could not check, keeps the controls, and offers Retry', async () => {
@@ -468,18 +468,18 @@ describe('TeamPage — the rows the deployment pins', () => {
 
     expect(
       await screen.findByText(
-        "Couldn't check which admins are pinned by the deployment — a change to a pinned admin reverts at their next sign-in.",
+        'Couldn’t check which admins are fixed in setup. Changes to those admins revert the next time they sign in.',
       ),
     ).toBeInTheDocument();
     // The failure is the line, not a missing row or a missing control.
     expect(screen.getByRole('combobox', { name: 'Role for Jo Smith' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Jo Smith may sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Jo Smith can sign in' })).toBeInTheDocument();
 
     listPinnedAdmins.mockResolvedValue({ data: { emails: ['jo.smith@gmail.com'] } });
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByText('Pinned by the deployment')).toBeInTheDocument();
-    expect(screen.queryByText(/Couldn't check which admins are pinned/)).not.toBeInTheDocument();
+    expect(await screen.findByText('Set during installation')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t check which admins are fixed in setup/)).not.toBeInTheDocument();
     expect(listPinnedAdmins).toHaveBeenCalledTimes(2);
   });
 
@@ -604,7 +604,7 @@ describe('TeamPage — withdrawing an invitation', () => {
     const { invitation } = arrive();
 
     expect(
-      screen.queryByRole('checkbox', { name: `${invitation.email} may sign in` }),
+      screen.queryByRole('checkbox', { name: `${invitation.email} can sign in` }),
     ).not.toBeInTheDocument();
   });
 });
@@ -654,7 +654,7 @@ describe('TeamPage — the way back from a delete', () => {
 
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
-    expect(await screen.findByText('Could not restore that invitation.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t restore that invitation. Try again.')).toBeInTheDocument();
   });
 });
 
@@ -684,7 +684,7 @@ describe('TeamPage — what a core member may do', () => {
     // A list of the people who control access to a roster of minors, and a
     // question the server would refuse: this view never asks it.
     expect(listPinnedAdmins).not.toHaveBeenCalled();
-    expect(screen.queryByText('Pinned by the deployment')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
     // The roster's own controls: a role select and an Active toggle per row.
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
@@ -708,7 +708,7 @@ describe('TeamPage — what a core member may do', () => {
     await user.click(await screen.findByRole('button', { name: 'By email address' }));
 
     expect(
-      screen.getByText(/Every invitation you create joins somebody as a counselor/),
+      screen.getByText(/Invitations you create add people as counselors/),
     ).toBeInTheDocument();
     // Not a select they can put 'Admin' into: the rules would refuse it, and a
     // control that produces a permission error is worse than no control.
@@ -722,7 +722,7 @@ describe('TeamPage — what a core member may do', () => {
 
     const create = await screen.findByRole('button', { name: 'Create link' });
     expect(
-      screen.getByText(/Every invitation you create joins somebody as a counselor/),
+      screen.getByText(/Invitations you create add people as counselors/),
     ).toBeInTheDocument();
     expect(within(create.closest('form')!).queryByRole('combobox')).not.toBeInTheDocument();
 
@@ -855,8 +855,8 @@ describe('TeamPage — the list folds its leavers', () => {
 
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('How Tally decides who may sign in'));
-    expect(screen.getByText(/preserving past attendance history/)).toBeInTheDocument();
+    await user.click(screen.getByText('How sign-in access works'));
+    expect(screen.getByText(/without losing past attendance/)).toBeInTheDocument();
   });
 });
 
@@ -866,7 +866,7 @@ describe('TeamPage — the list folds its leavers', () => {
  */
 describe('TeamPage — the only admin', () => {
   const LINE =
-    'You are the only admin who can change the team. Promote somebody before you hand this over.';
+    'You’re the only admin who can manage the team. Make someone else an admin before stepping back.';
   const KIM = makeUser({
     id: 'user-4',
     email: 'kim@example.org',
@@ -1101,7 +1101,7 @@ describe('TeamPage — ending and restoring access', () => {
     narrowTwo();
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(setAccessActive).not.toHaveBeenCalled();
     // "On every phone they have signed in on", not "on every device": a kiosk
@@ -1114,7 +1114,7 @@ describe('TeamPage — ending and restoring access', () => {
     // The consequence nobody holds in their head: after this, only an admin can
     // put anybody on Nursery.
     expect(
-      screen.getByText(/only person left on Nursery, so afterwards only an admin/),
+      screen.getByText(/only person left on Nursery, so afterward only an admin/),
     ).toBeInTheDocument();
   });
 
@@ -1139,7 +1139,7 @@ describe('TeamPage — ending and restoring access', () => {
       makeInvitation({ email: 'second@example.org', invitedBy: MARCUS.id }),
     ]);
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     // Named, because the next thing to do is send those people another.
     expect(
@@ -1164,10 +1164,10 @@ describe('TeamPage — ending and restoring access', () => {
       return () => {};
     });
     const user = arrive();
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(
-      screen.getByText(/The kiosks they paired \(Lobby and Marcus’s iPad\) stay connected/),
+      screen.getByText(/The kiosks they paired \(Lobby and Marcus’s iPad\) will stay connected/),
     ).toBeInTheDocument();
   });
 
@@ -1177,7 +1177,7 @@ describe('TeamPage — ending and restoring access', () => {
       return () => {};
     });
     const user = arrive();
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(screen.getByText(/The kiosks they paired could not be checked\./)).toBeInTheDocument();
   });
@@ -1194,7 +1194,7 @@ describe('TeamPage — ending and restoring access', () => {
       }),
       makeInvitation({ email: 'ben@example.org', invitedBy: ADMIN.id, sentBy: MARCUS.id }),
     ]);
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(screen.getByText(/Their invitation link for “Jo” will work again\./)).toBeInTheDocument();
     expect(
@@ -1209,7 +1209,7 @@ describe('TeamPage — ending and restoring access', () => {
     }
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(
       screen.getByText(/They are on Nursery, Sunday School, and a gathering\./),
@@ -1227,10 +1227,10 @@ describe('TeamPage — ending and restoring access', () => {
     );
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(
-      screen.getByText(/left on a gathering, so afterwards only an admin could put anybody on it\./),
+      screen.getByText(/left on a gathering, so afterward only an admin can add anyone to it\./),
     ).toBeInTheDocument();
   });
 
@@ -1238,7 +1238,7 @@ describe('TeamPage — ending and restoring access', () => {
     narrowTwo();
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     // A kiosk holds its own identity; the clause that used to be here was
     // frightening admins out of a correct act.
@@ -1248,19 +1248,19 @@ describe('TeamPage — ending and restoring access', () => {
   it('leaves the row alone on "Leave it"', async () => {
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
     await user.click(screen.getByRole('button', { name: 'Leave it' }));
 
     expect(setAccessActive).not.toHaveBeenCalled();
-    expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' })).toBeChecked();
     // The button that was focused has gone; the reader keeps their place.
-    expect(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' })).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' })).toHaveFocus();
   });
 
   it('ends access on the confirming press, and stamps who did it', async () => {
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
     await user.click(screen.getByRole('button', { name: 'Yes, end access' }));
 
     await waitFor(() =>
@@ -1271,7 +1271,7 @@ describe('TeamPage — ending and restoring access', () => {
   it('offers Undo on the toast, which puts the access back', async () => {
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
     await user.click(screen.getByRole('button', { name: 'Yes, end access' }));
     await screen.findByText('Marcus Webb’s access has ended');
 
@@ -1286,7 +1286,7 @@ describe('TeamPage — ending and restoring access', () => {
     narrowTwo();
     const user = arrive({ ...MARCUS, active: false });
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(setAccessActive).not.toHaveBeenCalled();
     expect(
@@ -1302,18 +1302,18 @@ describe('TeamPage — ending and restoring access', () => {
     let answer: (response: unknown) => void = () => {};
     listPinnedAdmins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const user = arrive();
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
     expect(screen.getByRole('button', { name: 'Yes, end access' })).toBeInTheDocument();
 
     await act(async () => answer({ data: { emails: [MARCUS.email] } }));
 
-    expect(screen.getByText('Pinned by the deployment')).toBeInTheDocument();
+    expect(screen.getByText('Set during installation')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
   });
 
   it('takes the question back when another admin has already answered it', async () => {
     const user = arrive();
-    const toggle = () => screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' });
+    const toggle = () => screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' });
     await user.click(toggle());
 
     act(() => usersListener([ADMIN, MATE, { ...MARCUS, active: false }]));
@@ -1328,10 +1328,10 @@ describe('TeamPage — ending and restoring access', () => {
     setAccessActive.mockRejectedValue(new Error('offline'));
     const user = arrive();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
     await user.click(screen.getByRole('button', { name: 'Yes, end access' }));
 
-    expect(await screen.findByText('Could not save that change.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save that change. Try again.')).toBeInTheDocument();
   });
 });
 

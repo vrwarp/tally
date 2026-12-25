@@ -70,7 +70,7 @@ test.describe('what the kiosk parked', () => {
 
     await page.getByRole('button', { name: 'Let it go' }).click();
 
-    await expect(page.getByText('Let go.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Let go', { exact: true })).toBeVisible();
     await expect(page.getByText(NAME, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
 
@@ -159,19 +159,19 @@ test.describe('what the kiosk parked', () => {
     await signedInAs('core');
     await gotoReady(page, '/review');
     await expect(page.getByText(`${first} ${last}`, { exact: true })).toBeVisible();
-    await expect(page.getByText('Missing from the church’s database, so this can’t be recorded yet.')).toBeVisible();
+    await expect(page.getByText('Missing from your church directory, so this can’t be recorded yet.')).toBeVisible();
     // No page to link: the roster has no row for a child whose name was Planning Center's.
     await expect(page.getByRole('link', { name: 'Fix on their page' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Record/ })).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Re-create in Planning Center' }).click();
+    await page.getByRole('button', { name: 'Recreate in Planning Center' }).click();
     await expect(page.getByText('Planning Center has a record for them again. Check-ins are unfrozen.')).toBeVisible();
 
     const record = page.getByRole('button', { name: /^Record the .* arrival$/ });
     await expect(record).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText('Back in the church’s database. Ready to record.')).toBeVisible();
+    await expect(page.getByText('Back in your church directory and ready to record.')).toBeVisible();
     await record.click();
-    await expect(page.getByText('Recorded.')).toBeVisible();
+    await expect(page.getByText('Recorded')).toBeVisible();
 
     const rows = await firestore.until(
       'kioskParkedRecords',

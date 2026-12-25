@@ -87,7 +87,7 @@ describe('ExportCsvButton', () => {
     await userEvent.click(screen.getByRole('button'));
 
     expect(show).toHaveBeenCalledWith(
-      'Could not save the file on this device. Try again, or open Tally on a computer.',
+      'Couldn’t save the file on this device. Try again, or open Tally on a computer.',
       { tone: 'error' },
     );
   });
@@ -99,7 +99,7 @@ describe('ExportCsvButton', () => {
 
     expect(downloadCsv).toHaveBeenCalled();
     expect(show).toHaveBeenCalledWith(
-      'Exported — this browser may show the file instead of saving it.',
+      'Exported. This browser may open the file instead of saving it.',
       { tone: 'info' },
     );
   });

@@ -320,8 +320,8 @@ describe('what the parent’s glass shows', () => {
     /* The dot's own screen, which *says* what is waiting and keeps the batch
        one deliberate press further on. The offer's own title carries no full
        stop; this line does, which is how these two are told apart. */
-    expect(screen.getByText('1 name tag did not print.')).toBeInTheDocument();
-    expect(screen.queryByText(/did not print$/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 name tag didn’t print.')).toBeInTheDocument();
+    expect(screen.queryByText(/didn’t print$/)).not.toBeInTheDocument();
   });
 });
 
@@ -360,7 +360,7 @@ describe('the hand-off, which is the only screen the kiosk changes by itself', (
     await tap(/Label printer/i);
     await push({ ...READY, cause: 'press' });
 
-    expect(screen.getByText(/1 name tag did not print$/)).toBeInTheDocument();
+    expect(screen.getByText(/1 name tag didn’t print$/)).toBeInTheDocument();
   });
 
   it('does not open it for a press that brought the printer back before the tag was owed', async () => {
@@ -377,10 +377,10 @@ describe('the hand-off, which is the only screen the kiosk changes by itself', (
     await holdClear();
     await tap(/Label printer/i);
 
-    expect(screen.queryByText(/1 name tag did not print$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 name tag didn’t print$/)).not.toBeInTheDocument();
     // The printer screen itself, with its own account of the tag.
     expect(screen.getByText('Label printer')).toBeInTheDocument();
-    expect(screen.getByText(/1 name tag did not print\./)).toBeInTheDocument();
+    expect(screen.getByText(/1 name tag didn’t print\./)).toBeInTheDocument();
   });
 
   it('does not open it for a printer that came back on its own', async () => {
@@ -389,7 +389,7 @@ describe('the hand-off, which is the only screen the kiosk changes by itself', (
     await mount();
     await recover();
 
-    expect(screen.queryByText(/1 name tag did not print$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 name tag didn’t print$/)).not.toBeInTheDocument();
   });
 
   it('does it once per recovery, not once per render', async () => {
@@ -404,7 +404,7 @@ describe('the hand-off, which is the only screen the kiosk changes by itself', (
     // A second render carrying the same arrival is the same arrival.
     await push({ ...READY, cause: 'press' });
 
-    expect(screen.queryByText(/1 name tag did not print$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 name tag didn’t print$/)).not.toBeInTheDocument();
   });
 
   it('never takes a staff screen that is not the printer screen', async () => {
@@ -418,7 +418,7 @@ describe('the hand-off, which is the only screen the kiosk changes by itself', (
     await tap(/Reprint a name tag/i);
     await push({ ...READY, cause: 'press' });
 
-    expect(screen.queryByText(/1 name tag did not print$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 name tag didn’t print$/)).not.toBeInTheDocument();
   });
 });
 

@@ -106,7 +106,9 @@ describe('usePastEvents', () => {
     fetchPastEvents.mockRejectedValueOnce(new Error('offline'));
 
     const { result } = renderHook(() => usePastEvents(BOUNDARY, 2));
-    await waitFor(() => expect(result.current.error).toBe('Could not load older gatherings.'));
+    await waitFor(() =>
+      expect(result.current.error).toBe('Couldn’t load older gatherings. Try again.'),
+    );
 
     expect(result.current.loading).toBe(false);
 
@@ -361,11 +363,13 @@ describe('usePastEvents', () => {
       fetchPastEvents.mockRejectedValue(new Error('offline'));
 
       const { result } = withLocale();
-      await waitFor(() => expect(result.current.error).toBe('Could not load older gatherings.'));
+      await waitFor(() =>
+        expect(result.current.error).toBe('Couldn’t load older gatherings. Try again.'),
+      );
 
       act(() => result.current.locale.setLocale('zh-Hant'));
 
-      expect(result.current.error).toBe('無法載入更早的聚會。');
+      expect(result.current.error).toBe('無法載入更早的聚會。請再試一次。');
     });
   });
 });

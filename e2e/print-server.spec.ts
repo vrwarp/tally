@@ -116,7 +116,7 @@ async function openPrinterScreen(): Promise<void> {
 
 /** Leaves the printer screen, whichever door it was opened through. */
 async function closePrinterScreen(): Promise<void> {
-  const home = kiosk.getByRole('button', { name: /Done — back to check-in/i });
+  const home = kiosk.getByRole('button', { name: /Done, back to check-in/i });
   if (await home.isVisible().catch(() => false)) {
     await home.click();
   } else {

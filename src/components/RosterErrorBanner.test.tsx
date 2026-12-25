@@ -109,7 +109,7 @@ describe('RosterErrorBanner', () => {
     const { wrap } = harness({ rosterError: FAILURE });
     render(wrap(<RosterErrorBanner />));
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/cannot display students/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/can’t load students/i);
   });
 
   it('warns that names already on screen came from this device', () => {
@@ -144,7 +144,7 @@ describe('RosterErrorBanner', () => {
     render(wrap(<RosterErrorBanner />));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/Attendees could not be reached/);
+    expect(screen.getByRole('status')).toHaveTextContent(/Couldn’t reach Attendees/);
 
     screen.getByRole('button', { name: 'Try again' }).click();
     expect(refreshRoster).toHaveBeenCalledWith(true);

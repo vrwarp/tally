@@ -501,7 +501,7 @@ describe('signing in', () => {
     });
 
     expect(latest?.error).toBe(
-      'Google sign-in is not available in the installed app. Open Tally in Safari or Chrome.',
+      'Google sign-in isn’t available in the installed app. Open Tally in Safari or Chrome.',
     );
     expect(signInWithPopup).not.toHaveBeenCalled();
     expect(signInWithRedirect).not.toHaveBeenCalled();
@@ -517,7 +517,7 @@ describe('signing in', () => {
       await latest?.signInWithGoogle();
     });
 
-    expect(latest?.error).toContain('This in-app browser cannot do Google sign-in.');
+    expect(latest?.error).toContain('Google sign-in doesn’t work in this built-in browser.');
     expect(latest?.error).toContain('Open in browser');
   });
 
@@ -608,7 +608,7 @@ describe('a popup that never opened', () => {
     });
 
     expect(signInWithRedirect).not.toHaveBeenCalled();
-    expect(latest?.error).toBe('Sign-in was cancelled.');
+    expect(latest?.error).toBe('Sign-in was canceled.');
   });
 
   it('reports the redirect failure when the retry fails too', async () => {
@@ -621,7 +621,7 @@ describe('a popup that never opened', () => {
       await latest?.signInWithGoogle().catch(() => {});
     });
 
-    expect(latest?.error).toBe('No connection. Check the wifi and try again.');
+    expect(latest?.error).toBe('No connection. Check your Wi-Fi and try again.');
     // And the marker is taken back down, or every later mount in this tab
     // repeats a handshake that never began.
     expect(window.sessionStorage.getItem(REDIRECT_PENDING_KEY)).toBeNull();
@@ -638,7 +638,7 @@ describe('a popup that never opened', () => {
     });
 
     expect(window.sessionStorage.getItem(REDIRECT_PENDING_KEY)).toBeNull();
-    expect(latest?.error).toBe('No connection. Check the wifi and try again.');
+    expect(latest?.error).toBe('No connection. Check your Wi-Fi and try again.');
   });
 });
 
@@ -656,7 +656,7 @@ describe('a resolver that could not be loaded', () => {
     });
 
     expect(rejected).toBe(true);
-    expect(latest?.error).toBe('No connection. Check the wifi and try again.');
+    expect(latest?.error).toBe('No connection. Check your Wi-Fi and try again.');
     expect(signInWithPopup).not.toHaveBeenCalled();
     expect(signInWithRedirect).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem(REDIRECT_PENDING_KEY)).toBeNull();
@@ -676,13 +676,13 @@ describe('the sentence a failure gets', () => {
 
   it('says a cancelled popup was cancelled', async () => {
     expect(await messageFor({ code: 'auth/cancelled-popup-request' })).toBe(
-      'Sign-in was cancelled.',
+      'Sign-in was canceled.',
     );
   });
 
   it('blames the network for a network failure', async () => {
     expect(await messageFor({ code: 'auth/network-request-failed' })).toBe(
-      'No connection. Check the wifi and try again.',
+      'No connection. Check your Wi-Fi and try again.',
     );
   });
 
@@ -690,14 +690,14 @@ describe('the sentence a failure gets', () => {
     browser.embedded = true;
     browser.firstParty = false;
     expect(await messageFor({ code: 'auth/popup-blocked' })).toContain(
-      'This in-app browser cannot do Google sign-in.',
+      'Google sign-in doesn’t work in this built-in browser.',
     );
   });
 
   it('sends an unsupported browser somewhere else', async () => {
     browser.firstParty = false;
     expect(await messageFor({ code: 'auth/operation-not-supported-in-this-environment' })).toBe(
-      'This browser cannot do Google sign-in. Open Tally in Safari or Chrome.',
+      'Google sign-in isn’t supported in this browser. Open Tally in Safari or Chrome.',
     );
   });
 
@@ -708,7 +708,7 @@ describe('the sentence a failure gets', () => {
 
     expect(
       await messageFor(new Error('Unable to process request due to missing initial state.')),
-    ).toBe('Sign-in could not be completed in this browser. Try again in Safari or Chrome.');
+    ).toBe('Couldn’t finish signing you in with this browser. Try again in Safari or Chrome.');
 
     // The console is the only place the real fix can be named — the person
     // reading it is a deployer, not the counselor stuck at the door — so it
@@ -722,7 +722,7 @@ describe('the sentence a failure gets', () => {
   it('blames the webview for anything unrecognised inside one', async () => {
     browser.embedded = true;
     expect(await messageFor(new Error('something Firebase said'))).toContain(
-      'This in-app browser cannot do Google sign-in.',
+      'Google sign-in doesn’t work in this built-in browser.',
     );
   });
 
@@ -763,7 +763,7 @@ describe('coming back from a redirect', () => {
     mount();
 
     await waitFor(() =>
-      expect(latest?.error).toBe('No connection. Check the wifi and try again.'),
+      expect(latest?.error).toBe('No connection. Check your Wi-Fi and try again.'),
     );
   });
 

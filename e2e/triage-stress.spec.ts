@@ -55,7 +55,7 @@ async function approve(card: ReturnType<typeof cardFor>): Promise<void> {
    * the click lands on nothing. The symptom is silent — the callable is never
    * invoked and the card simply stays armed.
    */
-  const commit = card.getByRole('button', { name: /^Yes — add/i });
+  const commit = card.getByRole('button', { name: /^Yes, add/i });
   await commit.scrollIntoViewIfNeeded();
   await commit.click();
 }
@@ -93,7 +93,7 @@ test.describe('two people, one family', () => {
        * way rather than about what the screen did.
        */
       await card.getByRole('button', { name: /Approve and add|Finish adding them/i }).click();
-      const commit = card.getByRole('button', { name: /^Yes — add/i });
+      const commit = card.getByRole('button', { name: /^Yes, add/i });
       await commit.click();
       await commit.click({ force: true, timeout: 2_000 }).catch(() => {});
 
@@ -182,7 +182,7 @@ test.describe('the guards on the irreversible press', () => {
 
       // Whatever now occupies the arm button's own coordinates must not be the
       // commit — asserted geometrically, because that is the actual claim.
-      const commitBox = await card.getByRole('button', { name: /^Yes — add/i }).boundingBox();
+      const commitBox = await card.getByRole('button', { name: /^Yes, add/i }).boundingBox();
       const overlaps =
         armBox !== null &&
         commitBox !== null &&

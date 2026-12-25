@@ -112,7 +112,7 @@ describe('what a reviewer sees', () => {
     // record goes, two hours is not, and a reviewer can only weigh one of those.
     // The badge carries the number; the strip carries what it costs.
     expect(await screen.findByText(/2 days left/i)).toBeInTheDocument();
-    expect(screen.getByText(/this card and the phone number are deleted/i)).toBeInTheDocument();
+    expect(screen.getByText(/this card and phone number are deleted/i)).toBeInTheDocument();
   });
 
   it('puts the family closest to being swept first, whatever the server sorted by', async () => {
@@ -215,7 +215,7 @@ describe('a name that already exists', () => {
 
     const approve = await screen.findByRole('button', { name: /Approve and add/i });
     expect(approve).toBeDisabled();
-    expect(screen.getByText(/Waiting on Robin’s row/i)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting on Robin above/i)).toBeInTheDocument();
     // Never held: a reviewer must always be able to say this is not their family.
     expect(screen.getByRole('button', { name: /Not ours/i })).toBeEnabled();
 
@@ -401,9 +401,9 @@ describe('the two decisions', () => {
     await user.click(await screen.findByRole('button', { name: /Approve and add/i }));
     expect(approveRegistration).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /^Cancel$/ })).toBeInTheDocument();
-    expect(screen.getByText(/can be deleted or taken back/i)).toBeInTheDocument();
+    expect(screen.getByText(/can be deleted or undone/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith({ registrationId: 'reg-1' }),
     );
@@ -473,11 +473,11 @@ describe('the two decisions', () => {
     mount();
 
     expect(await screen.findByRole('button', { name: /Try Dana again/i })).toBeInTheDocument();
-    expect(screen.getByText(/nothing about the refusal has changed/i)).toBeInTheDocument();
+    expect(screen.getByText(/The last attempt was refused, so check the error above first/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /without Dana/i })).toBeInTheDocument();
     // And the generic caption is gone: it described an outcome this press
     // cannot reach.
-    expect(screen.queryByText(/^Adds Robin to the church/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Adds Robin to your church directory/i)).not.toBeInTheDocument();
   });
 
   it('says so rather than failing silently when the server cannot be reached', async () => {
@@ -486,9 +486,9 @@ describe('the two decisions', () => {
     mount();
 
     await user.click(await screen.findByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
     await waitFor(() =>
-      expect(show).toHaveBeenCalledWith(expect.stringMatching(/Could not reach/i), {
+      expect(show).toHaveBeenCalledWith(expect.stringMatching(/Couldn’t reach/i), {
         tone: 'error',
       }),
     );
@@ -559,7 +559,7 @@ describe('a sibling registration', () => {
     mount();
 
     expect(await screen.findByText(/Chidi Fields/)).toBeInTheDocument();
-    expect(screen.getByText(/rather than making a second one/i)).toBeInTheDocument();
+    expect(screen.getByText(/joins that existing household without adding a new adult/i)).toBeInTheDocument();
   });
 });
 
@@ -583,7 +583,7 @@ describe('a family who registered twice', () => {
 
     // Named rather than counted: three cards on screen and the reviewer has to
     // know which one it means.
-    expect(await screen.findByText(/Another registration/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 other registration/)).toBeInTheDocument();
     expect(screen.getByText(/Ada Fields/)).toBeInTheDocument();
     expect(screen.getByText('Also registered separately')).toBeInTheDocument();
   });
@@ -599,7 +599,7 @@ describe('a family who registered twice', () => {
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
     // The sentence they are agreeing to says the grouping out loud.
     expect(screen.getByText(/as one family/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith({
@@ -617,7 +617,7 @@ describe('a family who registered twice', () => {
     mount();
 
     await user.click(await screen.findByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     // An omission must never read as a decision nobody made.
     await waitFor(() =>
@@ -642,7 +642,7 @@ describe('choosing the adult', () => {
     });
     mount();
 
-    expect(await screen.findByText(/already has 2 people called Dana Fields/)).toBeInTheDocument();
+    expect(await screen.findByText(/already has 2 people named Dana Fields/)).toBeInTheDocument();
     expect(screen.getByText(/their number matches/)).toBeInTheDocument();
     // The default, stated: a reviewer should not have to press a button to
     // find out whether the church is about to get a second Dana Fields.
@@ -701,7 +701,7 @@ describe('choosing the adult', () => {
     mount();
 
     await user.click(await screen.findByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     /*
      * Named rather than left to the backend to re-derive. The rule is the same
@@ -728,7 +728,7 @@ describe('choosing the adult', () => {
     await user.click(await screen.findByRole('button', { name: /^Same person$/i }));
     expect(screen.getByText(/joins Dana Fields, who the church already has/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith({
@@ -767,7 +767,7 @@ describe('choosing the adult', () => {
     await user.click(await screen.findByRole('button', { name: /^Add as new$/i }));
     expect(screen.getByText(/is added as a new person/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith({
@@ -784,7 +784,7 @@ describe('choosing the adult', () => {
     await screen.findByRole('heading', { name: /Dana Fields/ });
     // Empty is "we did not find out", not "the guardian is new" — so the card
     // says nothing about it either way.
-    expect(screen.queryByText(/The church already has/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your church directory already has/)).not.toBeInTheDocument();
   });
 });
 
@@ -828,7 +828,7 @@ describe('choosing who a child is', () => {
      */
     expect(await screen.findByText(/Tally.s closest match/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith(
@@ -869,9 +869,9 @@ describe('choosing who a child is', () => {
     });
     mount();
 
-    await user.click(await screen.findByRole('button', { name: /None of them/i }));
+    await user.click(await screen.findByRole('button', { name: /None of these/i }));
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith(
@@ -974,10 +974,10 @@ describe('choosing the household', () => {
     });
     mount();
 
-    await screen.findByText(/already has somebody called Dana Fields/);
+    await screen.findByText(/already has someone named Dana Fields/);
     // Below the threshold the backend does not even fetch the households, and
     // a picker with one option is not a question.
-    expect(screen.queryByText(/families in the church’s database/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/families in your church directory/i)).not.toBeInTheDocument();
   });
 
   it('opens on the family the backend would have picked, and sends it', async () => {
@@ -1001,9 +1001,9 @@ describe('choosing the household', () => {
 
     // First in the list is lowest id is oldest, which is the tie-break
     // `createFamily` applies — so the picker opens on what would have happened.
-    expect(await screen.findByText(/, the one we would pick/i)).toBeInTheDocument();
+    expect(await screen.findByText(/, Tally’s closest match/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith(
@@ -1034,7 +1034,7 @@ describe('choosing the household', () => {
     // Named by their members, because both are called "Fields Household".
     await user.click(await screen.findByRole('button', { name: /^This family$/i }));
     await user.click(screen.getByRole('button', { name: /Approve and add/i }));
-    await user.click(screen.getByRole('button', { name: /^Yes — add/i }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add/i }));
 
     await waitFor(() =>
       expect(approveRegistration).toHaveBeenCalledWith(
@@ -1074,8 +1074,8 @@ describe('choosing the household', () => {
     // `createFamily` files the child into the anchor's household and returns
     // before the household is ever chosen, so a picker here would offer a
     // decision that is not taken.
-    await screen.findByText(/already has somebody called Dana Fields/);
-    expect(screen.queryByText(/families in the church’s database/i)).not.toBeInTheDocument();
+    await screen.findByText(/already has someone named Dana Fields/);
+    expect(screen.queryByText(/families in your church directory/i)).not.toBeInTheDocument();
   });
 });
 
@@ -1118,7 +1118,7 @@ describe('what the card refuses to claim', () => {
     // Approving together pushes their children too, which would reach around
     // the gate on their own card.
     expect(await screen.findByRole('button', { name: /^Same family$/i })).toBeDisabled();
-    expect(screen.getByText(/Settle their own card first/)).toBeInTheDocument();
+    expect(screen.getByText(/Resolve their card first/)).toBeInTheDocument();
   });
 
   it('carries the grouping into "add the children without the parent"', async () => {
@@ -1209,7 +1209,7 @@ describe('correcting what the family typed', () => {
 
     // The door's own sentence, under the box that caused it — the point of the
     // form and the callable sharing `lib/registrationFields.ts`.
-    expect(await screen.findByText(/cannot contain numbers/i)).toBeInTheDocument();
+    expect(await screen.findByText(/can’t contain numbers/i)).toBeInTheDocument();
     expect(amendRegistration).not.toHaveBeenCalled();
   });
 
@@ -1238,7 +1238,7 @@ describe('correcting what the family typed', () => {
     // The consequence that outlives the record: the registration is deleted at
     // approval, and the index entry is what the family meets at the door.
     expect(
-      screen.getByText(/from 3344 to 3355 — the old four stop finding them/i),
+      screen.getByText(/from 3344 to 3355\. The old digits will stop working/i),
     ).toBeInTheDocument();
   });
 
@@ -1440,7 +1440,7 @@ describe('a parent taken at a door', () => {
     mount();
     expect(await screen.findByText(/Taken at the door/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Maya is checked in\. Review the adult's contact details below/i),
+      screen.getByText(/Maya checked in\. Review the adult’s contact details below/i),
     ).toBeInTheDocument();
   });
 
@@ -1457,7 +1457,7 @@ describe('a parent taken at a door', () => {
     await user.click(await screen.findByRole('button', { name: /^Add Rosa$/ }));
 
     expect(screen.getByText(/attached to Maya/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Yes — add Rosa$/ }));
+    await user.click(screen.getByRole('button', { name: /^Yes, add Rosa$/ }));
     await waitFor(() => expect(approveRegistration).toHaveBeenCalledWith({ registrationId: 'reg-door' }));
   });
 
@@ -1469,7 +1469,7 @@ describe('a parent taken at a door', () => {
     // child" — and the callable deliberately leaves an unheld student alone.
     expect(screen.queryByRole('button', { name: /Not ours/i })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /^Forget the number$/ }));
-    expect(screen.getByText(/Maya stays on the roster/i)).toBeInTheDocument();
+    expect(screen.getByText(/Maya will stay on the roster/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Yes, forget the number$/ }));
     await waitFor(() =>

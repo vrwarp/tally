@@ -130,7 +130,7 @@ describe('a link whose maker is no longer on the team', () => {
     const jo = within(row('Jo, nursery'));
     expect(
       jo.getByText(
-        'Stopped working when Marcus Webb’s access ended — extend it for a new link',
+        'Stopped working when Marcus Webb’s access ended. Extend it for a new link.',
       ),
     ).toBeInTheDocument();
     expect(jo.queryByText(/Not used yet/)).not.toBeInTheDocument();
@@ -154,7 +154,7 @@ describe('a link whose maker is no longer on the team', () => {
     signInAs(CORE);
     draw([link({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
 
-    expect(screen.getByText(/make a new one above, or ask an admin to extend it/)).toBeInTheDocument();
+    expect(screen.getByText(/Create a new one above, or ask an admin to extend it/)).toBeInTheDocument();
   });
 
   it('stands on whoever extended it, and names them beside whoever invited', () => {
@@ -181,7 +181,7 @@ describe('a link whose maker is no longer on the team', () => {
 
     expect(
       screen.getByText(
-        'Stopped working when Marcus Webb’s access ended — invite them again above',
+        'Stopped working when Marcus Webb’s access ended. Invite them again above.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('1 to do')).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('a link whose maker is no longer on the team', () => {
     signInAs(CORE);
     draw([address({ invitedBy: GONE.id, role: 'admin' })], [ADMIN, CORE, GONE]);
 
-    expect(screen.getByText(/ask an admin to invite them again/)).toBeInTheDocument();
+    expect(screen.getByText(/Ask an admin to invite them again/)).toBeInTheDocument();
   });
 
   it('lets an address stand on whoever invited it again', () => {
@@ -222,7 +222,7 @@ describe('who may extend a link', () => {
     signInAs(CORE);
     draw([link({ tokenExpiresAt: new Date(Date.now() - 86_400_000) })]);
 
-    expect(screen.getByText(/whoever created it, or an admin, can extend it/)).toBeInTheDocument();
+    expect(screen.getByText(/Whoever created it, or an admin, can extend it/)).toBeInTheDocument();
   });
 
   it('is offered to an admin on anybody’s', () => {
@@ -339,7 +339,7 @@ describe('the token in hand', () => {
 
     expect(within(row('Sam')).getByRole('button', { name: 'Extend' })).toBeDisabled();
     expect(within(row('Sam')).getByRole('button', { name: 'QR' })).toHaveAccessibleDescription(
-      /Press Done on the link above/,
+      /Tap “Done” on the link above/,
     );
     // Its own row still may: that is the same person's link, asked for again.
     expect(within(row('Jo, nursery')).getByRole('button', { name: 'QR' })).toBeEnabled();
@@ -371,7 +371,7 @@ describe('the token in hand', () => {
       deliver([link({ id: 'link_new', resolvedAt: new Date(), redeemedName: 'Jo Smith' })]),
     );
 
-    expect(screen.getByText(/Jo Smith has joined with this link/)).toBeInTheDocument();
+    expect(screen.getByText(/Jo Smith joined with this link/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
   });
 
@@ -421,6 +421,6 @@ describe('a gathering ticked and then lost', () => {
       gatherings: [],
       life: 'link',
     });
-    expect(await screen.findByText(/Puts them on no limited gathering/)).toBeInTheDocument();
+    expect(await screen.findByText(/Doesn’t add them to any limited gatherings/)).toBeInTheDocument();
   });
 });

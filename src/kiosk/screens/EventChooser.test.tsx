@@ -578,7 +578,7 @@ describe('the printer strip', () => {
 
     expect(screen.getByText('Kids Club prints name tags')).toBeInTheDocument();
     expect(
-      screen.getByText('No printer on this kiosk — plug one in, switch it on, then connect it.'),
+      screen.getByText('No printer on this kiosk. Plug one in, turn it on, then connect it.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect the printer' })).toBeInTheDocument();
   });
@@ -598,7 +598,7 @@ describe('the printer strip', () => {
     down(row('Youth group'));
     up(row('Youth group'));
 
-    expect(screen.getByText('Youth group does not print name tags')).toBeInTheDocument();
+    expect(screen.getByText('Youth group doesn’t print name tags')).toBeInTheDocument();
     expect(screen.getByText('No printer on this kiosk')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect the printer' })).not.toBeInTheDocument();
   });
@@ -641,7 +641,7 @@ describe('the printer strip', () => {
 
     expect(
       screen.getByText(
-        /Nothing was picked from the browser’s list. Press Connect the printer and pick the QL/,
+        /No printer was selected\. Tap Connect the printer and choose the QL/,
       ),
     ).toBeInTheDocument();
   });
@@ -654,7 +654,7 @@ describe('the printer strip', () => {
       printerState: { kind: 'ready', config: { model: 'QL-810W', label: '62' } },
     });
 
-    expect(screen.getByText(/the roll had to be guessed/)).toBeInTheDocument();
+    expect(screen.getByText(/the roll size was guessed/)).toBeInTheDocument();
     expect(screen.queryByText(/Printer connected ·/)).not.toBeInTheDocument();
   });
 
@@ -721,7 +721,7 @@ describe('check-ins still on the tablet', () => {
     });
     expect(
       screen.getByText(
-        '12 check-ins from Sunday Kids not sent yet — keep it plugged in and on Wi-Fi.',
+        '12 check-ins from Sunday Kids not sent yet. Keep this tablet plugged in and on Wi-Fi.',
       ),
     ).toBeInTheDocument();
   });
@@ -737,7 +737,7 @@ describe('check-ins still on the tablet', () => {
     await renderChooser(servicesWith(vi.fn()), vi.fn(), {
       unsent: { count: 12, gathering: 'Sunday Kids', sending: { total: 12, left: 7 } },
     });
-    expect(screen.getByText('Sending 12 … 7 left')).toBeInTheDocument();
+    expect(screen.getByText('Sending 12… 7 left')).toBeInTheDocument();
   });
 
   it('stands beside a calendar that would not load', async () => {

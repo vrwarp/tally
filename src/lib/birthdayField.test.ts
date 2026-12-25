@@ -80,7 +80,7 @@ describe('readBirthdayField', () => {
     const refused = read('2/29', null);
 
     expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error).toMatch(/29 February/);
+    if (!refused.ok) expect(refused.error).toMatch(/February 29/);
     expect(read('2/29', '03-14')).toEqual({ ok: true, value: '02-29' });
     expect(read('2/29/2012', null)).toEqual({ ok: true, value: '2012-02-29' });
   });
@@ -133,7 +133,7 @@ describe('describeBirthdayField', () => {
   it('says which year a day on its own will be stored against', () => {
     expect(note('4/2', null).say).toMatch(/no year/);
     expect(note('4/2', '03-14').say).toMatch(/keeping the year/);
-    expect(note('3/14', '03-14').say).toMatch(/already what Planning Center holds/);
+    expect(note('3/14', '03-14').say).toMatch(/already saved in Planning Center/);
   });
 
   /**
@@ -144,7 +144,7 @@ describe('describeBirthdayField', () => {
    */
   it('names the year it is keeping when the box was shown one', () => {
     expect(note('4/2', '2011-03-14').say).toMatch(/keeping 2011/);
-    expect(note('3/14/2011', '2011-03-14').say).toMatch(/already what Planning Center holds/);
+    expect(note('3/14/2011', '2011-03-14').say).toMatch(/already saved in Planning Center/);
     expect(note('3/14/2012', '2011-03-14')).toEqual({ tone: 'good', say: 'March 14, 2012.' });
   });
 
@@ -165,11 +165,11 @@ describe('describeBirthdayField', () => {
     // being optional is ever explained.
     expect(note('', null)).toEqual({
       tone: 'quiet',
-      say: 'Just the numbers — the year is optional.',
+      say: 'Enter numbers only (the year is optional).',
     });
     expect(note('', '03-14')).toEqual({
       tone: 'quiet',
-      say: 'Left empty, the birthday Planning Center holds stays as it is.',
+      say: 'Leave blank to keep the birthday already in Planning Center.',
     });
   });
 
@@ -196,18 +196,18 @@ describe('describeBirthdayField', () => {
   it('spells out the unchanged sentence, with and without a year', () => {
     expect(note('3/14', '03-14')).toEqual({
       tone: 'good',
-      say: 'March 14 — already what Planning Center holds.',
+      say: 'March 14 (already saved in Planning Center).',
     });
     expect(note('3/14/2011', '2011-03-14')).toEqual({
       tone: 'good',
-      say: 'March 14, 2011 — already what Planning Center holds.',
+      say: 'March 14, 2011 (already saved in Planning Center).',
     });
   });
 
   it('names each refusal in its own words', () => {
-    expect(note('2/30', null).say).toBe('That day does not exist in that month.');
+    expect(note('2/30', null).say).toBe('That day doesn’t exist in that month.');
     expect(note('2/29/2011', null).say).toBe('February had no 29th in that year.');
-    expect(note('3/14/2999', null).say).toBe('That year has not happened yet.');
+    expect(note('3/14/2999', null).say).toBe('That year hasn’t happened yet.');
     expect(note('3/14/1600', null).say).toBe('Years run from 1900 to now.');
   });
 
@@ -248,7 +248,7 @@ describe('the sentences a refusal gets', () => {
     // in its own voice. Both have to be checkable from here.
     expect(read('2/30', null)).toEqual({
       ok: false,
-      error: 'That day does not exist in that month.',
+      error: 'That day doesn’t exist in that month.',
     });
     expect(read('2/29/2011', null)).toEqual({
       ok: false,
@@ -256,7 +256,7 @@ describe('the sentences a refusal gets', () => {
     });
     expect(read('3/14/2999', null)).toEqual({
       ok: false,
-      error: 'That year has not happened yet.',
+      error: 'That year hasn’t happened yet.',
     });
     expect(read('3/14/1600', null)).toEqual({ ok: false, error: 'Years run from 1900 to now.' });
   });
@@ -264,19 +264,18 @@ describe('the sentences a refusal gets', () => {
   it('tells half a year from half a date', () => {
     expect(read('12 / 14 / 20', null)).toEqual({
       ok: false,
-      error: 'Finish the year, or take it out — a birthday can go in without one.',
+      error: 'Finish entering the year, or leave it blank (the year is optional).',
     });
     expect(read('12', null)).toEqual({
       ok: false,
-      error: 'That is half a date. Give a month and a day at least.',
+      error: 'Enter at least a month and day.',
     });
   });
 
   it('names what Planning Center cannot hold, and why', () => {
     expect(read('2/29', null)).toEqual({
       ok: false,
-      error:
-        'Planning Center cannot hold 29 February without a year, and it has none for them. Give the year too.',
+      error: 'Planning Center requires a year for February 29. Enter the year too.',
     });
   });
 

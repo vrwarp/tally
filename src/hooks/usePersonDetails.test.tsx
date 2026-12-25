@@ -140,7 +140,9 @@ describe('when the read fails', () => {
     const { result } = renderHook(() => usePersonDetails(linked()));
 
     await waitFor(() => expect(result.current.error).toBeTruthy());
-    expect(result.current.error).toBe('Could not reach Planning Center for these details.');
+    expect(result.current.error).toBe(
+      'Couldn’t reach Planning Center for these details. Try again in a moment.',
+    );
     expect(result.current.loading).toBe(false);
   });
 
@@ -153,7 +155,9 @@ describe('when the read fails', () => {
     const { result } = renderHook(() => usePersonDetails(makeStudent({ id: 'a32_9f0c' })));
 
     await waitFor(() => expect(result.current.error).toBeTruthy());
-    expect(result.current.error).toBe('Could not reach Attendees for these details.');
+    expect(result.current.error).toBe(
+      'Couldn’t reach Attendees for these details. Try again in a moment.',
+    );
   });
 
   it('reads an Attendees student rather than calling them unavailable', async () => {

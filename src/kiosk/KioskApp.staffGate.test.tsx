@@ -379,7 +379,7 @@ describe('the lobby’s languages, from behind the gate', () => {
     await tap('简体中文');
     expect(JSON.parse(localStorage.getItem(KIOSK_KEYS.pins)!)).toEqual(['es-MX', 'zh-Hans']);
 
-    await tap('Done — back to check-in');
+    await tap('Done, back to check-in');
     expect(screen.getByText(PLACEHOLDER)).toBeTruthy();
     const names = screen.getByTestId('language-switch').textContent;
     expect(names).toContain('简体中文');
@@ -423,7 +423,7 @@ describe('the lobby’s languages, from behind the gate', () => {
     // `visibility: hidden` keeps it out of the accessibility tree.
     expect(screen.queryByRole('button', { name: 'English only' })).toBeNull();
 
-    await tap('Done — back to check-in');
+    await tap('Done, back to check-in');
     expect(screen.getByText(PLACEHOLDER)).toBeTruthy();
     expect(screen.queryByTestId('language-switch')).toBeNull();
   });
@@ -450,7 +450,7 @@ describe('the lobby’s languages, from behind the gate', () => {
      */
     expect(JSON.parse(localStorage.getItem(KIOSK_KEYS.pins)!)).toEqual(['es-MX', 'zh-Hant']);
 
-    await tap('Done — back to check-in');
+    await tap('Done, back to check-in');
     const cells = within(screen.getByTestId('language-switch')).getAllByRole('button');
     expect(cells.map((cell) => cell.textContent)).toEqual(['English', 'Español', '繁體中文']);
   });

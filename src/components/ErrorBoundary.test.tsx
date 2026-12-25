@@ -48,7 +48,7 @@ describe('ErrorBoundary', () => {
     );
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Something went wrong.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument();
     expect(screen.getByText('roster exploded')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload Tally' })).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('ErrorBoundary', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: 'Something went wrong loading this screen.' }),
+      screen.getByRole('heading', { name: 'Something went wrong loading this screen' }),
     ).toBeInTheDocument();
   });
 

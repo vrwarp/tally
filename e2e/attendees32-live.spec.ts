@@ -434,7 +434,7 @@ test.describe('Attendees, the real server', () => {
       const card = page.locator('section', { hasText: `Sofia ${SURNAME}` }).first();
       await expect(card).toBeVisible({ timeout: 30_000 });
       await card.getByRole('button', { name: /Approve and add/i }).click();
-      await card.getByRole('button', { name: /^Yes — add/i }).click();
+      await card.getByRole('button', { name: /^Yes, add/i }).click();
       // The approval is done when its record is gone; only then has the
       // household been built, so the server is read after that.
       await expect
@@ -599,7 +599,7 @@ test.describe('Attendees, the real server', () => {
       const card = page.locator('section', { hasText: `Dana ${KIOSK_SURNAME}` }).first();
       await expect(card).toBeVisible({ timeout: 30_000 });
       await card.getByRole('button', { name: /Approve and add/i }).click();
-      await card.getByRole('button', { name: /^Yes — add/i }).click();
+      await card.getByRole('button', { name: /^Yes, add/i }).click();
       // The approval is done when its record is gone, and with it the card.
       await expect
         .poll(

@@ -54,7 +54,7 @@ async function press(text: RegExp): Promise<void> {
 describe('the Check-ins screen', () => {
   it('says the one sentence that matters before the list: these send themselves', () => {
     renderScreen({ records: [record()] });
-    expect(screen.getByText('These send themselves.')).toBeTruthy();
+    expect(screen.getByText('These send automatically once online.')).toBeTruthy();
   });
 
   it('lists each record with its child, gathering, time and what its last attempt ran into', () => {
@@ -112,7 +112,7 @@ describe('the Check-ins screen', () => {
       sending: { total: 12, left: 7 },
       line: 'Waiting for the internet since 9:41.',
     });
-    expect(screen.getByText('Sending 12 … 7 left')).toBeTruthy();
+    expect(screen.getByText('Sending 12… 7 left')).toBeTruthy();
     expect(screen.queryByText(/Waiting for the internet/)).toBeNull();
   });
 
@@ -177,6 +177,6 @@ describe('the Check-ins screen', () => {
     renderScreen({ returnsTo: 'check-in' });
     expect(screen.getByText('All check-ins are in Tally')).toBeTruthy();
     expect(screen.queryByText(/Try now/)).toBeNull();
-    expect(screen.getByText(/Done — back to check-in/)).toBeTruthy();
+    expect(screen.getByText(/Done, back to check-in/)).toBeTruthy();
   });
 });

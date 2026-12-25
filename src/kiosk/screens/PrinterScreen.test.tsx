@@ -216,7 +216,7 @@ describe('a stored model the tables do not carry', () => {
     mount(handleWithRealTables(), UNKNOWN);
 
     expect(
-      screen.getByText(/QL-9999 · This kiosk is set up for a printer it cannot find/),
+      screen.getByText(/QL-9999 · Can’t find the printer this kiosk is set up for/),
     ).toBeInTheDocument();
   });
 
@@ -241,13 +241,13 @@ describe('a printer the tablet policy granted', () => {
   it('says so when the printer is not there, so nobody hunts for a missed step', () => {
     mount(handleUnpaired(), { model: 'QL-810W', label: '62x29', viaPolicy: true });
 
-    expect(screen.getByText(/no set-up step to miss/i)).toBeInTheDocument();
+    expect(screen.getByText(/no setup is needed/i)).toBeInTheDocument();
   });
 
   it('says nothing of the sort on a kiosk somebody paired by hand', () => {
     mount(handleUnpaired(), { model: 'QL-810W', label: '62x29' });
 
-    expect(screen.queryByText(/no set-up step to miss/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no setup is needed/i)).not.toBeInTheDocument();
   });
 
   it('leaves the advice that is actually actionable in place beside it', () => {
@@ -290,16 +290,16 @@ describe('which dialog Connect is about to open', () => {
     granting([{ vendorId: 0x04f9 }]);
     mount(handleUnpaired(), { model: 'QL-810W', label: '62x29' }, { hasConfig: false });
 
-    expect(await screen.findByText(/tap Allow when Android asks/i)).toBeInTheDocument();
-    expect(screen.queryByText(/listing the USB devices/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/tap “Allow” when Android asks/i)).toBeInTheDocument();
+    expect(screen.queryByText(/browser list of USB devices/i)).not.toBeInTheDocument();
   });
 
   it('still promises the chooser where there is no grant to skip it', async () => {
     granting([]);
     mount(handleUnpaired(), { model: 'QL-810W', label: '62x29' }, { hasConfig: false });
 
-    expect(await screen.findByText(/listing the USB devices/i)).toBeInTheDocument();
-    expect(screen.queryByText(/tap Allow when Android asks/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/browser list of USB devices/i)).toBeInTheDocument();
+    expect(screen.queryByText(/tap “Allow” when Android asks/i)).not.toBeInTheDocument();
   });
 
   it('is not fooled by some other vendor on the bus', async () => {
@@ -309,7 +309,7 @@ describe('which dialog Connect is about to open', () => {
     granting([{ vendorId: 0x0a5f }]);
     mount(handleUnpaired(), { model: 'QL-810W', label: '62x29' }, { hasConfig: false });
 
-    expect(await screen.findByText(/listing the USB devices/i)).toBeInTheDocument();
+    expect(await screen.findByText(/browser list of USB devices/i)).toBeInTheDocument();
   });
 });
 
@@ -344,7 +344,7 @@ describe('checking whether the tablet policy took', () => {
 
     await press(/ask the tablet/i);
 
-    expect(screen.getByText(/handed the printer over/i)).toBeInTheDocument();
+    expect(screen.getByText(/Printer access granted by tablet settings/i)).toBeInTheDocument();
   });
 
   it('reports an empty answer without saying which cause it was', async () => {
@@ -352,7 +352,7 @@ describe('checking whether the tablet policy took', () => {
 
     await press(/ask the tablet/i);
 
-    const said = screen.getByText(/Nothing came from the tablet/i);
+    const said = screen.getByText(/No printer access came from tablet settings/i);
     expect(said).toBeInTheDocument();
     // Not in force, or not plugged in. The screen cannot tell, and the one
     // thing that can is named rather than guessed at.
@@ -368,8 +368,8 @@ describe('checking whether the tablet policy took', () => {
 
     await press(/ask the tablet/i);
 
-    expect(screen.getByText(/could not be run/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing came from the tablet/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Couldn’t run the check/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No printer access came from tablet settings/i)).not.toBeInTheDocument();
   });
 
   it('carries the condition that makes the answer worth anything', () => {
@@ -378,7 +378,7 @@ describe('checking whether the tablet policy took', () => {
     // the whole difference between a check and a false pass.
     mount(handleWith(detection()));
 
-    expect(screen.getByText(/Revoke this site's USB permission/i)).toBeInTheDocument();
+    expect(screen.getByText(/revoke this site’s USB permission/i)).toBeInTheDocument();
   });
 
   it('answers the press while it is still asking', async () => {
@@ -398,7 +398,7 @@ describe('checking whether the tablet policy took', () => {
     await act(async () => {
       answer(GRANTED);
     });
-    expect(screen.getByText(/handed the printer over/i)).toBeInTheDocument();
+    expect(screen.getByText(/Printer access granted by tablet settings/i)).toBeInTheDocument();
   });
 
   it('tells whoever holds the config that this kiosk no longer has one', async () => {
@@ -449,7 +449,7 @@ describe('connecting a printer', () => {
      * least use, and the notice's job was really the *other* branch, the one
      * where something had to be guessed.
      */
-    expect(screen.getByText('Connected — model and roll read off the printer.')).toBeInTheDocument();
+    expect(screen.getByText('Connected. Model and roll detected automatically.')).toBeInTheDocument();
     expect(screen.getByText(/QL-810W · 62mm x 29mm die-cut/)).toBeInTheDocument();
   });
 
@@ -482,10 +482,10 @@ describe('connecting a printer', () => {
 
     expect(printing.testPrint).toHaveBeenCalled();
     expect(
-      screen.getByText('The test label has been sent — take it off the printer and check it.'),
+      screen.getByText('Test label sent. Check that it printed cleanly.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('The kiosk is still waiting to be set — Back to the gatherings.'),
+      screen.getByText('This kiosk still needs a gathering. Tap “Back to the gatherings”.'),
     ).toBeInTheDocument();
   });
 
@@ -507,7 +507,7 @@ describe('connecting a printer', () => {
     await press(/Connect the printer|Connect this printer again|Connect a different printer/);
 
     expect(
-      screen.getByText(/62mm continuous is loaded, and more than one roll is that size/),
+      screen.getByText(/62 mm continuous is loaded, and more than one roll is that size/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Set to 62mm endless/)).toBeInTheDocument();
 
@@ -524,7 +524,7 @@ describe('connecting a printer', () => {
     await press(/Connect the printer|Connect this printer again|Connect a different printer/);
 
     expect(
-      screen.getByText(/did not say which model it is — check that QL-810W is right/),
+      screen.getByText(/Couldn’t detect the printer model\. Check that QL-810W is right/),
     ).toBeInTheDocument();
   });
 
@@ -534,7 +534,7 @@ describe('connecting a printer', () => {
     await press(/Connect the printer|Connect this printer again|Connect a different printer/);
 
     expect(
-      screen.getByText(/38mm continuous is loaded, and no roll this printer takes is that size/),
+      screen.getByText(/38 mm continuous is loaded, which doesn’t match any roll size this printer supports/),
     ).toBeInTheDocument();
   });
 
@@ -890,12 +890,12 @@ describe('using the print server', () => {
     const printing = handleWithServer(null, { kind: 'idle' });
     mount(printing, { model: 'QL-800', label: '62' }, { hasConfig: false });
 
-    expect(screen.getByText(/can print over Wi‑Fi with nothing plugged in/)).toBeInTheDocument();
+    expect(screen.getByText(/can print over Wi-Fi with nothing plugged in/)).toBeInTheDocument();
     await pressText('Use the print server');
 
     expect(screen.getByText('Which printer should this kiosk use?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Shipping desk' })).toBeInTheDocument();
-    expect(screen.getByText(/Old QL-700 — cannot report its status/)).toBeInTheDocument();
+    expect(screen.getByText(/Old QL-700 \(can’t report status, unavailable\)/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Old QL-700/ })).not.toBeInTheDocument();
     expect(printing.pairServerPrinter).not.toHaveBeenCalled();
   });
@@ -941,7 +941,7 @@ describe('using the print server', () => {
     const printing = handleWithServer(null, { kind: 'ready', config });
     mount(printing, config);
 
-    expect(screen.getByText('Connected to Shipping desk through the print server — model and roll read off the printer.')).toBeInTheDocument();
+    expect(screen.getByText('Connected to Shipping desk via the print server. Model and roll detected automatically.')).toBeInTheDocument();
     expect(screen.getByText(/· via the print server/)).toBeInTheDocument();
     expect(screen.getByText('Connect a different printer')).toBeInTheDocument();
     expect(screen.getByText('Use the print server')).toBeInTheDocument();
@@ -955,7 +955,7 @@ describe('using the print server', () => {
     };
     mount(handleWithServer(null, { kind: 'ready', config, fallback: 'usb' }), config);
 
-    expect(screen.getByText('Printing over USB — the print server could not be reached.')).toBeInTheDocument();
+    expect(screen.getByText('Printing over USB because the print server couldn’t be reached.')).toBeInTheDocument();
   });
 
   it('offers Look again rather than the USB chooser when the server’s printer is in trouble', () => {
@@ -973,7 +973,7 @@ describe('using the print server', () => {
       config,
     );
 
-    expect(screen.getByText(/The print server could not be reached\./)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn’t reach the print server\./)).toBeInTheDocument();
     expect(screen.getByText('Look again')).toBeInTheDocument();
     expect(screen.queryByText('Connect this printer again')).not.toBeInTheDocument();
     expect(screen.getByText('Use the print server')).toBeInTheDocument();

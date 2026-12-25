@@ -97,7 +97,7 @@ describe('how it prints', () => {
 
   it('tells a server kiosk printing over USB apart from one that chose USB', () => {
     draw({ printerKind: 'server', printerState: 'fallback', printerName: 'Shipping desk' });
-    expect(screen.getByText(/Printing over USB · the print server could not be reached/)).toBeInTheDocument();
+    expect(screen.getByText(/Printing over USB · print server unreachable/)).toBeInTheDocument();
   });
 
   it('says USB plainly, and not connected when it is not', () => {
@@ -120,7 +120,7 @@ describe('renaming', () => {
     await userEvent.type(field, ' Front   door ');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(show).toHaveBeenCalledWith('Renamed to Front door.', { tone: 'success' }));
+    await waitFor(() => expect(show).toHaveBeenCalledWith('Renamed to Front door', { tone: 'success' }));
     expect(renameKioskDevice).toHaveBeenCalledWith('kiosk-3f9a1c2e7b4d', ' Front   door ');
     expect(screen.queryByLabelText('Name')).toBeNull();
   });
@@ -132,7 +132,7 @@ describe('renaming', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
-      expect(show).toHaveBeenCalledWith('Name removed.', {
+      expect(show).toHaveBeenCalledWith('Name removed', {
         tone: 'success',
       }),
     );
@@ -157,7 +157,7 @@ describe('retiring', () => {
   it('asks first for a kiosk recording now, and names it in the toast', async () => {
     draw();
     await userEvent.click(screen.getByRole('button', { name: 'Retire' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/^It’s recording Sunday Kids\./);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^This kiosk is currently checking people in for Sunday Kids\./);
     await userEvent.click(screen.getByRole('button', { name: 'Yes, retire' }));
 
     await waitFor(() => expect(retireKioskDevice).toHaveBeenCalledWith('kiosk-3f9a1c2e7b4d', 'uid-dana'));
@@ -175,7 +175,7 @@ describe('retiring', () => {
     draw({ boundTo: null, boundChain: null });
     await userEvent.click(screen.getByRole('button', { name: 'Retire' }));
     await waitFor(() =>
-      expect(show).toHaveBeenCalledWith('Could not retire that kiosk. Try again in a moment.', {
+      expect(show).toHaveBeenCalledWith('Couldn’t retire that kiosk. Try again in a moment.', {
         tone: 'error',
       }),
     );

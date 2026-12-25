@@ -140,6 +140,24 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
   ['AddStudent.titleMulti', 'StudentEditor.titleAdd'],
   ['Students.addFromPco', 'AddStudent.titlePco'],
   ['FollowUp.addContact', 'ParentContact.modalTitle'],
+  ['Nav.events', 'Events.title'],
+  ['Nav.students', 'Students.title'],
+  ['Insights.exportAttendance', 'Grid.title'],
+  ['CheckIn.quickAdd', 'QuickAdd.title'],
+  ['QuickAdd.adultLast', 'ParentContact.adultLastName'],
+  ['QuickAdd.adultPhone', 'ParentContact.adultPhone'],
+  ['Search.orLastFour', 'KioskBackdrop.previewOrPhone'],
+  ['Team.noMatch', 'Access.noTeamMatch'],
+  ['Events.newEvent', 'EventEditor.titleNew'],
+  ['Rsvp.addStudents', 'Rsvp.addTitle'],
+  ['EventDetail.unCancel', 'Events.unCancel'],
+  ['EventDetail.badgeCancelled', 'Events.badgeCancelled', 'EventStatus.cancelled', 'EventHero.cancelled'],
+  ['EventDetail.badgeOneOff', 'Events.badgeOneOff'],
+  ['EventDetail.badgeRsvpOnly', 'Events.badgeRsvpOnly', 'EventHero.rsvpOnly'],
+  ['EventDetail.badgeCheckOut', 'Events.badgeCheckOut', 'EventHero.checkOut'],
+  ['EventDetail.badgeExtraDate', 'Events.badgeExtraDate', 'EventHero.extraDate', 'Chooser.extraDate'],
+  ['Chooser.connectThePrinter', 'Printer.connectThePrinter'],
+  ['StudentDetail.recreateIn', 'Review.parkedPutBack'],
 ];
 
 /**
@@ -219,6 +237,22 @@ export const QUOTED_IN: readonly { message: string; quotes: string; strip?: stri
   // The event page's line about the kiosk's parked records ends in a link that
   // names the destination, so it says whatever the navigation calls Review.
   { message: 'EventDetail.kioskParkedLink', quotes: 'Nav.review' },
+  // Copy-audit locks: keep quoted filter, section, and button names in sync.
+  { message: 'Settings.predictiveDescription', quotes: 'CheckIn.focusRecent' },
+  { message: 'EventEditor.typeHintRecurring', quotes: 'CheckIn.focusRecent' },
+  { message: 'EventEditor.predictedHintRecurring', quotes: 'CheckIn.focusRecent' },
+  { message: 'EventEditor.predictedHintOneOff', quotes: 'CheckIn.focusRecent' },
+  { message: 'Release.consequenceMovedOn', quotes: 'Unseen.title' },
+  { message: 'Release.consequenceMovedOnUnseen', quotes: 'Unseen.title' },
+  { message: 'RowBadge.visitorSince', quotes: 'NewVisitors.title' },
+  { message: 'Insights.restingEnded', quotes: 'Insights.others' },
+  { message: 'Errors.field.gradeRange', quotes: 'Grades.none' },
+  { message: 'Unseen.earlierHint', quotes: 'StudentDetail.removeFromRoster' },
+  { message: 'StudentEditor.statusLinkedHint', quotes: 'StudentDetail.removeFromRoster' },
+  { message: 'Team.armSuspendKiosks', quotes: 'Team.retireKiosk' },
+  { message: 'Printer.mayConnectItself', quotes: 'Printer.connectThisAgain' },
+  { message: 'Printer.troubleThenLookAgain', quotes: 'Printer.lookAgain' },
+  { message: 'Printer.stillWaiting', quotes: 'Printer.backToGatherings' },
 ];
 
 /**

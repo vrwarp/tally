@@ -52,7 +52,7 @@ describe('ThresholdPreview', () => {
     expect(screen.getByText('With your ministry as it stands today')).toBeInTheDocument();
     expect(screen.getByText('Flagged as stopped coming')).toBeInTheDocument();
     // Said once, where the dash cannot be seen.
-    expect(screen.getByRole('status')).toHaveTextContent('Working out what these thresholds mean');
+    expect(screen.getByRole('status')).toHaveTextContent('Calculating preview…');
   });
 
   it('says so plainly when the values are the problem rather than the read', () => {

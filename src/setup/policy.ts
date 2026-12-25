@@ -49,9 +49,9 @@ export function policyRows(origin: string): PolicyRow[] {
       value: webUsbPolicyJson(origin),
       weight: 'required',
       note:
-        'Lets the kiosk reach the label printer without a chooser nobody is there to answer. ' +
-        'Brother, Zebra and Dymo are pre-authorised by vendor, so a replacement printer needs ' +
-        'no change here. This is the row the rest of the page is packaging.',
+        'Lets the kiosk reach the label printer without a permission prompt. ' +
+        'Brother, Zebra, and Dymo are pre-authorized by vendor, so a replacement printer needs ' +
+        'no change here.',
     },
     {
       key: 'LocalNetworkAccessAllowedForUrls',
@@ -60,38 +60,38 @@ export function policyRows(origin: string): PolicyRow[] {
       note:
         'Only matters with a print server (docs/wifi-printing.md). Chrome 142 and later ask before ' +
         'a page first reaches a device on the local network, and a kiosk has nobody there to tap ' +
-        'Allow; this row answers for it. The value is this origin — the page doing the reaching — ' +
-        'not the print server’s address. Harmless on a kiosk that prints over USB.',
+        'Allow; this row grants it automatically. Use this page’s origin, not the print server’s ' +
+        'address. Harmless on a kiosk that prints over USB.',
     },
     {
       key: 'BrowserSignin',
       value: '0',
       weight: 'recommended',
-      note: 'Nobody signs a Google account into a tablet that sits in a lobby.',
+      note: 'Prevents signing a Google account into a lobby tablet.',
     },
     {
       key: 'PasswordManagerEnabled',
       value: 'false',
       weight: 'recommended',
-      note: "The kiosk takes parents' names and numbers. Nothing on that shelf should remember them.",
+      note: 'The kiosk takes parents’ names and numbers. This tablet shouldn’t save them.',
     },
     {
       key: 'AutofillAddressEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'As above — and an autofill dropdown over the registration form is its own problem.',
+      note: 'Same reason, and it stops autofill dropdowns from covering the registration form.',
     },
     {
       key: 'AutofillCreditCardEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'Tally never asks for payment. Nothing on this tablet should offer to.',
+      note: 'Tally never asks for payment. Disable card autofill so nothing offers to.',
     },
     {
       key: 'SearchSuggestEnabled',
       value: 'false',
       weight: 'recommended',
-      note: 'No search box, no reason to send anything typed here to a search engine.',
+      note: 'No search box, so there’s no reason to send anything typed here to a search engine.',
     },
     {
       key: 'TranslateEnabled',
@@ -99,13 +99,13 @@ export function policyRows(origin: string): PolicyRow[] {
       weight: 'recommended',
       note:
         'The kiosk offers its own languages, chosen per tablet. Chrome offering to translate it ' +
-        'puts a banner over the queue.',
+        'puts a banner over the check-in screen.',
     },
     {
       key: 'DefaultPopupsSetting',
       value: '2',
       weight: 'recommended',
-      note: 'Block. Nothing the kiosk does opens a window.',
+      note: 'Block. Nothing the kiosk does opens a popup window.',
     },
     {
       key: 'DefaultNotificationsSetting',
@@ -119,18 +119,18 @@ export function policyRows(origin: string): PolicyRow[] {
       weight: 'careful',
       note:
         'Only with URLBlocklist below, and only if you want the tablet locked to Tally. This ' +
-        'list must also carry every host Tally talks to — your Firebase project and its Google ' +
-        'endpoints — or the kiosk loads a blank screen with no error on it. Add them before you ' +
-        'add the blocklist, and check the kiosk still works before you leave.',
+        'list must also include every host Tally talks to (your Firebase project and its Google ' +
+        'endpoints), or the kiosk will load a blank screen with no error. Add them before you ' +
+        'add the blocklist, and confirm the kiosk still works before you leave.',
     },
     {
       key: 'URLBlocklist',
       value: JSON.stringify(['*']),
       weight: 'careful',
       note:
-        'Last, always. The moment this is set, this page stops loading on the tablet — so copy ' +
-        'everything above first. Skip both this and the allowlist unless you are deliberately ' +
-        'locking the tablet down; the printer does not need them.',
+        'Last, always. The moment this is set, this page stops loading on the tablet, so copy ' +
+        'everything above first. Skip both this and the allowlist unless you’re deliberately ' +
+        'locking the tablet down; the printer doesn’t need them.',
     },
   ];
 }

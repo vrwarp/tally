@@ -238,7 +238,7 @@ test.describe('the edit queue, photographed', () => {
     await expect(dialog).toBeHidden();
 
     /* ---- 2. queued ------------------------------------------------------- */
-    await expect(page.getByRole('main').getByRole('status')).toContainText('Queued for Planning Center');
+    await expect(page.getByRole('main').getByRole('status')).toContainText('Waiting to send to Planning Center');
     await capture(page, {
       journey: 'The ordinary edit',
       state: 'Not sent yet',
@@ -360,7 +360,7 @@ test.describe('the edit queue, photographed', () => {
       // memory of what this tab did.
       await signIn(other, TEAM.core);
       await openProfile(other, noah);
-      await expect(other.getByRole('main').getByRole('status')).toContainText('Queued for');
+      await expect(other.getByRole('main').getByRole('status')).toContainText('Waiting to send to');
       await capture(other, {
         journey: 'When two leaders share a roster',
         state: 'Not sent yet',
@@ -765,7 +765,7 @@ test.describe('the edit queue, photographed', () => {
     await takeEditLease(a32Student);
     await openProfile(page, a32Student);
     await renameTo(page, 'Raghunathan-Iyer');
-    await expect(strip(page)).toContainText('Queued for Attendees');
+    await expect(strip(page)).toContainText('Waiting to send to Attendees');
     await capture(page, {
       journey:
         SHAPE === 'both'
@@ -868,7 +868,7 @@ test.describe('the edit queue, photographed', () => {
     await takeEditLease(maya);
     await openProfile(page, maya);
     await renameTo(page, 'Adebayo-Cole');
-    await expect(strip(page)).toContainText('Queued for Planning Center');
+    await expect(strip(page)).toContainText('Waiting to send to Planning Center');
     await capture(page, {
       journey: 'On a phone, which is where this happens',
       state: 'Not sent yet',

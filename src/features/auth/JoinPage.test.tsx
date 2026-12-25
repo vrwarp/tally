@@ -122,7 +122,7 @@ describe('JoinPage — before signing in', () => {
       screen.getByRole('button', { name: 'Continue with Google' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/a personal Gmail is fine/),
+      screen.getByText(/including a personal Gmail/),
     ).toBeInTheDocument();
     // Nothing has been spent, and nothing was signed in to first.
     expect(readInvitation).toHaveBeenCalledWith({ token: TOKEN });
@@ -145,7 +145,7 @@ describe('JoinPage — before signing in', () => {
     renderJoin();
 
     expect(
-      await screen.findByRole('heading', { name: "You've been invited to Tally" }),
+      await screen.findByRole('heading', { name: 'You’ve been invited to Tally' }),
     ).toBeInTheDocument();
   });
 
@@ -182,7 +182,7 @@ describe('JoinPage — opened inside a messaging app', () => {
     invitation();
     renderJoin();
 
-    expect(await screen.findByText(/choose “Open in browser”, then try again/)).toBeInTheDocument();
+    expect(await screen.findByText(/choose “Open in browser”, and try again/)).toBeInTheDocument();
     // Still a working button: the detection is a guess, and Google is the only door.
     expect(screen.getByRole('button', { name: 'Try Google sign-in anyway' })).toBeEnabled();
   });
@@ -250,14 +250,14 @@ describe('JoinPage — naming the account before anything is spent', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
 
-    expect(await screen.findByRole('heading', { name: "You're on the team" })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'You’re on the team' })).toBeInTheDocument();
     expect(redeemInvitation).toHaveBeenCalledTimes(1);
     expect(redeemInvitation).toHaveBeenCalledWith({ token: TOKEN });
     // Which account they are in as, and to use that one next time.
     expect(
-      screen.getByText(`You're in as ${EMAIL} — open Tally with that account next time.`),
+      screen.getByText(`You’re in as ${EMAIL}. Use that account the next time you open Tally.`),
     ).toBeInTheDocument();
-    expect(screen.getByText("You've been put on Sunday School.")).toBeInTheDocument();
+    expect(screen.getByText('You’ve been added to Sunday School.')).toBeInTheDocument();
     // The profile exists now; asking for it is what makes "Open Tally" land in
     // the app rather than on the holding screen.
     await waitFor(() => expect(refreshProfile).toHaveBeenCalled());
@@ -290,15 +290,15 @@ describe('JoinPage — naming the account before anything is spent', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
 
-    expect(await screen.findByText("You've been put on Nursery.")).toBeInTheDocument();
+    expect(await screen.findByText('You’ve been added to Nursery.')).toBeInTheDocument();
     /*
      * A skip is not news the inviter will deliver — she does not know. It is
      * said here, plainly, with the one act that fixes it.
      */
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — Miriam Achebe can no longer add people to it. " +
-          'Ask an admin, or somebody on it, to add you.',
+        'Couldn’t add you to Sunday School because Miriam Achebe can no longer add people to it. ' +
+          'Ask an admin or someone on it to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -382,7 +382,7 @@ describe('JoinPage — a Join that did not get an answer', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not finish joining you. Check the wifi and try again.',
+      'Couldn’t finish adding you to the team. Check your Wi-Fi and try again.',
     );
   });
 
@@ -499,8 +499,8 @@ describe('JoinPage — a link that opens nothing', () => {
       // Not "nothing left to do": the link may have been spent by somebody else,
       // and then the gathering it was for never reached this person.
       screen.getByText(
-        "You're already on the team with this account. If the link was for a gathering " +
-          "you're not on yet, ask anybody already on it to add you.",
+        'You’re already on the team with this account. If this link was for a gathering ' +
+          'you’re not on yet, ask anyone on it to add you.',
       ),
     ).toBeInTheDocument();
 
@@ -516,7 +516,7 @@ describe('JoinPage — a link that opens nothing', () => {
 
     expect(
       await screen.findByText(
-        "If you're the one who used it, sign in with the same Google account.",
+        'If you’re the one who used it, sign in with the same Google account.',
       ),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
@@ -577,7 +577,7 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(
       await screen.findByRole('heading', { name: 'That invitation link has stopped working' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
     // In case an earlier press got as far as putting them on the team.
     expect(refreshProfile).toHaveBeenCalled();
@@ -587,7 +587,7 @@ describe('JoinPage — a link that opens nothing', () => {
     invitation({ status: 'spent', invitedByName: null, gatherings: [] });
     renderJoin();
 
-    expect(await screen.findByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
+    expect(await screen.findByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/who invited you/)).not.toBeInTheDocument();
   });
 
@@ -596,17 +596,17 @@ describe('JoinPage — a link that opens nothing', () => {
     renderJoin();
 
     expect(
-      await screen.findByRole('heading', { name: "This invitation link doesn't work" }),
+      await screen.findByRole('heading', { name: 'This invitation link doesn’t work' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/look for a newer message/)).toBeInTheDocument();
-    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
   });
 
   it('says the same thing for a URL carrying no token at all, without asking the server', async () => {
     renderJoin('/join');
 
     expect(
-      await screen.findByRole('heading', { name: "This invitation link doesn't work" }),
+      await screen.findByRole('heading', { name: 'This invitation link doesn’t work' }),
     ).toBeInTheDocument();
     expect(readInvitation).not.toHaveBeenCalled();
   });
@@ -620,7 +620,7 @@ describe('JoinPage — a link that opens nothing', () => {
     renderJoin();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not open this invitation. Check the wifi and try again.',
+      'Couldn’t open this invitation. Check your Wi-Fi and try again.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(readInvitation).toHaveBeenCalledTimes(2);
@@ -659,7 +659,7 @@ describe('JoinPage — the token survives the Google round trip', () => {
     renderJoin();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
-    await screen.findByRole('heading', { name: "You're on the team" });
+    await screen.findByRole('heading', { name: 'You’re on the team' });
 
     // A single-use token left written down is a link the tab keeps offering to
     // redeem, and the second attempt can only ever say "already used".

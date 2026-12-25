@@ -106,7 +106,7 @@ describe('MiaList', () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const pasted = writeText.mock.calls[0]![0] as string;
-    expect(pasted).toContain('Follow-up — 1 student we have not seen:');
+    expect(pasted).toContain('Follow-up (1 student we haven’t seen):');
     expect(pasted).not.toContain('1 students');
   });
 
@@ -115,7 +115,7 @@ describe('MiaList', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Copy list' }));
 
-    expect(writeText.mock.calls[0]![0]).toContain('Follow-up — 2 students we have not seen:');
+    expect(writeText.mock.calls[0]![0]).toContain('Follow-up (2 students we haven’t seen):');
   });
 
   it('says in one line how long, and where else they have been', () => {

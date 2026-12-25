@@ -656,7 +656,9 @@ describe('validateRecurrence', () => {
   });
 
   it('rejects an end date before the gathering it repeats', () => {
-    expect(message(validateRecurrence(rule({ until: '2026-07-01' }), FRIDAY))).toMatch(/has to end on/);
+    expect(message(validateRecurrence(rule({ until: '2026-07-01' }), FRIDAY))).toMatch(
+      /must be on or after/,
+    );
     expect(message(validateRecurrence(rule({ until: '' }), FRIDAY))).toMatch(/Pick a date/);
   });
 });

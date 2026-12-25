@@ -280,7 +280,7 @@ describe('the staff reprint flow', () => {
     await type('ada');
     await pickRow('Ada Lovelace');
     await tap(/Print name tag/i);
-    await tap(/Done — back to check-in/i);
+    await tap(/Done, back to check-in/i);
 
     // Bound the whole way through, and back on the screen a parent uses.
     expect(localStorage.getItem(KIOSK_KEYS.binding)).not.toBeNull();
@@ -351,7 +351,7 @@ describe('the staff reprint flow', () => {
     await type('ada');
     await pickRow('Ada Lovelace');
     await tap(/Print name tag/i);
-    await tap(/Done — back to check-in/i);
+    await tap(/Done, back to check-in/i);
 
     await type('ada');
     await pickRow('Ada Lovelace');
@@ -586,7 +586,7 @@ describe('the printer screen, opened from the dot', () => {
 
     // Not the bare "Done" the staff-screen door gets: this one crosses back out
     // of the staff flow, so it names the screen it lands on.
-    await tap(/Done — back to check-in/i);
+    await tap(/Done, back to check-in/i);
 
     expect(screen.getByText('Sunday Nursery')).toBeTruthy();
     expect(screen.queryByText(/Staff · this kiosk/i)).toBeNull();
@@ -601,7 +601,7 @@ describe('the printer screen, opened from the dot', () => {
     await holdClear();
     await tap(/Label printer/i);
 
-    expect(screen.queryByText(/Done — back to check-in/i)).toBeNull();
+    expect(screen.queryByText(/Done, back to check-in/i)).toBeNull();
     await tap(/^Done$/);
 
     // Back where the volunteer was, which on this door is the staff screen.
@@ -626,7 +626,7 @@ describe('the printer screen, opened from the dot', () => {
     await tap(/Back/);
 
     expect(screen.getByText(/^Label printer$/i)).toBeTruthy();
-    await tap(/Done — back to check-in/i);
+    await tap(/Done, back to check-in/i);
     expect(screen.getByText('Sunday Nursery')).toBeTruthy();
   });
 });

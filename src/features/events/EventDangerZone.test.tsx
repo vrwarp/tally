@@ -102,7 +102,7 @@ describe('a gathering somebody attended', () => {
     await user.type(screen.getByLabelText(/type delete to confirm/i), 'delete');
     await user.click(deleteButton());
 
-    expect(await screen.findByText(/You may be off this gathering/)).toBeInTheDocument();
+    expect(await screen.findByText(/You may no longer be on this gathering/)).toBeInTheDocument();
   });
 
   it('offers the delete that used to be refused outright', () => {
@@ -157,7 +157,7 @@ describe('a gathering somebody attended', () => {
     deleteEvents.mockRejectedValue(new Error('offline'));
     await user.click(deleteButton());
 
-    await waitFor(() => expect(screen.getByText(/nothing has been removed/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/nothing was removed/i)).toBeInTheDocument());
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });
@@ -183,7 +183,7 @@ describe('a gathering the schedule only describes', () => {
   it('has nothing of its own to delete, and still offers to end the repeat', () => {
     show(friday({ materialized: false }), 0);
 
-    expect(screen.getByText(/comes from the repeat schedule/i)).toBeInTheDocument();
+    expect(screen.getByText(/part of a recurring schedule/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete event' })).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /delete every gathering in this repeat/i }),
@@ -288,7 +288,7 @@ describe('an extra date', () => {
       </ToastContext.Provider>,
     );
 
-    expect(screen.getByText(/This is an extra date of Friday Fellowship\. Ending Friday Fellowship/)).toBeInTheDocument();
+    expect(screen.getByText(/This is an extra date for Friday Fellowship\. Deleting Friday Fellowship/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete every Friday Fellowship' }));
 
     expect(screen.getByRole('dialog', { name: 'Delete every Friday Fellowship?' })).toBeInTheDocument();

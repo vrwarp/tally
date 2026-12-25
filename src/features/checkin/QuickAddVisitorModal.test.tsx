@@ -138,7 +138,7 @@ describe('gender and birthday', () => {
     await user.type(screen.getByLabelText(/birthday/i), '03');
     await save(user);
 
-    expect(await screen.findByText(/half a date/i)).toBeInTheDocument();
+    expect(await screen.findByText(/month and day/i)).toBeInTheDocument();
     expect(quickAddAndCheckIn).not.toHaveBeenCalled();
   });
 });
@@ -215,8 +215,8 @@ describe('the contact', () => {
     // The child is on the roster whatever happens next, so the sentence names
     // what actually did not land. "Could not save Robin" would send a counselor
     // back to add a student who is already there.
-    expect(await screen.findByText(/details did not save/i)).toBeInTheDocument();
-    expect(screen.queryByText(/could not save Robin/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/details didn’t save/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn’t save Robin/i)).not.toBeInTheDocument();
   });
 
   it('drops what was typed when the section is removed', async () => {

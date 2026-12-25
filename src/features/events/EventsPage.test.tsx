@@ -201,7 +201,7 @@ describe('what an admin can see that nobody else needs to', () => {
     await settle();
 
     expect(
-      screen.getByText('Limited to 2 people — everybody else sees it locked'),
+      screen.getByText('Limited to 2 people; everyone else sees it as locked'),
     ).toBeInTheDocument();
   });
 
@@ -351,7 +351,7 @@ describe('the bands', () => {
   it('puts the coming week in the middle band', async () => {
     show([event({ title: 'Sunday School', startAt: at(31, 9, 30), endAt: at(31, 10, 45) })]);
 
-    expect(within(band(/next seven days/i)).getByText('Sunday School')).toBeInTheDocument();
+    expect(within(band(/next 7 days/i)).getByText('Sunday School')).toBeInTheDocument();
     await settle();
   });
 
@@ -362,7 +362,7 @@ describe('the bands', () => {
     show([event({ title: 'Winter Retreat', startAt: at(31 + 21, 17), endAt: at(31 + 23, 15) })]);
 
     expect(within(band(/^later$/i)).getByText('Winter Retreat')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /next seven days/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /next 7 days/i })).not.toBeInTheDocument();
     await settle();
   });
 
@@ -392,7 +392,7 @@ describe('the bands', () => {
   it('claims no band it has nothing to put in', async () => {
     show([event({ startAt: at(29, 19), endAt: at(29, 21) })]);
 
-    expect(screen.queryByRole('region', { name: /next seven days/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /next 7 days/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /^later$/i })).not.toBeInTheDocument();
     await settle();
   });
@@ -423,7 +423,7 @@ describe('the bands', () => {
   it('does not say nothing is scheduled over a calendar it could not read', async () => {
     show([], { streamErrors: { events: 'Could not load events: refused' } });
 
-    expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
+    expect(screen.getByText('Couldn’t load the calendar')).toBeInTheDocument();
     expect(screen.queryByText('Nothing scheduled yet')).not.toBeInTheDocument();
     await settle();
   });
@@ -752,7 +752,7 @@ describe('the week boundary', () => {
     // complete-looking week with their own gathering missing from it.
     show([event({ title: 'Day seven', startAt: at(29 + 7, 19), endAt: at(29 + 7, 21) })]);
 
-    expect(within(band(/next seven days/i)).getByText('Day seven')).toBeInTheDocument();
+    expect(within(band(/next 7 days/i)).getByText('Day seven')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /^later$/i })).not.toBeInTheDocument();
 
     await settle();

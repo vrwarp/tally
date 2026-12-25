@@ -248,7 +248,7 @@ describe('the add-students sheet, when the write fails', () => {
     await user.click(screen.getByRole('checkbox', { name: /Grace Hopper/ }));
     await user.click(screen.getByRole('button', { name: 'Add 1 student' }));
 
-    expect(await screen.findByText('Could not add those students. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t add those students. Try again.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Grace Hopper/ })).toBeChecked();
   });
 });

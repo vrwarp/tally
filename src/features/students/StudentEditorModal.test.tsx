@@ -299,7 +299,7 @@ describe('when write-back is full', () => {
     await save();
 
     await waitFor(() =>
-      expect(show).toHaveBeenCalledWith(expect.stringMatching(/could not be saved/i)),
+      expect(show).toHaveBeenCalledWith(expect.stringMatching(/couldn’t save/i)),
     );
   });
 
@@ -542,7 +542,7 @@ describe('when write-back is full', () => {
       await userEvent.type(box, '2/31');
       await save();
 
-      expect(await screen.findByText(/does not exist/)).toBeInTheDocument();
+      expect(await screen.findByText(/doesn’t exist/)).toBeInTheDocument();
       expect(enqueueUpstreamEdit).not.toHaveBeenCalled();
     });
 

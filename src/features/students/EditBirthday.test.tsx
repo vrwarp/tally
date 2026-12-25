@@ -187,7 +187,7 @@ describe('the birthday badge', () => {
   it('offers to take a missing birthday when write-back is on', async () => {
     openBadge(linked({ birthday: null }));
 
-    expect(screen.getByText(/holds no birthdate/)).toBeInTheDocument();
+    expect(screen.getByText(/has no birthday on file/)).toBeInTheDocument();
     // No "Add a birthday" press in between: the panel was opened by somebody
     // who already has the answer.
     expect(screen.getByRole('textbox', { name: 'Birthday' })).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('the birthday badge', () => {
 
     expect(screen.getByText('March 14, 2011')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Birthday' })).toHaveValue('03 / 14 / 2011');
-    expect(screen.queryByText(/holds no year/)).toBeNull();
+    expect(screen.queryByText(/has no birth year/)).toBeNull();
   });
 
   /**
@@ -315,7 +315,7 @@ describe('the birthday badge', () => {
     openBadge(linked({ birthday: '03-14' }));
 
     expect(screen.getByText('March 14')).toBeInTheDocument();
-    expect(screen.getByText(/Planning Center holds no year for Sofia/)).toBeInTheDocument();
+    expect(screen.getByText(/Planning Center has no birth year for Sofia/)).toBeInTheDocument();
   });
 
   /**
@@ -393,7 +393,7 @@ describe('the badge panel, in another language', () => {
       .find((button) => /Planning Center/.test(button.textContent ?? ''))!;
     await userEvent.click(save);
 
-    expect(await screen.findByText('無法連線 Planning Center。什麼都沒有改動。')).toBeInTheDocument();
-    expect(screen.queryByText(/could not be reached/)).not.toBeInTheDocument();
+    expect(await screen.findByText('無法連線 Planning Center。未作任何變更，請再試一次。')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t reach/)).not.toBeInTheDocument();
   });
 });

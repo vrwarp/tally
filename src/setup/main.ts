@@ -148,7 +148,7 @@ function render(): void {
       el(
         'p',
         'note',
-        'This code could not be drawn here. Unfold the payload below and make a QR from it.',
+        'Couldn’t display the QR code. Expand the payload below to generate one.',
       ),
     );
   }

@@ -215,7 +215,7 @@ describe('the menu behind the name', () => {
     show();
 
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Who's on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Who’s on/)).not.toBeInTheDocument();
 
     openMenu();
 
@@ -229,7 +229,7 @@ describe('the menu behind the name', () => {
  * this. A line that came or went then would move every name on it.
  */
 describe('the line about a shut window', () => {
-  const CLOSED = /^Check-in window is closed/;
+  const CLOSED = /^The check-in window is closed/;
   const before = new Date(friday.checkInOpensAt.getTime() - 60_000);
   const during = new Date(friday.checkInOpensAt.getTime() + 60_000);
   const after = new Date(friday.checkInClosesAt.getTime() + 60_000);
@@ -255,7 +255,7 @@ describe('who is on the gathering', () => {
     openMenu();
 
     expect(screen.getByRole('button', { name: /everyone on the team/ })).toHaveTextContent(
-      "Who's on · everyone",
+      'Who’s on · everyone',
     );
   });
 
@@ -264,7 +264,7 @@ describe('who is on the gathering', () => {
     show({ access: new Map([list('friday-fellowship', ['miriam', 'sam', 'dana'])]) });
     openMenu();
 
-    expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent("Who's on · 2");
+    expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent('Who’s on · 2');
   });
 
   it('carries a dot while somebody is asking, and no word and no target', async () => {
@@ -289,11 +289,11 @@ describe('who is on the gathering', () => {
 
     const name = screen.getByRole('button', { name: /^Friday Fellowship/ });
     expect(within(name).getByTestId('ask-waiting')).toBeInTheDocument();
-    expect(name).toHaveAccessibleDescription('Somebody is asking to be added');
+    expect(name).toHaveAccessibleDescription('Someone is asking to be added');
 
     openMenu();
     expect(screen.getByRole('button', { name: /asking to be added/ })).toHaveTextContent(
-      "Who's on · 1",
+      'Who’s on · 1',
     );
   });
 
@@ -456,7 +456,7 @@ describe('who is on the gathering', () => {
     try {
       show({ access: new Map([list('friday-fellowship', ['miriam', 'sam'])]) });
       openMenu();
-      expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent("Who's on · 2");
+      expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent('Who’s on · 2');
     } finally {
       directory.unreadable = false;
     }

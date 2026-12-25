@@ -136,26 +136,26 @@ describe('the errand it was reached with', () => {
   it('names the register when the gathering has already finished', () => {
     showFinished(authValue);
 
-    expect(screen.getByText(/came to take this gathering’s register/)).toBeInTheDocument();
+    expect(screen.getByText(/so you can’t take attendance for it/)).toBeInTheDocument();
   });
 
   it('does not tell a viewer they came to take a register they never may', () => {
     showFinished({ ...authValue, can: () => false } as unknown as AuthContextValue);
 
-    expect(screen.queryByText(/came to take/)).not.toBeInTheDocument();
-    expect(screen.getByText(/You have not been added to this gathering/)).toBeInTheDocument();
+    expect(screen.queryByText(/so you can’t take attendance for it/)).not.toBeInTheDocument();
+    expect(screen.getByText(/You haven’t been added to this gathering/)).toBeInTheDocument();
   });
 
   it('does not say it of a past date opened from the calendar', () => {
     showFinished(authValue, '/events');
 
-    expect(screen.queryByText(/came to take/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/so you can’t take attendance for it/)).not.toBeInTheDocument();
   });
 
   it('says nothing about a register for a gathering still running', () => {
     show(['miriam']);
 
-    expect(screen.queryByText(/came to take/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/so you can’t take attendance for it/)).not.toBeInTheDocument();
   });
 });
 
@@ -165,7 +165,7 @@ describe('the lead sentence', () => {
 
     expect(
       screen.getByText(
-        'You have not been added to this gathering — it has been limited to a set of people. You are still signed in to Tally.',
+        'You haven’t been added to this gathering, which is limited to specific team members. You’re still signed in to Tally.',
       ),
     ).toBeInTheDocument();
   });
@@ -173,8 +173,8 @@ describe('the lead sentence', () => {
   it('says so when the reader was just taken off it', () => {
     show(['miriam'], true);
 
-    expect(screen.getByText("You've just been taken off this gathering.")).toBeInTheDocument();
-    expect(screen.queryByText(/You have not been added/)).not.toBeInTheDocument();
+    expect(screen.getByText('You were just removed from this gathering.')).toBeInTheDocument();
+    expect(screen.queryByText(/You haven’t been added/)).not.toBeInTheDocument();
   });
 });
 

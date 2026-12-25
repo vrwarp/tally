@@ -77,7 +77,7 @@ async function approve(card: ReturnType<typeof cardFor>): Promise<void> {
    * the click lands on nothing. The symptom is silent — the callable is never
    * invoked and the card simply stays armed.
    */
-  const commit = card.getByRole('button', { name: /^Yes — add/i });
+  const commit = card.getByRole('button', { name: /^Yes, add/i });
   await commit.scrollIntoViewIfNeeded();
   await commit.click();
 }
@@ -140,8 +140,8 @@ test.describe('deciding a family', () => {
       // only action in the app with no undo behind it.
       await card.getByRole('button', { name: /Approve and add/i }).click();
       await expect(card.getByRole('button', { name: /^Cancel$/ })).toBeVisible();
-      await expect(card.getByText(/can be deleted or taken back/i)).toBeVisible();
-      await card.getByRole('button', { name: /^Yes — add/i }).click();
+      await expect(card.getByText(/can be deleted or undone/i)).toBeVisible();
+      await card.getByRole('button', { name: /^Yes, add/i }).click();
 
       await expect
         .poll(

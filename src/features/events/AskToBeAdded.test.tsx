@@ -97,7 +97,7 @@ describe('pressing it', () => {
     expect(askToBeAdded).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
     expect(
       await screen.findByText(
-        /Nobody is told\. Miriam Achebe and Dana Ruiz.*go and find them/,
+        /No notification is sent\. Miriam Achebe and Dana Ruiz.*find them in person/,
       ),
     ).toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe('pressing it', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ask to be added' }));
 
-    expect(await screen.findByText(/go and find a leader/)).toBeInTheDocument();
+    expect(await screen.findByText(/ask a leader in person/)).toBeInTheDocument();
   });
 
   it('says the ask failed rather than pretending it landed', async () => {
@@ -118,7 +118,7 @@ describe('pressing it', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ask to be added' }));
 
-    expect(await screen.findByText(/Could not put your name on the list/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn’t send your request/)).toBeInTheDocument();
   });
 });
 
@@ -144,7 +144,7 @@ describe('once it is on the list', () => {
       expect(screen.getByText(/Your name went on the Add list/)).toBeInTheDocument(),
     );
     expect(
-      screen.getByText(/Nobody is told\. Miriam Achebe and Dana Ruiz will see it/),
+      screen.getByText(/No notification is sent\. Miriam Achebe and Dana Ruiz will see it/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Ask/ })).not.toBeInTheDocument();
   });
@@ -216,7 +216,7 @@ describe('once it is on the list', () => {
     show();
 
     expect(
-      await screen.findByText(/Miriam Achebe cleared this at .* — ask them in person/),
+      await screen.findByText(/Miriam Achebe cleared this request at .*\. Ask them in person/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
   });
@@ -238,7 +238,7 @@ describe('once it is on the list', () => {
     show();
 
     expect(
-      await screen.findByText('Miriam Achebe cleared this 2 days ago — ask them in person.'),
+      await screen.findByText('Miriam Achebe cleared this request 2 days ago. Ask them in person.'),
     ).toBeInTheDocument();
   });
 
@@ -291,7 +291,7 @@ describe('once it is on the list', () => {
     clearedAgo(60_000);
     show();
 
-    expect(await screen.findByText(/Somebody cleared this at/)).toBeInTheDocument();
+    expect(await screen.findByText(/Someone cleared this request at/)).toBeInTheDocument();
   });
 
   it('brings the button back on a phone left on the gathering, without a reload', () => {
@@ -323,6 +323,6 @@ describe('once it is on the list', () => {
     ]);
     show();
 
-    expect(await screen.findByText(/Somebody cleared this at/)).toBeInTheDocument();
+    expect(await screen.findByText(/Someone cleared this request at/)).toBeInTheDocument();
   });
 });

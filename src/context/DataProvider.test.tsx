@@ -482,7 +482,7 @@ describe('DataProvider, when a stream is refused', () => {
     });
 
     await waitFor(() =>
-      expect(latest?.error).toBe('Could not load events: Missing or insufficient permissions.'),
+      expect(latest?.error).toBe('Couldn’t load events: Missing or insufficient permissions.'),
     );
     // Which read died, not only that one did.
     expect(latest?.streamErrors?.events).toBe(latest?.error);

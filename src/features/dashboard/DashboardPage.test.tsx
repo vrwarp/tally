@@ -126,7 +126,7 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.getByText('No gatherings on record yet.')).toBeInTheDocument();
+    expect(screen.getByText('No gatherings on record yet')).toBeInTheDocument();
     expect(screen.queryByText(/to call/)).not.toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
@@ -137,8 +137,8 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
-    expect(screen.queryByText('No gatherings on record yet.')).not.toBeInTheDocument();
+    expect(screen.getByText('Couldn’t load the calendar')).toBeInTheDocument();
+    expect(screen.queryByText('No gatherings on record yet')).not.toBeInTheDocument();
   });
 
   it('sends somebody on none of the gatherings to who can add them', () => {
@@ -150,8 +150,8 @@ describe('DashboardPage', () => {
 
     mount();
 
-    expect(screen.queryByText('No gatherings on record yet.')).not.toBeInTheDocument();
-    expect(screen.getByText('Nothing on record for your gatherings yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No gatherings on record yet')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing on record for your gatherings yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to events' })).toHaveAttribute('href', '/events');
   });
 
@@ -502,7 +502,7 @@ describe('DashboardPage', () => {
     expect(names()).toHaveLength(14);
 
     await user.click(
-      screen.getByRole('button', { name: /300 people last came more than six months ago/ }),
+      screen.getByRole('button', { name: /300 people last came more than 6 months ago/ }),
     );
     expect(names()).toHaveLength(14 + 60);
     expect(list).toHaveTextContent('Old0');
@@ -514,7 +514,7 @@ describe('DashboardPage', () => {
     twoCrowds({ students: [ADA, BO, CAL, ...lapsed(3, 400, 'Old')] });
     mount('/dashboard?show=others');
     expect(card('Not coming to anything')).toHaveTextContent(
-      'Nobody has slipped away in the last six months.',
+      'Everyone who came in the last 6 months is still attending.',
     );
   });
 
@@ -551,7 +551,7 @@ describe('DashboardPage', () => {
 
     // Its history is a tap away, with nothing asked about it.
     await user.click(screen.getByRole('link', { name: /^Sunday School/ }));
-    expect(screen.getByText(/^Has not met since/)).toBeInTheDocument();
+    expect(screen.getByText(/^Hasn’t met since/)).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /^Open / })).toHaveLength(4);
     expect(screen.queryByRole('heading', { name: /Stopped coming/ })).not.toBeInTheDocument();
   });

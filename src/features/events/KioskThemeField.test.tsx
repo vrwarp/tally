@@ -67,7 +67,7 @@ function FormHarness() {
   );
 }
 
-const trigger = () => screen.getByRole('button', { name: /^Kiosk colours/ });
+const trigger = () => screen.getByRole('button', { name: /^Kiosk colors/ });
 const group = (name: string) => screen.getByRole('group', { name });
 
 describe('KioskThemeField', () => {
@@ -144,7 +144,7 @@ describe('KioskThemeField', () => {
     render(<Harness initial={{ ...DEFAULT_KIOSK_THEME, accent: 'ember' }} />);
     await user.click(trigger());
 
-    await user.click(screen.getByRole('button', { name: /use tally’s own colours/i }));
+    await user.click(screen.getByRole('button', { name: /use tally’s default colors/i }));
 
     expect(trigger()).toHaveTextContent('Tally’s own');
     expect(trigger()).toHaveAttribute('aria-expanded', 'false');

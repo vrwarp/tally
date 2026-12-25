@@ -106,8 +106,8 @@ async function openProfile(page: Page, studentId: string) {
   await gotoReady(page, `/students/${studentId}`);
 
   const editProfile = page.getByRole('button', { name: 'Edit profile' });
-  const unreadable = page.getByText('This student cannot be read right now.');
-  const absent = page.getByText('No student with that link.');
+  const unreadable = page.getByText('Can’t load this student right now');
+  const absent = page.getByText('Student not found');
 
   for (let attempt = 1; ; attempt += 1) {
     // Racing all three rather than waiting on the button: whichever has
@@ -269,7 +269,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await openProfile(page, studentId);
     await renameTo(page, 'Adebayo-Cole');
 
-    await expect(strip(page)).toContainText('Queued for Planning Center');
+    await expect(strip(page)).toContainText('Waiting to send to Planning Center');
     await expect(strip(page)).toContainText('Nothing has reached Planning Center yet');
     // The typed value is what the record shows, marked as not upstream yet.
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Adebayo-Cole');
@@ -320,7 +320,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Nguyen-Hart');
-    await expect(strip(page)).toContainText('Queued for Planning Center');
+    await expect(strip(page)).toContainText('Waiting to send to Planning Center');
 
     // The lease lapsing is what a worker dying mid-request looks like.
     await releaseEditLease(studentId);
@@ -616,7 +616,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Delgadoo');
-    await expect(strip(page)).toContainText('Queued');
+    await expect(strip(page)).toContainText('Waiting to send');
     await renameTo(page, 'Delgado-Hale');
 
     // Both jobs on the server before anything is allowed to run: folding is
@@ -655,7 +655,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Fitzgerald-Ruiz');
-    await expect(strip(page)).toContainText('Queued');
+    await expect(strip(page)).toContainText('Waiting to send');
 
     const second = await browser.newContext();
     try {
@@ -666,7 +666,7 @@ test.describe('an edit on its way to Planning Center', () => {
 
       // The other leader's device shows the pending value, marked, and says
       // whose it is — which is why nothing has to be locked.
-      await expect(other.getByRole('main').getByRole('status')).toContainText('Queued for Planning Center');
+      await expect(other.getByRole('main').getByRole('status')).toContainText('Waiting to send to Planning Center');
       await expect(other.getByRole('heading', { level: 1 })).toContainText('Fitzgerald-Ruiz');
     } finally {
       await second.close();

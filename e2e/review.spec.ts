@@ -115,7 +115,7 @@ test.describe('reviewing a family the kiosk recorded', () => {
        * pushing into a database with no delete.
        */
       await card.getByRole('button', { name: /Approve and add/i }).click();
-      await card.getByRole('button', { name: /^Yes — add/i }).click();
+      await card.getByRole('button', { name: /^Yes, add/i }).click();
 
       /*
        * The child, and only the child.
@@ -180,7 +180,7 @@ test.describe('reviewing a family the kiosk recorded', () => {
       const first = page.locator('section', { hasText: `Renata ${SURNAME}` }).first();
       await expect(first).toBeVisible({ timeout: 30_000 });
       await first.getByRole('button', { name: /Approve and add/i }).click();
-      await first.getByRole('button', { name: /^Yes — add/i }).click();
+      await first.getByRole('button', { name: /^Yes, add/i }).click();
       await expect(first).toBeHidden({ timeout: 30_000 });
 
       // And now the typo, from a second run through the wizard.
