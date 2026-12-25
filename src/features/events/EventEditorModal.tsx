@@ -24,7 +24,7 @@
  * around a dozen controls, taller than a laptop viewport, and it was scrolling
  * inside a panel two thousand pixels wide.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Button,
   CheckboxField,
@@ -400,13 +400,29 @@ export interface EventEditorModalProps {
   onSaved?: (eventId: string) => void;
 }
 
-export function EventEditorModal({
-  open,
-  onClose,
-  event,
-  defaults,
-  onSaved,
-}: EventEditorModalProps) {
+/**
+ * Nothing at all until the first time it is opened.
+ *
+ * `Modal` lays its children out whether or not the dialog is showing, and the
+ * event page keeps two of these beside a live register — so a form nobody had
+ * asked for, label canvas included, was being built on arrival and rebuilt with
+ * every arrival at the door. Once opened it stays mounted, so whatever somebody
+ * unfolded in it is still unfolded the next time.
+ */
+export function EventEditorModal(props: EventEditorModalProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened || props.open ? <EventEditorDialog {...props} /> : null;
+}
+
+/**
+ * Shut and staying shut, there is nothing to render for: the hosts hand down
+ * fresh closures and a fresh `defaults` every time, and opening reads all of
+ * them again.
+ */
+const EventEditorDialog = memo(EventEditorForm, (was, is) => !was.open && !is.open);
+
+function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEditorModalProps) {
   const t = useTranslations('EventEditor');
   const tCommon = useTranslations('Common');
   const locale = useLocale();
