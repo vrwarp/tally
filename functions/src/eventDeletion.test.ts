@@ -257,4 +257,84 @@ describe('the order of the writes', () => {
     expect(order.at(-1)).toBe(`${EVENTS}/friday-2026-07-24`);
     expect(order).toHaveLength(4);
   });
+
+  it('holds every gathering back until the last batch of attendance is gone', async () => {
+    const db = new FakeFirestore();
+    const nights = ['friday-2026-07-10', 'friday-2026-07-17', 'friday-2026-07-24'];
+    nights.forEach((id, index) =>
+      seedEvent(db, id, new Date(2026, 6, 10 + index * 7, 19, 0), 450, {
+        recurrenceRootId: 'friday',
+      }),
+    );
+
+    // The first batch is the slow one, so an event committed beside the
+    // attendance rather than after it would show up in front of it.
+    let batches = 0;
+    const slow = {
+      collection: (path: string) => db.collection(path),
+      doc: (path: string) => db.doc(path),
+      batch: () => {
+        const batch = db.batch();
+        const wait = batches === 0 ? 20 : 0;
+        batches += 1;
+        return {
+          delete: (ref: Parameters<typeof batch.delete>[0]) => batch.delete(ref),
+          update: batch.update,
+          commit: async () => {
+            await new Promise((resolve) => setTimeout(resolve, wait));
+            await batch.commit();
+          },
+        };
+      },
+    };
+
+    const summary = await deleteEvents(
+      slow as unknown as FakeFirestore,
+      { scope: 'chain', chain: 'friday' },
+      SILENT_LOGGER,
+      APPLY,
+    );
+
+    expect(summary).toMatchObject({ events: 3, checkIns: 1350, rsvps: 3 });
+    expect(db.data.size).toBe(0);
+    const order = db.writes.map((write) => write.path);
+    expect(order).toHaveLength(1356);
+    expect(order.slice(-3)).toEqual(nights.map((id) => `${EVENTS}/${id}`));
+  });
+});
+
+describe('the cost of a chain', () => {
+  it('asks about several gatherings at once, and not about all of them', async () => {
+    const db = new FakeFirestore();
+    for (let index = 0; index < 25; index += 1) {
+      seedEvent(db, `friday-${String(index).padStart(2, '0')}`, new Date(2026, 0, 2 + index * 7), 1, {
+        recurrenceRootId: 'friday',
+      });
+    }
+
+    let inFlight = 0;
+    let peak = 0;
+    const counting = {
+      doc: (path: string) => db.doc(path),
+      collection: (path: string) => ({
+        get: async () => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          inFlight -= 1;
+          return db.collection(path).get();
+        },
+      }),
+    };
+
+    const summary = await deleteEvents(
+      counting as unknown as FakeFirestore,
+      { scope: 'chain', chain: 'friday' },
+      SILENT_LOGGER,
+    );
+
+    expect(summary).toMatchObject({ events: 25, checkIns: 25, rsvps: 25 });
+    // Two subcollections each, ten gatherings at a time.
+    expect(peak).toBe(20);
+  });
 });

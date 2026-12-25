@@ -222,16 +222,31 @@ async function planDeletion(
  * pressing the button again. The other order leaves attendance under an event
  * that does not, which is unreachable from every screen in the app and is
  * exactly the orphaning this whole module exists to avoid.
+ *
+ * So the batches holding nothing but children go together, being in no order
+ * among themselves, and the first one with a gathering in it waits for them.
  */
 async function apply(firestore: FirestoreLike, plan: Plan): Promise<void> {
   const deletions = [...plan.checkIns, ...plan.rsvps, ...plan.events];
-
-  for (let index = 0; index < deletions.length; index += BATCH_LIMIT) {
+  const commitFrom = async (index: number): Promise<void> => {
     const batch = firestore.batch();
     for (const path of deletions.slice(index, index + BATCH_LIMIT)) {
       batch.delete(firestore.doc(path));
     }
     await batch.commit();
+  };
+
+  const children = plan.checkIns.length + plan.rsvps.length;
+  const childrenOnly = Math.floor(children / BATCH_LIMIT) * BATCH_LIMIT;
+  for (let index = 0; index < childrenOnly; index += CONCURRENCY * BATCH_LIMIT) {
+    const starts: number[] = [];
+    for (let start = index; start < childrenOnly && starts.length < CONCURRENCY; start += BATCH_LIMIT) {
+      starts.push(start);
+    }
+    await Promise.all(starts.map(commitFrom));
+  }
+  for (let index = childrenOnly; index < deletions.length; index += BATCH_LIMIT) {
+    await commitFrom(index);
   }
 
   for (let index = 0; index < plan.unlink.length; index += BATCH_LIMIT) {
