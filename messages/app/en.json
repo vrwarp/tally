@@ -354,6 +354,7 @@
     "spentTitle": "That invitation has already been used",
     "spentBody": "An invitation link works once, and this one has been used.",
     "spentAlreadyIn": "You're already on the team with this account, so there's nothing left to do.",
+    "spentByYou": "If you're the one who used it, sign in with the same Google account.",
     "expiredTitle": "That invitation has expired",
     "expiredBody": "Invitation links stop working after a while, and this one has.",
     "notFoundTitle": "This invitation link doesn't work",

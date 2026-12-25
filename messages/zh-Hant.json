@@ -354,6 +354,7 @@
     "spentTitle": "此邀請連結已使用過",
     "spentBody": "邀請連結僅能使用一次，此連結已被使用。",
     "spentAlreadyIn": "此帳號已在團隊名單中，毋需進行任何操作。",
+    "spentByYou": "如果是你本人使用的，請用同一個 Google 帳號登入。",
     "expiredTitle": "此邀請已過期",
     "expiredBody": "邀請連結具備有效期限，此連結已失效。",
     "notFoundTitle": "此邀請連結無效",

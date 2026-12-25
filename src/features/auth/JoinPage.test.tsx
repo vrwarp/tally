@@ -453,6 +453,30 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(navigate).toHaveBeenCalledWith('/', { replace: true });
   });
 
+  it('lets the person who used it sign in again from the same link', async () => {
+    // Next Sunday, on a phone that is signed out: the text message is where
+    // they look for Tally, and the link in it is the one they used.
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    expect(
+      await screen.findByText(
+        "If you're the one who used it, sign in with the same Google account.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers another account when the one signed in is not the one that used it', async () => {
+    auth('pending', EMAIL);
+    invitation({ status: 'spent', gatherings: [] });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Use a different account' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
   it('says an expired link expired', async () => {
     invitation({ status: 'expired', gatherings: [] });
     renderJoin();

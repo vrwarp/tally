@@ -354,6 +354,7 @@
     "spentTitle": "该邀请已被使用",
     "spentBody": "邀请链接仅限使用一次，此链接已失效。",
     "spentAlreadyIn": "你已使用此账号加入团队，无需再进行任何操作。",
+    "spentByYou": "如果是你本人使用的，请用同一个 Google 账号登录。",
     "expiredTitle": "该邀请已过期",
     "expiredBody": "邀请链接过一段时间后会失效，此链接已过期。",
     "notFoundTitle": "此邀请链接无效",

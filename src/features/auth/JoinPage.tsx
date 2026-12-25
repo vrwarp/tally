@@ -272,6 +272,29 @@ export function JoinPage() {
   const askLine = (invitation: Invitation): string =>
     invitation.invitedByName ? t('askByName', { name: invitation.invitedByName }) : t('ask');
 
+  /* One way to Google, wherever this page asks for it. */
+  const signIn = (
+    <>
+      {/* Google's own mark, and here it is doing most of the work: an
+          unmarked "continue with Google" on a page you arrived at from a
+          text message is exactly what a phishing page looks like. */}
+      <Button
+        size="lg"
+        fullWidth
+        loading={signingIn}
+        leading={<GoogleMark />}
+        onClick={() => void startSignIn()}
+      >
+        {t('continueWithGoogle')}
+      </Button>
+      {switching ? (
+        <p className="text-center text-xs leading-relaxed text-ink-300">
+          {tLogin('pickOtherAccount')}
+        </p>
+      ) : null}
+    </>
+  );
+
   if (phase.kind === 'reading') return <LoadingScreen message={t('reading')} />;
 
   let eyebrow: ReactNode = null;
@@ -350,23 +373,7 @@ export function JoinPage() {
               volunteer's Tally account is their personal Gmail, and most of
               them do not know that is allowed. */}
           <p className="text-sm text-ink-300">{t('anyAccountHelp')}</p>
-          {/* Google's own mark, and here it is doing most of the work: an
-              unmarked "continue with Google" on a page you arrived at from a
-              text message is exactly what a phishing page looks like. */}
-          <Button
-            size="lg"
-            fullWidth
-            loading={signingIn}
-            leading={<GoogleMark />}
-            onClick={() => void startSignIn()}
-          >
-            {t('continueWithGoogle')}
-          </Button>
-          {switching ? (
-            <p className="text-center text-xs leading-relaxed text-ink-300">
-              {tLogin('pickOtherAccount')}
-            </p>
-          ) : null}
+          {signIn}
         </>
       );
     } else {
@@ -414,10 +421,30 @@ export function JoinPage() {
             {t('openTally')}
           </Button>
         </>
+      ) : status === 'loading' ? (
+        // Whether this is their own link is not known yet, and "ask for a new
+        // one" is the wrong thing to flash at somebody whose it is.
+        <div className="flex items-center gap-3 text-sm text-ink-400">
+          <Spinner label={tAuth('checkingAria')} />
+          <span>{tAuth('signingIn')}</span>
+        </div>
       ) : (
         <>
           <p className="text-sm text-ink-300">{t('spentBody')}</p>
           <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {/* The commonest holder of a used link is the person who used it: the
+              text message is where they look for Tally next Sunday. */}
+          {status === 'signedOut' ? (
+            <>
+              <p className="text-sm text-ink-300">{t('spentByYou')}</p>
+              {signInError ? <ErrorBanner message={signInError} /> : null}
+              {signIn}
+            </>
+          ) : (
+            <Button variant="secondary" fullWidth onClick={() => void switchAccount()}>
+              {t('useDifferentAccount')}
+            </Button>
+          )}
         </>
       );
     } else if (invitation.status === 'expired') {

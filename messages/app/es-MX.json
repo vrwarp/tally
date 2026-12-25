@@ -354,6 +354,7 @@
     "spentTitle": "Esa invitación ya se usó",
     "spentBody": "Un enlace de invitación sirve una vez, y este ya se usó.",
     "spentAlreadyIn": "Ya estás en el equipo con esta cuenta, así que no queda nada por hacer.",
+    "spentByYou": "Si fuiste tú quien lo usó, inicia sesión con la misma cuenta de Google.",
     "expiredTitle": "Esa invitación ya venció",
     "expiredBody": "Los enlaces de invitación dejan de funcionar después de un tiempo, y este ya lo hizo.",
     "notFoundTitle": "Este enlace de invitación no funciona",

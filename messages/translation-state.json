@@ -1911,6 +1911,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Join.spentByYou": {
+    "source": "If you're the one who used it, sign in with the same Google account.",
+    "context": "On a used invitation link, signed out, above the Continue with Google button. \"It\" is the link; the reader may be the volunteer who joined with it last week.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Join.expiredTitle": {
     "source": "That invitation has expired",
     "es-MX": "machine",
