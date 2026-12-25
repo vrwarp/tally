@@ -3136,7 +3136,8 @@ export const getStudentAttendance = onCall<
    * wait: a chunk at a time, in waves rather than one by one or all at once,
    * which is the argument `ATTENDANCE_READ_CONCURRENCY` makes on the client.
    * Three hundred refs per call keeps the request comfortably small while
-   * leaving a year of history at one or two calls.
+   * leaving a year of history at one or two calls. Only the two fields
+   * `chainIn` looks at come back, not a year of whole gatherings.
    */
   const CHAIN_LOOKUP_CHUNK = 300;
   const chainByEventId = new Map<string, string>();
@@ -3147,6 +3148,7 @@ export const getStudentAttendance = onCall<
         ...unknown
           .slice(from, from + CHAIN_LOOKUP_CHUNK)
           .map((eventId) => firestore.doc(`events/${eventId}`)),
+        { fieldMask: ['seriesId', 'recurrenceRootId'] },
       );
       for (const document of documents) {
         chainByEventId.set(document.id, chainIn(document.id, document.data() ?? {}));
@@ -3168,6 +3170,9 @@ export const getStudentAttendance = onCall<
       .where('studentId', '==', studentId)
       .where('checkedInAt', '>=', Timestamp.fromMillis(request.data.since))
       .orderBy('checkedInAt', 'desc')
+      // Names only: the answer is in each row's path, so nothing the check-in
+      // recorded has to cross the wire for it.
+      .select()
       .get();
 
     const attended: string[] = [];

@@ -29,12 +29,14 @@ const store = vi.hoisted(() => ({
   documents: new Map<string, Record<string, unknown>>(),
   /** One entry per round trip, each naming the documents it asked for. */
   trips: [] as string[][],
+  /** Every field a query or a `getAll` brought back. */
+  fields: new Set<string>(),
 }));
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 
 vi.mock('firebase-admin/firestore', async (importActual) => {
-  const actual = await importActual<typeof import('firebase-admin/firestore')>();
+  const actual = await importActual<object>();
 
   const refOf = (path: string): FakeRef => {
     const parts = path.split('/');
@@ -55,13 +57,30 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
     data: () => store.documents.get(path),
   });
 
-  /** Just the one query `getStudentAttendance` makes: newest first, by cursor. */
-  const attendance = (after: string | null, limit: number, since: number) => ({
+  /** A snapshot holding only the fields asked for, and a note of what it carried. */
+  const masked = (snapshot: FakeSnapshot, fields: string[] | undefined): FakeSnapshot => {
+    const whole = snapshot.data();
+    const data =
+      whole && fields
+        ? Object.fromEntries(Object.entries(whole).filter(([key]) => fields.includes(key)))
+        : whole;
+    for (const key of Object.keys(data ?? {})) store.fields.add(key);
+    return { ...snapshot, data: () => data };
+  };
+
+  /** Just the queries `getStudentAttendance` makes: newest first, by cursor. */
+  const attendance = (
+    after: string | null,
+    limit: number,
+    since: number,
+    fields?: string[],
+  ) => ({
     where: (field: string, _op: string, value: { toMillis(): number }) =>
-      attendance(after, limit, field === 'checkedInAt' ? value.toMillis() : since),
-    orderBy: () => attendance(after, limit, since),
-    startAfter: (_at: unknown, ref: FakeRef) => attendance(ref.path, limit, since),
-    limit: (count: number) => attendance(after, count, since),
+      attendance(after, limit, field === 'checkedInAt' ? value.toMillis() : since, fields),
+    orderBy: () => attendance(after, limit, since, fields),
+    startAfter: (_at: unknown, ref: FakeRef) => attendance(ref.path, limit, since, fields),
+    limit: (count: number) => attendance(after, count, since, fields),
+    select: (...only: string[]) => attendance(after, limit, since, only),
     get: async () => {
       const at = (path: string) =>
         (store.documents.get(path)!.checkedInAt as { toMillis(): number }).toMillis();
@@ -70,16 +89,18 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
         .sort((a, b) => at(b) - at(a));
       const page = rows.slice(after === null ? 0 : rows.indexOf(after) + 1).slice(0, limit);
       store.trips.push(['attendance']);
-      return { empty: page.length === 0, docs: page.map(snapshotOf) };
+      return { empty: page.length === 0, docs: page.map((path) => masked(snapshotOf(path), fields)) };
     },
   });
 
   const firestore = {
     doc: refOf,
     collectionGroup: () => attendance(null, Infinity, 0),
-    getAll: async (...refs: FakeRef[]) => {
+    getAll: async (...asked: Array<FakeRef | { fieldMask: string[] }>) => {
+      const refs = asked.filter((entry): entry is FakeRef => 'path' in entry);
+      const mask = asked.find((entry) => 'fieldMask' in entry)?.fieldMask;
       store.trips.push(refs.map((ref) => ref.path));
-      return refs.map((ref) => snapshotOf(ref.path));
+      return refs.map((ref) => masked(snapshotOf(ref.path), mask));
     },
   };
   return { ...actual, getFirestore: () => firestore };
@@ -95,6 +116,7 @@ const tripsTo = (prefix: string) =>
 beforeEach(() => {
   store.documents.clear();
   store.trips.length = 0;
+  store.fields.clear();
 });
 
 describe('getStudentAttendance', () => {
@@ -160,6 +182,21 @@ describe('getStudentAttendance', () => {
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen).not.toContain('night-0');
     expect(seen.slice(0, 3)).toEqual(['night-1', 'night-2', 'night-4']);
+  });
+
+  it('fetches only what decides a chain when all it needs is which nights', async () => {
+    seedHistory('counselor', 'counselor');
+
+    const history = await ask('counselor', { studentId: 'kid', since: 0 });
+
+    const open = [...Array(NIGHTS).keys()].filter((night) => !isNursery(night));
+    expect(history).toEqual({
+      eventIds: open.map((night) => `night-${night}`),
+      withheld: ['nursery'],
+    });
+    // Not the register rows, and not the titles, places and times of a year.
+    expect([...store.fields]).toEqual(['seriesId']);
+    expect(tripsTo('events/')).toHaveLength(1);
   });
 
   it('looks up no events for an admin, who is on every gathering', async () => {
