@@ -429,6 +429,39 @@ describe('parking', () => {
 });
 
 describe('one call', () => {
+  it('lands different children side by side, one child in order, and answers in the order sent', async () => {
+    const db = dbWithSunday();
+    const now = START + 40 * MINUTE;
+    const kids = ['ada', 'bo', 'cyd', 'dee', 'eli', 'fay', 'gus'].map((name) => `student-${name}`);
+    // Each child's arrival, then each child's pickup.
+    const records = [
+      ...kids.map((studentId, i) => checkIn(START + i, { studentId })),
+      ...kids.map((studentId, i) => checkOut(START + 30 * MINUTE + i, { studentId })),
+    ];
+
+    let open = 0;
+    let most = 0;
+    const real = db.runTransaction.bind(db);
+    db.runTransaction = async (update) => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      try {
+        return await real(update);
+      } finally {
+        open -= 1;
+      }
+    };
+
+    const { outcomes } = await land(db, records, now);
+
+    expect(outcomes).toEqual(records.map((r) => ({ id: r.id, outcome: 'landed' })));
+    for (const studentId of kids) {
+      expect(db.get(`events/${EVENT}/attendance/${studentId}`)!.checkedOutAt).toBeDefined();
+    }
+    expect(most).toBe(5);
+  });
+
   it('lands the records beside one that fails, and asks for that one again', async () => {
     class Flaky extends FakeFirestore {
       private calls = 0;
