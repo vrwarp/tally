@@ -201,6 +201,12 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db, paths.user(UID.counselor)), { role: 'superuser' }));
   });
 
+  it('is deleted by nobody: a suspended person would be let back in by their invitation', async () => {
+    const db = asUser(env, UID.admin);
+    await assertFails(deleteDoc(doc(db, paths.user(UID.inactive))));
+    await assertFails(deleteDoc(doc(db, paths.user(UID.counselor))));
+  });
+
   it('rejects an admin changing their own role or active flag', async () => {
     const db = asUser(env, UID.admin);
     await assertFails(updateDoc(doc(db, paths.user(UID.admin)), { role: 'counselor' }));

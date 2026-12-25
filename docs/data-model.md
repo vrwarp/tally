@@ -225,8 +225,9 @@ The authorisation table. Document id is the Firebase Auth uid.
 
 **Who writes:** created by the `provisionAccess` Cloud Function, or by `redeemInvitation` when
 somebody arrives on an invite link (both Admin SDK). An admin changes other people's `role` and
-`active` from the Team screen; the rules would also let one create or delete somebody else's
-document, and no screen does either — a leaver is suspended, never deleted. A user may update **only** `lastSeenAt` on their own.
+`active` from the Team screen; the rules would also let one create somebody else's document, and no
+screen does. Nobody deletes one: access ends with `active: false`, because the invitation still
+standing would re-create a deleted profile at the next sign-in. A user may update **only** `lastSeenAt` on their own.
 
 Nobody, not even an admin, may write `role` or `active` on their **own** document. Those two fields
 are all that stand between a signed-in stranger and the whole ministry's data, so granting a role is

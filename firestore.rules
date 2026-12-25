@@ -287,7 +287,13 @@ service cloud.firestore {
       allow update: if (isAdmin() && validUser() && !(request.auth.uid == uid && touches(['role', 'active'])))
                     || (isSignedIn() && request.auth.uid == uid
                         && touchesOnly(['lastSeenAt']));
-      allow delete: if isAdmin() && request.auth.uid != uid;
+      /**
+       * Never, by anybody. Ending access is `active: false`. An invitation is
+       * not consumed when it is used, so a suspended person whose profile was
+       * deleted would be let straight back in at their next sign-in — and every
+       * register they took would name nobody.
+       */
+      allow delete: if false;
     }
 
     /* ---------------------------------------------------------------- */
