@@ -66,7 +66,9 @@ type Phase =
    * account.
    */
   | { kind: 'invitation'; invitation: Invitation; failure?: string }
-  | { kind: 'joined'; invitation: Invitation; result: RedeemResult };
+  | { kind: 'joined'; invitation: Invitation; result: RedeemResult }
+  /** This account is switched off. Nothing was spent, so it is about the uid. */
+  | { kind: 'inactive'; invitation: Invitation; uid: string | null };
 
 export function JoinPage() {
   const t = useTranslations('Join');
@@ -183,6 +185,14 @@ export function JoinPage() {
       const response = await redeemInvitation({ token });
       const result = response.data;
 
+      // Refused before the link was touched, so the token is kept: it still
+      // opens for this person once they are let back in, or for the account
+      // they meant to use.
+      if (result.status === 'inactive') {
+        setPhase({ kind: 'inactive', invitation, uid: user?.uid ?? null });
+        return;
+      }
+
       // Spent, and never worth offering again — including when the answer is
       // that somebody else got there first.
       forgetJoinToken();
@@ -216,7 +226,7 @@ export function JoinPage() {
        * land in the app rather than on the holding screen that would then ask
        * the server the same question again.
        */
-      if (result.status === 'granted') void refreshProfile();
+      void refreshProfile();
     } catch (cause) {
       setPhase({ kind: 'invitation', invitation, failure: failureText(cause, t('joinFailed')) });
     } finally {
@@ -283,43 +293,45 @@ export function JoinPage() {
   } else if (phase.kind === 'joined') {
     const { result, invitation } = phase;
 
-    if (result.status === 'granted') {
-      title = tAuth('grantedTitle');
-      body = (
-        <>
-          {/* The address, said back to them: a volunteer who signed in with
-              whichever account the phone offered has no other way to find out
-              which one Tally now knows them by. */}
-          <p className="text-sm text-ink-300">
-            {t('doneAccount', { email: user?.email ?? '' })}
-          </p>
-          <PlacementNotes
-            placed={result.placed}
-            skipped={result.skipped}
-            invitedByName={invitation.invitedByName}
-          />
-          <Button fullWidth onClick={() => navigate('/', { replace: true })}>
-            {t('openTally')}
-          </Button>
-        </>
-      );
-    } else {
-      // Suspended, and redeeming a link does not undo that — the same screen
-      // the refusal path shows, because it is the same fact and the same way
-      // back in.
-      title = tAuth('inactiveTitle');
-      body = (
-        <>
-          <p className="text-sm text-ink-300">{tAuth('inactiveBody')}</p>
-          <p className="text-sm text-ink-500">{tAuth('inactiveHelp')}</p>
-          <Button variant="ghost" fullWidth onClick={() => void signOut()}>
-            {tAccount('signOut')}
-          </Button>
-        </>
-      );
-    }
+    title = tAuth('grantedTitle');
+    body = (
+      <>
+        {/* The address, said back to them: a volunteer who signed in with
+            whichever account the phone offered has no other way to find out
+            which one Tally now knows them by. */}
+        <p className="text-sm text-ink-300">{t('doneAccount', { email: user?.email ?? '' })}</p>
+        <PlacementNotes
+          placed={result.placed}
+          skipped={result.skipped}
+          invitedByName={invitation.invitedByName}
+        />
+        <Button fullWidth onClick={() => navigate('/', { replace: true })}>
+          {t('openTally')}
+        </Button>
+      </>
+    );
+  } else if (phase.kind === 'inactive' && status !== 'ready' && user?.uid === phase.uid) {
+    /*
+     * Suspended, and redeeming a link does not undo that — the same screen the
+     * refusal path shows, because it is the same fact and the same way back in.
+     *
+     * Only while it is still true of whoever is signed in. An admin switching
+     * the account back on, or a sign-out to use another, falls through to the
+     * invitation below, which nobody has spent.
+     */
+    title = tAuth('inactiveTitle');
+    body = (
+      <>
+        <p className="text-sm text-ink-300">{tAuth('inactiveBody')}</p>
+        <p className="text-sm text-ink-500">{tAuth('inactiveHelp')}</p>
+        <Button variant="ghost" fullWidth onClick={() => void signOut()}>
+          {tAccount('signOut')}
+        </Button>
+      </>
+    );
   } else if (phase.invitation.status === 'ok') {
-    const { invitation, failure } = phase;
+    const { invitation } = phase;
+    const failure = phase.kind === 'invitation' ? phase.failure : undefined;
 
     if (status === 'loading') {
       title = invitationLine(invitation);

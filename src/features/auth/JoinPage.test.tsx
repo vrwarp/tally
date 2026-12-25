@@ -82,15 +82,19 @@ function invitation(
   });
 }
 
-function renderJoin(path = `/join/${TOKEN}`) {
-  return render(
+function tree(path = `/join/${TOKEN}`) {
+  return (
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/join" element={<JoinPage />} />
         <Route path="/join/:token" element={<JoinPage />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderJoin(path?: string) {
+  return render(tree(path));
 }
 
 beforeEach(() => {
@@ -384,6 +388,40 @@ describe('JoinPage — a Join that did not get an answer', () => {
 
     expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+});
+
+describe('JoinPage — an account that has been switched off', () => {
+  beforeEach(() => {
+    auth('pending', EMAIL);
+    invitation();
+    redeemInvitation.mockResolvedValue({
+      data: { status: 'inactive', role: null, message: 'Paused.', linkStatus: 'ok' },
+    });
+  });
+
+  it('goes back to the invitation once an admin switches it on', async () => {
+    const view = renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await screen.findByRole('heading', { name: 'Your access has been switched off' });
+    // Nothing was spent, so the link is still worth keeping.
+    expect(window.sessionStorage.getItem('tally:join-token')).toBe(TOKEN);
+
+    auth('ready', EMAIL);
+    view.rerender(tree());
+
+    expect(await screen.findByRole('button', { name: 'Join' })).toBeInTheDocument();
+  });
+
+  it('offers the sign-in again after signing out, for the account they meant', async () => {
+    const view = renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    auth('signedOut');
+    view.rerender(tree());
+
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
   });
 });
 
