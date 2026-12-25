@@ -58,6 +58,41 @@ describe('scanRoster', () => {
     expect(scan.recordMissing).toEqual({ pco_303: true });
   });
 
+  it('fetches only what it sorts by, not what a family typed at the door', async () => {
+    const db = seeded();
+    db.seed('students/vis-held', {
+      status: 'active',
+      pendingReview: true,
+      firstName: 'Robin',
+      contactPhone: '510 555 0100',
+    });
+    const fetched = new Set<string>();
+    const collection = db.collection.bind(db);
+    db.collection = (path) => {
+      const whole = collection(path);
+      return {
+        ...whole,
+        get: () => {
+          throw new Error(`${path} was read in full`);
+        },
+        select: (...fields) => ({
+          get: async () => {
+            const snapshot = await whole.select(...fields).get();
+            for (const doc of snapshot.docs) {
+              for (const field of Object.keys(doc.data() ?? {})) fetched.add(field);
+            }
+            return snapshot;
+          },
+        }),
+      };
+    };
+
+    const scan = await scanRoster(db);
+    expect(scan.heldForReview).toBe(1);
+    expect(fetched).not.toContain('firstName');
+    expect(fetched).not.toContain('contactPhone');
+  });
+
   it('hands each backend both halves of its own membership and nobody else’s', async () => {
     const scan = await scanRoster(seeded());
     expect(scanIdsFor(scan, 'pco').sort()).toEqual(['101', '202', '303']);

@@ -109,9 +109,26 @@ export interface RosterScan {
   heldForReview: number;
 }
 
+/**
+ * Everything the scan, `linkageOfData` and `isHeldForReview` look at.
+ *
+ * Every roster read starts with this pass, over everybody who has ever been on
+ * the roster, and the rest of a student document — what a family typed at the
+ * door, who edited it and when — is not part of the question. A field one of
+ * the three starts reading has to be named here.
+ */
+const SCANNED_FIELDS = [
+  'status',
+  'upstreamBackend',
+  'upstreamPersonId',
+  'pcoPersonId',
+  'pendingReview',
+  'upstreamRecordMissing',
+];
+
 /** One scan of the students collection, for the things anybody asks of it. */
 export async function scanRoster(database: FirestoreLike): Promise<RosterScan> {
-  const snapshot = await database.collection(PATHS.students).get();
+  const snapshot = await database.collection(PATHS.students).select(...SCANNED_FIELDS).get();
   const scan: RosterScan = {
     personIds: emptyPerBackend(() => []),
     linkedPersonIds: emptyPerBackend(() => []),
