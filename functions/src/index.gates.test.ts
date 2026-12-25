@@ -145,6 +145,20 @@ describe('getStudentAttendance', () => {
 
     expect(seen).toEqual(['o1', 'o2', 'o3', 'o4', 'o5']);
   });
+
+  it('does not hand back where a night held back is', async () => {
+    db.seed('eventAccess/locked', { restricted: true, members: ['somebody-else'] });
+    db.seed('events/o1', { seriesId: 'open' });
+    db.seed('events/l1', { seriesId: 'locked' });
+    serveHistory([
+      { eventId: 'o1', at: 2 },
+      { eventId: 'l1', at: 1 },
+    ]);
+
+    await expect(
+      call('getStudentAttendance', person('counselor'), { studentId: 'child', cursor: null }),
+    ).resolves.toMatchObject({ hasMore: false, cursor: null, withheld: ['locked'] });
+  });
 });
 
 describe('materializeOccurrence', () => {

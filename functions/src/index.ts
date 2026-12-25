@@ -3185,7 +3185,9 @@ export const getStudentAttendance = onCall<
 
   return {
     records,
-    cursor: exhausted && records.length === 0 ? null : last,
+    // Nothing follows the last page, and the row it stopped on may be one held
+    // back: its path and time would say which night that was.
+    cursor: exhausted ? null : last,
     hasMore: !exhausted,
     withheld: [...withheld],
   };
