@@ -1210,6 +1210,16 @@ export function CheckInPage() {
   /* ---- Render ------------------------------------------------------------ */
 
   /*
+   * Before everything else, the archive included. There is no honest roster to
+   * draw, and drawing one anyway would offer forty rows whose every tap is
+   * refused; nor is there an honest record, because a locked night's register
+   * was never asked for and would read as a night nobody came to.
+   */
+  if (event && locked) {
+    return <LockedGathering event={event} now={now} justRemoved={hadRoster.current === event.id} />;
+  }
+
+  /*
    * A night from before the loaded calendar: a record, not a roster.
    *
    * This is checked before the roster branch below, because `roster` is built
@@ -1218,15 +1228,6 @@ export function CheckInPage() {
    */
   if (event && fromArchive) {
     return <ArchivedNight event={event} attendance={attendance} students={students} now={now} />;
-  }
-
-  /*
-   * Checked before the roster branch for the same reason the archive is: there
-   * is no honest roster to draw, and drawing one anyway would offer forty rows
-   * whose every tap is refused.
-   */
-  if (event && locked) {
-    return <LockedGathering event={event} now={now} justRemoved={hadRoster.current === event.id} />;
   }
 
   if (!event || !roster || !list) {

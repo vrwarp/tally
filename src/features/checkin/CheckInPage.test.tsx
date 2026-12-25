@@ -88,6 +88,8 @@ const live = vi.hoisted(() => {
     /** The page's clock. Moved forward to make a gathering past. */
     now: null as Date | null,
     attendanceError: null as string | null,
+    /** Whether the chosen night is older than the loaded calendar. */
+    fromArchive: false,
     /** Past instances and their registers, for the tests that need a prediction. */
     history: { events: [] as TallyEvent[], snapshots: [] as EventAttendanceSnapshot[] },
   };
@@ -120,7 +122,7 @@ vi.mock('@/hooks/useActiveEvent', async () => {
     useActiveEvent: () => ({
       event: useSyncExternalStore(live.event.subscribe, live.event.read),
       eventLoading: false,
-      fromArchive: false,
+      fromArchive: live.fromArchive,
       now: live.now ?? NOW,
       selectableEvents: live.nothing,
     }),
@@ -294,6 +296,7 @@ beforeEach(() => {
   live.builds.length = 0;
   live.now = null;
   live.attendanceError = null;
+  live.fromArchive = false;
   live.history = { events: live.nothing, snapshots: live.nothing };
   services.checkIn.mockClear();
   services.swapCheckIn.mockClear();
@@ -957,6 +960,24 @@ describe('what the page says without being asked', () => {
     expect(bar().queryByRole('status')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load check-ins.');
     data.students = STUDENTS;
+  });
+});
+
+describe('a night from before the loaded calendar', () => {
+  afterEach(() => {
+    data.canWork = () => true;
+    data.access = new Map();
+  });
+
+  it('is the locked page for somebody who is not on the gathering', () => {
+    live.fromArchive = true;
+    data.canWork = () => false;
+    data.access = new Map();
+    open(FRIDAY);
+
+    expect(screen.getByText('Only people added to this gathering can take attendance for it.', { exact: false })).toBeInTheDocument();
+    // Its register was never read, so there is nothing to say about who came.
+    expect(screen.queryByText('Nobody was checked in')).not.toBeInTheDocument();
   });
 });
 
