@@ -478,6 +478,22 @@ describe('buildRoster: the 2-of-3 rule', () => {
     expect(view.counts.historyWindow).toBe(3);
   });
 
+  it('does not let an extra date push a real night out of the window', () => {
+    const party = makeEvent({
+      id: 'extra-party',
+      seriesId: FRIDAY,
+      extra: true,
+      startAt: new Date(weekC!.startAt.getTime() + 86_400_000),
+    });
+    const view = roster({
+      students: [regular, occasional],
+      history: [...history, held(party, [occasional.id])],
+    });
+
+    expect(ids(predicted(view))).toEqual([regular.id]);
+    expect(ids(waiting(view))).toEqual([occasional.id]);
+  });
+
   it('reports hits, window and the verdict on every entry', () => {
     const view = roster({ students: [regular, occasional], history });
 

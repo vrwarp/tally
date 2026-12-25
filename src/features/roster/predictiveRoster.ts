@@ -473,7 +473,8 @@ function pastEvidence(
   // One selection, two windows. The prediction reads the most recent few of
   // these; "has been here before" reads all of them.
   const chainHistory = buildChainHistory(event, snapshots);
-  const history = chainHistory.slice(0, ofLastN);
+  // Extra dates only count in the second: see `buildSeriesHistory`.
+  const history = chainHistory.filter((instance) => !instance.event.extra).slice(0, ofLastN);
 
   const beenHere = new Set<string>();
   for (const instance of chainHistory) {
