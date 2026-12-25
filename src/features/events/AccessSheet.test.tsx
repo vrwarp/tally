@@ -741,6 +741,17 @@ describe('searching the team for somebody to add', () => {
     expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
   });
 
+  it('goes back to an empty field after an add, ready for the next name', async () => {
+    const user = userEvent.setup();
+    show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
+
+    await waitFor(() => expect(screen.getByLabelText('Add somebody')).toHaveFocus());
+    expect(screen.getByLabelText('Add somebody')).toHaveValue('');
+  });
+
   it('prints the role as a word on the list too, and marks the reader', () => {
     show(restricted());
 

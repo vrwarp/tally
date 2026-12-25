@@ -265,6 +265,8 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
   /* Which ask's Clear has been pressed once. One at a time, like the
      suspension on the Team screen: arming a second disarms the first. */
   const [clearing, setClearing] = useState<string | null>(null);
+  /** The search field, so focus can go back to it after an add. */
+  const searchField = useRef<HTMLInputElement>(null);
   /** Whether the press that widens the gathering has been made once. */
   const [reopening, setReopening] = useState(false);
   const [prefill, setPrefill] = useState<Prefill>(() => ({ status: 'idle', uids: [] }));
@@ -593,6 +595,9 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
     try {
       await addChainMembers(chain, [member.id], uid);
       setQuery('');
+      /* The row that was pressed has just gone, and focus with it. Back to the
+         field, because a team is added one after another. */
+      searchField.current?.focus();
       show(t('memberAdded', { name: fullName(member) }), { tone: 'success' });
     } catch (cause) {
       failed(cause);
@@ -884,6 +889,7 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
             {mayAdd ? (
               <section>
                 <TextField
+                  inputRef={searchField}
                   label={t('addSomebody')}
                   value={query}
                   onChange={(next) => setQuery(next.target.value)}
