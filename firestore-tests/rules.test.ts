@@ -370,6 +370,19 @@ describe('invitations', () => {
       await assertSucceeds(setDoc(doc(admin, paths.invitation(key)), reinvite, { merge: true }));
     });
 
+    it('can be filled in on a row that never had one, as the person re-inviting', async () => {
+      // `inviteToTally` names the writer when the row names nobody; reading the
+      // missing field raised, so that re-invite could never land.
+      await env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore() as unknown as Firestore;
+        const { invitedBy: _none, ...unattributed } = invitationDoc();
+        await setDoc(doc(db, paths.invitation(key)), unattributed);
+      });
+      const admin = doc(asUser(env, UID.admin), paths.invitation(key));
+      await assertFails(updateDoc(admin, { role: 'core', invitedBy: UID.core }));
+      await assertSucceeds(updateDoc(admin, { role: 'core', invitedBy: UID.admin }));
+    });
+
     it('must be somebody on a create, so no row arrives unattributed', async () => {
       await assertFails(
         setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), invitationDoc({ invitedBy: '' })),
