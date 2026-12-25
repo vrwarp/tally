@@ -70,6 +70,16 @@ export const EVENT_WINDOW_DAYS = 365;
 const STREAMS: readonly DataStream[] = ['students', 'events', 'series', 'settings', 'access'];
 
 /**
+ * No edits in flight, as one array rather than a new one each time.
+ *
+ * It is what a counselor always has and a leader nearly always does, and the
+ * effect that says so runs after the first render. A fresh `[]` there is a
+ * state change: the roster was merged again and the whole context republished,
+ * at the slowest moment the app has, to say nothing.
+ */
+const NO_EDITS: UpstreamEdit[] = [];
+
+/**
  * How often the roster is re-read while the app is open.
  *
  * This is not the cache — that lives on the server and is measured in seconds.
@@ -749,19 +759,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * has never had a failure holds a handful of documents. It is also core-team
    * only at the rules, so a counselor's listener is never opened at all.
    */
-  const [upstreamEdits, setUpstreamEdits] = useState<UpstreamEdit[]>([]);
+  const [upstreamEdits, setUpstreamEdits] = useState<UpstreamEdit[]>(NO_EDITS);
 
   useEffect(() => {
     if (!canReadEdits) {
-      setUpstreamEdits([]);
+      setUpstreamEdits(NO_EDITS);
       return;
     }
-    return subscribeUpstreamEdits(setUpstreamEdits, () => {
-      // Deliberately quiet. The queue is an aid to somebody already editing;
-      // a listener the rules refuse must not put an error banner in front of a
-      // leader who was doing something else entirely.
-      setUpstreamEdits([]);
-    });
+    return subscribeUpstreamEdits(
+      (next) => setUpstreamEdits(next.length === 0 ? NO_EDITS : next),
+      () => {
+        // Deliberately quiet. The queue is an aid to somebody already editing;
+        // a listener the rules refuse must not put an error banner in front of a
+        // leader who was doing something else entirely.
+        setUpstreamEdits(NO_EDITS);
+      },
+    );
   }, [canReadEdits]);
 
   /*
