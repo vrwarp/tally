@@ -478,6 +478,10 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
           <PanelHeading>{t('kiosksHeading')}</PanelHeading>
           {devicesFailed ? (
             <p className="text-sm text-warn-400">{t('kiosksNotLoaded')}</p>
+          ) : devices === null ? (
+            // Not "None." yet: on a slow phone that is read, and believed,
+            // before the row for the tablet in the lobby has arrived.
+            <p className="text-sm text-ink-400">{tCommon('loading')}</p>
           ) : theirKiosks.length === 0 ? (
             <p className="text-sm text-ink-400">{t('kiosksNone')}</p>
           ) : (

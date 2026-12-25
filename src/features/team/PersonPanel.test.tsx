@@ -521,6 +521,14 @@ describe('PersonPanel — the kiosks they paired', () => {
     expect(screen.queryByText(/On battery/)).not.toBeInTheDocument();
   });
 
+  it('does not claim there are none before the kiosks have been read', () => {
+    subscribeKioskDevices.mockImplementation(() => () => {});
+    show(SAM);
+
+    expect(screen.queryByText('None.')).not.toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+  });
+
   it('says the read failed rather than claiming there are none', () => {
     subscribeKioskDevices.mockImplementation(
       (_next: unknown, onError: (error: Error) => void) => {
