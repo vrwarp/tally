@@ -517,4 +517,40 @@ describe('draining a student rather than a document', () => {
     expect(states).toEqual([]);
     expect(db.get(`${UPSTREAM_EDITS}/a`)?.state).toBe('queued');
   });
+
+  it('writes the lease once for the ordinary single edit: taken, then given back', async () => {
+    const db = new FakeFirestore();
+    db.seed(`${UPSTREAM_EDITS}/a`, { studentId: 'pco_101', state: 'queued', patch: { lastName: 'X' } });
+
+    await drainStudent('pco_101', deps(db, async () => ({ kind: 'landed' })));
+
+    expect(db.writtenPaths(UPSTREAM_EDIT_LEASES)).toHaveLength(2);
+    expect(db.get(`${UPSTREAM_EDIT_LEASES}/pco_101`)).toBeUndefined();
+  });
+
+  it('pushes the lease out before a second upstream write', async () => {
+    const db = new FakeFirestore();
+    for (const id of ['a', 'b']) {
+      db.seed(`${UPSTREAM_EDITS}/${id}`, {
+        studentId: 'pco_101',
+        state: 'waiting',
+        nextAttemptAt: new Date(nowMs - 1),
+        patch: { lastName: 'X' },
+      });
+    }
+
+    let clock = nowMs;
+    const held: unknown[] = [];
+    await drainStudent('pco_101', {
+      db,
+      now: () => new Date(clock),
+      run: async () => {
+        held.push(db.get(`${UPSTREAM_EDIT_LEASES}/pco_101`)?.untilMs);
+        clock += 60_000;
+        return { kind: 'landed' };
+      },
+    });
+
+    expect(held).toEqual([nowMs + LEASE_MS, nowMs + 60_000 + LEASE_MS]);
+  });
 });

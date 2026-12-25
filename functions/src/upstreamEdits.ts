@@ -509,14 +509,23 @@ async function drainClaimedStudent(
       .filter((job) => job.studentId === studentId);
 
     const nowMs = deps.now().getTime();
-    /*
-     * Pushed out every round. One claim now spans up to `maxJobs` upstream
-     * writes, and a backend that sleeps inside a rate-limited request can
-     * take a while over each — long enough that a lease sized for one job
-     * would lapse mid-round and let a second worker in behind it.
-     */
-    await extendClaim(deps.db, studentId, nowMs);
     const folded = foldQueued(mine);
+    const next =
+      folded?.run ??
+      mine
+        .filter((job) => isRunnable(job, nowMs))
+        .sort((a, b) => a.createdAtMs - b.createdAtMs)[0];
+    if (!next) return states;
+
+    /*
+     * Pushed out every round after the first. One claim now spans up to
+     * `maxJobs` upstream writes, and a backend that sleeps inside a
+     * rate-limited request can take a while over each — long enough that a
+     * lease sized for one job would lapse mid-round and let a second worker in
+     * behind it. The first round is still on the claim it just took, and a
+     * round with nothing to run is about to give it back.
+     */
+    if (round > 0) await extendClaim(deps.db, studentId, nowMs);
 
     if (folded) {
       // Retire the ones folded in before running, so a worker that dies partway
@@ -536,18 +545,9 @@ async function drainClaimedStudent(
           updatedAt: deps.now(),
         });
       }
-      const state = await runClaimedEdit(folded.run, deps);
-      if (state === null) return states;
-      states.push(state);
-      continue;
     }
 
-    const retry = mine
-      .filter((job) => isRunnable(job, nowMs))
-      .sort((a, b) => a.createdAtMs - b.createdAtMs)[0];
-    if (!retry) return states;
-
-    const state = await runClaimedEdit(retry, deps);
+    const state = await runClaimedEdit(next, deps);
     if (state === null) return states;
     states.push(state);
   }
