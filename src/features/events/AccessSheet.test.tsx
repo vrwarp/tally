@@ -312,6 +312,14 @@ describe('what the sheet says before it writes', () => {
     expect(await screen.findByText(/Would keep 3 people .* — 1 would lose it/)).toBeInTheDocument();
   });
 
+  it('does not count a viewer among the people who can take attendance', () => {
+    roster = team.map((member) =>
+      member.id === 'jo' ? { ...member, role: 'viewer' as const } : member,
+    );
+    show();
+    expect(option('Everyone on the team')).toHaveTextContent('4 people can take attendance here.');
+  });
+
   it('says when the registers could not be read, rather than posing as "nobody"', async () => {
     recentRegisterTakers.mockRejectedValueOnce(new Error('refused'));
     const user = userEvent.setup();
@@ -778,6 +786,23 @@ describe('searching the team for somebody to add', () => {
 
     await waitFor(() => expect(screen.getByLabelText('Add somebody')).toHaveFocus());
     expect(screen.getByLabelText('Add somebody')).toHaveValue('');
+  });
+
+  it('does not tell anybody that a viewer it added can take attendance', async () => {
+    const user = userEvent.setup();
+    roster = team.map((member) =>
+      member.id === 'jo' ? { ...member, role: 'viewer' as const } : member,
+    );
+    const { toast } = show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
+
+    await waitFor(() =>
+      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield is on this gathering.', {
+        tone: 'success',
+      }),
+    );
   });
 
   it('prints the role as a word on the list too, and marks the reader', () => {

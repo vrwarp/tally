@@ -433,9 +433,11 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
     ? (list?.members.size ?? 0)
     : current.filter((member) => member.active).length;
 
+  /* Not the viewers: they can open the register and cannot take it. */
+  const takeAttendance = activeTeam.filter((member) => member.role !== 'viewer').length;
   const openDetail =
-    activeTeam.length > 0
-      ? t('openDetail', { count: activeTeam.length })
+    takeAttendance > 0
+      ? t('openDetail', { count: takeAttendance })
       : teamLoading
         ? t('counting')
         : t('openToAnyone');
@@ -616,7 +618,13 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
       searchField.current?.focus();
       // Found by name rather than from their ask, which is answered all the same.
       await settleAsk(member.id);
-      show(t('memberAdded', { name: fullName(member) }), { tone: 'success' });
+      show(
+        /* A viewer who is added can see this register and still not take it. */
+        member.role === 'viewer'
+          ? t('addedFromAsk', { name: fullName(member) })
+          : t('memberAdded', { name: fullName(member) }),
+        { tone: 'success' },
+      );
     } catch (cause) {
       failed(cause);
     } finally {
