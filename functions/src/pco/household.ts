@@ -695,6 +695,14 @@ export type HouseholdChoice =
   /** `name` only when somebody typed one; the default is what it always was. */
   | { kind: 'new'; name?: string | null };
 
+/**
+ * How many of a family's students are being read at once.
+ *
+ * One request in flight per student, so this is the same ceiling the roster's
+ * stragglers settled on and for the same reason: more only buys 429s.
+ */
+const FAMILY_READS_AHEAD = 4;
+
 function familyResult(
   status: CreateFamilyStatus,
   message: string,
@@ -807,20 +815,59 @@ export async function createFamily(options: CreateFamilyOptions): Promise<Create
     loaded: NonNullable<Awaited<ReturnType<typeof loadPersonWithHousehold>>>;
   };
 
-  const load = async (studentId: string): Promise<LoadedChild | null> => {
-    const target = await resolveStudentPerson(db, studentId);
+  /** The read-only half: who the student is, and their person as it stands. */
+  const startLoad = (studentId: string) => {
+    const target = resolveStudentPerson(db, studentId);
+    const first = target.then(({ exists, active, personId }) =>
+      exists && active && personId ? loadPersonWithHousehold(client, personId) : null,
+    );
+    // Observed when its turn comes, below. Until then, and if an earlier child
+    // fails the whole call first, a rejection here is not an unhandled one.
+    first.catch(() => {});
+    return { target, first };
+  };
+
+  /*
+   * Every child and sibling is three round trips or more — the document, the
+   * person, a request per household — and a family of five queued them end to
+   * end while somebody waited on the card. The reads now overlap, a few
+   * students at a time; what is *done* about them does not. Each is settled in
+   * the order it was asked for, so the first failure is still the one reported
+   * and two merged children still graft one after the other.
+   */
+  const anchorIds = (options.anchorStudentIds ?? []).filter(
+    (studentId) => !options.studentIds.includes(studentId),
+  );
+  const queue = [...options.studentIds, ...anchorIds];
+  const started: Array<ReturnType<typeof startLoad>> = [];
+  let grafted = false;
+
+  const load = async (position: number): Promise<LoadedChild | null> => {
+    // Kept a fixed distance ahead of the one being settled. A graft rewrites
+    // `students/`, so anything read before one is read again rather than used.
+    const ahead = grafted ? position + 1 : Math.min(queue.length, position + FAMILY_READS_AHEAD);
+    for (let next = started.length; next < ahead; next += 1) started.push(startLoad(queue[next]!));
+
+    const studentId = queue[position]!;
+    const { target: resolving, first } = started[position]!;
+    const target = await resolving;
     if (!target.exists || !target.active || !target.personId) return null;
 
-    const read = await readThroughMerges({ db, client }, studentId, target.personId, (personId) =>
-      loadPersonWithHousehold(client, personId),
+    const original = target.personId;
+    const read = await readThroughMerges({ db, client }, studentId, original, (personId) =>
+      personId === original ? first : loadPersonWithHousehold(client, personId),
     );
+    if (read.outcome === 'ok' && read.grafted) {
+      grafted = true;
+      started.length = position + 1;
+    }
     if (read.outcome === 'gone' || !read.value) return null;
     return { studentId, personId: read.personId, loaded: read.value };
   };
 
   const linked: LoadedChild[] = [];
-  for (const studentId of options.studentIds) {
-    const child = await load(studentId);
+  for (let position = 0; position < options.studentIds.length; position += 1) {
+    const child = await load(position);
     if (child) linked.push(child);
   }
 
@@ -833,9 +880,8 @@ export async function createFamily(options: CreateFamilyOptions): Promise<Create
    * for is the household, below.
    */
   const anchors: LoadedChild[] = [];
-  for (const studentId of options.anchorStudentIds ?? []) {
-    if (options.studentIds.includes(studentId)) continue;
-    const sibling = await load(studentId);
+  for (let position = options.studentIds.length; position < queue.length; position += 1) {
+    const sibling = await load(position);
     if (sibling) anchors.push(sibling);
   }
 

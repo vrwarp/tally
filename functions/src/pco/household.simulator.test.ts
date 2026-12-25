@@ -412,6 +412,50 @@ describe('createFamily against the simulator', () => {
     expect(h.store.membershipsForHousehold(households[0]!.id)).toHaveLength(3);
   });
 
+  it('reads the family together, a few requests at a time', async () => {
+    const simulator = createSimulatorFetch(h.store);
+    let inFlight = 0;
+    let peak = 0;
+    h.client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: SIMULATOR_ORIGIN,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+    const studentIds = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'].map((first_name) => {
+      const person = h.store.createPerson({ first_name, last_name: 'Fields', child: true });
+      h.db.seed(`students/t-${first_name}`, annotation({ pcoPersonId: person.id }));
+      return `t-${first_name}`;
+    });
+
+    const result = await build({ studentIds });
+
+    // In the order they were asked for, whichever read came back first.
+    expect(result.linkedChildren).toEqual(studentIds);
+    // Serially this was one; unbounded it would be six, and a 429.
+    expect(peak).toBe(4);
+  });
+
+  it('sees what one child’s merge wrote before it settles the next', async () => {
+    const kept = h.store.createPerson({ first_name: 'Robin', last_name: 'Fields', child: true });
+    const dup = h.store.createPerson({ first_name: 'Robyn', last_name: 'Fields', child: true });
+    h.store.buryPerson(dup.id, kept.id);
+    h.db.seed(`students/pco_${dup.id}`, annotation());
+    // On nobody's roster until the first child is grafted onto it.
+    h.db.seed(`students/pco_${kept.id}`, annotation({ status: 'inactive' }));
+
+    const result = await build({ studentIds: [`pco_${dup.id}`, `pco_${kept.id}`] });
+
+    expect(result.linkedChildren).toEqual([`pco_${dup.id}`, `pco_${kept.id}`]);
+  });
+
   /*
    * The bug this exists to keep fixed.
    *
