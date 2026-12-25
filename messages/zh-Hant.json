@@ -874,6 +874,7 @@
     "roleFor": "{name} 的身分",
     "maySignIn": "{name} 可以登入",
     "otherAdminOnly": "這一項要由另一位管理員來改。",
+    "onlyAdmin": "目前只有你一位管理員可以更改團隊。交接之前，請先把另一位成員設為管理員。",
     "invitesNotLoaded": "未載入",
     "invitesDescription": "可以登入但還沒登入過的信箱。",
     "inviteSomeone": "邀請一個人",

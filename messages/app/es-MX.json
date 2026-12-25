@@ -874,6 +874,7 @@
     "roleFor": "Rol de {name}",
     "maySignIn": "{name} puede iniciar sesión",
     "otherAdminOnly": "Esto lo tiene que cambiar otro administrador.",
+    "onlyAdmin": "Eres la única persona con rol de administrador que puede cambiar el equipo. Asciende a alguien antes de entregar esta responsabilidad.",
     "invitesNotLoaded": "Sin cargar",
     "invitesDescription": "Direcciones que pueden iniciar sesión y aún no lo hacen.",
     "inviteSomeone": "Invitar a alguien",

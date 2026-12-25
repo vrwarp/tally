@@ -4843,6 +4843,13 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.onlyAdmin": {
+    "source": "You are the only admin who can change the team. Promote somebody before you hand this over.",
+    "context": "Warning under the Team screen heading, shown only to an admin when no other active admin exists. Nobody can change their own role, so they must make somebody else an admin before leaving. \"Promote\" means give the admin role.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.invitesNotLoaded": {
     "source": "Not loaded",
     "es-MX": "machine",

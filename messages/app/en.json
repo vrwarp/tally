@@ -874,6 +874,7 @@
     "roleFor": "Role for {name}",
     "maySignIn": "{name} may sign in",
     "otherAdminOnly": "Another admin has to change this.",
+    "onlyAdmin": "You are the only admin who can change the team. Promote somebody before you hand this over.",
     "invitesNotLoaded": "Not loaded",
     "invitesDescription": "Addresses that may sign in but have not yet.",
     "inviteSomeone": "Invite someone",

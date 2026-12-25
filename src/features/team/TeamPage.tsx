@@ -321,6 +321,18 @@ export function TeamPage() {
 
   const isAdmin = can('admin');
   /*
+   * Nobody may change their own role, so an admin who is the only one cannot
+   * hand over by stepping down: the exit is somebody else's row, and nothing
+   * on this screen would otherwise say so until they had already left. A
+   * suspended admin cannot change anything and does not count. A list that has
+   * not arrived is not a list of one.
+   */
+  const onlyAdmin =
+    isAdmin &&
+    !usersError &&
+    byUid.get(profile?.id ?? '')?.role === 'admin' &&
+    [...byUid.values()].filter((member) => member.active && member.role === 'admin').length === 1;
+  /*
    * Core and up: the rank the invite card is offered to, and therefore the
    * rank whose screen has a second column to put it in.
    */
@@ -768,6 +780,9 @@ export function TeamPage() {
         <p className="mt-0.5 max-w-2xl text-balance text-sm text-ink-400">
           {t('description')}
         </p>
+        {onlyAdmin ? (
+          <p className="mt-2 max-w-2xl text-sm text-warn-400">{t('onlyAdmin')}</p>
+        ) : null}
 
         {/* Reference, not instruction. It was a boxed paragraph that owned half
             of the first screen — including for a core member, who cannot invite

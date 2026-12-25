@@ -874,6 +874,7 @@
     "roleFor": "{name} 的身份",
     "maySignIn": "允许 {name} 登录",
     "otherAdminOnly": "这一项要由另一位管理员来改。",
+    "onlyAdmin": "目前只有你一位管理员可以更改团队。交接之前，请先把另一位成员设为管理员。",
     "invitesNotLoaded": "未加载",
     "invitesDescription": "可以登录但还没登录过的地址。",
     "inviteSomeone": "邀请一个人",

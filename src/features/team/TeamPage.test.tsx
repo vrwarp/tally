@@ -847,6 +847,46 @@ describe('TeamPage — the list folds its leavers', () => {
 });
 
 /*
+ * Nobody may change their own role, so the only way out of being the last
+ * admin is somebody else's row — and the person it matters to is the one told.
+ */
+describe('TeamPage — the only admin', () => {
+  const LINE =
+    'You are the only admin who can change the team. Promote somebody before you hand this over.';
+  const KIM = makeUser({
+    id: 'user-4',
+    email: 'kim@example.org',
+    displayName: 'Kim Park',
+    role: 'admin',
+  });
+
+  it('tells the only admin, and not before the list has arrived', () => {
+    renderTeam();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+    settleUsers();
+    expect(screen.getByText(LINE)).toBeInTheDocument();
+  });
+
+  it('does not count an admin whose access has ended', () => {
+    renderTeam();
+    act(() => usersListener([ADMIN, MATE, { ...KIM, active: false }]));
+    expect(screen.getByText(LINE)).toBeInTheDocument();
+    act(() => usersListener([ADMIN, MATE, KIM]));
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+
+  it('says nothing about it to a core reader', () => {
+    useAuth.mockReturnValue({
+      profile: { ...MATE, role: 'core' },
+      can: (role: Role) => role !== 'admin',
+    });
+    renderTeam();
+    settleUsers();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+});
+
+/*
  * Find by name — and the fold is part of what it searches, because the person a
  * director most often looks for by name is the one who left in June.
  */
