@@ -541,6 +541,29 @@ describe('an invitation that says what it is for', () => {
     expect(db.get(invitationPath(JO.email))!.skipped).toEqual(['sunday-school']);
   });
 
+  it('finishes the invitation on the next try when putting them on it failed', async () => {
+    const db = ministry();
+    db.seed(invitationPath(JO.email), {
+      email: JO.email,
+      role: 'counselor',
+      invitedBy: 'uid-miriam',
+      gatherings: ['sunday-school'],
+    });
+    const original = db.doc.bind(db);
+    db.doc = (path: string) =>
+      path === 'eventAccess/sunday-school'
+        ? { ...original(path), set: () => Promise.reject(new Error('UNAVAILABLE')) }
+        : original(path);
+
+    await expect(provisionAccessForCaller(db, JO, NOW, [])).rejects.toThrow('UNAVAILABLE');
+    db.doc = original;
+    const result = await provisionAccessForCaller(db, JO, NOW, []);
+
+    expect(result.placed).toEqual([{ title: 'Sunday School', oneOffAt: null }]);
+    expect(db.get('eventAccess/sunday-school')!.members).toContain('uid-jo');
+    expect(db.get(invitationPath(JO.email))!.placed).toEqual(['sunday-school']);
+  });
+
   it('says nothing about gatherings on an invitation that named none', async () => {
     const db = ministry();
     db.seed(invitationPath(JO.email), { email: JO.email, role: 'counselor', invitedBy: 'uid-miriam' });

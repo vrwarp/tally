@@ -304,6 +304,14 @@ export async function provisionAccessForCaller(
    */
   const invited = readRole(invitation.data.role) ?? 'counselor';
   const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
+  /*
+   * The gatherings first, the profile last. The profile is what stops the
+   * invitation being read again, so writing it before a placement that then
+   * failed left somebody on the team, off the gathering they were invited for,
+   * with nothing recorded and no second try. This way round a failure is one
+   * they can press again after, and every step repeats safely.
+   */
+  const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
   await writeProfile(
     userRef,
     caller,
@@ -313,7 +321,6 @@ export async function provisionAccessForCaller(
     now,
     typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null,
   );
-  const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
   return { status: 'granted', role, message: 'Welcome to Tally.', ...outcome };
 }
 
