@@ -564,6 +564,7 @@ the design does not make.
 | `name` | Denormalised, so a roster can name the asker without reading `users`. |
 | `askedAt` | When they asked, by the server's clock. The rules refuse the asker a second write of their own row while it is unanswered or freshly answered, and the button is not offered then, or before the listener has said whether a row exists. |
 | `clearedBy`, `clearedAt` | Set when somebody answers it, by the server's clock. An answer older than `askedAt` is to the ask before this one. |
+| `added` | `true` when the answer was a yes. Somebody added, and since taken off, was never refused: no wait, and nobody is shown a clear. |
 
 **Clearing marks; it does not delete.** Without the mark the asker cannot tell "nobody has looked"
 from "somebody has said no", and presses again next week — so their own screen reads it back as

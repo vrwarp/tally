@@ -2768,7 +2768,7 @@ describe('asking to be added', () => {
   async function seedAsk(
     chainKey: string = ID.restrictedSeries,
     uid: string = UID.outsider,
-    answer: { clearedBy?: string; clearedAt?: Timestamp } = {},
+    answer: { clearedBy?: string; clearedAt?: Timestamp; added?: boolean } = {},
   ): Promise<void> {
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore() as unknown as Firestore;
@@ -2915,6 +2915,30 @@ describe('asking to be added', () => {
       }),
     );
     await assertFails(updateDoc(at(asUser(env, UID.outsider)), again()));
+  });
+
+  it('keeps nobody waiting whose answer was a yes', async () => {
+    // Added on Friday and taken off since: that was never a no.
+    await seedAsk();
+    await assertSucceeds(
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
+        clearedAt: serverTimestamp(),
+        added: true,
+      }),
+    );
+    await assertSucceeds(updateDoc(at(asUser(env, UID.outsider)), again()));
+  });
+
+  it('does not take the asker’s word that they were added', async () => {
+    await seedAsk();
+    await assertFails(
+      updateDoc(at(asUser(env, UID.outsider)), {
+        clearedBy: UID.outsider,
+        clearedAt: serverTimestamp(),
+        added: true,
+      }),
+    );
   });
 
   it('is not repeated while nobody has answered it, however old it is', async () => {

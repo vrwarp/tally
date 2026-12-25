@@ -1050,6 +1050,8 @@ export interface AccessRequestDoc {
   askedAt: Timestamp;
   clearedBy?: string | null;
   clearedAt?: Timestamp | null;
+  /** The answer was a yes: they were put on the gathering. */
+  added?: boolean;
 }
 
 export interface AccessRequest extends Omit<AccessRequestDoc, 'askedAt' | 'clearedAt'> {
@@ -1058,7 +1060,7 @@ export interface AccessRequest extends Omit<AccessRequestDoc, 'askedAt' | 'clear
   askedAt: Date | null;
   /** Null, with `clearedBy`, on an ask made since the last answer. */
   clearedAt: Date | null;
-  /** The answer to the ask before this one, when this is somebody asking again. */
+  /** The no to the ask before this one, when this is somebody asking again. */
   earlier?: { clearedBy: string | null; clearedAt: Date };
 }
 

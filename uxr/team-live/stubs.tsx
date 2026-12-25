@@ -118,6 +118,7 @@ export function isOutstanding(request: AccessRequest, nowMs: number): boolean {
 export async function askToBeAdded() {}
 export async function askAgain() {}
 export async function clearAccessRequest() {}
+export async function markAskAdded() {}
 
 /*
  * The callables, which is the last thing standing between this screen and a

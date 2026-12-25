@@ -83,6 +83,8 @@ import { isGoogleSignIn, redeemLinkForCaller } from './access.js';
 import {
   asToken,
   checkMaker,
+  linkMaker,
+  onTheTeam,
   countLiveLinks,
   extendingExceedsCap,
   createLink,
@@ -3814,20 +3816,26 @@ export const readInvitation = onCall<
    * first thing the app ever says to somebody. A link whose maker turns out to
    * have been suspended is answered without the titles.
    */
-  const [lookup, names] = await Promise.all([
+  const invitedBy = found.record.invitedBy ?? '';
+  const [lookup, inviter, names] = await Promise.all([
     checkMaker(database, found),
+    found.state === 'unused' && invitedBy !== linkMaker(found.record)
+      ? onTheTeam(database, invitedBy)
+      : null,
     found.state === 'unused'
       ? resolveChainNames(database, keys)
       : ({} as Record<string, GatheringName>),
   ]);
   /*
-   * Named only while they are on the team. The name is there so that whoever
-   * holds a dead link knows who to ask for another, and somebody who has been
-   * suspended cannot send one.
+   * Named only while they are on the team. On a link that opens, the inviter,
+   * whose idea it was and whom this person knows, whoever has extended it
+   * since. On a dead one the name is who to ask for another, which is whoever
+   * made the last.
    */
+  const named = (lookup.status === 'ok' ? inviter : null) ?? lookup.maker;
   const invitedByName =
-    typeof lookup.maker?.displayName === 'string' && lookup.maker.displayName.trim()
-      ? lookup.maker.displayName.trim()
+    typeof named?.displayName === 'string' && named.displayName.trim()
+      ? named.displayName.trim()
       : null;
 
   return {

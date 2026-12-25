@@ -98,7 +98,7 @@ import {
   reopenChain,
   restrictChain,
 } from '@/services/eventAccess';
-import { clearAccessRequest } from '@/services/accessRequests';
+import { clearAccessRequest, markAskAdded } from '@/services/accessRequests';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import type { AccessRequest, Role, TallyEvent, UserProfile } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -631,7 +631,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
    */
   async function settleAsk(memberUid: string) {
     if (!asks.outstanding.some((request) => request.uid === memberUid)) return;
-    await clearAccessRequest(chain, memberUid, uid).catch(() => {});
+    await markAskAdded(chain, memberUid, uid).catch(() => {});
   }
 
   async function add(member: UserProfile) {

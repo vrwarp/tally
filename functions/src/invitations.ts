@@ -211,7 +211,7 @@ export function linkMaker(record: InvitationRecord): string {
 }
 
 /** Somebody's profile while they are on the team, and null once they are not. */
-async function onTheTeam(db: FirestoreLike, uid: string): Promise<Record<string, unknown> | null> {
+export async function onTheTeam(db: FirestoreLike, uid: string): Promise<Record<string, unknown> | null> {
   if (!uid) return null;
   const snapshot = await db.doc(`${PATHS.users}/${uid}`).get();
   const profile = snapshot.exists ? (snapshot.data() ?? {}) : {};
@@ -379,10 +379,10 @@ export async function refreshLink(
 /* -------------------------------------------------------------------------- */
 
 /**
- * What a token is worth. `withdrawn` is a link whose maker is no longer on the
+ * What a token is worth. `stopped` is a link whose maker is no longer on the
  * team; one somebody pressed Withdraw on is gone, and answers `not-found`.
  */
-export type LinkStatus = 'ok' | 'expired' | 'spent' | 'withdrawn' | 'not-found';
+export type LinkStatus = 'ok' | 'expired' | 'spent' | 'stopped' | 'not-found';
 
 /**
  * What a link's own document says.
@@ -428,7 +428,7 @@ export async function checkMaker(db: FirestoreLike, found: FoundLink): Promise<L
 
   const maker = await onTheTeam(db, linkMaker(record));
   if (state === 'spent') return { status: 'spent', id, record, maker };
-  if (!maker) return { status: 'withdrawn', id, record, maker };
+  if (!maker) return { status: 'stopped', id, record, maker };
   return { status: state === 'unused' ? 'ok' : state, id, record, maker };
 }
 

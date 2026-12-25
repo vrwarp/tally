@@ -308,12 +308,12 @@ function useConsequence(
 
     const parts = [t('armSuspend', { name })];
     if (on.length > 0) parts.push(t('armSuspendOn', { gatherings: names(on) }));
+    if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
     if (sole.length > 0) {
       // Counted as named: several unknown gatherings are one "a gathering",
       // and the sentence cannot then go on to call it "them".
       parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
     }
-    if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
     /*
      * And the invitations that do not stop. Once this sentence speaks of links,
      * its silence about the addresses they typed would read as there being none.

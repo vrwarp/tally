@@ -551,7 +551,7 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(screen.getByText('Ask Miriam Achebe for a new link.')).toBeInTheDocument();
   });
 
-  it.each(['expired', 'withdrawn', 'not-found'])(
+  it.each(['expired', 'stopped', 'not-found'])(
     'gives somebody on the team the way into the app from a link that is %s',
     async (status) => {
       auth('ready', EMAIL);
@@ -569,7 +569,7 @@ describe('JoinPage — a link that opens nothing', () => {
     auth('pending', EMAIL);
     invitation();
     redeemInvitation.mockResolvedValue({
-      data: { status: 'not-on-roster', role: null, message: 'Stopped.', linkStatus: 'withdrawn' },
+      data: { status: 'not-on-roster', role: null, message: 'Stopped.', linkStatus: 'stopped' },
     });
     renderJoin();
     await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
@@ -577,7 +577,7 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(
       await screen.findByRole('heading', { name: 'That invitation link has stopped working' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Ask a leader for a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
   });
 
@@ -585,7 +585,7 @@ describe('JoinPage — a link that opens nothing', () => {
     invitation({ status: 'spent', invitedByName: null, gatherings: [] });
     renderJoin();
 
-    expect(await screen.findByText('Ask a leader for a new one.')).toBeInTheDocument();
+    expect(await screen.findByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/who invited you/)).not.toBeInTheDocument();
   });
 
@@ -596,8 +596,8 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(
       await screen.findByRole('heading', { name: "This invitation link doesn't work" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/a message sometimes cuts a long one in half/)).toBeInTheDocument();
-    expect(screen.getByText('Ask the leader who invited you for a new link.')).toBeInTheDocument();
+    expect(screen.getByText(/look for a newer message/)).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
   });
 
   it('says the same thing for a URL carrying no token at all, without asking the server', async () => {

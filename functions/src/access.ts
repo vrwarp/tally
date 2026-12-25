@@ -374,7 +374,7 @@ export async function redeemLinkForCaller(
       message:
         lookup.status === 'spent'
           ? 'That invitation has already been used.'
-          : lookup.status === 'withdrawn'
+          : lookup.status === 'stopped'
             ? 'That invitation link has stopped working.'
             : 'That invitation link has expired.',
       linkStatus: lookup.status,

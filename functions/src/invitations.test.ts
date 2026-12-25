@@ -187,7 +187,7 @@ describe('a link stands on whoever made it', () => {
     const before = db.get(`invitations/${id}`);
 
     await setActive(db, MIRIAM, false);
-    expect(await status(db, token)).toBe('withdrawn');
+    expect(await status(db, token)).toBe('stopped');
 
     // Nothing was written on the link, so there is nothing for a restore, or
     // the Undo on the toast, to put back.
@@ -208,7 +208,7 @@ describe('a link stands on whoever made it', () => {
   it('does not open for a maker whose profile is not there', async () => {
     const db = new FakeFirestore();
     const { token } = await link(db);
-    expect(await status(db, token)).toBe('withdrawn');
+    expect(await status(db, token)).toBe('stopped');
   });
 
   it('says a used link was used, and not that it stopped, to whoever used it', async () => {
@@ -235,7 +235,7 @@ describe('a link stands on whoever made it', () => {
     const october = new Date(NOW.getTime() + 30 * 86_400_000);
 
     await setActive(db, MIRIAM, false);
-    expect(await status(db, token, october)).toBe('withdrawn');
+    expect(await status(db, token, october)).toBe('stopped');
 
     await setActive(db, MIRIAM, true);
     expect(await status(db, token, october)).toBe('expired');
@@ -261,7 +261,7 @@ describe('a link stands on whoever made it', () => {
     });
 
     await setActive(db, RUTH, false);
-    expect(await status(db, extended!.token)).toBe('withdrawn');
+    expect(await status(db, extended!.token)).toBe('stopped');
   });
 
   it('stands on the inviter where it was made before the maker was kept', async () => {
@@ -272,7 +272,7 @@ describe('a link stands on whoever made it', () => {
 
     expect(await status(db, token)).toBe('ok');
     await setActive(db, MIRIAM, false);
-    expect(await status(db, token)).toBe('withdrawn');
+    expect(await status(db, token)).toBe('stopped');
   });
 });
 
@@ -506,7 +506,7 @@ describe('one link, one person', () => {
     const { db, join } = await invited();
     await setActive(db, MIRIAM, false);
 
-    expect(await join('jo')).toMatchObject({ status: 'not-on-roster', linkStatus: 'withdrawn' });
+    expect(await join('jo')).toMatchObject({ status: 'not-on-roster', linkStatus: 'stopped' });
     expect(db.get('users/uid-jo')).toBeUndefined();
 
     // Let back in, and the link is anybody's again, not held by the first try.

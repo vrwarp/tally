@@ -21,6 +21,7 @@
  */
 import {
   collection,
+  deleteField,
   doc,
   onSnapshot,
   query,
@@ -87,7 +88,8 @@ function toAccessRequest(snapshot: {
     askedAt,
     clearedBy: again ? null : clearedBy,
     clearedAt: again ? null : clearedAt,
-    ...(again ? { earlier: { clearedBy, clearedAt } } : {}),
+    ...(!again && data.added === true ? { added: true } : {}),
+    ...(again && data.added !== true ? { earlier: { clearedBy, clearedAt } } : {}),
   };
 }
 
@@ -160,7 +162,7 @@ export async function askAgain(chainKey: string, uid: string, name: string): Pro
  * Marks an ask answered. Anybody on the gathering, or the asker taking it back.
  *
  * `updateDoc` rather than a merged `set`, because the rules admit a change to
- * exactly these two fields and a whole-document write reads as touching every
+ * exactly these fields and a whole-document write reads as touching every
  * key — which is also what stops a clear quietly rewriting who asked.
  */
 export async function clearAccessRequest(
@@ -171,6 +173,27 @@ export async function clearAccessRequest(
   await updateDoc(doc(db, paths.accessRequest(chainKey, uid)), {
     clearedBy,
     clearedAt: serverTimestamp(),
+    // Nothing to touch unless they were added once and have asked since.
+    added: deleteField(),
+  });
+}
+
+/**
+ * Marks an ask answered by putting its asker on the gathering.
+ *
+ * Told apart from a clear, or somebody added on Friday and taken off since
+ * would read that they had been refused, and so would whoever saw them ask
+ * again.
+ */
+export async function markAskAdded(
+  chainKey: string,
+  uid: string,
+  addedBy: string,
+): Promise<void> {
+  await updateDoc(doc(db, paths.accessRequest(chainKey, uid)), {
+    clearedBy: addedBy,
+    clearedAt: serverTimestamp(),
+    added: true,
   });
 }
 

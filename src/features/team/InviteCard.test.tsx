@@ -130,18 +130,31 @@ describe('a link whose maker is no longer on the team', () => {
     const jo = within(row('Jo, nursery'));
     expect(
       jo.getByText(
-        'Stopped working when Marcus Webb’s access ended — extend it to make it work again',
+        'Stopped working when Marcus Webb’s access ended — extend it for a new link',
       ),
     ).toBeInTheDocument();
     expect(jo.queryByText(/Not used yet/)).not.toBeInTheDocument();
     expect(jo.getByRole('button', { name: 'Extend' })).toBeInTheDocument();
   });
 
+  it('counts as something to do, on a phone where the card is shut', () => {
+    draw(
+      [
+        link({ invitedBy: GONE.id }),
+        link({ id: 'link_old', invitedBy: GONE.id, tokenExpiresAt: new Date(0) }),
+        link({ id: 'link_sam', label: 'Sam' }),
+      ],
+      [ADMIN, CORE, GONE],
+    );
+
+    expect(screen.getByText('1 to do')).toBeInTheDocument();
+  });
+
   it('sends a core member to an admin for it', () => {
     signInAs(CORE);
     draw([link({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
 
-    expect(screen.getByText(/make a new link above, or ask an admin to extend this one/)).toBeInTheDocument();
+    expect(screen.getByText(/make a new one above, or ask an admin to extend it/)).toBeInTheDocument();
   });
 
   it('stands on whoever extended it, and names them beside whoever invited', () => {
@@ -150,7 +163,7 @@ describe('a link whose maker is no longer on the team', () => {
     const jo = within(row('Jo, nursery'));
     expect(jo.getByText(/Not used yet/)).toBeInTheDocument();
     expect(jo.getByText('Invited by Marcus Webb')).toBeInTheDocument();
-    expect(jo.getByText('· extended by Cal')).toBeInTheDocument();
+    expect(jo.getByText('· new link from Cal')).toBeInTheDocument();
   });
 
   it('goes on saying expired of one that had run out anyway', () => {
@@ -337,7 +350,7 @@ describe('the token in hand', () => {
     await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'QR' }));
 
     expect(
-      await screen.findByText(/Any link you sent them before has stopped working/),
+      await screen.findByText(/Any link they were sent before has stopped working/),
     ).toBeInTheDocument();
   });
 

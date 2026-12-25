@@ -240,10 +240,37 @@ describe('once it is on the list', () => {
     show();
 
     expect(await screen.findByText(/Miriam Achebe cleared this/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ask to be added' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
 
     // Not a first ask over the top of it, which would lose the answer.
     expect(askAgain).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
+  });
+
+  it('says nothing of a clear to somebody who was added, and has come off since', async () => {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - 60_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(),
+        added: true,
+      },
+    ]);
+    show();
+
+    expect(await screen.findByRole('button', { name: 'Ask to be added' })).toBeEnabled();
+    expect(screen.queryByText(/cleared this/)).not.toBeInTheDocument();
+  });
+
+  it('does not send somebody to find a leader whose access has ended', async () => {
+    roster = [SAM, { ...MIRIAM, active: false }, DANA];
+    clearedAgo(60_000);
+    show();
+
+    expect(await screen.findByText(/Somebody cleared this at/)).toBeInTheDocument();
   });
 
   it('brings the button back on a phone left on the gathering, without a reload', () => {
@@ -251,11 +278,11 @@ describe('once it is on the list', () => {
     try {
       clearedAgo(8 * 3_600_000 - 60_000);
       show();
-      expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ask again' })).not.toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(90_000));
 
-      expect(screen.getByRole('button', { name: 'Ask to be added' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Ask again' })).toBeEnabled();
     } finally {
       vi.useRealTimers();
     }

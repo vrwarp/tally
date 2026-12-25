@@ -854,7 +854,7 @@ describe('redeemLinkForCaller', () => {
     expect(await redeemLinkForCaller(db, JO, token, NOW, [])).toMatchObject({
       status: 'not-on-roster',
       role: null,
-      linkStatus: 'withdrawn',
+      linkStatus: 'stopped',
     });
     expect(db.get(userPath('uid-jo'))).toBeUndefined();
     expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-miriam']);

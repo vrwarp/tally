@@ -1331,7 +1331,10 @@ service cloud.firestore {
         let d = request.resource.data;
         return d.clearedBy == request.auth.uid
           && d.clearedAt == request.time
-          && touchesOnly(['clearedBy', 'clearedAt']);
+          && touchesOnly(['clearedBy', 'clearedAt', 'added'])
+          // `added` says the answer was a yes, which is not the asker's to say.
+          && (!('added' in d.keys())
+              || (d.added == true && resource.data.uid != request.auth.uid));
       }
 
       /**
@@ -1343,10 +1346,14 @@ service cloud.firestore {
           && resource.data.clearedAt >= resource.data.askedAt;
       }
 
-      /** Mirrors `ASK_AGAIN_AFTER_MS` in src/services/accessRequests.ts. */
+      /**
+       * Mirrors `ASK_AGAIN_AFTER_MS` in src/services/accessRequests.ts. Somebody
+       * who was added, and has come off since, was never told no.
+       */
       function answerHasStood() {
         return answered()
-          && request.time >= resource.data.clearedAt + duration.value(8, 'h');
+          && (resource.data.get('added', false) == true
+              || request.time >= resource.data.clearedAt + duration.value(8, 'h'));
       }
 
       /*
@@ -1370,7 +1377,7 @@ service cloud.firestore {
        * the asker taking it back, though not over somebody else's answer, which
        * would put their own name where the no was. Marking
        * rather than deleting is the whole point, so an update may touch only
-       * the two clearing fields.
+       * the clearing fields.
        */
       allow update: if isActive()
                     && validClear()

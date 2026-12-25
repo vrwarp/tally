@@ -21,6 +21,7 @@ import {
   askToBeAdded,
   clearAccessRequest,
   isOutstanding,
+  markAskAdded,
   subscribeChainRequests,
 } from '@/services/accessRequests';
 import type { AccessRequest } from '@/types';
@@ -47,6 +48,7 @@ vi.mock('firebase/firestore', () => ({
   }),
   where: (field: string, op: string, value: unknown) => ({ field, op, value }),
   serverTimestamp: () => 'server-timestamp',
+  deleteField: () => 'delete-field',
   onSnapshot,
   setDoc,
   updateDoc,
@@ -112,6 +114,18 @@ describe('askAgain', () => {
   });
 });
 
+describe('markAskAdded', () => {
+  it('says the answer was a yes, so that nobody later reads it as a no', async () => {
+    await markAskAdded('sunday-school', 'uid-sam', 'uid-miriam');
+
+    expect(written(updateDoc).data).toEqual({
+      clearedBy: 'uid-miriam',
+      clearedAt: 'server-timestamp',
+      added: true,
+    });
+  });
+});
+
 describe('clearAccessRequest', () => {
   it('marks the row rather than deleting it, in the clearer’s own name', async () => {
     await clearAccessRequest('sunday-school', 'uid-sam', 'uid-miriam');
@@ -120,6 +134,7 @@ describe('clearAccessRequest', () => {
     expect(written(updateDoc).data).toEqual({
       clearedBy: 'uid-miriam',
       clearedAt: 'server-timestamp',
+      added: 'delete-field',
     });
   });
 });

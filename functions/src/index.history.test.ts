@@ -435,17 +435,21 @@ describe('readInvitation', () => {
     store.waits = 0;
 
     // Neither who sent it, nor what it was for, nor that anybody was suspended.
-    expect(await open(live)).toEqual({ status: 'withdrawn', invitedByName: null, gatherings: [] });
+    expect(await open(live)).toEqual({ status: 'stopped', invitedByName: null, gatherings: [] });
     expect(store.waits).toBe(2);
     // A used one still says so, without sending its holder to somebody who
     // cannot make another.
     expect(await open(used)).toEqual({ status: 'spent', invitedByName: null, gatherings: [] });
   });
 
-  it('names whoever sent the link they are holding', async () => {
+  it('names the inviter on a link somebody else has extended, while they are on the team', async () => {
     const token = seedLink({ mintedBy: 'extender' });
     store.documents.set('users/extender', { displayName: 'Dana', active: true });
+    store.documents.set('users/inviter', { displayName: 'Ruth', active: true });
 
+    expect(await open(token)).toMatchObject({ status: 'ok', invitedByName: 'Ruth' });
+
+    store.documents.set('users/inviter', { displayName: 'Ruth', active: false });
     expect(await open(token)).toMatchObject({ status: 'ok', invitedByName: 'Dana' });
   });
 });

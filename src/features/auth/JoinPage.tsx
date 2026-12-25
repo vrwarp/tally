@@ -493,7 +493,7 @@ export function JoinPage() {
           {/* No name means whoever sent it has left the team, and "the leader
               who invited you" would send this person to them all the same. */}
           <p className="text-sm text-ink-500">
-            {invitation.invitedByName ? askLine(invitation) : t('withdrawnBody')}
+            {invitation.invitedByName ? askLine(invitation) : t('stoppedBody')}
           </p>
           {/* The commonest holder of a used link is the person who used it: the
               text message is where they look for Tally next Sunday. */}
@@ -519,16 +519,16 @@ export function JoinPage() {
           {openTally}
         </>
       );
-    } else if (invitation.status === 'withdrawn') {
+    } else if (invitation.status === 'stopped') {
       /*
        * Whoever made it is no longer on the team. It names nobody: they cannot
        * send another, and why is not this person's news. The same is true when
        * it stopped between the read and the press, with a name in hand.
        */
-      title = t('withdrawnTitle');
+      title = t('stoppedTitle');
       body = (
         <>
-          <p className="text-sm text-ink-300">{t('withdrawnBody')}</p>
+          <p className="text-sm text-ink-300">{t('stoppedBody')}</p>
           {openTally}
         </>
       );
@@ -536,8 +536,9 @@ export function JoinPage() {
       title = t('notFoundTitle');
       body = (
         <>
+          {/* Also what the first link says once somebody has extended it. */}
           <p className="text-sm text-ink-300">{t('notFoundBody')}</p>
-          <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          <p className="text-sm text-ink-500">{t('stoppedBody')}</p>
           {openTally}
         </>
       );

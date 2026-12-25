@@ -54,7 +54,7 @@ import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { useChainTitles } from '@/features/team/gatherings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-import { clearAccessRequest, isOutstanding, subscribeChainRequests } from '@/services/accessRequests';
+import { isOutstanding, markAskAdded, subscribeChainRequests } from '@/services/accessRequests';
 import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
@@ -304,7 +304,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
        * a red line about a mark would say otherwise.
        */
       if (everyAsk.some((ask) => ask.chainKey === chain && ask.uid === member.id)) {
-        void clearAccessRequest(chain, member.id, uid).catch(() => {});
+        void markAskAdded(chain, member.id, uid).catch(() => {});
       }
       show(t('addedToGathering', { name, gathering: title }), { tone: 'success' });
     } catch (cause) {

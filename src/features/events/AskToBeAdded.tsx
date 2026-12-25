@@ -86,8 +86,10 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
    * the app pretending the answer has not happened — and what stands in its
    * place is who answered and when. That sentence stays when it comes back.
    */
-  if (mine?.clearedAt) {
-    const who = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
+  if (mine?.clearedAt && !mine.added) {
+    // Not somebody who has left the team since: "ask them in person" follows.
+    const cleared = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
+    const who = cleared?.active ? cleared : undefined;
     /*
      * The clock alone only where the day is today. The row stands for a week,
      * and Friday's "cleared this at 7:01" read on Sunday is an answer nobody
@@ -106,7 +108,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
         <OnceItHasStood since={mine.clearedAt}>
           <div className="pt-3">
             <Button variant="secondary" loading={busy} onClick={() => void press()}>
-              {t('askToBeAdded')}
+              {t('askAgain')}
             </Button>
           </div>
         </OnceItHasStood>
@@ -125,7 +127,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
    * saying a name was on a list that nobody else could see. Until then the
    * button below is still working on it.
    */
-  if (mine?.askedAt) {
+  if (mine?.askedAt && !mine.added) {
     return (
       <Standing>
         <p className="text-sm font-semibold text-ink-100">
@@ -148,7 +150,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
     <div className="pt-3">
       <Button
         variant="secondary"
-        loading={busy || mine !== null}
+        loading={busy || (mine !== null && !mine.added)}
         disabled={!settled}
         onClick={() => void press()}
       >

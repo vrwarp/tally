@@ -54,6 +54,7 @@ vi.mock('@/services/accessRequests', () => ({
   subscribeChainRequests,
   askToBeAdded,
   clearAccessRequest,
+  markAskAdded,
   isOutstanding: () => true,
   ACCESS_REQUEST_LIFE_MS: 7 * 86_400_000,
 }));
@@ -560,6 +561,7 @@ const subscribeChainRequests = vi.hoisted(() =>
 );
 const askToBeAdded = vi.hoisted(() => vi.fn(async () => {}));
 const clearAccessRequest = vi.hoisted(() => vi.fn(async () => {}));
+const markAskAdded = vi.hoisted(() => vi.fn(async () => {}));
 
 /** Publishes one snapshot of the asks on whatever chain subscribed. */
 function asking(rows: Record<string, unknown>[]) {
@@ -686,8 +688,8 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(addChainMembers).toHaveBeenCalledWith('sunday-school', ['jo'], 'miriam');
-    // Answered, and the mark is what lets the asker tell that from silence.
-    expect(clearAccessRequest).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam');
+    // Answered with a yes, which nobody may later read as a no.
+    expect(markAskAdded).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam');
   });
 
   it('clears without adding, which is also an answer — on the second press', async () => {
@@ -729,14 +731,14 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
 
     await waitFor(() =>
-      expect(clearAccessRequest).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam'),
+      expect(markAskAdded).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam'),
     );
   });
 
   it('says the person is on it when only marking the ask failed', async () => {
     const user = userEvent.setup();
     asking(waiting);
-    clearAccessRequest.mockRejectedValueOnce(new Error('offline'));
+    markAskAdded.mockRejectedValueOnce(new Error('offline'));
     const { toast } = show(restricted());
 
     await user.click(await screen.findByRole('button', { name: 'Add' }));

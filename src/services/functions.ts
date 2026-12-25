@@ -160,11 +160,11 @@ export const refreshInvitationLink = httpsCallable<
  * holding it has no account yet, and being asked to sign in before being told
  * what for is how a volunteer decides a link is phishing.
  */
-export type LinkStatus = 'ok' | 'expired' | 'spent' | 'withdrawn' | 'not-found';
+export type LinkStatus = 'ok' | 'expired' | 'spent' | 'stopped' | 'not-found';
 
 /** What a link opens, as much of it as somebody signed out may be told. */
 export interface InvitationPreview {
-  /** `withdrawn` is a link whose maker is no longer on the team. */
+  /** `stopped` is a link whose maker is no longer on the team. */
   status: LinkStatus;
   /** The inviter's display name, or null when Tally has no name for them. */
   invitedByName: string | null;

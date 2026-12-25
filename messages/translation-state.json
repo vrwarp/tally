@@ -1966,14 +1966,16 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Join.withdrawnTitle": {
+  "Join.stoppedTitle": {
     "source": "That invitation link has stopped working",
+    "context": "Heading for a newcomer whose link was made by somebody no longer on the team. Say only that the link stopped. Never hint that anybody was suspended, or that the church took the invitation back.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Join.withdrawnBody": {
-    "source": "Ask a leader for a new one.",
+  "Join.stoppedBody": {
+    "source": "Ask an admin or somebody on the core team for a new one.",
+    "context": "Whom a newcomer holding a dead link should ask, when Tally has nobody to name. The reader has never used the app. Do not point to whoever sent the link.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1985,7 +1987,7 @@
     "zh-Hant": "reviewed"
   },
   "Join.notFoundBody": {
-    "source": "Check that the whole link came through — a message sometimes cuts a long one in half.",
+    "source": "Check that the whole link came through, or look for a newer message — a new link replaces the one before it.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5099,7 +5101,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkForHint": {
-    "source": "Other leaders see this too, so use a name they would know. A link has no address on it, so this is the only thing naming the row afterwards.",
+    "source": "The core team and admins see this too, so use a name they would know. A link has no address on it, so this is the only thing naming the row afterwards.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5136,12 +5138,13 @@
   },
   "Team.linkRole": {
     "source": "It lets them in as {role}.",
+    "context": "Under a new link, only when it gives a role above counselor.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.linkReplacesOld": {
-    "source": "Any link you sent them before has stopped working.",
+    "source": "Any link they were sent before has stopped working.",
     "context": "Shown with a new link or QR code made from an existing invitation by Extend or QR. Making it ended the previous one, which may already be in somebody's messages. \"Them\" is the one person invited.",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -5377,7 +5380,8 @@
     "zh-Hant": "reviewed"
   },
   "Team.extendedBy": {
-    "source": "extended by {name}",
+    "source": "new link from {name}",
+    "context": "After \"Invited by …\" on a link's row, and after the inviter's name on the panel of whoever joined. {name} pressed Extend or QR, and either one makes a new link.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5401,7 +5405,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkExpired": {
-    "source": "Expired {when} — extend it to make it work again",
+    "source": "Expired {when} — extend it for a new link",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5414,13 +5418,15 @@
     "zh-Hant": "machine"
   },
   "Team.linkStopped": {
-    "source": "Stopped working when {name}’s access ended — extend it to make it work again",
+    "source": "Stopped working when {name}’s access ended — extend it for a new link",
+    "context": "On an invitation link's row, for a reader who may extend it. {name} made the link now in use. Extend makes a new link to send; the old one does not come back.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.linkStoppedNotYours": {
-    "source": "Stopped working when {name}’s access ended — make a new link above, or ask an admin to extend this one",
+    "source": "Stopped working when {name}’s access ended — make a new one above, or ask an admin to extend it",
+    "context": "As Team.linkStopped, for a core member who may not extend this link but can make a new one with the form above the list.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5577,25 +5583,29 @@
     "zh-Hant": "reviewed"
   },
   "Team.armSuspendLinks": {
-    "source": "{count, plural, one {The invitation link they sent for {links} stops working.} other {The invitation links they sent for {links} stop working.}}",
+    "source": "{count, plural, one {Their invitation link for {links} will stop working.} other {Their invitation links for {links} will stop working.}}",
+    "context": "One sentence of the paragraph that asks an admin to confirm ending somebody's access. The links belong to the person named at its start. {links} is a list of names in quotation marks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.linkLabel": {
     "source": "“{label}”",
+    "context": "One name inside {links}: what the inviter typed to say who the link is for. Use the language's own quotation marks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.moreLinks": {
     "source": "{count} more",
+    "context": "Ends the list in {links} after three names: how many more people.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.armSuspendByAddress": {
     "source": "{count, plural, one {One person they invited by email can still sign in.} other {# people they invited by email can still sign in.}}",
+    "context": "Follows Team.armSuspendLinks. These invitations do not stop.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5613,7 +5623,8 @@
     "zh-Hant": "reviewed"
   },
   "Team.armRestoreLinks": {
-    "source": "{count, plural, one {The invitation link they sent for {links} works again.} other {The invitation links they sent for {links} work again.}}",
+    "source": "{count, plural, one {Their invitation link for {links} will work again.} other {Their invitation links for {links} will work again.}}",
+    "context": "The counterpart of Team.armSuspendLinks, in the paragraph that asks before giving access back.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7627,6 +7638,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Access.askAgain": {
+    "source": "Ask again",
+    "context": "The button under \"{name} cleared this …\", once somebody may ask a second time.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.askFailed": {
     "source": "Could not put your name on the list. Ask a leader instead.",
     "es-MX": "machine",
@@ -7687,12 +7705,14 @@
   },
   "Access.askEarlier": {
     "source": "{name} cleared an earlier ask {when}",
+    "context": "On the leader's list of people asking to be added, under somebody who asked before and was told no. {when} is relative: \"14 hours ago\".",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Access.askEarlierNoName": {
     "source": "An earlier ask was cleared {when}",
+    "context": "As Access.askEarlier, when whoever cleared it cannot be named.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

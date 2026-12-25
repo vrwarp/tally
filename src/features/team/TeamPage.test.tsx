@@ -1129,7 +1129,7 @@ describe('TeamPage — ending and restoring access', () => {
 
     // Named, because the next thing to do is send those people another.
     expect(
-      screen.getByText(/The invitation links they sent for “one” and “two” stop working\./),
+      screen.getByText(/Their invitation links for “one” and “two” will stop working\./),
     ).toBeInTheDocument();
     // And the one that does not stop, or the sentence would read as all of it.
     expect(
@@ -1150,7 +1150,7 @@ describe('TeamPage — ending and restoring access', () => {
     ]);
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
 
-    expect(screen.getByText(/The invitation link they sent for “Jo” works again\./)).toBeInTheDocument();
+    expect(screen.getByText(/Their invitation link for “Jo” will work again\./)).toBeInTheDocument();
   });
 
   it('never reads out a document id for a gathering that has left the calendar', async () => {

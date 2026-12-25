@@ -220,6 +220,9 @@ export const InviteCard = memo(function InviteCard({
     const maker = linkMaker(invitation);
     return !maker || byUid.get(maker)?.active !== true;
   };
+  /** One that had already run out was not what stopped them. */
+  const needsAnother = (invitation: Invitation): boolean =>
+    hasStopped(invitation) && (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now();
 
   const gatheringNames = (invitation: Invitation): string | null => {
     const named = (invitation.gatherings ?? [])
@@ -381,8 +384,14 @@ export const InviteCard = memo(function InviteCard({
    * that ever mentions, was invisible behind a closed header with nothing to
    * suggest opening it. At `lg` the card is forced open and the band is simply
    * on the page, which is why this was a phone-only blind spot.
+   *
+   * A link that stopped with its maker is one of those: somebody is holding it
+   * and nothing else will say so before they are at the door with it.
    */
-  const outstandingCount = lists && !invitationsError ? lists.outstanding.length : 0;
+  const outstandingCount =
+    lists && !invitationsError
+      ? lists.outstanding.length + lists.pending.filter(needsAnother).length
+      : 0;
 
   return (
     <Card className="order-first lg:order-none">

@@ -307,9 +307,9 @@ account the volunteer happened to pick, with nothing sent to anybody. Two doors 
   restored it opens again, if its fortnight is not over. Nothing is written at the suspension; the
   link's maker is read each time it is opened, so no way of suspending somebody can miss it. The
   row says it stopped and with whom. An admin who extends it makes it theirs, and it then outlives
-  the inviter's suspension: "Invited by Marcus Webb · extended by Ruth Kim", on the row and
+  the inviter's suspension: "Invited by Marcus Webb · new link from Ruth Kim", on the row and
   afterwards on the page of whoever joined. The person holding a stopped link reads that it has
-  stopped working and to ask a leader for a new one, with no name and no reason.
+  stopped working and to ask an admin or the core team for a new one, with no name and no reason.
 - **Invite by address**, for the case where the inviter knows the account — the church's
   Workspace address. It keeps the optional note, and the address hint gains "For Gmail addresses,
   dots and +tags don't matter" (P17).
@@ -527,8 +527,8 @@ toast. "Ask to be added" (P7) stays on the page.
   armed too, with the mirror sentence — "Restores Marcus as Core team, on Sunday School and
   Nursery" — because membership survives suspension by design and one tap on a folded row would
   otherwise return a former leader to Nursery with nothing on screen saying so.
-- The sentence also names the unused invitation links that stop with them (P2) — "The invitation
-  links they sent for “Jo, nursery” and “Ben” stop working" — because those are the people to send
+- The sentence also names the unused invitation links that stop with them (P2) — "Their invitation
+  links for “Jo, nursery” and “Ben” will stop working" — because those are the people to send
   another, and counts the people invited by email who can still sign in. Those invitations do not
   stop, and once the sentence speaks of links its silence would read as there being none.
 - Role changes get a toast with **Undo**. No arm step: reversible and not destructive.

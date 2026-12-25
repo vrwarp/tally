@@ -39,7 +39,7 @@ const removeChainMember = vi.hoisted(() => vi.fn());
 const subscribeKioskDevices = vi.hoisted(() => vi.fn());
 const retireKioskDevice = vi.hoisted(() => vi.fn());
 const subscribeChainRequests = vi.hoisted(() => vi.fn());
-const clearAccessRequest = vi.hoisted(() => vi.fn());
+const markAskAdded = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/authContext', () => ({
   useAuth,
@@ -62,7 +62,7 @@ vi.mock('@/services/kioskDevices', async () => {
 });
 vi.mock('@/services/accessRequests', async () => {
   const real = (await vi.importActual('@/services/accessRequests')) as Record<string, unknown>;
-  return { ...real, subscribeChainRequests, clearAccessRequest };
+  return { ...real, subscribeChainRequests, markAskAdded };
 });
 
 const calendar = vi.hoisted(
@@ -131,7 +131,7 @@ beforeEach(() => {
 
   addChainMembers.mockResolvedValue(undefined);
   removeChainMember.mockResolvedValue(undefined);
-  clearAccessRequest.mockResolvedValue(undefined);
+  markAskAdded.mockResolvedValue(undefined);
   retireKioskDevice.mockResolvedValue(undefined);
   subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
     next([]);
@@ -174,7 +174,7 @@ describe('PersonPanel — how access began and ended', () => {
     show({ ...SAM, invitedBy: MIRIAM.id, extendedBy: 'somebody-gone' });
 
     expect(
-      screen.getByText(/^Miriam .* · extended by somebody no longer on the team$/),
+      screen.getByText(/^Miriam .* · new link from somebody no longer on the team$/),
     ).toBeInTheDocument();
   });
 
@@ -699,7 +699,7 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     await user.click(screen.getByRole('button', { name: /^Add/ }));
 
     await waitFor(() =>
-      expect(clearAccessRequest).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
+      expect(markAskAdded).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
     );
   });
 
@@ -710,7 +710,7 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     await user.click(screen.getByRole('button', { name: /^Add/ }));
 
     expect(await screen.findByText('Sam Whitfield is on Nursery.')).toBeInTheDocument();
-    expect(clearAccessRequest).not.toHaveBeenCalled();
+    expect(markAskAdded).not.toHaveBeenCalled();
   });
 
   it('does not go on listing the ask of somebody who is on it now', () => {
