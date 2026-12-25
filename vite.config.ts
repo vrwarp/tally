@@ -124,6 +124,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/icon-192.png'],
+      // Left on, this precaches every icon the manifest names, whatever
+      // `globIgnores` below says.
+      includeManifestIcons: false,
       manifest: {
         name: 'Tally',
         short_name: 'Tally',
@@ -172,6 +175,10 @@ export default defineConfig({
          * `recordMainAppGraph` at the top of this file.
          */
         globIgnores: [
+          // The two large launcher icons. The operating system fetches them when
+          // somebody installs the app and no screen draws them, so precaching
+          // them only cost every device the download.
+          'icons/icon-512*.png',
           'kiosk.html',
           // Precaching this would pin a staging page to whatever shipped the day
           // somebody last opened Tally on the tablet, and its whole value is
