@@ -154,8 +154,10 @@ export function LockedGathering({
             <ul className="flex flex-col pt-1">
               {askable.map((profile) => (
                 <li key={profile.id} className="flex min-h-11 items-center gap-2 text-sm">
-                  <span className="text-ink-200">{fullName(profile)}</span>
-                  <span className="text-xs uppercase tracking-wider text-ink-600">
+                  {/* An address stands in for a name nobody has set, and it is one
+                      unbroken word that can be wider than the phone. */}
+                  <span className="min-w-0 wrap-anywhere text-ink-200">{fullName(profile)}</span>
+                  <span className="shrink-0 text-xs uppercase tracking-wider text-ink-600">
                     {tTeam(ROLE_LABEL[profile.role])}
                   </span>
                 </li>

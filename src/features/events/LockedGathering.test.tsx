@@ -221,6 +221,16 @@ describe('who it names', () => {
     expect(screen.getByText('Ravi Menon')).toBeInTheDocument();
   });
 
+  it('lets an address break rather than run off the side of a phone', () => {
+    // Nobody has set a display name, so the address is the name — one word,
+    // and in a flex row an unbreakable one pushes past the card.
+    const address = 'christopher.montgomery-williams@firstpresbyterian.example.org';
+    roster = [makeUser({ id: 'chris', displayName: '', role: 'core', email: address })];
+    show(['chris']);
+
+    expect(screen.getByText(address)).toHaveClass('min-w-0', 'wrap-anywhere');
+  });
+
   it('leads back to check-in by default', () => {
     show(['miriam']);
 
