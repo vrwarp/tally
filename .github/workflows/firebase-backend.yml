@@ -126,11 +126,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Keyed on the CLI's version, as in ci.yml.
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
 
       - run: npm ci
       - run: npm --prefix functions ci

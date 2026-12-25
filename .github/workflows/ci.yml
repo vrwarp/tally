@@ -96,11 +96,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Each CLI release names the emulator build it wants, so the CLI's version
+      # is the key. A cache that already exists is never written again: keyed on
+      # the runner alone it went on restoring the old jar after an upgrade, and
+      # every job fetched the new one, 137 MB, on every run from then on.
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
       - run: npm ci
       - run: npm run test:rules
 
@@ -177,11 +186,16 @@ jobs:
           sudo dpkg --configure -a
           npm run e2e:install
 
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
 
       - name: Run ${{ matrix.project }}
         run: npx playwright test --project=${{ matrix.project }}
