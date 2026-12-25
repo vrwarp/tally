@@ -468,6 +468,16 @@ export function KioskApp() {
   const [phase, setPhase] = useState<Phase>('booting');
   const [services, setServices] = useState<KioskServices | null>(null);
   const [printing, setPrinting] = useState<KioskPrinting | null>(null);
+  /**
+   * The printing module for the callbacks the bound effect is keyed on.
+   *
+   * A ref, because the chunk lands a moment into the boot of every kiosk with a
+   * printer: as a dependency it gave those callbacks a new identity, and the
+   * effect answered by reading the roster, the indexes and the register, polling
+   * the pulse and reporting the kiosk all over again.
+   */
+  const printingRef = useRef(printing);
+  printingRef.current = printing;
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig | null>(() => readPrinterConfig());
   const [printerState, setPrinterState] = useState<PrinterState | null>(null);
   /** The last kind the printing module published — see the subscribe below. */
@@ -1337,9 +1347,9 @@ export function KioskApp() {
     // kiosk now holds: a rotated token clears "refused this kiosk's key"
     // without a visit, and a cleared card lets the printer go.
     if (fresh.printServer !== seen.printServer) {
-      void services.refetchPrintServer().then(() => printing?.printServerChanged());
+      void services.refetchPrintServer().then(() => printingRef.current?.printServerChanged());
     }
-  }, [services, binding, landStudents, landLast4, landScope, printing]);
+  }, [services, binding, landStudents, landLast4, landScope]);
 
   /* ---- Leaving a gathering ----------------------------------------------- */
 
@@ -1361,7 +1371,7 @@ export function KioskApp() {
    * pushed to the chooser by a binding it is not looking at.
    */
   const leaveGathering = useCallback(() => {
-    printing?.forgetGathering();
+    printingRef.current?.forgetGathering();
     clearBinding();
     setBinding(null);
     setBuffer('');
@@ -1384,7 +1394,7 @@ export function KioskApp() {
     // The row says idle rather than last Sunday. Fire and forget: a kiosk
     // being put down is not a kiosk anybody is waiting on.
     void services?.reportStanding(null);
-  }, [printing, services]);
+  }, [services]);
 
   /**
    * This device is nobody any more: put the gathering down, sign out, and show
