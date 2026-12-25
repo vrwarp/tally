@@ -183,6 +183,37 @@ export const A32_READ_CONCURRENCY = 4;
 /** `readAhead` for a walk that is certain to want every page. */
 export const A32_FULL_WALK = { readAhead: A32_READ_CONCURRENCY - 1 } as const;
 
+/**
+ * `read` over every item, a few at a time, answered in item order.
+ *
+ * Reads only. A failure stops new ones starting and is thrown once those
+ * already out have settled — the earliest item's, which is the one a serial
+ * loop would have thrown.
+ */
+export async function mapA32Reads<T, R>(
+  items: readonly T[],
+  read: (item: T) => Promise<R>,
+  concurrency: number = A32_READ_CONCURRENCY,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  const failures = new Map<number, unknown>();
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length && failures.size === 0) {
+      const index = cursor;
+      cursor += 1;
+      try {
+        results[index] = await read(items[index]!);
+      } catch (error) {
+        failures.set(index, error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  if (failures.size > 0) throw failures.get(Math.min(...failures.keys()));
+  return results;
+}
+
 const DEFAULT_MAX_RETRIES = 4;
 const DEFAULT_MAX_PAGES = 200;
 const DEFAULT_PAGE_SIZE = 100;

@@ -3,7 +3,13 @@
  * round trips it queues end to end.
  */
 import { describe, expect, it } from 'vitest';
-import { A32_FULL_WALK, A32_READ_CONCURRENCY, createA32Client, type A32PaginateOptions } from './client.js';
+import {
+  A32_FULL_WALK,
+  A32_READ_CONCURRENCY,
+  createA32Client,
+  mapA32Reads,
+  type A32PaginateOptions,
+} from './client.js';
 
 /** A list endpoint of `total` numbered rows, slower for earlier pages than later ones. */
 function server(total: number, failAtSkip?: number) {
@@ -61,5 +67,33 @@ describe('paginate', () => {
     expect(capped.skips).toHaveLength(3);
 
     await expect(server(95, 40).walk(A32_FULL_WALK)).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('mapA32Reads', () => {
+  it('answers in item order whatever order the reads land in, a few at a time', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const answers = await mapA32Reads(upTo(9), async (item) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, item % 3));
+      inFlight -= 1;
+      return item * 2;
+    });
+    expect(answers).toEqual(upTo(9).map((item) => item * 2));
+    expect(peak).toBe(A32_READ_CONCURRENCY);
+  });
+
+  it('throws the earliest failure, not the fastest, and stops asking', async () => {
+    const asked: number[] = [];
+    const reads = mapA32Reads(upTo(20), async (item) => {
+      asked.push(item);
+      await new Promise((resolve) => setTimeout(resolve, item === 0 ? 10 : 1));
+      if (item === 0 || item === 2) throw new Error(`item ${item}`);
+      return item;
+    });
+    await expect(reads).rejects.toThrow('item 0');
+    expect(asked.length).toBeLessThan(20);
   });
 });

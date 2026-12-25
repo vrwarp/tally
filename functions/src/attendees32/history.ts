@@ -27,7 +27,7 @@ import {
   type PlannedStudent,
 } from '../pco/checkins.js';
 import { occurrenceId } from '../generated/materialize.js';
-import { A32_FULL_WALK, type A32Client } from './client.js';
+import { A32_FULL_WALK, mapA32Reads, type A32Client } from './client.js';
 import { API, A32_CATEGORY, type A32Attendance, type A32Gathering, type A32Meet } from './types.js';
 
 /** `createdBy`/`checkedInBy` on everything an Attendees import writes. */
@@ -99,29 +99,31 @@ export async function listImportableMeets(args: {
     meets.push(...page.data);
   }
 
-  const summaries: CheckInsEventSummary[] = [];
-  for (const meet of meets) {
-    const gatherings: A32Gathering[] = [];
-    for await (const page of client.paginate<A32Gathering>(API.gatherings, {
-      'meets[]': [meet.slug],
-    })) {
-      gatherings.push(...page.data);
-    }
-
+  const countCheckIns = async (meet: A32Meet): Promise<number> => {
     let checkInCount = 0;
-    for await (const page of client.paginate<A32Attendance>(API.attendances, {
-      'meets[]': [meet.slug],
-    })) {
+    for await (const page of client.paginate<A32Attendance>(
+      API.attendances,
+      { 'meets[]': [meet.slug] },
+      A32_FULL_WALK,
+    )) {
       checkInCount += page.data.filter((row) => row.category === A32_CATEGORY.attended).length;
     }
+    return checkInCount;
+  };
+
+  const summarise = async (meet: A32Meet): Promise<CheckInsEventSummary> => {
+    const [gatherings, checkInCount, rootSnapshot] = await Promise.all([
+      readAll<A32Gathering>(client, API.gatherings, meet.slug),
+      countCheckIns(meet),
+      db.doc(`events/${a32RootEventId(meet.slug)}`).get(),
+    ]);
 
     const firstGathering = gatherings.reduce<string | null>(
       (earliest, gathering) => (earliest === null || gathering.start < earliest ? gathering.start : earliest),
       null,
     );
-    const rootSnapshot = await db.doc(`events/${a32RootEventId(meet.slug)}`).get();
 
-    summaries.push({
+    return {
       id: meet.slug,
       name: meet.display_name,
       frequency: null,
@@ -129,9 +131,11 @@ export async function listImportableMeets(args: {
       checkInCount,
       firstGatheringAt: firstGathering,
       alreadyImported: rootSnapshot.exists,
-    });
-  }
+    };
+  };
 
+  // Two meets at a time, not all of them: each is already several pages deep.
+  const summaries = await mapA32Reads(meets, summarise, 2);
   summaries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return summaries;
 }
