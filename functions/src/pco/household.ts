@@ -51,7 +51,7 @@ import {
   writeContactOnto,
   type ContactField,
 } from './parentContact.js';
-import { loadPersonWithHousehold } from './roster.js';
+import { loadPersonWithHousehold, type LoadedPerson } from './roster.js';
 import { followPersonLink, isPersonGoneError } from './personLink.js';
 import { readThroughMerges, resolveStudentPerson } from './studentPerson.js';
 import {
@@ -746,13 +746,18 @@ function digitsOf(value: string): string {
  * a `410`/`404` from the read, which is a fact about the choice rather than a
  * transport failure — so it is turned into "not there" for the caller to report
  * and every other error is left to propagate as itself.
+ *
+ * The person, their own contacts and *which* households they are in, and not
+ * who else is in each: that is a request per household, on exactly the adult
+ * who has several, for a question only a child's record is ever asked.
  */
-async function loadChosenParent(
-  client: PcoClient,
-  personId: string,
-): Promise<Awaited<ReturnType<typeof loadPersonWithHousehold>>> {
+async function loadChosenParent(client: PcoClient, personId: string): Promise<LoadedPerson | null> {
   try {
-    return await loadPersonWithHousehold(client, personId);
+    const body = await client.get<PcoPerson>(`/people/${encodeURIComponent(personId)}`, {
+      include: ['emails', 'phone_numbers', 'households'],
+    });
+    const person = Array.isArray(body.data) ? body.data[0] : body.data;
+    return person ? { person, index: buildIncludedIndex(body.included) } : null;
   } catch (error) {
     if (isPersonGoneError(error)) return null;
     throw error;

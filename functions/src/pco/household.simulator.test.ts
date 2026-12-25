@@ -678,6 +678,40 @@ describe('createFamily against the simulator', () => {
     expect(h.store.phonesFor(dana.id)).toHaveLength(phonesBefore);
   });
 
+  it('reads a chosen adult without reading everybody in their households', async () => {
+    const dana = h.store.createPerson({ first_name: 'Dana', last_name: 'Whitfield', child: false });
+    h.store.addPhone(dana.id, '(510) 555-0142');
+    for (const first_name of ['Ada', 'Bo', 'Cy']) {
+      const member = h.store.createPerson({ first_name, last_name: 'Whitfield', child: true });
+      h.store.createHousehold({
+        attributes: { name: 'Whitfield Household', primary_contact_id: dana.id },
+        memberIds: [dana.id, member.id],
+      });
+    }
+    const oldest = h.store.householdsForPerson(dana.id)[0]!;
+    const child = h.store.createPerson({ first_name: 'Di', last_name: 'Whitfield', child: true });
+    h.db.seed('students/t-new', annotation({ pcoPersonId: child.id }));
+
+    const result = await build({
+      studentIds: ['t-new'],
+      parentPersonId: dana.id,
+      phone: '(510) 555-9999',
+    });
+
+    // Everything the chosen adult's record is asked for is still answered.
+    expect(result.status).toBe('joined');
+    expect(result.skipped).toEqual(['phone']);
+    expect(h.store.householdsForPerson(child.id).map((household) => household.id)).toEqual([
+      oldest.id,
+    ]);
+    // One request, where three households used to make it four.
+    expect(
+      h.store.requestLog.filter(
+        (entry) => entry.method === 'GET' && entry.path.endsWith('/household_memberships'),
+      ),
+    ).toHaveLength(0);
+  });
+
   it('reports a chosen adult Planning Center no longer has, rather than inventing one', async () => {
     const child = h.store.createPerson({ first_name: 'Ada', last_name: 'Fields', child: true });
     h.db.seed('students/t-new', annotation({ pcoPersonId: child.id }));
