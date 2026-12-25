@@ -13,12 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KioskApp, PULSE_POLL_MS, type KioskServices } from '@/kiosk/KioskApp';
 import { KIOSK_KEYS, KIOSK_ROSTER_VERSION } from '@/kiosk/storage';
 import type { KioskBinding } from '@/kiosk/binding';
+import type * as SearchModule from '@/kiosk/search';
 import { searchStudents, type KioskStudent } from '@/kiosk/search';
 import { landEverything } from '@/test/kioskLanding';
 import { createUploader } from '@/kiosk/uploader';
 
 vi.mock('@/kiosk/search', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/kiosk/search')>();
+  const real = await importOriginal<typeof SearchModule>();
   return { ...real, searchStudents: vi.fn(real.searchStudents) };
 });
 
