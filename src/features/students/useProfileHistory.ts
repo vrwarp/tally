@@ -176,7 +176,17 @@ async function resolve(
 
   // The nights nobody has looked at yet. Read as they always were, then written
   // down so this is the last time anybody pays for them.
-  const registers = await fetchAttendanceByEvent(unexamined.map((event) => event.id));
+  //
+  // Except the ones this student was at. Their own record of the night is what
+  // a register would be read to find — somebody was there, so it happened — and
+  // for a regular that is most of the list, one whole register apiece.
+  const unproven: string[] = [];
+  for (const event of unexamined) {
+    if (attended.has(event.id)) held.add(event.id);
+    else unproven.push(event.id);
+  }
+
+  const registers = await fetchAttendanceByEvent(unproven);
   for (const [eventId, ids] of registers.byEvent) {
     if (ids.present.size > 0) held.add(eventId);
   }
@@ -195,10 +205,15 @@ async function resolve(
    * One reader's missing permission would have become everybody's wrong
    * history, stored, with nothing left to say it was ever in doubt.
    */
+  // By chain rather than by night, because a night the student was at is no
+  // longer read: on its own it would claim the watermark for refused neighbours.
+  const deniedChains = new Set(
+    unexamined.filter((event) => registers.denied.has(event.id)).map(chainKey),
+  );
   const examined =
-    registers.denied.size === 0
+    deniedChains.size === 0
       ? unexamined
-      : unexamined.filter((event) => !registers.denied.has(event.id));
+      : unexamined.filter((event) => !deniedChains.has(chainKey(event)));
 
   /*
    * Not awaited. A Firestore write settles when a server acknowledges it, so
@@ -206,7 +221,7 @@ async function resolve(
    * chain — and on a phone with no signal, for as long as there was none. The
    * writes are issued before this returns, and it reports nothing: see below.
    */
-  void recordExaminations(examined, registers.byEvent, registries.byChain, windowStart);
+  void recordExaminations(examined, held, registries.byChain, windowStart);
 
   return {
     attended,
@@ -226,7 +241,7 @@ async function resolve(
  */
 async function recordExaminations(
   unexamined: readonly TallyEvent[],
-  registers: ReadonlyMap<string, { present: ReadonlySet<string> }>,
+  heldNights: ReadonlySet<string>,
   registries: ReadonlyMap<string, SkippedNights>,
   windowStart: Date,
 ): Promise<void> {
@@ -236,7 +251,7 @@ async function recordExaminations(
     if (!isChained(event)) continue;
     const key = chainKey(event);
     const bucket = byChain.get(key) ?? { skipped: [], held: [] };
-    (registers.get(event.id)?.present.size ? bucket.held : bucket.skipped).push(event.id);
+    (heldNights.has(event.id) ? bucket.held : bucket.skipped).push(event.id);
     byChain.set(key, bucket);
   }
 

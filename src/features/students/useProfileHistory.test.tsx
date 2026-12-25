@@ -213,6 +213,48 @@ describe('useProfileHistory, when the registry has not examined a night', () => 
     );
   });
 
+  it('does not read the register of a night the student was at', async () => {
+    // Their own record is proof the night happened, which is all a register is
+    // read for here. It is still written down as held.
+    fetchSkippedNights.mockResolvedValue(read());
+    fetchStudentAttendanceSince.mockResolvedValue({
+      eventIds: new Set(['came', 'retreat']),
+      withheld: new Set<string>(),
+    });
+    fetchAttendanceByEvent.mockResolvedValue({
+      byEvent: new Map([['nobody', { present: new Set(), checkedOut: new Set() }]]),
+      denied: new Set(),
+    });
+    const retreat = makeEvent({
+      id: 'retreat',
+      mode: 'oneoff',
+      seriesId: null,
+      startAt: new Date('2026-01-30T19:00:00'),
+    });
+
+    const { result } = renderHook(() =>
+      useProfileHistory(STUDENT, [CAME, NOBODY, retreat], WINDOW_START),
+    );
+
+    await waitFor(() => expect(result.current.snapshots).toHaveLength(3));
+    expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(1);
+    expect(fetchAttendanceByEvent).toHaveBeenCalledWith(['nobody']);
+    expect(result.current.snapshots.map((snapshot) => snapshot.held)).toEqual([true, false, true]);
+    expect(recordExamination).toHaveBeenCalledWith(
+      expect.objectContaining({ chainKey: 'friday', skipped: ['nobody'], held: ['came'] }),
+    );
+  });
+
+  it('claims nothing about a chain with a refused night, even one they were at', async () => {
+    fetchSkippedNights.mockResolvedValue(read());
+    fetchAttendanceByEvent.mockResolvedValue({ byEvent: new Map(), denied: new Set(['missed']) });
+
+    const { result } = renderHook(() => useProfileHistory(STUDENT, [CAME, MISSED], WINDOW_START));
+
+    await waitFor(() => expect(result.current.snapshots).toHaveLength(1));
+    expect(recordExamination).not.toHaveBeenCalled();
+  });
+
   it('shows the history without waiting for the write to be acknowledged', async () => {
     // A Firestore write settles when a server says so, which on a phone with no
     // signal is never. The answer is already known by the time it is issued.
