@@ -14,6 +14,7 @@
  * somebody has gone and filled a number in.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { onSessionEnd } from '@/lib/sessionMemory';
 import { getParentContactStatus } from '@/services/functions';
 import { useTranslations } from 'use-intl';
 
@@ -21,6 +22,13 @@ import { useTranslations } from 'use-intl';
 const NOTHING: ReadonlyMap<string, boolean> = new Map();
 
 let held: ReadonlyMap<string, boolean> | null = null;
+
+/** Which session a read was asked in, so a late one is not kept for the next. */
+let session = 0;
+onSessionEnd(() => {
+  held = null;
+  session += 1;
+});
 
 /** Drops the session's answer — call after a push links a visitor upstream. */
 export function invalidateAdultContact(): void {
@@ -73,12 +81,13 @@ export function useAdultContact(): AdultContactResult {
     // Covers an unmount as well as a superseded attempt: a late answer to a
     // question nobody is asking must not land.
     let stale = false;
+    const askedIn = session;
     setLoading(true);
 
     getParentContactStatus({ force: attempt > 0 })
       .then((response) => {
         const next = new Map(Object.entries(response.data.reachable ?? {}));
-        held = next;
+        if (askedIn === session) held = next;
         if (stale) return;
         setReachable(next);
         // Stryker disable next-line BooleanLiteral,CallExpression: `held` was

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchAttendanceByEvent, type EventAttendanceIds } from '@/services/attendance';
-import { onAccessChange } from '@/lib/sessionMemory';
+import { onAccessChange, onSessionEnd } from '@/lib/sessionMemory';
 import type { EventAttendanceSnapshot, TallyEvent } from '@/types';
 
 /**
@@ -45,6 +45,7 @@ export function forgetSnapshots(): void {
 }
 
 onAccessChange(forgetSnapshots);
+onSessionEnd(forgetSnapshots);
 
 /**
  * Counts the times this session has been told to forget what it read.

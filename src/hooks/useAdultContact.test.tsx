@@ -9,6 +9,7 @@
 import { act, renderHook, waitFor } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAdultContact, useAdultContact } from '@/hooks/useAdultContact';
+import { endSessionMemory } from '@/lib/sessionMemory';
 import { useLocaleControl } from '@/i18n/localeContext';
 
 const getParentContactStatus = vi.hoisted(() => vi.fn());
@@ -47,6 +48,20 @@ describe('useAdultContact', () => {
     const second = renderHook(() => useAdultContact());
     expect(second.result.current.reachable.get('pco_1')).toBe(true);
     expect(getParentContactStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing for the next person to sign in, even an answer still on its way', async () => {
+    let land: (value: ReturnType<typeof answer>) => void = () => {};
+    getParentContactStatus.mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    const first = renderHook(() => useAdultContact());
+    first.unmount();
+    endSessionMemory();
+    await act(async () => land(answer({ pco_1: false })));
+
+    getParentContactStatus.mockResolvedValue(answer({ pco_1: true }));
+    const next = renderHook(() => useAdultContact());
+    expect(next.result.current.reachable.size).toBe(0);
+    await waitFor(() => expect(next.result.current.reachable.get('pco_1')).toBe(true));
   });
 
   it('says it could not check instead of answering "nobody"', async () => {

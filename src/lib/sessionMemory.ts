@@ -18,3 +18,22 @@ export function onAccessChange(forget: () => void): void {
 export function accessChanged(): void {
   for (const forget of onAccess) forget();
 }
+
+const onEnd = new Set<() => void>();
+
+/**
+ * Registers a module's way of dropping everything it holds.
+ *
+ * Signing out does not reload the page, so on a shared church laptop these
+ * answers outlived the person they were given to: the next one read past
+ * registers of a gathering they are not on, or was refused a night that is
+ * theirs because the last person had been.
+ */
+export function onSessionEnd(forget: () => void): void {
+  onEnd.add(forget);
+}
+
+/** The person signed in has gone, or is somebody else now. */
+export function endSessionMemory(): void {
+  for (const forget of onEnd) forget();
+}

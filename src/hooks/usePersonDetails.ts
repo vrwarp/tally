@@ -19,6 +19,7 @@
  * MIA list opens the same student more than once.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onSessionEnd } from '@/lib/sessionMemory';
 import { getPersonDetails } from '@/services/functions';
 import { backendLabelOf, personIdOfStudent, type PcoPersonDetails, type Student } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -30,6 +31,8 @@ export function invalidatePersonDetails(studentId?: string): void {
   if (studentId) cache.delete(studentId);
   else cache.clear();
 }
+
+onSessionEnd(() => invalidatePersonDetails());
 
 export interface PersonDetailsResult {
   details: PcoPersonDetails | null;

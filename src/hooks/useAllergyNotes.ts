@@ -19,6 +19,7 @@
  * important half: check this student.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { onSessionEnd } from '@/lib/sessionMemory';
 import { getAllergyNotes } from '@/services/functions';
 import { linkageOfStudent, type BackendId, type RosterEntry } from '@/types';
 
@@ -36,6 +37,8 @@ export function invalidateAllergyNotes(): void {
   held.clear();
   asked.clear();
 }
+
+onSessionEnd(invalidateAllergyNotes);
 
 /**
  * The person whose upstream record a roster row's note would come from, named

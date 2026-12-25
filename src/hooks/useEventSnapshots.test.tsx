@@ -11,6 +11,7 @@
 import { act, renderHook, waitFor } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetSnapshots, invalidateSnapshotCache, useEventSnapshots } from '@/hooks/useEventSnapshots';
+import { endSessionMemory } from '@/lib/sessionMemory';
 import type { TallyEvent } from '@/types';
 import { makeEvent } from '../../tests/factories';
 
@@ -68,6 +69,20 @@ describe('useEventSnapshots', () => {
 
     await waitFor(() => expect(result.current.snapshots).toHaveLength(1));
     expect(result.current.denied.size).toBe(0);
+  });
+
+  it('hands the next person to sign in nothing the last one read', async () => {
+    const events = [makeEvent({ id: 'evt_1' })];
+    const first = renderHook(() => useEventSnapshots(events));
+    await waitFor(() => expect(first.result.current.snapshots).toHaveLength(1));
+    first.unmount();
+
+    endSessionMemory();
+    fetchAttendanceByEvent.mockResolvedValue({ byEvent: new Map(), denied: new Set(['evt_1']) });
+
+    const next = renderHook(() => useEventSnapshots(events));
+    expect(next.result.current.snapshots).toHaveLength(0);
+    await waitFor(() => expect(next.result.current.denied.has('evt_1')).toBe(true));
   });
 
   it('publishes a new answer when the window actually moves', async () => {

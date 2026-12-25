@@ -15,7 +15,7 @@ import { useNow } from '@/hooks/useNow';
 import { calendarSignature, projectEvents } from '@/lib/eventProjection';
 import { canWorkChain } from '@/lib/eventAccess';
 import { chainKey } from '@/lib/materialize';
-import { accessChanged } from '@/lib/sessionMemory';
+import { accessChanged, endSessionMemory } from '@/lib/sessionMemory';
 import { pcoErrorReport } from '@/lib/pcoErrors';
 import { isServerText } from '@/lib/serverCodes';
 import { useServerText } from '@/hooks/useServerText';
@@ -891,6 +891,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     lastLockedOut.current = lockedOut;
     if (before !== null && before !== lockedOut) accessChanged();
   }, [lockedOut]);
+
+  /*
+   * And all of it is this reader's. The provider goes away when they sign out
+   * or are switched off, here or in another tab, and none of what the hooks
+   * remember may still be there for whoever signs in next without a reload.
+   */
+  const reader = profile?.id;
+  useEffect(() => endSessionMemory, [reader]);
 
   const value = useMemo<DataContextValue>(
     () => ({

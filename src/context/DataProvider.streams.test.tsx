@@ -18,7 +18,7 @@ import { act, render, waitFor } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/context/DataProvider';
 import { useData, type DataContextValue } from '@/context/dataContext';
-import { onAccessChange } from '@/lib/sessionMemory';
+import { onAccessChange, onSessionEnd } from '@/lib/sessionMemory';
 import { makeEvent, makeSettings, makeStudent } from '../../tests/factories';
 import type { AppSettings, EventAccess, EventSeries, Student, TallyEvent } from '@/types';
 
@@ -174,6 +174,24 @@ describe('what past registers are remembered through', () => {
     );
 
     expect(forgetSnapshots).not.toHaveBeenCalled();
+  });
+});
+
+describe('what this tab remembers for whoever is signed in', () => {
+  it('goes when they do, and not before', () => {
+    const forget = vi.fn();
+    onSessionEnd(forget);
+    const view = mount();
+    act(() => streams.access.deliver(new Map()));
+
+    // A new role is the same person.
+    auth.can = () => true;
+    view.rerender(<DataProvider><Probe /></DataProvider>);
+    expect(forget).not.toHaveBeenCalled();
+
+    // The provider is unmounted by the sign-in gate, with no page reload.
+    view.unmount();
+    expect(forget).toHaveBeenCalledTimes(1);
   });
 });
 
