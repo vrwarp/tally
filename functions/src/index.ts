@@ -3140,7 +3140,12 @@ export const getStudentAttendance = onCall<
       }
 
       records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
-      if (records.length >= pageSize) break;
+      if (records.length >= pageSize) {
+        // Full with rows of this read still unlooked at: they are the next
+        // page's, so a short last read must not be what says there is none.
+        if (document !== batch.docs[batch.docs.length - 1]) exhausted = false;
+        break;
+      }
     }
   }
 

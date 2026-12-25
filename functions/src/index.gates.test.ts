@@ -6,6 +6,7 @@
  * them are tested on their own and know nothing about who is asking; this file
  * holds the wiring in `index.ts` to the same answers the rules give.
  */
+import { Timestamp } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeFirestore } from './testing/fakeFirestore.js';
 
@@ -93,5 +94,55 @@ describe('deleteEvents', () => {
       ).rejects.toMatchObject({ code: 'invalid-argument' });
     }
     expect(db.get('events/nursery/attendance/child')).toBeDefined();
+  });
+});
+
+describe('getStudentAttendance', () => {
+  /** Enough of a collection-group query to page one student's nights. */
+  function serveHistory(nights: { eventId: string; at: number }[]): void {
+    const docs = nights.map(({ eventId, at }) => ({
+      id: 'child',
+      ref: { path: `events/${eventId}/attendance/child`, parent: { parent: { id: eventId } } },
+      data: () => ({ studentId: 'child', checkedInAt: Timestamp.fromMillis(at) }),
+    }));
+    const query = (from: number, size: number): unknown => ({
+      where: () => query(from, size),
+      orderBy: () => query(from, size),
+      limit: (count: number) => query(from, count),
+      startAfter: (_at: unknown, ref: { path: string }) =>
+        query(docs.findIndex((entry) => entry.ref.path === ref.path) + 1, size),
+      get: async () => {
+        const page = docs.slice(from, from + size);
+        return { empty: page.length === 0, docs: page };
+      },
+    });
+    Object.assign(db, { collectionGroup: () => query(0, docs.length) });
+  }
+
+  it('pages every night a counselor may see, past the ones held back', async () => {
+    db.seed('eventAccess/locked', { restricted: true, members: ['somebody-else'] });
+    // The newest two are on a narrowed gathering, so the first page has to
+    // read on, and fills partway through the last, short read.
+    const nights = ['l1', 'l2', 'o1', 'o2', 'o3', 'o4', 'o5'].map((eventId, index) => {
+      db.seed(`events/${eventId}`, { seriesId: eventId.startsWith('l') ? 'locked' : 'open' });
+      return { eventId, at: 1_000 - index };
+    });
+    serveHistory(nights);
+    const uid = person('counselor');
+
+    const seen: string[] = [];
+    let cursor: unknown = null;
+    for (let page = 0; page < 5; page += 1) {
+      const answer = (await call('getStudentAttendance', uid, {
+        studentId: 'child',
+        cursor,
+        pageSize: 4,
+      })) as { records: { eventId: string }[]; cursor: unknown; hasMore: boolean };
+      seen.push(...answer.records.map((record) => record.eventId));
+      if (!answer.hasMore) break;
+      cursor = answer.cursor;
+    }
+
+    expect(seen).toEqual(['o1', 'o2', 'o3', 'o4', 'o5']);
   });
 });
