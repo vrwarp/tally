@@ -19,7 +19,7 @@ let refuse = false;
 let students: Student[] = [];
 let documents: Student[] | 'refused' = [];
 let events: TallyEvent[] = [];
-/** Listeners opened on the whole student collection. */
+/** Listeners still open on the whole student collection. */
 let studentListeners = 0;
 
 vi.mock('@/lib/firebase', () => ({ db: {} }));
@@ -32,7 +32,9 @@ vi.mock('@/services/students', () => ({
     studentListeners += 1;
     if (documents === 'refused') onError(new Error('permission-denied'));
     else onRows(documents);
-    return () => {};
+    return () => {
+      studentListeners -= 1;
+    };
   },
 }));
 vi.mock('@/services/functions', () => ({
@@ -117,7 +119,7 @@ describe('KioskParkedSection', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('opens no listener on the student collection until something is parked', () => {
+  it('keeps no listener on the student collection while nothing is parked', () => {
     const { unmount } = draw({ kids: [NOAH_BACK] });
     expect(studentListeners).toBe(0);
     unmount();

@@ -84,11 +84,13 @@ export function KioskParkedSection() {
    * it from the watch it already holds. Until it answers, or if refused, the
    * roster stands in.
    *
-   * Asked only while something is parked, which is hardly ever: a second
-   * listener on the collection converts every student again on every snapshot,
-   * and with no card on screen nothing reads the result.
+   * Held only until the parked list answers empty, which it nearly always
+   * does: a second listener on the collection converts every student again on
+   * every snapshot, and with no card on screen nothing reads the result. Asked
+   * from mount all the same, so the first cards are drawn over the documents
+   * rather than offering the roster's guess for a moment.
    */
-  const waiting = cards.length > 0;
+  const waiting = records === null || cards.length > 0;
   useEffect(() => {
     if (!waiting) return;
     const stop = subscribeStudents(setDocuments, () => setDocuments(null));
