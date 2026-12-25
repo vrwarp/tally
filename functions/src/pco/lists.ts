@@ -153,10 +153,14 @@ export async function fetchListMemberIds(
 ): Promise<string[]> {
   const ids: string[] = [];
 
-  for await (const page of client.paginate<{ id: string }>(
+  const pages = client.paginate<{ id: string }>(
     `/lists/${encodeURIComponent(listId)}/people`,
     { order: 'last_name' },
-  )) {
+    // Somebody has pressed Import and is watching: a full list is ten pages,
+    // and none of them needs to wait for the one before it.
+    { concurrency: 4 },
+  );
+  for await (const page of pages) {
     for (const person of page.data) {
       if (person.id) ids.push(person.id);
       if (ids.length >= maxMembers) return ids;
