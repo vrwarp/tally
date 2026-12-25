@@ -39,7 +39,13 @@ import type { RecreateStudentResult } from '../pco/recreate.js';
 import { migrateStudentMemberships } from '../backends/studentMigration.js';
 import { HELD_FOR_REVIEW_MESSAGE, isHeldForReview } from '../backends/pendingReview.js';
 import type { PersonCheck } from '../backends/types.js';
-import { isA32GoneError, startEarly, type A32Client, getA32Attendee } from './client.js';
+import {
+  isA32GoneError,
+  mapA32Reads,
+  startEarly,
+  type A32Client,
+  getA32Attendee,
+} from './client.js';
 import { followA32PersonLink } from './personLink.js';
 import {
   gradeOf,
@@ -1354,7 +1360,8 @@ export async function createFamily(
   const lastName = trimmed(options.lastName) ?? '';
   if (!firstName) return refuse('no-linked-children', "The adult's name is missing.");
 
-  const relationIds = await resolveRelationIds(options);
+  const relations = await loadRelations(options);
+  const relationIds = relationIdsOf(relations);
   if (relationIds.parent === null || relationIds.child === null) {
     return refuse(
       'no-linked-children',
@@ -1376,11 +1383,12 @@ export async function createFamily(
     };
   };
 
-  const linked: LoadedChild[] = [];
-  for (const studentId of options.studentIds) {
-    const child = await load(studentId);
-    if (child) linked.push(child);
-  }
+  // Siblings side by side: each is a document and a family read, and none of
+  // them depends on another. In the order they were named, like the writes below.
+  const loadAll = async (studentIds: readonly string[]): Promise<LoadedChild[]> =>
+    (await mapA32Reads(studentIds, load)).filter((child) => child !== null);
+
+  const linked = await loadAll(options.studentIds);
   if (linked.length === 0) {
     return refuse(
       'no-linked-children',
@@ -1397,14 +1405,9 @@ export async function createFamily(
    * are in" is, for a run of freshly-created children, always the one this run
    * just made.
    */
-  const anchors: LoadedChild[] = [];
-  for (const studentId of options.anchorStudentIds ?? []) {
-    if (options.studentIds.includes(studentId)) continue;
-    const sibling = await load(studentId);
-    if (sibling) anchors.push(sibling);
-  }
-
-  const relations = await loadRelations(options);
+  const anchors = await loadAll(
+    (options.anchorStudentIds ?? []).filter((id) => !options.studentIds.includes(id)),
+  );
 
   /* ---- A family that already exists, gaining a child ---------------------- */
 
