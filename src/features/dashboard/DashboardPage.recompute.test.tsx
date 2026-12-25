@@ -195,4 +195,33 @@ describe('DashboardPage, left open', () => {
       .map((button) => button.closest('li')!.querySelector('p')!.textContent);
     expect(rows).toEqual(['Bo Reed', 'Cal Reed', 'Someone no longer on the roster']);
   });
+
+  it('draws no row again for a minute passing or a release being composed', async () => {
+    const user = userEvent.setup();
+    mount('/dashboard?gathering=friday-fellowship');
+    expect(rowRendered.mock.calls.flat()).toEqual(expect.arrayContaining(['bo', 'cal']));
+
+    rowRendered.mockClear();
+    act(() => clock.tick(minutes(1)));
+    expect(rowRendered).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Stop expecting someone' }));
+    rowRendered.mockClear();
+    await user.click(screen.getByRole('button', { name: /Bo Reed/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(rowRendered).not.toHaveBeenCalled();
+  });
+
+  it('draws nobody seen at nothing again for a minute passing', () => {
+    data.current.students = [
+      ...STUDENTS,
+      { ...person('dee', 'Dee'), lastAttendedAt: new Date(NOW.getTime() - 70 * 86_400_000) },
+    ];
+    mount('/dashboard?show=others');
+    expect(rowRendered).toHaveBeenCalledWith('dee');
+
+    rowRendered.mockClear();
+    act(() => clock.tick(minutes(1)));
+    expect(rowRendered).not.toHaveBeenCalled();
+  });
 });

@@ -11,7 +11,7 @@
  * Drawn by hand: no chart library is installed and none is warranted for eight
  * bars.
  */
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card } from '@/components/ui';
 import {
@@ -43,7 +43,8 @@ export interface LastTimeCardProps {
   gathering: Gathering | null;
 }
 
-export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
+/** Memoised for the reason `MiaList` is; the attendance grid opens inside it. */
+export const LastTimeCard = memo(function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
   const time = useTimeFormats();
   const t = useTranslations('Insights');
   const [exporting, setExporting] = useState(false);
@@ -154,4 +155,4 @@ export function LastTimeCard({ gatheringKey, gathering }: LastTimeCardProps) {
       ) : null}
     </Card>
   );
-}
+});

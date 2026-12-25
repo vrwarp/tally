@@ -10,7 +10,7 @@
  * twenty-five people there are always a few of them, so drawn in full it was
  * the longest list on the page and the least urgent.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { Card } from '@/components/ui';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
@@ -34,7 +34,8 @@ export interface MissedLastListProps {
   exportContext?: FollowUpCsvContext;
 }
 
-export function MissedLastList({
+/** Memoised for the reason `MiaList` is. */
+export const MissedLastList = memo(function MissedLastList({
   items,
   gatheringTitle,
   loading = false,
@@ -112,4 +113,4 @@ export function MissedLastList({
       ) : null}
     </Card>
   );
-}
+});

@@ -11,7 +11,7 @@
  * It ends the last question anybody was asking about a child, so a step before
  * it is no loss.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { Button, Card } from '@/components/ui';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
@@ -60,7 +60,11 @@ export interface MiaListProps {
   undoBusyKey?: string | null;
 }
 
-export function MiaList({
+/**
+ * Memoised: the page above listens to a clock and holds the release dialog, and
+ * neither a minute nor a press is news to these rows.
+ */
+export const MiaList = memo(function MiaList({
   items,
   threshold,
   loading = false,
@@ -196,7 +200,7 @@ export function MiaList({
       )}
     </Card>
   );
-}
+});
 
 /**
  * A row released seconds ago: greyed in place, one tap from coming back.
