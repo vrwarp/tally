@@ -57,6 +57,12 @@ export function PlanningCenterCard() {
   const check = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
+    // What is *saved* is a Firestore fact, and a missing document is the
+    // ordinary state of an install still running on its deploy-time parameters
+    // — so a failure here must not colour the connection itself. Asked beside
+    // the probe rather than after it: the probe waits on a cold function and
+    // then on Planning Center, and this waits on neither.
+    const saved = readPlanningCenterConfig().catch(() => null);
     try {
       setStatus(await fetchPlanningCenterStatus(force));
     } catch (cause) {
@@ -64,14 +70,7 @@ export function PlanningCenterCard() {
     } finally {
       setLoading(false);
     }
-    // What is *saved* is a Firestore fact, and a missing document is the
-    // ordinary state of an install still running on its deploy-time parameters
-    // — so a failure here must not colour the connection itself.
-    try {
-      setStored(await readPlanningCenterConfig());
-    } catch {
-      setStored(null);
-    }
+    setStored(await saved);
   }, [t, serverText]);
 
   useEffect(() => {

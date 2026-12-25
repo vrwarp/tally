@@ -86,6 +86,16 @@ describe('PlanningCenterCard', () => {
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   });
 
+  it('reads what is saved beside the probe rather than after it', () => {
+    fetchPlanningCenterStatus.mockReturnValue(new Promise(() => {}));
+
+    render(<PlanningCenterCard />);
+
+    // The probe has not answered, and the read it does not depend on has gone.
+    expect(fetchPlanningCenterStatus).toHaveBeenCalledTimes(1);
+    expect(readPlanningCenterConfig).toHaveBeenCalledTimes(1);
+  });
+
   it('answers the three questions the card exists for', async () => {
     render(<PlanningCenterCard />);
 
