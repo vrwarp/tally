@@ -49,11 +49,17 @@ const NONE: ChainRequests = { outstanding: [], mine: null, settled: false };
  */
 export function useChainRequests(chain: string | null, enabled: boolean): ChainRequests {
   const { profile } = useAuth();
-  const [rows, setRows] = useState<AccessRequest[] | null>(null);
+  /*
+   * Kept with the gathering they answer for. Moving from one narrowed
+   * gathering to another leaves the last answer in state until the new
+   * listener's first snapshot, and read bare it told somebody who had asked
+   * about Friday that their name was on Sunday's list too, with no button.
+   */
+  const [answer, setAnswer] = useState<{ chain: string; rows: AccessRequest[] } | null>(null);
 
   useEffect(() => {
     if (!enabled || !chain) {
-      setRows(null);
+      setAnswer(null);
       return;
     }
     /*
@@ -62,8 +68,14 @@ export function useChainRequests(chain: string | null, enabled: boolean): ChainR
      * means the screen behaves exactly as it did before asks existed, which
      * is the right failure for a feature nothing depends on.
      */
-    return subscribeChainRequests(chain, setRows, () => setRows([]));
+    return subscribeChainRequests(
+      chain,
+      (rows) => setAnswer({ chain, rows }),
+      () => setAnswer({ chain, rows: [] }),
+    );
   }, [chain, enabled]);
+
+  const rows = enabled && answer !== null && answer.chain === chain ? answer.rows : null;
 
   const uid = profile?.id ?? '';
   return useMemo(() => {
