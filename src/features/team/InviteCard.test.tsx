@@ -1,0 +1,123 @@
+/**
+ * The invite card, asked as each reader: which controls a row offers, what
+ * pressing one does to the token on screen, and what it says when somebody
+ * types an address that is already here or already invited.
+ *
+ * The withdrawal and the failed reads are asserted on in `TeamPage.test.tsx`,
+ * which draws this card inside the screen it lives on.
+ */
+import { act, render, screen, within } from '@/test/rtl';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/context/ToastProvider';
+import { InviteCard } from '@/features/team/InviteCard';
+import { makeUser } from '../../../tests/factories';
+import type { Invitation, Role, UserProfile } from '@/types';
+
+const useAuth = vi.hoisted(() => vi.fn());
+const subscribeInvitations = vi.hoisted(() => vi.fn());
+const inviteToTally = vi.hoisted(() => vi.fn());
+const withdrawInvitation = vi.hoisted(() => vi.fn());
+const createInvitationLink = vi.hoisted(() => vi.fn());
+const refreshInvitationLink = vi.hoisted(() => vi.fn());
+const addChainMembers = vi.hoisted(() => vi.fn());
+const data = vi.hoisted(
+  () => ({ events: [], series: [], access: new Map() }) as {
+    events: unknown[];
+    series: { id: string; title: string }[];
+    access: Map<string, { id: string; restricted: boolean; members: Set<string> }>;
+  },
+);
+
+vi.mock('@/context/authContext', () => ({ useAuth }));
+vi.mock('@/context/dataContext', () => ({ useData: () => data }));
+vi.mock('@/services/access', () => ({ subscribeInvitations, inviteToTally, withdrawInvitation }));
+vi.mock('@/services/functions', () => ({ createInvitationLink, refreshInvitationLink }));
+vi.mock('@/services/eventAccess', () => ({ addChainMembers }));
+vi.mock('@/lib/firebase', () => ({ db: {} }));
+
+const ADMIN = makeUser({ id: 'admin-1', email: 'ada@example.org', displayName: 'Ada', role: 'admin' });
+const CORE = makeUser({ id: 'core-1', email: 'cal@example.org', displayName: 'Cal', role: 'core' });
+
+let deliver: (invitations: Invitation[]) => void = () => {};
+
+function signInAs(profile: UserProfile) {
+  useAuth.mockReturnValue({
+    profile,
+    can: (required: Role) => profile.role === 'admin' || required !== 'admin',
+  });
+}
+
+function link(overrides: Partial<Invitation> = {}): Invitation {
+  return {
+    id: 'link_jo',
+    kind: 'link',
+    label: 'Jo, nursery',
+    role: 'counselor',
+    invitedAt: new Date(),
+    invitedBy: ADMIN.id,
+    tokenExpiresAt: new Date(Date.now() + 86_400_000),
+    resolvedAt: null,
+    gatherings: [],
+    placed: [],
+    skipped: [],
+    ...overrides,
+  };
+}
+
+function draw(invitations: Invitation[], members: UserProfile[] = [ADMIN, CORE]) {
+  render(
+    <ToastProvider>
+      <InviteCard members={members} membersError={null} />
+    </ToastProvider>,
+  );
+  act(() => deliver(invitations));
+}
+
+const row = (text: string) => screen.getByText(text).closest('li')!;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // A laptop: the card is open without a press.
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+  });
+  window.localStorage.clear();
+  data.events = [];
+  data.series = [];
+  data.access = new Map();
+  signInAs(ADMIN);
+  subscribeInvitations.mockImplementation((next: typeof deliver) => {
+    deliver = next;
+    return () => {};
+  });
+  inviteToTally.mockResolvedValue(undefined);
+  withdrawInvitation.mockResolvedValue(undefined);
+  refreshInvitationLink.mockResolvedValue({
+    data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
+  });
+});
+
+describe('who may extend a link', () => {
+  it('is not offered on a link somebody else made, which the server would refuse', () => {
+    signInAs(CORE);
+    draw([link(), link({ id: 'link_sam', label: 'Sam', invitedBy: CORE.id })]);
+
+    expect(within(row('Jo, nursery')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(row('Sam')).getByRole('button', { name: 'Extend' })).toBeInTheDocument();
+    expect(within(row('Sam')).getByRole('button', { name: 'QR' })).toBeInTheDocument();
+  });
+
+  it('does not tell them to extend an expired one they cannot', () => {
+    signInAs(CORE);
+    draw([link({ tokenExpiresAt: new Date(Date.now() - 86_400_000) })]);
+
+    expect(screen.getByText(/whoever created it, or an admin, can extend it/)).toBeInTheDocument();
+  });
+
+  it('is offered to an admin on anybody’s', () => {
+    draw([link({ invitedBy: CORE.id })]);
+
+    expect(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' })).toBeInTheDocument();
+  });
+});

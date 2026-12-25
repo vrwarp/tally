@@ -938,6 +938,7 @@
     "someoneNoLongerHere": "alguien que ya no está en el equipo",
     "linkPending": "Aún sin usar · vence {when}",
     "linkExpired": "Venció {when} — extiéndelo para que vuelva a servir",
+    "linkExpiredNotYours": "Venció {when} — quien lo creó, o un administrador, puede extenderlo",
     "extend": "Extender",
     "extendFailed": "No se pudo extender el enlace. Prueba en un momento.",
     "withdrawLinkWarning": "Retira el enlace de {label}. Quien lo tenga ya no lo va a poder usar, y Tally no lo puede regresar — tendrías que crear uno nuevo.",

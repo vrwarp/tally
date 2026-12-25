@@ -938,6 +938,7 @@
     "someoneNoLongerHere": "somebody no longer on the team",
     "linkPending": "Not used yet · expires {when}",
     "linkExpired": "Expired {when} — extend it to make it work again",
+    "linkExpiredNotYours": "Expired {when} — whoever created it, or an admin, can extend it",
     "extend": "Extend",
     "extendFailed": "Could not extend the link. Try again in a moment.",
     "withdrawLinkWarning": "Withdraws the link for {label}. Anybody holding it can no longer use it, and Tally cannot bring it back — you would create a new one.",

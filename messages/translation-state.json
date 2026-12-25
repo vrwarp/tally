@@ -5227,6 +5227,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.linkExpiredNotYours": {
+    "source": "Expired {when} — whoever created it, or an admin, can extend it",
+    "context": "On an invite link's row, where the reader may not extend it: a core member looking at a link somebody else created. {when} is a day. Only the person who made the link, or an admin, can extend it. Counterpart of Team.linkExpired.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.extend": {
     "source": "Extend",
     "es-MX": "machine",

@@ -938,6 +938,7 @@
     "someoneNoLongerHere": "已離開團隊的同工",
     "linkPending": "尚未使用 · 於 {when} 過期",
     "linkExpired": "已於 {when} 過期——展延期限即可重新生效",
+    "linkExpiredNotYours": "已於 {when} 過期——可由建立者或管理員展延",
     "extend": "展延",
     "extendFailed": "無法展延連結期限。請稍後再試。",
     "withdrawLinkWarning": "撤回給「{label}」的連結。持有該連結者將無法再使用，且無法在 Tally 中復原——若有需要請重新建立連結。",

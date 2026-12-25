@@ -26,7 +26,8 @@
  *
  * Withdraw appears only where the rules would actually allow the delete — an
  * admin on any unspent invitation, a core member on the counselor ones they
- * created. A control that produces a permission error is worse than no control.
+ * created. Extend and QR likewise: the person who made the link, or an admin. A
+ * control that produces a permission error is worse than no control.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -336,6 +337,12 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
     invitation.resolvedAt === null &&
     (isAdmin || (invitation.invitedBy === uid && invitation.role === 'counselor'));
 
+  /**
+   * Mirrors `refreshInvitationLink`: the person who made the link, or an admin.
+   * Not the same test as Withdraw — a link's role does not come into it.
+   */
+  const mayRemint = (invitation: Invitation) => isAdmin || invitation.invitedBy === uid;
+
   /** Adding is allowed to anybody on the gathering; the proposal offers it to
       the ranks who can also be expected to know whether it should happen. */
   const mayAddTo = (chain: string) =>
@@ -547,7 +554,7 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
                             {link && invitation.tokenExpiresAt ? (
                               <p className={expired ? 'text-warn-400' : undefined}>
                                 {expired
-                                  ? t('linkExpired', {
+                                  ? t(mayRemint(invitation) ? 'linkExpired' : 'linkExpiredNotYours', {
                                       when: time.weekdayDate(invitation.tokenExpiresAt),
                                     })
                                   : t('linkPending', {
@@ -569,7 +576,7 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
                         * fire on one tap.
                         */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-                        {link ? (
+                        {link && mayRemint(invitation) ? (
                           <>
                             <Button
                               variant="secondary"

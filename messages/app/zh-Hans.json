@@ -938,6 +938,7 @@
     "someoneNoLongerHere": "已离队的前同工",
     "linkPending": "尚未使用 · {when} 失效",
     "linkExpired": "已于 {when} 失效——延长有效期后可继续使用",
+    "linkExpiredNotYours": "已于 {when} 失效——可由创建者或管理员延长",
     "extend": "延长",
     "extendFailed": "无法延长链接有效期。请稍后重试。",
     "withdrawLinkWarning": "撤回给 {label} 的链接。持有该链接的人将无法再使用，且 Tally 无法恢复此链接——若有需要必须重新创建。",
