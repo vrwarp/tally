@@ -61,6 +61,8 @@
     "historyError": "Could not load attendance history. {error}",
     "emptyTitle": "No gatherings on record yet.",
     "emptyBody": "Attendance insights will appear here once students are checked in.",
+    "emptyLockedTitle": "Nothing on record for your gatherings yet.",
+    "emptyLockedBody": "Insights only counts gatherings you are on. Open one on the Events tab to see who can add you.",
     "releaseFailed": "Could not save that. They are still expected — try again in a moment.",
     "undoFailed": "Could not undo that. Try again.",
     "thisGathering": "this gathering",

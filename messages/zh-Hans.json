@@ -61,6 +61,8 @@
     "historyError": "无法加载签到记录。{error}",
     "emptyTitle": "No gatherings on record yet.",
     "emptyBody": "学生签到后，这里会显示出勤概览。",
+    "emptyLockedTitle": "你参与的聚会还没有任何记录。",
+    "emptyLockedBody": "概览只统计你参与的聚会。在“活动”页打开一场聚会，看看谁可以把你加上。",
     "releaseFailed": "没能保存。这名学生仍然算应到——请稍后再试。",
     "undoFailed": "没能撤销。请再试一次。",
     "thisGathering": "这次聚会",

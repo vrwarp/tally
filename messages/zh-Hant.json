@@ -61,6 +61,8 @@
     "historyError": "無法載入出席紀錄。{error}",
     "emptyTitle": "No gatherings on record yet.",
     "emptyBody": "學生簽到後，這裡會顯示出席概覽。",
+    "emptyLockedTitle": "你參與的聚會還沒有任何記錄。",
+    "emptyLockedBody": "概覽只統計你參與的聚會。在「活動」頁打開一場聚會，看看誰可以把你加上。",
     "releaseFailed": "無法儲存。我們仍然預期這位學生會出席——請稍後再試。",
     "undoFailed": "沒能復原。請再試一次。",
     "thisGathering": "這場聚會",

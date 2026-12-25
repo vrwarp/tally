@@ -61,6 +61,8 @@
     "historyError": "No se pudo cargar el historial de asistencia. {error}",
     "emptyTitle": "No gatherings on record yet.",
     "emptyBody": "El resumen de asistencia aparecerá aquí en cuanto se registre la entrada de algún estudiante.",
+    "emptyLockedTitle": "Todavía no hay nada registrado en tus reuniones.",
+    "emptyLockedBody": "El Resumen solo cuenta las reuniones en las que estás. Abre una en la pestaña de Eventos para ver quién te puede agregar.",
     "releaseFailed": "No se pudo guardar eso. Aún se le espera — prueba otra vez en un momento.",
     "undoFailed": "No se pudo deshacer eso. Prueba otra vez.",
     "thisGathering": "esta reunión",

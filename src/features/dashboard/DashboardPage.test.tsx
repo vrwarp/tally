@@ -141,6 +141,20 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('No gatherings on record yet.')).not.toBeInTheDocument();
   });
 
+  it('sends somebody on none of the gatherings to who can add them', () => {
+    emptyMinistry({
+      events: [makeEvent({ title: 'Nursery' })],
+      canWork: () => false,
+    });
+    registers([]);
+
+    mount();
+
+    expect(screen.queryByText('No gatherings on record yet.')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing on record for your gatherings yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to events' })).toHaveAttribute('href', '/events');
+  });
+
   it('holds both columns while the history is in flight, and announces once', () => {
     emptyMinistry();
     useEventSnapshots.mockReturnValue({

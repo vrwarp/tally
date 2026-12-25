@@ -390,6 +390,20 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Dashboard.emptyLockedTitle": {
+    "source": "Nothing on record for your gatherings yet.",
+    "context": "Insights, title of the empty state when gatherings have been held but the reader is on none of them. Not the same as nothing recorded at all.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Dashboard.emptyLockedBody": {
+    "source": "Insights only counts gatherings you are on. Open one on the Events tab to see who can add you.",
+    "context": "Under \"Nothing on record for your gatherings yet\". Followed by a Go to events button.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Dashboard.releaseFailed": {
     "source": "Could not save that. They are still expected — try again in a moment.",
     "es-MX": "machine",
