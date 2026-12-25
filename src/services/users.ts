@@ -16,7 +16,10 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  snapshotEqual,
   updateDoc,
+  type DocumentData,
+  type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -34,6 +37,25 @@ export function subscribeUserProfile(
   onChange: (profile: UserProfile | null, source: ProfileSource) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
+  /*
+   * The same document gives the same object.
+   *
+   * The metadata flag below also delivers every move that is *only* metadata:
+   * the server confirming the cached copy on each cold start, and the listener
+   * dropping to the cache and back each time the signal does. A new object for
+   * those re-rendered every screen reading `useAuth` over a profile nobody had
+   * touched. A pending write is still converted each time, because its missing
+   * dates are read off the clock.
+   */
+  let held: { snapshot: DocumentSnapshot<DocumentData>; profile: UserProfile } | null = null;
+  const toProfile = (snapshot: DocumentSnapshot<DocumentData>): UserProfile => {
+    if (snapshot.metadata.hasPendingWrites) return toUserProfile(snapshot);
+    if (held === null || !snapshotEqual(held.snapshot, snapshot)) {
+      held = { snapshot, profile: toUserProfile(snapshot) };
+    }
+    return held.profile;
+  };
+
   return onSnapshot(
     doc(db, paths.user(uid)),
     /*
@@ -48,7 +70,7 @@ export function subscribeUserProfile(
      */
     { includeMetadataChanges: true },
     (snapshot) =>
-      onChange(snapshot.exists() ? toUserProfile(snapshot) : null, {
+      onChange(snapshot.exists() ? toProfile(snapshot) : null, {
         fromCache: snapshot.metadata.fromCache,
       }),
     (error) => onError?.(error),

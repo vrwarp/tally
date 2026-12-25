@@ -55,16 +55,23 @@ vi.mock('firebase/firestore', () => ({
   getDocFromServer,
   setDoc,
   updateDoc,
+  // What the SDK compares: the document, and none of the metadata around it.
+  snapshotEqual: (a: { data: () => unknown }, b: { data: () => unknown }) =>
+    JSON.stringify(a.data()) === JSON.stringify(b.data()),
   serverTimestamp: () => 'server-timestamp',
 }));
 
 /** A profile document as Firestore hands it over. */
-function snapshot(data: Record<string, unknown> | null, fromCache = false) {
+function snapshot(
+  data: Record<string, unknown> | null,
+  fromCache = false,
+  hasPendingWrites = false,
+) {
   return {
     id: 'uid-miriam',
     exists: () => data !== null,
     data: () => data ?? undefined,
-    metadata: { fromCache, hasPendingWrites: false },
+    metadata: { fromCache, hasPendingWrites },
   };
 }
 
@@ -141,6 +148,49 @@ describe('subscribeUserProfile', () => {
 
     expect(seen[0]?.profile).toBeNull();
     expect(seen[0]?.fromCache).toBe(true);
+  });
+
+  it('hands back the same profile when only the metadata moved', () => {
+    const seen: { profile: UserProfile | null; fromCache: boolean }[] = [];
+    subscribeUserProfile('uid-miriam', (profile, source) =>
+      seen.push({ profile, fromCache: source.fromCache }),
+    );
+    const [, , onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      unknown,
+      (snap: unknown) => void,
+    ];
+    const core = { email: 'miriam@example.org', role: 'core', active: true };
+
+    // A cold start, a dropped signal and its return, then a real change.
+    onNext(snapshot(core, true));
+    onNext(snapshot(core, false));
+    onNext(snapshot(core, true));
+    onNext(snapshot(core, false));
+    onNext(snapshot({ ...core, active: false }, false));
+
+    // Every move is still delivered, with where it came from.
+    expect(seen.map((each) => each.fromCache)).toEqual([true, false, true, false, false]);
+    expect(new Set(seen.map((each) => each.profile)).size).toBe(2);
+    expect(seen[3]?.profile).toBe(seen[0]?.profile);
+    expect(seen[4]?.profile?.active).toBe(false);
+  });
+
+  it('dates a pending profile afresh each time, and never holds it', () => {
+    const seen: (UserProfile | null)[] = [];
+    subscribeUserProfile('uid-miriam', (profile) => seen.push(profile));
+    const [, , onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      unknown,
+      (snap: unknown) => void,
+    ];
+    const undated = { email: 'miriam@example.org', role: 'core', active: true };
+
+    onNext(snapshot(undated, false, true));
+    onNext(snapshot(undated, false));
+
+    expect(seen[0]?.createdAt.getTime()).toBeGreaterThan(0);
+    expect(seen[1]?.createdAt).toEqual(new Date(0));
   });
 
   it('forwards a refused read to the caller', () => {
