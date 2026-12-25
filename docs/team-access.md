@@ -1,14 +1,14 @@
 # Team management and event access — the journeys, and a proposal
 
-**Status: proposal, for review.** Nothing in this document is built. It is the record of a design
-campaign run the way the ones in [refinements.md](refinements.md) were run, but at design time
-rather than against rendered frames: the journeys were walked, argued over by three consultants
-until a round produced nothing above `minor`, and the proposal below is what survived — then
-revised once more after the owner's review (section 7). Every claim
-about today's behaviour was checked against `src/`, `firestore.rules` and `functions/src` rather
-than against the walkthrough, and three of them turned out to be worse than the walkthrough says.
+**Status: built.** P1, P2 and P4 to P17 have shipped; P3 was dropped, and section 5 is what was
+decided against and still is. This is the record of the design campaign behind them, kept because it
+holds the reasons: the journeys were walked, argued over by three consultants until a round produced
+nothing above `minor`, and the proposal below is what survived — then revised once more after the
+owner's review (section 7) and again over real screens (section 8). It is written in the tense it was
+argued in, so "today" in sections 1 and 2 means *before any of this was built*, and the defects listed
+there are the ones it fixed.
 
-The shipped behaviour this proposes to change is described in [product.md](product.md)
+For what Tally does now, read [product.md](product.md)
 (Journey 8 and *Where the people come from*), [data-model.md](data-model.md) (`users`,
 `invitations`, `eventAccess`, `kioskPairings`) and the walkthrough's
 [Journey 8](walkthrough/README.md#journey-8--a-gathering-that-is-not-everybodys). The Team
@@ -16,7 +16,9 @@ screen's own four rounds are in [refinements.md](refinements.md#the-team-screen-
 
 ---
 
-## 1. What exists today
+## 1. What existed before
+
+*History. None of the four defects at the end of this section is still there.*
 
 Two lists decide who may use Tally and what they may do; a third decides which gatherings they
 may work. All three are Tally's own.
@@ -55,23 +57,23 @@ their uid, and every rule it passes reads their profile.
 Three things the campaign found by reading `src/` rather than the walkthrough, each graded a
 blocker by at least one consultant:
 
-- **A kiosk whose approver is suspended, or removed from the gathering it is bound to, keeps
+- **(Fixed by P11: a kiosk now signs in as itself.)** **A kiosk whose approver is suspended, or removed from the gathering it is bound to, keeps
   ticking children green and printing stickers while every write is refused.** `KioskApp.tsx`
   treats `permission-denied` on a check-in as "frozen student, not retryable" and leaves the row
   green; the replay queue drops the same code; the only route back to the pairing screen is a boot
   with no stored uid. A nursery morning of attendance that never existed, found on Tuesday if at
   all — and check-out is a custody record.
-- **The break-glass is only re-asserted from the refusal screen.** `provisionAccess` is called
+- **(Fixed by P13: every sign-in re-asserts it, and the Team screen marks the row.)** **The break-glass is only re-asserted from the refusal screen.** `provisionAccess` is called
   from exactly one place, the pending screen, which mounts only when there is no active profile.
   Demoting a pinned admin therefore sticks for ever — one pick in a select disarms the deployment's
   standing grant — while suspending one silently undoes itself within seconds on whatever device
   they have open. The Team screen marks neither.
-- **Re-closing a reopened gathering replaces the kept list.** `restrictChain` writes `members`
+- **(Fixed by P14: restricting is a union, in a transaction.)** **Re-closing a reopened gathering replaces the kept list.** `restrictChain` writes `members`
   through `setDoc(…, {merge: true})`, and a merge replaces an array field wholesale; the source
   comment and [data-model.md](data-model.md#eventaccesschainkey) both promise the opposite, and
   while the gathering is open the list about to be discarded is on no screen.
 
-And one that is copy rather than code, and reads as the worst of the four to the people who meet
+And one that is copy rather than code (fixed by P1), and reads as the worst of the four to the people who meet
 it: every sign-in refusal and suspension screen still says the allowlist is Planning Center and the
 person to ask is "a core team leader … from Settings". Planning Center is a system the church
 actually has and core team is a role that actually exists, so the instruction is *followable* and
