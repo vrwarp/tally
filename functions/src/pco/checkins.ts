@@ -825,6 +825,28 @@ function eventPayload(
 }
 
 /**
+ * Whether a register already holds exactly the row an import would write.
+ *
+ * Topping a chain up re-derives every row of its history, and all but the last
+ * week's come out as they are: two years of a sixty-strong gathering was six
+ * thousand writes to say nothing new. Exact on purpose, keys included, since
+ * the write replaces the document: a row carrying anything else is still put
+ * back to what the import says.
+ */
+function sameAttendanceRow(
+  held: Record<string, unknown>,
+  wanted: Record<string, unknown> & { checkedInAt: Date },
+): boolean {
+  const keys = Object.keys(wanted);
+  if (Object.keys(held).length !== keys.length) return false;
+  return keys.every((key) =>
+    key === 'checkedInAt'
+      ? toDateOrNull(held[key])?.getTime() === wanted.checkedInAt.getTime()
+      : held[key] === wanted[key],
+  );
+}
+
+/**
  * Writes a plan into Firestore, deciding everything that depends on what is
  * already there: which documents exist, whose attendance may be rewritten, and
  * whether an imported row is genuinely a student's first ever.
@@ -1001,7 +1023,7 @@ export async function executeImport(args: {
       const isFirstEver =
         row.earliestForStudent && first !== undefined && first === row.eventStartAt.getTime();
 
-      writer.set(`events/${eventDocId}/attendance/${row.studentId}`, {
+      const payload = {
         studentId: row.studentId,
         eventId: eventDocId,
         seriesId: null,
@@ -1009,7 +1031,12 @@ export async function executeImport(args: {
         checkedInBy: provenance.actor,
         method: IMPORT_METHOD,
         isFirstEver,
-      });
+      };
+      // Counted either way: the summary says which rows are the import's, and
+      // this one is, whether or not it had to be sent again.
+      if (!held || !sameAttendanceRow(held, payload)) {
+        writer.set(`events/${eventDocId}/attendance/${row.studentId}`, payload);
+      }
       written += 1;
     }
   };

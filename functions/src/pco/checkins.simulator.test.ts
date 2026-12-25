@@ -346,6 +346,24 @@ describe('importCheckInsEvent', () => {
     }
   });
 
+  it('sends a re-run only the rows that differ', async () => {
+    const world = harness();
+    const first = await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
+    const path = `events/${ROOT}/attendance/pco_${FIXTURE_IDS.amara}`;
+    const row = world.db.get(path)!;
+    // One row carries something the import never writes, and is put back.
+    world.db.seed(path, { ...row, note: 'left early' });
+    world.db.writes.length = 0;
+
+    const summary = await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
+
+    // Seven rows were rewritten here to change none of them.
+    expect(world.db.writtenPaths('events/')).toEqual([path]);
+    expect(world.db.get(path)).toEqual(row);
+    // The summary is about whose rows they are, so it does not move.
+    expect(summary.checkIns).toEqual(first.checkIns);
+  });
+
   it('never overwrites a night a leader has edited or a row a counselor wrote', async () => {
     const world = harness();
     await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
