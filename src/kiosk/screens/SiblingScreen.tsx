@@ -44,15 +44,59 @@
  * the family has already been found by phone, and offering the same four digits
  * again would return the same people they are standing in front of. Name only.
  */
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { haptic } from '@/lib/utils';
 import { gradeDescription } from '@/lib/grades';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
-import { useTap, useTapGuard } from '../components/tapGuard';
+import { useTap, useTapGuard, type TapHandlers } from '../components/tapGuard';
+import { tallyRender } from '../renderTally';
 import { useScrollReset } from '../components/useScrollReset';
 import { searchStudents, MAX_RESULTS, type KioskStudent } from '../search';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTranslations } from 'use-intl';
+
+/**
+ * One child in the list, memoized on what it draws — the search screen's rule:
+ * a letter that narrows the list keeps most of its rows, and a row whose child
+ * is still here has nothing to redo.
+ */
+const SiblingRow = memo(function SiblingRow({
+  found,
+  present,
+  rowTap,
+}: {
+  found: KioskStudent;
+  present: boolean;
+  rowTap: (found: KioskStudent) => TapHandlers;
+}) {
+  tallyRender('SiblingRow');
+  const t = useTranslations('Confirm');
+  const grades = useGrades();
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      disabled={present}
+      {...(present ? {} : rowTap(found))}
+      className={`flex h-16 shrink-0 items-center justify-between rounded-xl px-5 text-left ${
+        present ? 'bg-present-600/20' : 'bg-ink-900 active:bg-ink-700'
+      }`}
+    >
+      <span className="truncate text-xl font-semibold text-ink-100">
+        {found.firstName} {found.lastName}
+      </span>
+      <span className="pl-3 text-base whitespace-nowrap text-ink-400">
+        {present ? (
+          <span className="font-semibold text-present-400">{t('checkedIn')}</span>
+        ) : found.grade === null ? (
+          ''
+        ) : (
+          gradeDescription(grades, found.grade)
+        )}
+      </span>
+    </button>
+  );
+});
 
 export function SiblingScreen({
   student,
@@ -79,7 +123,6 @@ export function SiblingScreen({
   onBack: () => void;
 }) {
   const t = useTranslations('Confirm');
-  const grades = useGrades();
   /*
    * Name only — `last4Index` is deliberately not threaded in. The four digits
    * are how this family was found a moment ago, so searching them again
@@ -153,39 +196,19 @@ export function SiblingScreen({
           {buffer.length > 0 && results.length === 0 && (
             <div className="pt-6 text-center text-lg text-ink-400">{t('noMatchNew')}</div>
           )}
-          {results.slice(0, MAX_RESULTS).map((found) => {
-            /*
-             * A child already checked in is shown and inert, not hidden.
-             * "Where is Ada?" is a question this screen has to answer, and an
-             * absent row answers it with "we have never heard of her".
-             */
-            const present = presentIds.has(found.id);
-            return (
-              <button
-                key={found.id}
-                type="button"
-                tabIndex={-1}
-                disabled={present}
-                {...(present ? {} : rowTap(found))}
-                className={`flex h-16 shrink-0 items-center justify-between rounded-xl px-5 text-left ${
-                  present ? 'bg-present-600/20' : 'bg-ink-900 active:bg-ink-700'
-                }`}
-              >
-                <span className="truncate text-xl font-semibold text-ink-100">
-                  {found.firstName} {found.lastName}
-                </span>
-                <span className="pl-3 text-base whitespace-nowrap text-ink-400">
-                  {present ? (
-                    <span className="font-semibold text-present-400">{t('checkedIn')}</span>
-                  ) : found.grade === null ? (
-                    ''
-                  ) : (
-                    gradeDescription(grades, found.grade)
-                  )}
-                </span>
-              </button>
-            );
-          })}
+          {results.slice(0, MAX_RESULTS).map((found) => (
+            <SiblingRow
+              key={found.id}
+              found={found}
+              /*
+               * A child already checked in is shown and inert, not hidden.
+               * "Where is Ada?" is a question this screen has to answer, and an
+               * absent row answers it with "we have never heard of her".
+               */
+              present={presentIds.has(found.id)}
+              rowTap={rowTap}
+            />
+          ))}
         </div>
       </div>
 
