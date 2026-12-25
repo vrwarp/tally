@@ -1676,6 +1676,32 @@ export const refreshPlanningCenter = onCall<void, Promise<{ status: 'ok' }>>(
 /* -------------------------------------------------------------------------- */
 
 /**
+ * The active student document holding one Attendees person, if there is one.
+ *
+ * What `studentDocFor` answers from a scan, asked about one person: the prefixed
+ * document when the id is the claim, a visitor linked through their fields when
+ * it is not. A scan reads every student on file, which is the right price for a
+ * roster and four hundred documents too many for a single add.
+ */
+async function a32MembershipOf(personId: string): Promise<string | undefined> {
+  const students = getFirestore().collection(PATHS.students);
+  const [own, linked] = await Promise.all([
+    students.doc(studentIdFor('a32', personId)).get(),
+    students.where('upstreamPersonId', '==', personId).get(),
+  ]);
+  if (own.exists && own.data()?.status !== 'inactive') return own.id;
+  // The last in document order, which is the one a scan's map ends up holding.
+  return linked.docs.findLast((document) => {
+    const data = document.data();
+    return (
+      data.status !== 'inactive' &&
+      parseStudentId(document.id) === null &&
+      linkageOfData(data)?.backendId === 'a32'
+    );
+  })?.id;
+}
+
+/**
  * Puts a Planning Center person on Tally's roster.
  *
  * Server-side rather than a Firestore write, because the document id *is* the
@@ -1794,8 +1820,7 @@ export const addRosterMember = onCall<
    */
   if (backendId === 'pco' && checkedA32Alias) {
     try {
-      const scan = await scanRoster(db());
-      const foldDoc = studentDocFor(scan, 'a32', checkedA32Alias);
+      const foldDoc = await a32MembershipOf(checkedA32Alias);
       if (foldDoc && foldDoc !== studentId) {
         await collapseAliasPair(db(), {
           keeperDoc: studentId,

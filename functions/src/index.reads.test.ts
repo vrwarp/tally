@@ -40,7 +40,19 @@ class CountingFirestore extends FakeFirestore {
 
   override collection(path: string) {
     const collection = super.collection(path);
-    return { ...collection, get: () => this.arrive([path]).then(() => collection.get()) };
+    return {
+      ...collection,
+      // Through `this`, so a document named by its collection is counted too.
+      doc: (id?: string) => (id === undefined ? collection.doc() : this.doc(`${path}/${id}`)),
+      get: () => this.arrive([path]).then(() => collection.get()),
+      where: (field: string, _operator: '==', value: unknown) => ({
+        get: async () => {
+          await this.arrive([`${path} where ${field}`]);
+          const { docs } = await collection.get();
+          return { docs: docs.filter((document) => document.data()?.[field] === value) };
+        },
+      }),
+    };
   }
 
   async getAll(...refs: DocumentRefLike[]) {
@@ -206,5 +218,39 @@ describe('a visitor whose own document says who holds them', () => {
       code: 'failed-precondition',
     });
     await expect(call('getPersonDetails', {})).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
+
+describe('adding somebody who is also an Attendees person', () => {
+  const uuid = '9f0c';
+  beforeEach(() => {
+    state.backend.checkPerson = async () => ({ outcome: 'exists', personId: '42', a32PersonId: uuid });
+    for (const id of ['one', 'two', 'three']) firestore.seed(`students/${id}`, { status: 'active' });
+  });
+  const add = () => call('addRosterMember', { pcoPersonId: '42' });
+  const linked = { status: 'active', upstreamBackend: 'a32', upstreamPersonId: uuid };
+
+  it('folds the prefixed membership without reading the whole roster', async () => {
+    firestore.seed(`students/a32_${uuid}`, { status: 'active' });
+    expect(await add()).toEqual({ status: 'added', studentId: 'pco_42' });
+    expect(firestore.get(`students/a32_${uuid}`)).toEqual({
+      status: 'inactive',
+      mergedIntoStudentId: 'pco_42',
+    });
+    expect(firestore.waves.flat()).not.toContain('students');
+  });
+
+  it('folds a visitor linked through their fields', async () => {
+    firestore.seed('students/visitor', linked);
+    await add();
+    expect(firestore.get('students/visitor')).toMatchObject({ status: 'inactive' });
+  });
+
+  it('leaves alone an inactive one, and the same id held by another backend', async () => {
+    firestore.seed(`students/a32_${uuid}`, { status: 'inactive' });
+    firestore.seed('students/left', { ...linked, status: 'inactive' });
+    firestore.seed('students/other', { ...linked, upstreamBackend: 'pco' });
+    await add();
+    expect(firestore.writtenPaths('students/')).toEqual(['students/pco_42']);
   });
 });
