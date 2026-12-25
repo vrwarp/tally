@@ -693,19 +693,23 @@ export async function sweepAccessRequests(
  * whose Gmail spelling differs from the invitation's — dots, a `+tag`,
  * `googlemail.com` — still finds it. That mismatch is the reason the canonical
  * key exists at all.
+ *
+ * A link somebody followed when they already had a profile put them on a
+ * gathering; it did not let them in, so it is not an answer here.
  */
 export async function backfillInvitedBy(
   db: FirestoreLike,
   options: { apply: boolean },
 ): Promise<{ stamped: Array<{ uid: string; invitedBy: string }>; unrecorded: string[] }> {
   const invitations = await db.collection(PATHS.invitations).get();
-  const byAddress = new Map<string, string>();
+  const byAddress = new Map<string, InvitationRecord[]>();
   for (const entry of invitations.docs) {
     const record = (entry.data() ?? {}) as InvitationRecord;
     const address = record.email ?? record.redeemedEmail;
     if (typeof address !== 'string' || typeof record.invitedBy !== 'string') continue;
     if (!record.invitedBy) continue;
-    byAddress.set(canonicalEmail(address), record.invitedBy);
+    const key = canonicalEmail(address);
+    byAddress.set(key, [...(byAddress.get(key) ?? []), record]);
   }
 
   const users = await db.collection(PATHS.users).get();
@@ -717,7 +721,16 @@ export async function backfillInvitedBy(
     if (profile.invitedBy != null) continue;
 
     const email = typeof profile.email === 'string' ? profile.email : '';
-    const invitedBy = email ? byAddress.get(canonicalEmail(email)) : undefined;
+    const candidates = email ? (byAddress.get(canonicalEmail(email)) ?? []) : [];
+    const invitedBy = candidates.filter(
+      (record) =>
+        !(
+          record.redeemedBy === entry.id &&
+          record.resolvedAt instanceof Timestamp &&
+          profile.createdAt instanceof Timestamp &&
+          record.resolvedAt.toMillis() > profile.createdAt.toMillis()
+        ),
+    ).at(-1)?.invitedBy;
     if (!invitedBy) {
       unrecorded.push(entry.id);
       continue;

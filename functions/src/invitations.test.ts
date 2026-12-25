@@ -716,5 +716,27 @@ describe('backfilling how the team arrived', () => {
     await backfillInvitedBy(db, { apply: true });
     expect(db.get('users/uid-pat')).toMatchObject({ invitedBy: MIRIAM });
   });
+
+  it('passes over a link they followed once they were already here', async () => {
+    const db = new FakeFirestore();
+    const joined = stamp(new Date(NOW.getTime() - 90 * 86_400_000));
+    db.seed('users/uid-pat', { email: 'pat@example.org', createdAt: joined });
+    db.seed('users/uid-lee', { email: 'lee@example.org', createdAt: joined });
+    db.seed('invitations/pat@example,org', { email: 'pat@example.org', invitedBy: 'uid-dana' });
+    for (const who of ['pat', 'lee']) {
+      db.seed(`invitations/link_${who}`, {
+        kind: 'link',
+        invitedBy: MIRIAM,
+        redeemedBy: `uid-${who}`,
+        redeemedEmail: `${who}@example.org`,
+        resolvedAt: stamp(NOW),
+      });
+    }
+
+    const result = await backfillInvitedBy(db, { apply: true });
+
+    expect(result.stamped).toEqual([{ uid: 'uid-pat', invitedBy: 'uid-dana' }]);
+    expect(result.unrecorded).toEqual(['uid-lee']);
+  });
 });
 

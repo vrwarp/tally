@@ -381,6 +381,9 @@ export async function redeemLinkForCaller(
     if (earlier && earlier.data.active !== true) return { ...paused(), linkStatus: 'ok' };
   }
 
+  // A member who follows a link was let in by somebody else, before it existed:
+  // where that was never recorded, the link's maker is not the answer.
+  const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
   const role: Role = seeded
     ? 'admin'
     : (existingRole ?? (await grantedByLink(db, lookup.record)));
@@ -391,7 +394,7 @@ export async function redeemLinkForCaller(
     role,
     existing,
     now,
-    seeded ? 'deployment' : (lookup.record.invitedBy ?? null),
+    seeded ? 'deployment' : letInBy,
   );
   const outcome = await carryOutInvitation(
     db,

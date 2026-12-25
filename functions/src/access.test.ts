@@ -837,6 +837,22 @@ describe('who let somebody in, stamped once', () => {
     expect(db.get(userPath('uid-jo'))).toMatchObject({ invitedBy: 'uid-dana' });
   });
 
+  it('does not name the maker of a link a long-standing member followed', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-jo'), { email: JO.email, role: 'counselor', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-miriam',
+      label: 'Jo',
+      gatherings: ['sunday-school'],
+      life: 'link',
+      now: NOW,
+    });
+
+    await redeemLinkForCaller(db, JO, token, NOW, []);
+
+    expect(db.get(userPath('uid-jo'))).not.toHaveProperty('invitedBy');
+  });
+
   it('leaves it absent for somebody who was already here, rather than guessing', async () => {
     const db = new FakeFirestore();
     db.seed(userPath(), { email: CALLER.email, role: 'core', active: true });
