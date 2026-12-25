@@ -68,7 +68,8 @@ The app is on <http://localhost:5173>, the Emulator UI on <http://127.0.0.1:4000
 is its own page at `/kiosk.html`.
 
 `npm run pco-sim` is not optional and nothing starts it for you: Tally holds no copy of the church's
-people, so the roster, every profile and "may this person sign in" all read through it locally.
+people, so every name, grade and contact detail reads through it locally. Who may sign in is Tally's
+own, and the seed writes that.
 
 Sign in with **Continue with Google** → **Add new account** → one of the seeded addresses the seed
 printed (`dana.ruiz@example.org` is the admin). Full walkthrough, the script reference and the

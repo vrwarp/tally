@@ -185,6 +185,8 @@ for you.
 ## Access
 
 Access is not a matter of knowing the URL: signing in grants nothing on its own. Every read requires
-an active `users/{uid}` document whose role Planning Center governs, and the security rules in
+an active `users/{uid}` document whose role an admin sets on Tally's own Team screen — Planning Center
+has no say in it, so taking somebody off a list there removes nothing here; suspend them on Team.
+A paired lobby kiosk is the one other reader, on the standing of its own device row. The security rules in
 `firestore.rules` are the fence — the UI's role checks are only there so counselors are not shown
 buttons that would fail.
