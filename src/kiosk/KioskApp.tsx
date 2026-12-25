@@ -103,6 +103,7 @@ import {
   type KioskRoom,
 } from './room';
 import { outOfTouchSince, reached, subscribeTouch, unreached } from './touch';
+import { sameIndex, sameRoster, sameScope } from './unchanged';
 import type { UploaderState } from './uploader';
 import { ConfirmScreen } from './screens/ConfirmScreen';
 import { StaffScreen } from './screens/StaffScreen';
@@ -1244,6 +1245,11 @@ export function KioskApp() {
    * the roster in `onRegistered` — because an interruptible answer to a
    * question somebody is standing at the screen asking is a screen that
    * flickers its truth in late.
+   *
+   * And a read that says what the kiosk already holds keeps the copy it holds:
+   * a warm boot lands all three of its own caches a second time, and a new
+   * object is a new search and a new inversion of the phone index, for the
+   * screen that is already up. See `unchanged.ts`.
    */
   const landStudents = useCallback((students: KioskStudent[]) => {
     // What the server cannot tell this tablet tonight, kept over what it did
@@ -1258,13 +1264,13 @@ export function KioskApp() {
               ? { ...student, hasAllergies: true }
               : student,
           );
-    startTransition(() => setStudents(landed));
+    startTransition(() => setStudents((held) => (sameRoster(held, landed) ? held : landed)));
   }, []);
   const landLast4 = useCallback((last4: Record<string, string[]>) => {
-    startTransition(() => setLast4Index(last4));
+    startTransition(() => setLast4Index((held) => (sameIndex(held, last4) ? held : last4)));
   }, []);
   const landScope = useCallback((scope: KioskParticipation) => {
-    startTransition(() => setScope(scope));
+    startTransition(() => setScope((held) => (sameScope(held, scope) ? held : scope)));
   }, []);
 
   /**

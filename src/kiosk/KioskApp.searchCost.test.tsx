@@ -10,7 +10,7 @@
 import { act, fireEvent, render, screen } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { KioskApp, type KioskServices } from '@/kiosk/KioskApp';
+import { KioskApp, PULSE_POLL_MS, type KioskServices } from '@/kiosk/KioskApp';
 import { KIOSK_KEYS, KIOSK_ROSTER_VERSION } from '@/kiosk/storage';
 import type { KioskBinding } from '@/kiosk/binding';
 import { searchStudents, type KioskStudent } from '@/kiosk/search';
@@ -151,5 +151,22 @@ describe('a name this gathering does not hold', () => {
     // The second look finds her on this tablet already, so nothing is swept.
     expect(searches()).toBe(6);
     expect(services.refreshDirectory).not.toHaveBeenCalled();
+  });
+});
+
+describe('a read that says what the kiosk already holds', () => {
+  it('lands without searching again', async () => {
+    await mount();
+    await advance(PULSE_POLL_MS);
+    await type('noah');
+    vi.mocked(searchStudents).mockClear();
+
+    pulse = { roster: 2, phones: 2, participation: 1, printServer: 1 };
+    await advance(PULSE_POLL_MS);
+
+    expect(services.refetchRoster).toHaveBeenCalledTimes(1);
+    expect(services.refetchPhoneIndex).toHaveBeenCalledTimes(1);
+    expect(searches()).toBe(0);
+    expect(screen.getByText('Noah Adeyemi')).toBeTruthy();
   });
 });
