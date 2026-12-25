@@ -122,9 +122,19 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
           const named = rankApprovers(access.get(key)?.members ?? [], byUid, now).slice(0, 2);
           const fallback = approversFallback(t, team, { now, named });
           return (
-            <li key={key} className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 font-semibold text-ink-400 lg:min-w-32">{event.title}</span>
-              <span className="min-w-0 truncate text-ink-200">
+            /*
+             * Running text on a phone, a row of two where there is a pointer.
+             *
+             * As one truncated line, "Friday Fellowship · Miriam or Dana can
+             * add you" was the width of the phone, and what fell off the end
+             * was the admin; under a longer title it was everybody. The names
+             * are the reason this line exists, so they wrap instead.
+             */
+            <li key={key} className="min-w-0 break-words lg:flex lg:items-baseline lg:gap-2">
+              <span className="font-semibold text-ink-400 lg:min-w-32 lg:shrink-0">
+                {event.title}
+              </span>{' '}
+              <span className="text-ink-200 lg:min-w-0 lg:truncate">
                 {who ?? t('askAnAdmin')}
                 {/* Always, after the names — see `approversFallback`. Its own
                     span, quieter, so the person on the list stays the bright

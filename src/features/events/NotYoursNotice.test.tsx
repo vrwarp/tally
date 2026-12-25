@@ -63,3 +63,17 @@ describe('the admin after the names', () => {
     expect(line.queryByText(/or any admin/)).not.toBeInTheDocument();
   });
 });
+
+describe('on a phone', () => {
+  it('wraps the names rather than cutting the way out off the end', () => {
+    roster = [RAVI, DANA];
+    show(['ravi']);
+
+    // Unprefixed `truncate` is the phone's; `lg:truncate` is the wide layout's.
+    const row = screen.getByRole('listitem');
+    const cut = [row, ...row.querySelectorAll('*')].filter((one) =>
+      one.classList.contains('truncate'),
+    );
+    expect(cut).toEqual([]);
+  });
+});
