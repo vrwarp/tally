@@ -31,6 +31,7 @@ import {
 } from '@/services/attendancePayloads';
 import { toAttendance, toEvent } from '@/services/converters';
 import { getStudentAttendance } from '@/services/functions';
+import { liveRows } from '@/services/liveRows';
 import { buildStudentPayload, newStudentRef, type StudentDraft } from '@/services/students';
 import type { AttendanceRecord, CheckInMethod, TallyEvent } from '@/types';
 
@@ -40,9 +41,11 @@ export function subscribeAttendance(
   onChange: (records: AttendanceRecord[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
+  // Only the tapped record is read again, not the whole room — see `liveRows`.
+  const toRecords = liveRows((d) => toAttendance(d, eventId));
   return onSnapshot(
     collection(db, paths.attendanceCollection(eventId)),
-    (snapshot) => onChange(snapshot.docs.map((d) => toAttendance(d, eventId))),
+    (snapshot) => onChange(toRecords(snapshot)),
     (error) => onError?.(error),
   );
 }
