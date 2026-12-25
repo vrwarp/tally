@@ -229,6 +229,14 @@ const MAX_INDIVIDUAL_LOOKUPS = 60;
  */
 const STRAGGLER_CONCURRENCY = 4;
 
+/**
+ * Pages of a whole-church sweep in flight at once, for the reason above.
+ *
+ * Nobody sees a name until the last page is in, so a church of a thousand
+ * children was ten round trips laid end to end.
+ */
+const SWEEP_CONCURRENCY = 4;
+
 /* -------------------------------------------------------------------------- */
 /* The roster                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -385,11 +393,12 @@ async function hydratePeople(
 
   const found = new Map<string, PcoPerson>();
 
-  for await (const page of client.paginate<PcoPerson>('/people', {
-    include: includes,
-    order: 'last_name',
-    where: { child: true },
-  })) {
+  const sweep = client.paginate<PcoPerson>(
+    '/people',
+    { include: includes, order: 'last_name', where: { child: true } },
+    { concurrency: SWEEP_CONCURRENCY },
+  );
+  for await (const page of sweep) {
     for (const person of page.data) {
       if (wanted.has(person.id)) found.set(person.id, person);
     }
@@ -647,11 +656,12 @@ export function reachableAdultsCacheKey(baseUrl: string): string {
 async function sweepReachableAdults(client: PcoClient): Promise<Map<string, string[]>> {
   const byHousehold = new Map<string, string[]>();
 
-  for await (const page of client.paginate<PcoPerson>('/people', {
-    include: [...CONTACT_INCLUDES],
-    order: 'last_name',
-    where: { child: false },
-  })) {
+  const sweep = client.paginate<PcoPerson>(
+    '/people',
+    { include: [...CONTACT_INCLUDES], order: 'last_name', where: { child: false } },
+    { concurrency: SWEEP_CONCURRENCY },
+  );
+  for await (const page of sweep) {
     // Per page: the emails and phone numbers side-loaded with it belong to the
     // people on it, and holding the whole church's contact records in one index
     // would be the mirror this module exists to avoid.
