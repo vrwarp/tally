@@ -562,7 +562,8 @@ the design does not make.
 from "somebody has said no", and presses again next week — so their own screen reads it back as
 "Miriam cleared this at 7:01 — ask her in person". The rules therefore refuse every client delete,
 and the ageing-out is a nightly job (`sweepOldAccessRequests`, 03:10) that removes anything older
-than seven days, cleared or not: an ask is about tonight.
+than seven days, cleared or not: an ask is about tonight. The Add list shows an unanswered row
+until that job has had its night to run, because the asker's own screen does too.
 
 **Who writes:** the asker, as themselves, and only about a gathering they cannot already work — a
 row from somebody who can work it is noise on somebody else's screen. Clearing is anybody on the

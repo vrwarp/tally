@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Timestamp } from 'firebase/firestore';
 import {
   ACCESS_REQUEST_LIFE_MS,
+  ACCESS_REQUEST_SWEEP_LAG_MS,
   askToBeAdded,
   clearAccessRequest,
   isOutstanding,
@@ -256,22 +257,21 @@ describe('isOutstanding', () => {
     ).toBe(false);
   });
 
-  it('is false for an ask about a night that has passed', () => {
-    // An ask is about tonight. The nightly sweep removes these, but a roster
-    // open across the boundary must not show one in the meantime.
-    const stale = new Date(nowMs - ACCESS_REQUEST_LIFE_MS - 1);
-    expect(isOutstanding(request({ askedAt: stale }), nowMs)).toBe(false);
+  /** When a row is past both its week and the nightly sweep that ends it. */
+  const goneMs = ACCESS_REQUEST_LIFE_MS + ACCESS_REQUEST_SWEEP_LAG_MS;
+
+  it('still lists last week’s ask at this week’s gathering, until the sweep has run', () => {
+    // Asked at Friday's door at 18:00; the next Friday at 19:00 the row is over
+    // a week old and the asker's own page still says it is on the Add list.
+    const lastWeek = new Date(nowMs - ACCESS_REQUEST_LIFE_MS - 3_600_000);
+    expect(isOutstanding(request({ askedAt: lastWeek }), nowMs)).toBe(true);
   });
 
-  it('is false exactly at the week, and true a millisecond inside it', () => {
-    // The boundary is the whole of what the constant means: `<=` would keep an
-    // ask alive for one more millisecond than the sweep that deletes it does.
-    expect(
-      isOutstanding(request({ askedAt: new Date(nowMs - ACCESS_REQUEST_LIFE_MS) }), nowMs),
-    ).toBe(false);
-    expect(
-      isOutstanding(request({ askedAt: new Date(nowMs - ACCESS_REQUEST_LIFE_MS + 1) }), nowMs),
-    ).toBe(true);
+  it('is false for an ask the sweep should have taken', () => {
+    // A roster open across the boundary, or a sweep that did not run, must not
+    // go on showing one.
+    expect(isOutstanding(request({ askedAt: new Date(nowMs - goneMs) }), nowMs)).toBe(false);
+    expect(isOutstanding(request({ askedAt: new Date(nowMs - goneMs + 1) }), nowMs)).toBe(true);
   });
 
   it('trusts a row whose moment has not landed yet', () => {

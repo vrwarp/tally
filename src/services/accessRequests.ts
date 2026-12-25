@@ -45,6 +45,18 @@ import type { AccessRequest } from '@/types';
  */
 export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
 
+/**
+ * How long a row that has had its week can still be waiting for the sweep.
+ *
+ * The sweep runs once a night, so an ask made at Friday's door is a week old
+ * at next Friday's and not deleted until the small hours of Saturday. For that
+ * whole evening the asker's own screen still reads the row back, says their
+ * name is on the Add list, and cannot offer the button, because the rules
+ * refuse a second write. So the Add list keeps it for as long as they are told
+ * it is there.
+ */
+export const ACCESS_REQUEST_SWEEP_LAG_MS = 86_400_000;
+
 function toAccessRequest(snapshot: {
   id: string;
   data: () => Record<string, unknown> | undefined;
@@ -85,7 +97,9 @@ export function subscribeChainRequests(
 export function isOutstanding(request: AccessRequest, nowMs: number): boolean {
   if (request.clearedAt) return false;
   const asked = request.askedAt?.getTime();
-  return asked === undefined || nowMs - asked < ACCESS_REQUEST_LIFE_MS;
+  return (
+    asked === undefined || nowMs - asked < ACCESS_REQUEST_LIFE_MS + ACCESS_REQUEST_SWEEP_LAG_MS
+  );
 }
 
 /**
