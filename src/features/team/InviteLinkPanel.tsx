@@ -102,6 +102,7 @@ export function InviteLinkPanel({
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [qr, setQr] = useState<QrState>({ status: 'idle' });
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const square = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -111,6 +112,15 @@ export function InviteLinkPanel({
   useEffect(() => () => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
   }, []);
+
+  /*
+   * Moved to when a token appears. Extend sits on a row that can be a screen
+   * below this panel, and the press has already retired the link that was sent:
+   * without this the new one arrives out of sight, and unannounced.
+   */
+  useEffect(() => {
+    heading.current?.focus();
+  }, [minted.token]);
 
   /*
    * A QR that was drawn for the previous token must never be left on screen
@@ -208,7 +218,11 @@ export function InviteLinkPanel({
   return (
     <div className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3">
       <div>
-        <h3 className="text-sm font-semibold text-ink-50">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="scroll-mt-20 text-sm font-semibold text-ink-50 focus:outline-none"
+        >
           {t('linkReadyTitle', { label: minted.label })}
         </h3>
         <p className="mt-0.5 text-xs text-ink-400">

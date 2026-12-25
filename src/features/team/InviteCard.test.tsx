@@ -216,3 +216,13 @@ describe('a placement that was skipped', () => {
     expect(screen.getByText('Still to do')).toBeInTheDocument();
   });
 });
+
+describe('the token in hand', () => {
+  it('is moved to when Extend is pressed on a row further down', async () => {
+    const user = userEvent.setup();
+    draw([link()]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' }));
+
+    expect(await screen.findByRole('heading', { name: /A link for Jo/ })).toHaveFocus();
+  });
+});
