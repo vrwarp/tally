@@ -518,7 +518,8 @@ export const InviteCard = memo(function InviteCard({
                           <p className="text-xs leading-snug text-warn-300">
                             {t('skipDetail', {
                               gathering: chainTitles.get(skip.chain) ?? t('unknownGathering'),
-                              inviter: inviterName(skip.invitation),
+                              // Whose standing it was tried on, which need not be the inviter's.
+                              inviter: nameOf(standsOn(skip.invitation)),
                             })}
                           </p>
                         }

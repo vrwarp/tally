@@ -308,6 +308,12 @@ describe('a placement that was skipped', () => {
     expect(screen.queryByText('Still to do')).not.toBeInTheDocument();
   });
 
+  it('names whoever the invitation had come to stand on, whose place it was to add them', () => {
+    draw([{ ...skipped(), mintedBy: CORE.id }]);
+
+    expect(screen.getByText(/Cal could no longer add people to it/)).toBeInTheDocument();
+  });
+
   it('keeps asking while it is limited, and before the lists have arrived', () => {
     draw([skipped()]);
 
