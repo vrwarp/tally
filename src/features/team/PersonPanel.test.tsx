@@ -280,6 +280,32 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
 
+  it('does not say to try again when the add was refused', async () => {
+    // Taken off Nursery on another phone a second ago: no second press lands.
+    addChainMembers.mockRejectedValue(
+      Object.assign(new Error('refused'), { code: 'permission-denied' }),
+    );
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(
+      await screen.findByText('You are not allowed to change who is on this gathering.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Try again in a moment/)).not.toBeInTheDocument();
+  });
+
+  it('says to try again when the add only failed', async () => {
+    addChainMembers.mockRejectedValue(new Error('offline'));
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(await screen.findByText(/Try again in a moment/)).toBeInTheDocument();
+  });
+
   it('lets core on the chain take somebody off it', async () => {
     narrow({ nursery: [MIRIAM.id, SAM.id] });
     const user = show(SAM);

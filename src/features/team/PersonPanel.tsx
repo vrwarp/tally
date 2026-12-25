@@ -58,6 +58,7 @@ import { clearAccessRequest, isOutstanding, subscribeChainRequests } from '@/ser
 import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
+import { isPermissionDenied } from '@/lib/permissionDenied';
 import type { AccessRequest, UserProfile, KioskDevice } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 
@@ -193,6 +194,7 @@ function useAsksOnChains(chains: readonly string[], nowMs: number): AccessReques
 export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
+  const tAccess = useTranslations('Access');
   const time = useTimeFormats();
   const locale = useLocale();
   const { profile, can } = useAuth();
@@ -287,6 +289,10 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     [devices, member.id],
   );
 
+  /** A refusal is settled — they came off it, or lost the rank — so it never says to try again. */
+  const failed = (cause: unknown, otherwise: string) =>
+    show(isPermissionDenied(cause) ? tAccess('notAllowed') : otherwise, { tone: 'error' });
+
   const add = async (chain: string, title: string) => {
     setBusy(chain);
     try {
@@ -301,8 +307,8 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
         void clearAccessRequest(chain, member.id, uid).catch(() => {});
       }
       show(t('addedToGathering', { name, gathering: title }), { tone: 'success' });
-    } catch {
-      show(t('addToGatheringFailed'), { tone: 'error' });
+    } catch (cause) {
+      failed(cause, t('addToGatheringFailed'));
     } finally {
       setBusy(null);
     }
@@ -313,8 +319,8 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     try {
       await removeChainMember(chain, member.id, uid);
       show(t('removedFromGathering', { name, gathering: title }), { tone: 'success' });
-    } catch {
-      show(t('removeFromGatheringFailed'), { tone: 'error' });
+    } catch (cause) {
+      failed(cause, t('removeFromGatheringFailed'));
     } finally {
       setBusy(null);
     }
