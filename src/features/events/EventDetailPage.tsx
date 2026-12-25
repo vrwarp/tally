@@ -27,7 +27,7 @@
  * first and Attendance collapses to its one line. No new data, no new card,
  * just the order they can answer in.
  */
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
@@ -171,6 +171,16 @@ export function EventDetailPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  /*
+   * Each editor waits for its first press. It is the longest form in the app,
+   * and a repeating gathering's page drew two shut copies of it on arrival and
+   * again for every child checked in. Kept once it has been up, so a save still
+   * in flight behind a closed dialog keeps the state that says so.
+   */
+  const editorWanted = useRef(false);
+  if (editorOpen) editorWanted.current = true;
+  const extraWanted = useRef(false);
+  if (extraOpen) extraWanted.current = true;
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -627,13 +637,15 @@ export function EventDetailPage() {
         </div>
       </div>
 
-      <EventEditorModal
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        event={event}
-      />
+      {editorWanted.current ? (
+        <EventEditorModal
+          open={editorOpen}
+          onClose={() => setEditorOpen(false)}
+          event={event}
+        />
+      ) : null}
 
-      {event.mode === 'recurring' && !event.extra ? (
+      {extraWanted.current && event.mode === 'recurring' && !event.extra ? (
         <EventEditorModal
           open={extraOpen}
           onClose={() => setExtraOpen(false)}

@@ -33,7 +33,7 @@
  * this screen does not subscribe to, and a plausible-looking wrong number is
  * worse than no number when it is what a leader is chasing.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, EmptyState, EventIcon, SkeletonRows } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
@@ -461,6 +461,14 @@ export function EventsPage() {
   const now = useNow(60_000);
 
   const [editor, setEditor] = useState<EditorTarget | null>(null);
+  /*
+   * The editor waits for its first press. It is the longest form in the app and
+   * a shut one drew all of it — on arrival, on every minute tick, and for
+   * viewers, who can never open it. Kept once it has been up, so a save still
+   * in flight behind a closed dialog keeps the state that says so.
+   */
+  const editorWanted = useRef(false);
+  if (editor !== null) editorWanted.current = true;
   const [importing, setImporting] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [uncancelling, setUncancelling] = useState<string | null>(null);
@@ -807,12 +815,14 @@ export function EventsPage() {
         </div>
       </div>
 
-      <EventEditorModal
-        open={editor !== null}
-        onClose={() => setEditor(null)}
-        event={editor?.event ?? null}
-        defaults={editor?.defaults}
-      />
+      {editorWanted.current ? (
+        <EventEditorModal
+          open={editor !== null}
+          onClose={() => setEditor(null)}
+          event={editor?.event ?? null}
+          defaults={editor?.defaults}
+        />
+      ) : null}
 
       <ImportCheckInsModal open={importing} onClose={() => setImporting(false)} />
 

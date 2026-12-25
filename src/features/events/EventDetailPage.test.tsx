@@ -20,6 +20,7 @@ import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventDetailPage } from '@/features/events/EventDetailPage';
+import type * as Grades from '@/lib/grades';
 import type { AttendanceRecord, TallyEvent } from '@/types';
 import { makeAttendance, makeEvent, makeStudent } from '../../../tests/factories';
 
@@ -97,7 +98,7 @@ vi.mock('@/services/eventAccess', () => ({
 /** Every name on the register prints one grade, so this counts the names drawn. */
 const gradeLabel = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/grades', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/grades')>();
+  const actual = await importOriginal<typeof Grades>();
   gradeLabel.mockImplementation(actual.gradeLabel);
   return { ...actual, gradeLabel };
 });
@@ -236,5 +237,15 @@ describe('a register that is still filling', () => {
 
     expect(screen.getByText('Ben Okafor')).toBeInTheDocument();
     expect(gradeLabel.mock.calls.map(([, student]) => student)).toEqual([ben]);
+  });
+});
+
+describe('the editor', () => {
+  it('is not drawn until somebody presses Edit', () => {
+    const { container } = show(finished);
+    expect(container.querySelectorAll('dialog form')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(container.querySelector('dialog[open] form')).toBeInTheDocument();
   });
 });

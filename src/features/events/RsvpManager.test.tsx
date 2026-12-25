@@ -21,6 +21,7 @@ import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type Toast, type ToastContextValue } from '@/context/toastContext';
 import { RsvpManager } from '@/features/events/RsvpManager';
+import type * as Grades from '@/lib/grades';
 import type { Rsvp, RsvpStatus, Student, TallyEvent } from '@/types';
 import { makeEvent, makeRsvp, makeStudent } from '../../../tests/factories';
 
@@ -40,7 +41,7 @@ vi.mock('@/services/rsvps', () => ({
 const gradeLabel = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/grades', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/grades')>();
+  const actual = await importOriginal<typeof Grades>();
   gradeLabel.mockImplementation(actual.gradeLabel);
   return { ...actual, gradeLabel };
 });
