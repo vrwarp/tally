@@ -390,6 +390,18 @@ describe('the standing grant, re-asserted', () => {
     expect(provisionAccess).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again when the same person signs out and back in', async () => {
+    // A pinned admin demoted inside Tally gets their standing back at their
+    // next sign-in, and that is usually this tab, a few seconds later.
+    await signedIn();
+    act(() => announce(null));
+
+    act(() => announce({ uid: 'uid-miriam' }));
+    act(() => profileStream.deliver(makeProfile({ role: 'counselor' }), { fromCache: false }));
+
+    expect(provisionAccess).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves the session alone when the call fails', async () => {
     provisionAccess.mockRejectedValue(new Error('offline'));
 
