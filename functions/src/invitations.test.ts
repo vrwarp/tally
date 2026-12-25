@@ -380,6 +380,25 @@ describe('placing somebody on the gatherings their invitation named', () => {
     expect(db.writtenPaths('eventAccess')).toEqual([]);
   });
 
+  it('asks about every chain at once and still answers in the order they were named', async () => {
+    const db = withInviter('core');
+    db.seed('eventAccess/a', { restricted: true, members: ['uid-dana'] });
+    db.seed('eventAccess/b', { restricted: true, members: [MIRIAM] });
+    db.seed('eventAccess/d', { restricted: true, members: [] });
+    const watched = overlapping(db);
+
+    const outcome = await placeOnGatherings(watched.db, {
+      uid: 'uid-jo',
+      invitedBy: MIRIAM,
+      gatherings: ['a', 'b', 'c', 'd'],
+      now: NOW,
+    });
+
+    expect(outcome).toEqual({ placed: ['b', 'c'], skipped: ['a', 'd'] });
+    expect(db.writtenPaths('eventAccess')).toEqual(['eventAccess/b']);
+    expect(watched.peak()).toBe(4);
+  });
+
   it('never turns a chain key into a path', async () => {
     const db = withInviter('admin');
     const outcome = await placeOnGatherings(db, {

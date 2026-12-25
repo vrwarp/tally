@@ -347,33 +347,27 @@ export async function placeOnGatherings(
   db: FirestoreLike,
   input: { uid: string; invitedBy: string; gatherings: readonly string[]; now: Date },
 ): Promise<Placement> {
-  const placed: string[] = [];
-  const skipped: string[] = [];
   const chains = input.gatherings.filter(isChainKey).slice(0, MAX_GATHERINGS);
-  if (chains.length === 0) return { placed, skipped };
+  if (chains.length === 0) return { placed: [], skipped: [] };
 
   const inviterSnapshot = await db.doc(`${PATHS.users}/${input.invitedBy}`).get();
   const inviter = inviterSnapshot.exists ? (inviterSnapshot.data() ?? {}) : {};
   const inviterIsAdmin = inviter.active === true && inviter.role === 'admin';
   const inviterIsActive = inviter.active === true;
 
-  for (const chain of chains) {
+  const place = async (chain: string): Promise<boolean> => {
     const ref = db.doc(`${PATHS.eventAccess}/${chain}`);
     const snapshot = await ref.get();
     const access = snapshot.exists ? (snapshot.data() ?? {}) : {};
 
-    if (access.restricted !== true) {
-      placed.push(chain);
-      continue;
-    }
+    if (access.restricted !== true) return true;
 
     const members = Array.isArray(access.members)
       ? access.members.filter((uid: unknown): uid is string => typeof uid === 'string')
       : [];
 
     if (!inviterIsAdmin && !(inviterIsActive && members.includes(input.invitedBy))) {
-      skipped.push(chain);
-      continue;
+      return false;
     }
 
     if (!members.includes(input.uid)) {
@@ -390,10 +384,17 @@ export async function placeOnGatherings(
         { merge: true },
       );
     }
-    placed.push(chain);
-  }
+    return true;
+  };
 
-  return { placed, skipped };
+  // Each chain is its own document and its own decision, so they are asked
+  // about together rather than in a queue the new member waits out.
+  const outcomes = await Promise.all(chains.map(place));
+
+  return {
+    placed: chains.filter((_, index) => outcomes[index]),
+    skipped: chains.filter((_, index) => !outcomes[index]),
+  };
 }
 
 /**
