@@ -7411,12 +7411,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Access.askedAlreadyUndated": {
-    "source": "Your name is on the Add list.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "Access.askedNamed": {
     "source": "Nobody is told. {names} will see it — if they’re not here, go and find them.",
     "context": "Said to a volunteer who has just put their name on a gathering's Add list, both as the toast and as the line that stands afterwards. Deliberately not a notification: the whole point is that nobody is paged, so the walk across the lobby is still the real path. Keep it short — they are reading it standing at a door.",

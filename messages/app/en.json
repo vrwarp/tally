@@ -1301,7 +1301,6 @@
     "askToBeAdded": "Ask to be added",
     "askFailed": "Could not put your name on the list. Ask a leader instead.",
     "askedAlready": "Your name went on the Add list {when}.",
-    "askedAlreadyUndated": "Your name is on the Add list.",
     "askedNamed": "Nobody is told. {names} will see it — if they’re not here, go and find them.",
     "askedNobody": "Nobody is told. Anybody on this gathering will see it — if nobody is here, go and find a leader.",
     "askCleared": "{name} cleared this at {when} — ask them in person.",

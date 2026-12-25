@@ -1301,7 +1301,6 @@
     "askToBeAdded": "Pedir que me agreguen",
     "askFailed": "No se pudo poner tu nombre en la lista. Mejor pídeselo a un líder.",
     "askedAlready": "Tu nombre entró a la lista de Agregar {when}.",
-    "askedAlreadyUndated": "Tu nombre está en la lista de Agregar.",
     "askedNamed": "No se le avisa a nadie. {names} lo va a ver — si no están aquí, ve a buscarlos.",
     "askedNobody": "No se le avisa a nadie. Quien esté en esta reunión lo va a ver — si no hay nadie aquí, ve a buscar a un líder.",
     "askCleared": "{name} atendió esto a las {when} — pídeselo en persona.",

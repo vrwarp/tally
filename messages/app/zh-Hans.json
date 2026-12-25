@@ -1301,7 +1301,6 @@
     "askToBeAdded": "申请加入",
     "askFailed": "无法将你加入申请名单。请直接联系辅导。",
     "askedAlready": "你的名字已于 {when} 列入申请名单。",
-    "askedAlreadyUndated": "你的名字已在申请名单中。",
     "askedNamed": "系统不会主动通知任何人。{names} 会看到此申请——如果他们不在场，请当面联系他们。",
     "askedNobody": "系统不会主动通知任何人。负责此聚会的任何同工均可看到此申请——若现场没有同工，请去找辅导。",
     "askCleared": "{name} 已于 {when} 清除此申请——请当面询问对方。",

@@ -146,6 +146,27 @@ describe('once it is on the list', () => {
     expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
   });
 
+  it('does not say the name is on the list before the server has it', async () => {
+    // The local echo of a write that has not landed: no server time yet. With
+    // no signal it can stand for minutes, and nobody else can see the row.
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: null,
+        clearedBy: null,
+        clearedAt: null,
+      },
+    ]);
+    show();
+
+    expect(screen.queryByText(/on the Add list/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/will see it/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ask to be added/ })).toBeDisabled();
+  });
+
   it('offers no press until the list has said whether there is one', async () => {
     // The row is write-once for its asker, so a press that beats the first
     // snapshot is refused by the rules — and reported as a failed ask for an

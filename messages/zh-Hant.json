@@ -1301,7 +1301,6 @@
     "askToBeAdded": "請求加入",
     "askFailed": "無法將你列入名單。請改向輔導提出請求。",
     "askedAlready": "已於 {when} 提出加入請求。",
-    "askedAlreadyUndated": "你已在加入請求名單中。",
     "askedNamed": "系統不會發送通知。{names} 會看見此請求——若他們不在現場，請直接去找他們。",
     "askedNobody": "系統不會發送通知。該聚會的同工皆可看見此請求——若無人在現場，請找輔導協助。",
     "askCleared": "{name} 已於 {when} 清除此請求——請直接當面詢問。",

@@ -109,16 +109,17 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
    * it happened, then that nobody is coming and the walk is still the path. It
    * used to be one grey line naming nobody and dated to nothing, which is the
    * shape of a status — and a status is a promise this design does not make.
+   *
+   * Only once the server has stamped it. The press echoes back locally before
+   * it has gone anywhere, and with no signal at the door that echo stood here
+   * saying a name was on a list that nobody else could see. Until then the
+   * button below is still working on it.
    */
-  if (mine) {
+  if (mine?.askedAt) {
     return (
       <Standing>
         <p className="text-sm font-semibold text-ink-100">
-          {/* Undated only where the write has not come back from the server
-              yet — the local snapshot has no `askedAt` for that one beat. */}
-          {mine.askedAt
-            ? t('askedAlready', { when: time.relative(mine.askedAt) })
-            : t('askedAlreadyUndated')}
+          {t('askedAlready', { when: time.relative(mine.askedAt) })}
         </p>
         <p className="max-w-[52ch] pt-0.5 text-sm leading-snug text-ink-400">
           {said}
@@ -137,7 +138,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
     <div className="pt-3">
       <Button
         variant="secondary"
-        loading={busy}
+        loading={busy || mine !== null}
         disabled={!settled}
         onClick={() => void press()}
       >
