@@ -5,9 +5,10 @@
  * handlers over a small double of that handle rather than `FakeFirestore`,
  * which deliberately offers neither `getAll` nor `collectionGroup`. It counts
  * round trips — one per `get`, one per `getAll` however many documents it
- * names — because that is the cost each of these handlers was changed to avoid.
+ * names — and waits, where requests in flight together are one wait, because
+ * those are the costs each of these handlers was changed to avoid.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Data = Record<string, unknown>;
 
@@ -16,6 +17,8 @@ interface FakeRef {
   path: string;
   parent: { parent: FakeRef | null };
   get(): Promise<FakeSnapshot>;
+  set(value: Data): Promise<void>;
+  delete(): Promise<void>;
 }
 
 interface FakeSnapshot {
@@ -31,7 +34,20 @@ const store = vi.hoisted(() => ({
   trips: [] as string[][],
   /** Every field a query or a `getAll` brought back. */
   fields: new Set<string>(),
+  waits: 0,
+  inFlight: [] as Array<() => void>,
 }));
+
+/** Answers everything asked for together at once, and counts that as one wait. */
+function answered(): Promise<void> {
+  return new Promise((resolve) => {
+    if (store.inFlight.push(resolve) > 1) return;
+    setImmediate(() => {
+      store.waits += 1;
+      for (const answer of store.inFlight.splice(0)) answer();
+    });
+  });
+}
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 
@@ -46,7 +62,16 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
       parent: { parent: parts.length > 2 ? refOf(parts.slice(0, -2).join('/')) : null },
       get: async () => {
         store.trips.push([path]);
+        await answered();
         return snapshotOf(path);
+      },
+      set: async (value) => {
+        await answered();
+        store.documents.set(path, { ...store.documents.get(path), ...value });
+      },
+      delete: async () => {
+        await answered();
+        store.documents.delete(path);
       },
     };
   };
@@ -89,17 +114,28 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
         .sort((a, b) => at(b) - at(a));
       const page = rows.slice(after === null ? 0 : rows.indexOf(after) + 1).slice(0, limit);
       store.trips.push(['attendance']);
+      await answered();
       return { empty: page.length === 0, docs: page.map((path) => masked(snapshotOf(path), fields)) };
     },
   });
 
   const firestore = {
     doc: refOf,
+    collection: (name: string) => ({
+      get: async () => {
+        store.trips.push([name]);
+        await answered();
+        const inside = (path: string) =>
+          path.startsWith(`${name}/`) && !path.slice(name.length + 1).includes('/');
+        return { docs: [...store.documents.keys()].filter(inside).map(snapshotOf) };
+      },
+    }),
     collectionGroup: () => attendance(null, Infinity, 0),
     getAll: async (...asked: Array<FakeRef | { fieldMask: string[] }>) => {
       const refs = asked.filter((entry): entry is FakeRef => 'path' in entry);
       const mask = asked.find((entry) => 'fieldMask' in entry)?.fieldMask;
       store.trips.push(refs.map((ref) => ref.path));
+      await answered();
       return refs.map((ref) => masked(snapshotOf(ref.path), mask));
     },
   };
@@ -107,7 +143,7 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
 });
 
 const { Timestamp } = await import('firebase-admin/firestore');
-const { getStudentAttendance } = await import('./index.js');
+const { getKioskEvents, getStudentAttendance } = await import('./index.js');
 
 /** Every trip that touched a path under `prefix`. */
 const tripsTo = (prefix: string) =>
@@ -117,7 +153,10 @@ beforeEach(() => {
   store.documents.clear();
   store.trips.length = 0;
   store.fields.clear();
+  store.waits = 0;
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('getStudentAttendance', () => {
   /** Newest first: night 0 is the latest, and every third one is restricted. */
@@ -210,5 +249,77 @@ describe('getStudentAttendance', () => {
     expect(page.withheld).toEqual([]);
     expect(tripsTo('events/')).toEqual([]);
     expect(tripsTo('eventAccess/')).toEqual([]);
+  });
+});
+
+describe('getKioskEvents', () => {
+  const deviceId = 'lobbytablet0001';
+  const kiosk = { uid: `kiosk_${deviceId}`, token: { kiosk: true, deviceId } };
+
+  function seedGathering(id: string, startsInHours: number): void {
+    const at = (hours: number) => Timestamp.fromMillis(Date.now() + hours * 3_600_000);
+    store.documents.set(`events/${id}`, {
+      title: id,
+      mode: 'oneoff',
+      status: 'scheduled',
+      startAt: at(startsInHours),
+      endAt: at(startsInHours + 1),
+      checkInOpensAt: at(startsInHours - 1),
+      checkInClosesAt: at(startsInHours + 1),
+    });
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('PCO_APP_ID', 'app');
+    vi.stubEnv('PCO_SECRET', 'secret');
+    store.documents.set('config/planningCenter', { writeBack: 'full' });
+    store.documents.set('config/printServer', { url: 'https://printer.example', rev: 7 });
+    store.documents.set('private/printServer', { token: 'key' });
+    store.documents.set(`kioskDevices/${deviceId}`, { approvedBy: 'pairer', retiredAt: null });
+    store.documents.set('eventAccess/youth', { restricted: true, members: ['somebody-else'] });
+    seedGathering('youth', 2);
+    seedGathering('nursery', 3);
+  });
+
+  it('asks its independent questions together', async () => {
+    store.documents.set('users/pairer', { active: true, role: 'core' });
+
+    const answer = await getKioskEvents.run({ auth: kiosk, data: undefined } as never);
+
+    // The pairer's own gathering first, though the other starts sooner.
+    expect(answer.events.map((entry) => [entry.id, entry.yours, entry.allergiesSupported])).toEqual(
+      [
+        ['nursery', true, true],
+        ['youth', false, true],
+      ],
+    );
+    expect(answer.printServer).toEqual({ url: 'https://printer.example', token: 'key', rev: 7 });
+    // Whether the kiosk is live, then the four questions, then whose gathering
+    // each one is. Six before.
+    expect(store.waits).toBe(3);
+  });
+
+  it('reads nothing past the device row for a kiosk that has been retired', async () => {
+    store.documents.set(`kioskDevices/${deviceId}`, {
+      approvedBy: 'pairer',
+      retiredAt: Timestamp.fromMillis(1),
+    });
+
+    await expect(
+      getKioskEvents.run({ auth: kiosk, data: undefined } as never),
+    ).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(store.trips).toEqual([[`kioskDevices/${deviceId}`]]);
+  });
+
+  it('never reads the print server for a person', async () => {
+    store.documents.set('users/greeter', { active: true, role: 'counselor' });
+
+    const answer = await getKioskEvents.run({
+      auth: { uid: 'greeter', token: {} },
+      data: undefined,
+    } as never);
+
+    expect(answer.printServer).toBeNull();
+    expect(tripsTo('private/')).toEqual([]);
   });
 });

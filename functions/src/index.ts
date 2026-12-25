@@ -3794,6 +3794,21 @@ export const getKioskEvents = onCall<
   process.env.TZ = MINISTRY_TIME_ZONE;
 
   const database = db();
+  const pairer = identity.kind === 'kiosk' ? identity.approvedBy : identity.uid;
+  /*
+   * Four questions with nothing to say to each other, asked together. In turn
+   * they were four waits a volunteer stood through before the chooser drew;
+   * what each one is for is told below, where its answer is used.
+   */
+  const [registry, listed, caller, printServer] = await Promise.all([
+    createRegistry(database),
+    listKioskEvents(database, new Date(), logger, {
+      days: typeof request.data?.days === 'number' ? request.data.days : undefined,
+    }),
+    readCaller(pairer),
+    identity.kind === 'kiosk' ? readPrintServerForKiosk(database) : null,
+  ]);
+
   /*
    * Whether the registration wizard should ask about allergies rides on every
    * row (see KioskEventEntry) — the same write-back test the retired phone
@@ -3802,13 +3817,10 @@ export const getKioskEvents = onCall<
    * registry's notion of "enabled" needs the secret bindings, which is why
    * this callable mounts BACKEND_SECRETS now.
    */
-  const registry = await createRegistry(database);
   const target = registry.defaultPush();
   const allergiesSupported =
     !('error' in target) && target.backend.capabilities.writeBack === 'full';
-
-  const days = typeof request.data?.days === 'number' ? request.data.days : undefined;
-  const events = await listKioskEvents(database, new Date(), logger, { days, allergiesSupported });
+  const events = listed.map((entry) => ({ ...entry, allergiesSupported }));
 
   /*
    * Everything, with the pairer's own gatherings first.
@@ -3823,8 +3835,6 @@ export const getKioskEvents = onCall<
    * the kiosk draws the rest demoted. An approver who has since been suspended
    * or removed simply works nothing; the kiosk itself is unaffected.
    */
-  const pairer = identity.kind === 'kiosk' ? identity.approvedBy : identity.uid;
-  const caller = await readCaller(pairer);
   const allowed = caller.active
     ? (
         await new ChainAccessReader(getFirestore(), pairer, caller.role === 'admin').partition(
@@ -3842,9 +3852,8 @@ export const getKioskEvents = onCall<
    * goes to a kiosk and to nobody else: a member calling this from the app is
    * a person, and a person reads the address on the Settings screen and never
    * needs the key. `null` here means "no print server", which a kiosk acts on
-   * by forgetting one it had — so it is only ever sent to a kiosk.
+   * by forgetting one it had — so it is only ever read for a kiosk.
    */
-  const printServer = identity.kind === 'kiosk' ? await readPrintServerForKiosk(database) : null;
   return { events: marked, printServer };
 });
 
