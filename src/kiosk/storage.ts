@@ -8,6 +8,7 @@
  * reboot.
  */
 import { isDeviceId } from '@/lib/kioskDevice';
+import { isQuietHour } from '@/lib/kioskQuietHour';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/lib/locales';
 import { asGrade } from '@/types';
 import type { KioskStudent } from './search';
@@ -101,6 +102,8 @@ export const KIOSK_KEYS = {
    * the provider's one current language and rests back to English on its own.
    */
   pins: 'tally:kiosk:pins',
+  /** The local date of the last quiet-hour reload — see `claimNightlyReload`. */
+  reloadedOn: 'tally:kiosk:reloadedOn',
 } as const;
 
 export function readJson<T>(key: string): T | null {
@@ -132,6 +135,31 @@ export function removeKey(key: string): void {
   } catch {
     // Same posture as writeJson.
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* The nightly reload                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Whether tonight's reload is still to be had, taking it if so.
+ *
+ * On disk because the page that reloads is not the page that has to know: the
+ * next one comes up inside the same quiet hour, and without this it reloads
+ * again every minute until five.
+ *
+ * Read back rather than trusted, since `writeJson` swallows a full or blocked
+ * store. When the night cannot be remembered the page's own age answers: one
+ * that loaded inside tonight's hour is already the fresh page the reload is
+ * for. That still sheds a weeks-old page, and still cannot loop.
+ */
+export function claimNightlyReload(loadedAt: Date): boolean {
+  const now = new Date();
+  const tonight = now.toDateString();
+  if (readJson(KIOSK_KEYS.reloadedOn) === tonight) return false;
+  writeJson(KIOSK_KEYS.reloadedOn, tonight);
+  if (readJson(KIOSK_KEYS.reloadedOn) === tonight) return true;
+  return !(isQuietHour(loadedAt) && loadedAt.toDateString() === tonight);
 }
 
 /* -------------------------------------------------------------------------- */
