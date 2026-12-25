@@ -34,6 +34,7 @@ import { haptic } from '@/lib/utils';
 import { WEB_USB_POLICY_KEY, webUsbPolicyJson } from '@/lib/printerVendor';
 import { hasGrantedPrinter } from '../policyGrant';
 import { useTap, useTapGuard } from '../components/tapGuard';
+import { useClock } from '../components/useClock';
 import { useOverflowFade } from '../components/useOverflowFade';
 import type { KioskPrinting } from '../KioskApp';
 // Type-only. Every value this screen needs from the library arrives through the
@@ -250,11 +251,6 @@ function detectionAccount(
   return null;
 }
 
-/** "6:41 PM", the way every other time on this device is written. */
-function clockTime(locale: string, atMs: number): string {
-  return new Date(atMs).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-}
-
 /**
  * A sentence belonging to the control above it.
  *
@@ -399,6 +395,8 @@ export function PrinterScreen({
   const tStaff = useTranslations('Staff');
   // The kiosk's language, for the log's clock times and the test label.
   const locale = useLocale();
+  // "6:41 PM", the way every other time on this device is written.
+  const clockTime = useClock(locale);
   // The log's five ages, in the shape `describeAge` takes — see `AgeStrings`.
   const ages = t as unknown as AgeStrings;
   const printerNote = usePrinterNote();
@@ -1359,7 +1357,7 @@ export function PrinterScreen({
                                  that printed at 9:02 and one that failed at 9:11,
                                  and marking the first as waiting would put a
                                  volunteer back in front of a sticker that exists. */
-                              clockTime(locale, entry.atMs)}
+                              clockTime(entry.atMs)}
                         </span>
                       </button>
                     ))}

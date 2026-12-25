@@ -116,6 +116,26 @@ describe('the Check-ins screen', () => {
     expect(screen.queryByText(/Waiting for the internet/)).toBeNull();
   });
 
+  it('stamps every row without building a formatter for it', () => {
+    // Each of these resolves its options into a new `Intl.DateTimeFormat`.
+    const clock = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    const day = vi.spyOn(Date.prototype, 'toLocaleDateString');
+    try {
+      const wednesday = new Date(2020, 8, 23, 18, 5).getTime();
+      renderScreen({
+        records: Array.from({ length: 30 }, (_, i) =>
+          record({ id: `record-${i}`, tappedAtMs: wednesday }),
+        ),
+      });
+      expect(screen.getAllByText(/Check-in · Wed 6:05\sPM/)).toHaveLength(30);
+      expect(clock).not.toHaveBeenCalled();
+      expect(day).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+      day.mockRestore();
+    }
+  });
+
   it('tries at once on Try now, and goes back where it came from', async () => {
     const handlers = renderScreen({ records: [record()] });
     await press(/Try now/);

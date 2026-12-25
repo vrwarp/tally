@@ -18,11 +18,13 @@
  * reading it out over the phone or photographing it touches nothing while they
  * do. See `STAFF_READING_MS`.
  */
+import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { haptic } from '@/lib/utils';
 import type { KioskRecord } from '../journal';
 import { useTap } from '../components/tapGuard';
 import { StaffMark } from '../components/StaffMark';
+import { useClock } from '../components/useClock';
 
 /** One row's words for what its last attempt ran into. */
 function statusKey(
@@ -63,16 +65,23 @@ export function CheckInsScreen({
 }) {
   const t = useTranslations('Staff');
   const locale = useLocale();
+  const clock = useClock(locale);
+  // The day, held for the list for the reason the clock is: a Sunday looked at
+  // on a Monday puts one on every row.
+  const weekday = useMemo(
+    () => new Intl.DateTimeFormat(locale, { weekday: 'short' }),
+    [locale],
+  );
   const tap = useTap();
   const today = new Date().toDateString();
 
   const when = (record: KioskRecord): string => {
     const at = new Date(record.tappedAtMs);
-    const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+    const time = clock(record.tappedAtMs);
     const stamp =
       at.toDateString() === today
         ? time
-        : `${at.toLocaleDateString(locale, { weekday: 'short' })} ${time}`;
+        : `${weekday.format(at)} ${time}`;
     return record.approximate ? t('recordAbout', { time: stamp }) : stamp;
   };
 
