@@ -27,7 +27,7 @@ import {
   type PlannedStudent,
 } from '../pco/checkins.js';
 import { occurrenceId } from '../generated/materialize.js';
-import { A32_FULL_WALK, mapA32Reads, type A32Client } from './client.js';
+import { A32_FULL_WALK, mapA32Reads, startEarly, type A32Client } from './client.js';
 import { API, A32_CATEGORY, type A32Attendance, type A32Gathering, type A32Meet } from './types.js';
 
 /** `createdBy`/`checkedInBy` on everything an Attendees import writes. */
@@ -112,11 +112,14 @@ export async function listImportableMeets(args: {
   };
 
   const summarise = async (meet: A32Meet): Promise<CheckInsEventSummary> => {
-    const [gatherings, checkInCount, rootSnapshot] = await Promise.all([
-      readAll<A32Gathering>(client, API.gatherings, meet.slug),
-      countCheckIns(meet),
-      db.doc(`events/${a32RootEventId(meet.slug)}`).get(),
-    ]);
+    const gatheringsRead = startEarly(readAll<A32Gathering>(client, API.gatherings, meet.slug));
+    const countRead = startEarly(countCheckIns(meet));
+    const rootRead = startEarly(db.doc(`events/${a32RootEventId(meet.slug)}`).get());
+    // Awaited in this order so that, of two failures, the same one is reported
+    // however the requests happen to land.
+    const gatherings = await gatheringsRead;
+    const checkInCount = await countRead;
+    const rootSnapshot = await rootRead;
 
     const firstGathering = gatherings.reduce<string | null>(
       (earliest, gathering) => (earliest === null || gathering.start < earliest ? gathering.start : earliest),
@@ -171,14 +174,17 @@ export async function importMeetHistory(args: {
 
   // Three independent reads, and the attendance one is years long: a row per
   // person per night. They overlap rather than queue behind each other.
-  const gatheringsRead = readAll<A32Gathering>(client, API.gatherings, meetSlug);
-  const [gatherings, rows, meetName] = await Promise.all([
-    gatheringsRead,
-    readAll<A32Attendance>(client, API.attendances, meetSlug),
+  // Awaited in the order a serial read would fail in.
+  const gatheringsRead = startEarly(readAll<A32Gathering>(client, API.gatherings, meetSlug));
+  const rowsRead = startEarly(readAll<A32Attendance>(client, API.attendances, meetSlug));
+  const meetNameRead = startEarly(
     gatheringsRead.then((found) =>
       found.length > 0 ? meetDisplayName(client, meetSlug) : meetSlug,
     ),
-  ]);
+  );
+  const gatherings = await gatheringsRead;
+  const rows = await rowsRead;
+  const meetName = await meetNameRead;
 
   /* ---- events ------------------------------------------------------------ */
 
