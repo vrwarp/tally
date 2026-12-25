@@ -190,12 +190,42 @@ describe('startPairing, pre-approved for a staging link', () => {
     expect(await claimPairing(db, plain.code, plain.secret, TABLET, NOW)).toEqual({ status: 'pending' });
   });
 
-  it('counts against the same live cap as any other pairing', async () => {
-    // It is not a back door around the rate limit on an endpoint anyone can
-    // reach; it is one more live pairing.
+  it('can be made however many strangers are holding codes, and the other way about', async () => {
+    // Anybody may load /kiosk; only somebody on the team may make a link.
     const db = team();
     for (let i = 0; i < MAX_LIVE_PAIRINGS; i += 1) await started(db);
+    expect(await startPairing(db, NOW)).toBe('busy');
+
+    for (let i = 0; i < MAX_LIVE_PAIRINGS; i += 1) {
+      expect(await startPairing(db, NOW, 'leader-1')).not.toBe('busy');
+    }
     expect(await startPairing(db, NOW, 'leader-1')).toBe('busy');
+  });
+
+  it('leaves the lobby its codes while twenty links are out', async () => {
+    const db = team();
+    for (let i = 0; i < MAX_LIVE_PAIRINGS; i += 1) await startPairing(db, NOW, 'leader-1');
+    expect(await startPairing(db, NOW)).not.toBe('busy');
+  });
+
+  it('gives its place back once a tablet has used it', async () => {
+    // A day of setting tablets up, one after another, inside the one hour.
+    const db = team();
+    for (let i = 0; i < MAX_LIVE_PAIRINGS + 5; i += 1) {
+      const link = await startPairing(db, NOW, 'leader-1');
+      if (link === 'busy') throw new Error(`refused at ${i}`);
+      expect(
+        await claimPairing(db, link.code, link.secret, `kiosk-hall-${i}`, NOW),
+      ).toMatchObject({ status: 'ready' });
+    }
+  });
+
+  it('does not let an approval move a code out of the strangers’ twenty', async () => {
+    const db = team();
+    const { code } = await started(db);
+    await approvePairing(db, code, 'leader-1', NOW);
+    for (let i = 1; i < MAX_LIVE_PAIRINGS; i += 1) await started(db);
+    expect(await startPairing(db, NOW)).toBe('busy');
   });
 });
 

@@ -66,9 +66,14 @@ export const PAIRING_TTL_MS = 10 * 60_000;
 export const PAIRING_LINK_TTL_MS = 60 * 60_000;
 
 /**
- * The most unexpired pairings allowed to exist at once. The ministry owns a
- * handful of kiosks; twenty simultaneous pairings is not a busy night, it is
+ * The most kiosks allowed to be waiting for an approval at once, and,
+ * separately, the most links allowed to be waiting for a tablet. The ministry
+ * owns a handful of kiosks; twenty codes at once is not a busy night, it is
  * somebody's script hammering an unauthenticated endpoint.
+ *
+ * Two counts because only one of the endpoints is open to strangers. Sharing
+ * one let anybody who reloaded `/kiosk` twenty times stop a leader making a
+ * link, and let a morning of setting tablets up stop the lobby getting a code.
  */
 export const MAX_LIVE_PAIRINGS = 20;
 
@@ -98,6 +103,8 @@ function isAlreadyExists(error: unknown): boolean {
 interface PairingDocView {
   secretHash: string;
   status: 'pending' | 'approved';
+  /** Minted by a leader for a tablet, as against shown by a kiosk for a leader. */
+  link: boolean;
   approvedBy: string | null;
   /** What the approver called the kiosk, if anything — see `kioskName`. */
   deviceName: string | null;
@@ -111,6 +118,7 @@ function readPairing(data: Record<string, unknown>): PairingDocView {
   return {
     secretHash: typeof data.secretHash === 'string' ? data.secretHash : '',
     status: data.status === 'approved' ? 'approved' : 'pending',
+    link: data.link === true,
     approvedBy: typeof data.approvedBy === 'string' ? data.approvedBy : null,
     deviceName: kioskName(data.deviceName),
     expiresAt: toDateOrNull(data.expiresAt),
@@ -134,13 +142,15 @@ export interface StartPairingResult {
  * the secret for its pocket.
  *
  * Every call also sweeps expired documents. This is the collection's only
- * garbage collector — cheap because the collection is bounded by
- * `MAX_LIVE_PAIRINGS`, and placed here because starting a pairing is the one
+ * garbage collector — cheap because what strangers can add to the collection is
+ * bounded by `MAX_LIVE_PAIRINGS`, and placed here because starting a pairing is the one
  * moment the collection is guaranteed to have somebody's attention.
  *
- * Returns `'busy'` when the live-pairing cap is reached, which the callable
- * turns into a resource-exhausted refusal. The cap is the rate limit for an
- * endpoint that anyone on the internet may call.
+ * Returns `'busy'` when the cap for this kind of pairing is reached, which the
+ * callable turns into a resource-exhausted refusal. For a code, the cap is the
+ * rate limit for an endpoint that anyone on the internet may call. One a kiosk
+ * has collected is kept to its end, so that a lost answer can be asked for
+ * again, but nothing is waiting on it and it holds no place.
  */
 export async function startPairing(
   db: FirestoreLike,
@@ -161,11 +171,14 @@ export async function startPairing(
   const expired = snapshot.docs.filter((doc) => isExpired(readPairing(doc.data() ?? {}), now));
   // Together, because the kiosk shows no code until the last of them is gone.
   await Promise.all(expired.map((doc) => db.doc(`${PAIRING_COLLECTION}/${doc.id}`).delete()));
-  const live = snapshot.docs.length - expired.length;
-  if (live >= MAX_LIVE_PAIRINGS) return 'busy';
+  const link = approvedBy !== null;
+  const waiting = snapshot.docs
+    .map((doc) => readPairing(doc.data() ?? {}))
+    .filter((one) => !isExpired(one, now) && one.claimedAt === null && one.link === link);
+  if (waiting.length >= MAX_LIVE_PAIRINGS) return 'busy';
 
   const secret = randomBytes(16).toString('hex');
-  const ttl = approvedBy === null ? PAIRING_TTL_MS : PAIRING_LINK_TTL_MS;
+  const ttl = link ? PAIRING_LINK_TTL_MS : PAIRING_TTL_MS;
   const expiresAt = new Date(now.getTime() + ttl);
 
   // `create()` is the collision check: the odds of two live pairings drawing
@@ -177,6 +190,7 @@ export async function startPairing(
       await db.doc(`${PAIRING_COLLECTION}/${code}`).create({
         secretHash: hashSecret(secret),
         status: approvedBy === null ? 'pending' : 'approved',
+        link,
         createdAt: Timestamp.fromDate(now),
         expiresAt: Timestamp.fromDate(expiresAt),
         approvedBy,

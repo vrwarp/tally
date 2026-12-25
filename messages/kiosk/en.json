@@ -137,6 +137,7 @@
     "howTo": "In Tally, tap your name and choose <kiosk>Kiosk</kiosk>, then enter this code.",
     "gettingCode": "Getting a code…",
     "noCode": "Can’t reach Tally right now. Trying again shortly…",
+    "full": "Too many kiosks are asking for a code right now, so this one is waiting for its turn. To pair it sooner, somebody on the core team can open Tally, tap their name, choose Kiosk and make a link for it.",
     "stuck": "This kiosk has its code, but the pairing isn’t completing. If a leader has already approved it, they should open Tally, tap their name and choose Kiosk, which will say whether anything needs fixing.",
     "updated": "Tally was updated, so this kiosk needs pairing once more. Any leader can do it.",
     "retired": "This kiosk was retired in Tally at {time} and has not recorded anything since. Check children in from a leader’s phone until it is paired again.",

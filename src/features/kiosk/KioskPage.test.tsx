@@ -222,7 +222,7 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Make a link' }));
 
-    expect(await screen.findByText(/Too many pairings are open/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Twenty links are already waiting for a tablet/)).toBeInTheDocument();
     expect(screen.queryByText(/pair=/)).not.toBeInTheDocument();
   });
 

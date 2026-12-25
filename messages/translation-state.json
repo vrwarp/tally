@@ -5638,6 +5638,27 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.armSuspendKiosks": {
+    "source": "{count, plural, one {The kiosk they paired ({kiosks}) stays connected. To disconnect it, open their row and press Retire.} other {The kiosks they paired ({kiosks}) stay connected. To disconnect one, open their row and press Retire.}}",
+    "context": "In the paragraph that asks an admin to confirm ending somebody's access, after what stops. {kiosks} is a list of tablet names. These do not stop. Retire is the button Team.retireKiosk.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendKiosksUnchecked": {
+    "source": "The kiosks they paired could not be checked.",
+    "context": "In place of Team.armSuspendKiosks, when the list of kiosks could not be read or has not arrived.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreKiosks": {
+    "source": "{count} more",
+    "context": "Ends the list in {kiosks} after three names: how many more tablets.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.armRestore": {
     "source": "Restores {name} as {role}.",
     "es-MX": "machine",
@@ -6402,7 +6423,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.stagingBusy": {
-    "source": "Too many pairings are open at the moment. Try again in a few minutes.",
+    "source": "Twenty links are already waiting for a tablet. Each makes room when a tablet uses it, or within the hour.",
     "context": "Shown when the server refuses because too many pairings are already open. Not an error the reader caused.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
@@ -16184,6 +16205,13 @@
   },
   "Pairing.noCode": {
     "source": "Can’t reach Tally right now. Trying again shortly…",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Pairing.full": {
+    "source": "Too many kiosks are asking for a code right now, so this one is waiting for its turn. To pair it sooner, somebody on the core team can open Tally, tap their name, choose Kiosk and make a link for it.",
+    "context": "On an unpaired lobby tablet, in place of the code, when too many tablets hold one. Read by whoever is setting it up. Tally is reachable: do not suggest a connection problem.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

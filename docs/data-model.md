@@ -699,6 +699,7 @@ chooser rather than a gathering that finished last week.
 | `secretHash` | string | SHA-256 of the kiosk-held secret. The plaintext never touches Firestore — the code is public by design (it is on a screen in a lobby), and the secret is what stops a bystander who saw it from racing the kiosk for the token. |
 | `status` | `'pending' \| 'approved'` | |
 | `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. They must still be active and more than a viewer when the kiosk first claims, or the pairing answers as expired. Copied onto the device row at claim time; from then on nothing about the kiosk's session reads their profile. |
+| `link` | bool | `true` for a staging link, made by a leader for a tablet, rather than a code a kiosk is showing. The two are counted apart. |
 | `claimedBy` | string or null | The device id the first claim came from. A retry is answered to that device only, so one approval — or one staging link — stands up one kiosk. |
 | `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime (an hour for a staging link); expired documents are swept opportunistically by the next `startKioskPairing` call. |
 
@@ -706,7 +707,8 @@ chooser rather than a gathering that finished last week.
 callables and the Admin SDK are the only parties. Claiming is idempotent while the pairing lives —
 a kiosk whose claim response is lost to a wifi blip retries the same call, and only the device that
 claimed first may; a retry never brings back a kiosk retired since its first claim — and the guardrails on
-the unauthenticated ends are a cap on live pairings, the expiry, and the fact that no token exists
+the unauthenticated ends are a cap on waiting pairings (twenty codes, and separately twenty links, so
+strangers reloading `/kiosk` cannot stop a leader making one; a collected pairing no longer counts), the expiry, and the fact that no token exists
 until an authenticated approval does.
 
 The `kiosk: true` claim narrows the session rather than widening it: a kiosk may *create* an

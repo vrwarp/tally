@@ -3439,7 +3439,7 @@ export const deleteEvents = onCall<
 
 /**
  * UNAUTHENTICATED — the kiosk has no identity yet; acquiring one is the point.
- * The guardrails are in the module: a cap on live pairings, a ten-minute
+ * The guardrails are in the module: a cap on waiting codes, a ten-minute
  * expiry, and the fact that nothing here grants anything — only an
  * authenticated approval does.
  */

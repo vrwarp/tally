@@ -114,6 +114,38 @@ describe('PairingScreen', () => {
     expect(screen.getByText('HJ4K2P')).toBeInTheDocument();
   });
 
+  it('says there are no codes left, and the way round, rather than blaming the wifi', async () => {
+    const services = servicesWith(vi.fn(async () => 'pending' as const));
+    const begin = vi.mocked(services.beginPairing);
+    begin.mockRejectedValueOnce(
+      Object.assign(new Error('Too many kiosks are pairing right now.'), {
+        code: 'functions/resource-exhausted',
+        details: { code: 'backend.pairingBusy' },
+      }),
+    );
+    render(<PairingScreen services={services} onPaired={vi.fn()} />);
+    await tick();
+
+    expect(screen.getByText(/Too many kiosks are asking for a code/)).toBeInTheDocument();
+    expect(screen.queryByText(NO_CODE)).not.toBeInTheDocument();
+
+    // And it goes on asking.
+    await tick(30_000);
+    expect(screen.getByText('HJ4K2P')).toBeInTheDocument();
+  });
+
+  it('goes on saying it cannot reach Tally of a server too loaded to answer', async () => {
+    // The same status, from in front of the function rather than from it.
+    const services = servicesWith(vi.fn(async () => 'pending' as const));
+    vi.mocked(services.beginPairing).mockRejectedValueOnce(
+      Object.assign(new Error('429'), { code: 'functions/resource-exhausted' }),
+    );
+    render(<PairingScreen services={services} onPaired={vi.fn()} />);
+    await tick();
+
+    expect(screen.getByText(NO_CODE)).toBeInTheDocument();
+  });
+
   it('does not claim to know why it stalled', async () => {
     const poll = vi.fn(async () => {
       throw callableFailure();
