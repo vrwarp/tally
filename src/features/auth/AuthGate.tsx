@@ -179,10 +179,10 @@ export function RequireRole({
         <p className="text-sm text-ink-500">
           {viewOnly
             ? tErrors('auth.readOnly')
-            : demoted
-              ? t('roleChangedBody')
-              : readOnly
-                ? t('coreOnlyBodyViewer')
+            : readOnly
+              ? t('coreOnlyBodyViewer')
+              : demoted
+                ? t('roleChangedBody')
                 : t('coreOnlyBody')}
         </p>
         <Link

@@ -320,6 +320,24 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.queryByText(/Checking students in is all yours/)).not.toBeInTheDocument();
   });
 
+  it('does not promise check-in to somebody just made a viewer', () => {
+    const tree = () => (
+      <MemoryRouter>
+        <RequireRole role="core">
+          <p>The settings</p>
+        </RequireRole>
+      </MemoryRouter>
+    );
+    allow(true);
+    const view = render(tree());
+
+    useAuth.mockReturnValue({ can: () => false, profile: { role: 'viewer', active: true } });
+    view.rerender(tree());
+
+    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.queryByText(/You can still check students in/)).not.toBeInTheDocument();
+  });
+
   it('tells a viewer a counselor screen is closed because they only read', () => {
     useAuth.mockReturnValue({
       can: (required: string) => required === 'viewer',
