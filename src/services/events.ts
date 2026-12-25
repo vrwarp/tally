@@ -315,7 +315,7 @@ export async function updateEvent(
  * core-team-writable, and rules have no loops, so they cannot check that a date
  * is genuinely an occurrence of a rule. The server derives the id and every
  * field from the chain's own template and refuses anything its projection does
- * not recognise, which is what makes it safe for any active member to ask.
+ * not recognise, which is what makes it safe for a counselor to ask.
  *
  * The id never changes: it was derived from the chain and the date before the
  * document existed, so whatever the caller was already showing keeps working

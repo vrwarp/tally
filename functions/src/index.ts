@@ -2885,9 +2885,9 @@ export const drainUpstreamEdits = onSchedule(
  * was already showing names a real document.
  *
  * Anybody who checks in may call it, which is the point — that is a counselor's
- * job and `events` is core-team-writable. A viewer may not: this writes. Safety comes from the request being
- * unable to say anything that matters: `chain` and `startAt` are a *question*,
- * and `materializeOne` refuses unless the projection independently agrees that
+ * job and `events` is core-team-writable. A viewer may not: this writes. Safety
+ * comes from the request being unable to say anything that matters: `chain` and
+ * `startAt` are a *question*, and `materializeOne` refuses unless the projection independently agrees that
  * the occurrence exists. The document's id and every field of it are derived
  * from events that already passed the security rules.
  *
