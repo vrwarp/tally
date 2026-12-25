@@ -118,7 +118,12 @@ describe('getStudentAttendance', () => {
         return { empty: page.length === 0, docs: page };
       },
     });
-    Object.assign(db, { collectionGroup: () => query(0, docs.length) });
+    Object.assign(db, {
+      collectionGroup: () => query(0, docs.length),
+      // The events a page's rows sit on, asked for together.
+      getAll: (...asked: { path?: string; get: () => Promise<unknown> }[]) =>
+        Promise.all(asked.filter((entry) => entry.path !== undefined).map((ref) => ref.get())),
+    });
   }
 
   it('pages every night a counselor may see, past the ones held back', async () => {

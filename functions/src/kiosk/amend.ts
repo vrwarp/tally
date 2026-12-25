@@ -73,7 +73,7 @@ import {
   type FirestoreLike,
   type FunctionLogger,
 } from '../firestore.js';
-import { dropFromPhonesNow, patchPhonesNow, recordPendingLast4 } from './phoneIndex.js';
+import { movePhonesNow, recordPendingLast4 } from './phoneIndex.js';
 import { bumpPulse, type PulseChannel } from './pulse.js';
 import {
   REGISTRATIONS_COLLECTION,
@@ -278,6 +278,16 @@ async function amendChild(context: {
     };
   }
 
+  const children = record.children.map((entry, at_) => (at_ === index ? corrected : entry));
+
+  /*
+   * The rescan reported below, started here so the roster is read while the
+   * row is being written. The two cannot see each other: this registration's
+   * own students are left out of the scan.
+   */
+  const rescanning = findRosterDuplicates(db, children, { excludeStudentIds: record.studentIds });
+  rescanning.catch(() => {});
+
   /* ---- The roster row ----------------------------------------------------- */
 
   const at = Timestamp.fromDate(now);
@@ -315,7 +325,6 @@ async function amendChild(context: {
 
   /* ---- The record, and the suspicion it carries --------------------------- */
 
-  const children = record.children.map((entry, at_) => (at_ === index ? corrected : entry));
   const allergyNotes = Array.from(
     { length: children.length },
     (_, at_) => (at_ === index ? allergies : (record.allergies[at_] ?? null)),
@@ -334,9 +343,7 @@ async function amendChild(context: {
   let possibleDuplicateOf = record.possibleDuplicateOf;
   let rescanned = true;
   try {
-    const found = await findRosterDuplicates(db, children, {
-      excludeStudentIds: record.studentIds,
-    });
+    const found = await rescanning;
     /*
      * Dense, with an empty list for every child the rescan cleared.
      *
@@ -507,7 +514,7 @@ async function amendGuardian(context: {
   /* ---- The digits the family will type next week -------------------------- */
 
   /*
-   * Both halves, in this order, and neither is optional.
+   * Both halves, in one write, and neither is optional.
    *
    * Adding the new bucket without dropping the old one leaves the children
    * answering to digits that are now a *stranger's* — which is how a newcomer
@@ -527,8 +534,7 @@ async function amendGuardian(context: {
         { registrationId, last4: newLast4, studentIds: record.studentIds },
         now,
       );
-      await patchPhonesNow(db, newLast4, record.studentIds);
-      if (oldLast4) await dropFromPhonesNow(db, oldLast4, record.studentIds);
+      await movePhonesNow(db, { from: oldLast4, to: newLast4 }, record.studentIds);
     } catch (error) {
       logger.warn('Could not move a corrected family between phone buckets', {
         registrationId,

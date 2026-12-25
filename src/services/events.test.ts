@@ -194,6 +194,25 @@ describe('subscribeEvents', () => {
     ]);
   });
 
+  it('converts again only the gathering a snapshot says changed', () => {
+    const onChange = vi.fn();
+    subscribeEvents(onChange);
+    const [, next] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snapshot: unknown) => void,
+    ];
+
+    next({ docs: [eventDoc('friday'), eventDoc('sunday')] });
+    next({
+      docs: [eventDoc('friday'), { ...eventDoc('sunday'), data: () => ({ title: 'Moved' }) }],
+      docChanges: () => [{ doc: { id: 'sunday' } }],
+    });
+
+    const [first, second] = onChange.mock.calls.map(([events]) => events);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1].title).toBe('Moved');
+  });
+
   it('forwards a refused read to the caller', () => {
     const onError = vi.fn();
     subscribeEvents(() => {}, {}, onError);

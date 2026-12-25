@@ -1010,6 +1010,31 @@ describe('TeamPage — finding somebody', () => {
     }
   });
 
+  it('does not redraw the invitations for a letter typed over the roster', async () => {
+    const user = arrive();
+    // A row the invite card reads each time it draws, counted.
+    let reads = 0;
+    const counted = makeInvitation();
+    Object.defineProperty(counted, 'role', {
+      get: () => {
+        reads += 1;
+        return 'counselor';
+      },
+    });
+    deliverInvitations([counted]);
+    const find = screen.getByPlaceholderText('Find by name');
+    // The disclosure reports itself open a moment after it mounts, which is a
+    // draw of its own; count from after it.
+    await user.click(find);
+    const drawn = reads;
+    expect(drawn).toBeGreaterThan(0);
+
+    await user.type(find, 'Sam');
+
+    expect(screen.queryByText('Volunteer 1')).not.toBeInTheDocument();
+    expect(reads).toBe(drawn);
+  });
+
   it('says so when the name is on neither list', async () => {
     const user = arrive();
 

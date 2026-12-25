@@ -103,6 +103,37 @@ describe('useNow', () => {
     expect(result.current).toEqual(new Date(START.getTime() + 5 * 60_000));
   });
 
+  it('counts the two events of one return to the tab as one', () => {
+    // Switching back fires `visibilitychange` and then `focus`. Two instants
+    // for one return rendered every screen on a clock twice.
+    const seen: Date[] = [];
+    renderHook(() => seen.push(useNow()));
+    const before = seen.length;
+
+    vi.setSystemTime(new Date(START.getTime() + 5 * 60_000));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    vi.setSystemTime(new Date(START.getTime() + 5 * 60_000 + 40));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(seen.length).toBe(before + 1);
+    expect(seen.at(-1)).toEqual(new Date(START.getTime() + 5 * 60_000));
+  });
+
+  it('follows a clock that was put back', () => {
+    const { result } = renderHook(() => useNow());
+
+    vi.setSystemTime(new Date(START.getTime() - 60 * 60_000));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(result.current).toEqual(new Date(START.getTime() - 60 * 60_000));
+  });
+
   it('stops the interval and both listeners on unmount', () => {
     const { result, unmount } = renderHook(() => useNow(1_000));
     const last = result.current;

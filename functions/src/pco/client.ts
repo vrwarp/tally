@@ -221,6 +221,17 @@ export interface PcoPage<T> {
 export interface PaginateOptions {
   perPage?: number;
   maxPages?: number;
+  /**
+   * Requests this walk may have in flight at once. Default 1: ask for a page
+   * only once the one before it has been read.
+   *
+   * For a sweep that means to read the whole collection. Page one says how many
+   * people there are, so the pages after it need not queue behind each other.
+   * They still arrive in order, and the server's cursor is still what decides
+   * where the walk goes and when it ends. A caller that stops early has paid
+   * for up to `concurrency - 1` pages it did not want.
+   */
+  concurrency?: number;
 }
 
 export interface PcoClient {
@@ -453,6 +464,9 @@ export function createPcoClient(options: PcoClientOptions): PcoClient {
   ): AsyncGenerator<PcoPage<T>> {
     const perPage = Math.min(PCO_MAX_PER_PAGE, Math.max(1, paginateOptions?.perPage ?? PCO_MAX_PER_PAGE));
     const maxPages = paginateOptions?.maxPages ?? defaultMaxPages;
+    const concurrency = Math.max(1, paginateOptions?.concurrency ?? 1);
+    /** Pages asked for before the walk reached them, by offset. */
+    const ahead = new Map<number, Promise<JsonApiBody<T[]>>>();
 
     let url: string | null = toUrl(path, { ...query, per_page: perPage, offset: 0 });
     let offset = 0;
@@ -471,8 +485,11 @@ export function createPcoClient(options: PcoClientOptions): PcoClient {
       }
       seenUrls.add(url);
 
-      const body: JsonApiBody<T[]> = await requestUrl<T[]>('GET', url);
+      const requested = ahead.get(offset);
+      ahead.delete(offset);
+      const body: JsonApiBody<T[]> = await (requested ?? requestUrl<T[]>('GET', url));
       const data = Array.isArray(body.data) ? body.data : [];
+      const pageOffset = offset;
       yield { data, included: body.included ?? [], meta: body.meta ?? {}, pageIndex };
 
       if (data.length === 0) return;
@@ -504,6 +521,31 @@ export function createPcoClient(options: PcoClientOptions): PcoClient {
       } else {
         // A short page is unambiguous: there was nothing more to send.
         url = null;
+      }
+
+      if (concurrency === 1 || url === null) continue;
+
+      // Only while the cursor steps by exactly what it was sent, whatever page
+      // size the server settled on. One that goes anywhere else is one we
+      // cannot predict, and is simply followed.
+      const total = body.meta?.total_count;
+      const pageSize = data.length;
+      if (typeof total !== 'number' || offset !== pageOffset + pageSize) {
+        ahead.clear();
+        continue;
+      }
+      for (let step = 0; step < concurrency; step += 1) {
+        const at = offset + step * pageSize;
+        if (at >= total || pageIndex + 1 + step >= maxPages) break;
+        if (ahead.has(at)) continue;
+        const request = requestUrl<T[]>(
+          'GET',
+          step === 0 ? url : toUrl(path, { ...query, per_page: perPage, offset: at }),
+        );
+        // Reported when the walk gets there. If it never does, the caller has
+        // stopped or an earlier page has already failed the read.
+        request.catch(() => {});
+        ahead.set(at, request);
       }
     }
   }

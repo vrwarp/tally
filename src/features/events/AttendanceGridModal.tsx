@@ -30,7 +30,7 @@ import { seenAt } from '@/features/dashboard/insights';
 import { useData } from '@/context/dataContext';
 import { useEventSnapshots } from '@/hooks/useEventSnapshots';
 import { exportFilename } from '@/lib/csv';
-import { gatheringOptions } from '@/lib/gatherings';
+import { gatheringOptions, type GatheringOption } from '@/lib/gatherings';
 import { chainKey } from '@/lib/materialize';
 import type { TallyEvent } from '@/types';
 import { useGrades } from '@/hooks/usePureStrings';
@@ -57,14 +57,18 @@ export function AttendanceGridModal({ open, onClose, initialChain = '' }: Attend
   const { events, series, students, canWork, rosterBackends } = useData();
 
   const gatherings = useMemo(
+    // Nothing until somebody opens it. The calendar keeps this mounted, and a
+    // shut dialog was walking the whole year of events — here, and twice more
+    // below — on every change to the calendar or the roster.
+    //
     // A gathering this reader is not on cannot be exported and must not be
     // offered: every one of its registers would come back refused.
-    () => gatheringOptions(events, series).filter((option) => canWork({
+    () => (open ? gatheringOptions(events, series) : NO_GATHERINGS).filter((option) => canWork({
       id: option.key,
       seriesId: null,
       recurrenceRootId: option.key,
     })),
-    [events, series, canWork],
+    [open, events, series, canWork],
   );
 
   const [chain, setChain] = useState<string>(initialChain);
@@ -148,8 +152,9 @@ export function AttendanceGridModal({ open, onClose, initialChain = '' }: Attend
         />
       }
     >
+      {/* No sentence in a shut dialog: "no gatherings" would only mean unasked. */}
       <div className="flex flex-col gap-3">
-        {gatherings.length === 0 ? (
+        {!open ? null : gatherings.length === 0 ? (
           <p className="text-sm text-ink-400">
             {t('noRecurring')}
           </p>
@@ -218,3 +223,6 @@ export function AttendanceGridModal({ open, onClose, initialChain = '' }: Attend
 
 /** Stable, so a closed modal does not hand the hook a fresh array each render. */
 const EMPTY: TallyEvent[] = [];
+
+/** The same, for the list of gatherings to choose between. */
+const NO_GATHERINGS: GatheringOption[] = [];

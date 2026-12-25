@@ -18,7 +18,7 @@
  * are threaded in now, and both kinds of unreachable student get somewhere to
  * go.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { Button, Card } from '@/components/ui';
 import { AddParentContactButton } from '@/features/dashboard/AddParentContactButton';
@@ -95,7 +95,8 @@ function isUnreachable(student: Student, reachable?: ReadonlyMap<string, boolean
   );
 }
 
-export function NewVisitorList({
+/** Memoised for the reason `MiaList` is. */
+export const NewVisitorList = memo(function NewVisitorList({
   items,
   justOpened = false,
   loading = false,
@@ -173,7 +174,7 @@ export function NewVisitorList({
       )}
     </Card>
   );
-}
+});
 
 function NewVisitorRow({
   visitor,

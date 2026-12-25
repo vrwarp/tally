@@ -51,7 +51,7 @@ import {
   writeContactOnto,
   type ContactField,
 } from './parentContact.js';
-import { loadPersonWithHousehold } from './roster.js';
+import { loadPersonWithHousehold, type LoadedPerson } from './roster.js';
 import { followPersonLink, isPersonGoneError } from './personLink.js';
 import { readThroughMerges, resolveStudentPerson } from './studentPerson.js';
 import {
@@ -315,6 +315,9 @@ export async function findAdultCandidates(options: {
   return candidates.map((entry) => entry.candidate);
 }
 
+/** Household rosters being read at once for one candidate. */
+const HOUSEHOLDS_IN_FLIGHT = 4;
+
 /**
  * The families an adult heads — but only when which one matters.
  *
@@ -340,9 +343,9 @@ async function withHouseholds(
 ): Promise<HouseholdSummary[] | undefined> {
   const householdIds = householdIdsOf(person);
   if (householdIds.length < 2) return undefined;
+  const ownName = personName(person);
 
-  const summaries: HouseholdSummary[] = [];
-  for (const householdId of householdIds) {
+  const describe = async (householdId: string): Promise<HouseholdSummary> => {
     const household = getIncluded<PcoHousehold>(index, PCO_TYPES.household, householdId);
     const memberNames: string[] = [];
     try {
@@ -354,18 +357,27 @@ async function withHouseholds(
           const name = trimmed(membership.attributes?.person_name);
           // Everyone *else*: "the household with Dana Fields" said to Dana
           // Fields distinguishes nothing.
-          if (name && name !== personName(person)) memberNames.push(name);
+          if (name && name !== ownName) memberNames.push(name);
         }
       }
     } catch {
       // Named by whatever we already had. A household with no members listed
       // is still a real option, and refusing to offer it would be worse.
     }
-    summaries.push({
+    return {
       id: householdId,
       name: trimmed(household?.attributes?.name) ?? 'Household',
       memberNames,
-    });
+    };
+  };
+
+  // Asked together rather than in turn: a reviewer's card waits on the slowest
+  // of these instead of on their sum. A few at a time, for the rate limit.
+  const summaries: HouseholdSummary[] = [];
+  for (let from = 0; from < householdIds.length; from += HOUSEHOLDS_IN_FLIGHT) {
+    summaries.push(
+      ...(await Promise.all(householdIds.slice(from, from + HOUSEHOLDS_IN_FLIGHT).map(describe))),
+    );
   }
   return summaries;
 }
@@ -695,6 +707,14 @@ export type HouseholdChoice =
   /** `name` only when somebody typed one; the default is what it always was. */
   | { kind: 'new'; name?: string | null };
 
+/**
+ * How many of a family's students are being read at once.
+ *
+ * One request in flight per student, so this is the same ceiling the roster's
+ * stragglers settled on and for the same reason: more only buys 429s.
+ */
+const FAMILY_READS_AHEAD = 4;
+
 function familyResult(
   status: CreateFamilyStatus,
   message: string,
@@ -726,13 +746,18 @@ function digitsOf(value: string): string {
  * a `410`/`404` from the read, which is a fact about the choice rather than a
  * transport failure — so it is turned into "not there" for the caller to report
  * and every other error is left to propagate as itself.
+ *
+ * The person, their own contacts and *which* households they are in, and not
+ * who else is in each: that is a request per household, on exactly the adult
+ * who has several, for a question only a child's record is ever asked.
  */
-async function loadChosenParent(
-  client: PcoClient,
-  personId: string,
-): Promise<Awaited<ReturnType<typeof loadPersonWithHousehold>>> {
+async function loadChosenParent(client: PcoClient, personId: string): Promise<LoadedPerson | null> {
   try {
-    return await loadPersonWithHousehold(client, personId);
+    const body = await client.get<PcoPerson>(`/people/${encodeURIComponent(personId)}`, {
+      include: ['emails', 'phone_numbers', 'households'],
+    });
+    const person = Array.isArray(body.data) ? body.data[0] : body.data;
+    return person ? { person, index: buildIncludedIndex(body.included) } : null;
   } catch (error) {
     if (isPersonGoneError(error)) return null;
     throw error;
@@ -807,20 +832,59 @@ export async function createFamily(options: CreateFamilyOptions): Promise<Create
     loaded: NonNullable<Awaited<ReturnType<typeof loadPersonWithHousehold>>>;
   };
 
-  const load = async (studentId: string): Promise<LoadedChild | null> => {
-    const target = await resolveStudentPerson(db, studentId);
+  /** The read-only half: who the student is, and their person as it stands. */
+  const startLoad = (studentId: string) => {
+    const target = resolveStudentPerson(db, studentId);
+    const first = target.then(({ exists, active, personId }) =>
+      exists && active && personId ? loadPersonWithHousehold(client, personId) : null,
+    );
+    // Observed when its turn comes, below. Until then, and if an earlier child
+    // fails the whole call first, a rejection here is not an unhandled one.
+    first.catch(() => {});
+    return { target, first };
+  };
+
+  /*
+   * Every child and sibling is three round trips or more — the document, the
+   * person, a request per household — and a family of five queued them end to
+   * end while somebody waited on the card. The reads now overlap, a few
+   * students at a time; what is *done* about them does not. Each is settled in
+   * the order it was asked for, so the first failure is still the one reported
+   * and two merged children still graft one after the other.
+   */
+  const anchorIds = (options.anchorStudentIds ?? []).filter(
+    (studentId) => !options.studentIds.includes(studentId),
+  );
+  const queue = [...options.studentIds, ...anchorIds];
+  const started: Array<ReturnType<typeof startLoad>> = [];
+  let grafted = false;
+
+  const load = async (position: number): Promise<LoadedChild | null> => {
+    // Kept a fixed distance ahead of the one being settled. A graft rewrites
+    // `students/`, so anything read before one is read again rather than used.
+    const ahead = grafted ? position + 1 : Math.min(queue.length, position + FAMILY_READS_AHEAD);
+    for (let next = started.length; next < ahead; next += 1) started.push(startLoad(queue[next]!));
+
+    const studentId = queue[position]!;
+    const { target: resolving, first } = started[position]!;
+    const target = await resolving;
     if (!target.exists || !target.active || !target.personId) return null;
 
-    const read = await readThroughMerges({ db, client }, studentId, target.personId, (personId) =>
-      loadPersonWithHousehold(client, personId),
+    const original = target.personId;
+    const read = await readThroughMerges({ db, client }, studentId, original, (personId) =>
+      personId === original ? first : loadPersonWithHousehold(client, personId),
     );
+    if (read.outcome === 'ok' && read.grafted) {
+      grafted = true;
+      started.length = position + 1;
+    }
     if (read.outcome === 'gone' || !read.value) return null;
     return { studentId, personId: read.personId, loaded: read.value };
   };
 
   const linked: LoadedChild[] = [];
-  for (const studentId of options.studentIds) {
-    const child = await load(studentId);
+  for (let position = 0; position < options.studentIds.length; position += 1) {
+    const child = await load(position);
     if (child) linked.push(child);
   }
 
@@ -833,9 +897,8 @@ export async function createFamily(options: CreateFamilyOptions): Promise<Create
    * for is the household, below.
    */
   const anchors: LoadedChild[] = [];
-  for (const studentId of options.anchorStudentIds ?? []) {
-    if (options.studentIds.includes(studentId)) continue;
-    const sibling = await load(studentId);
+  for (let position = options.studentIds.length; position < queue.length; position += 1) {
+    const sibling = await load(position);
     if (sibling) anchors.push(sibling);
   }
 

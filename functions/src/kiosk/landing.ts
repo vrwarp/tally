@@ -53,6 +53,7 @@ import {
   type LandingResult,
   type ParkReason,
 } from '../generated/kioskLanding.js';
+import { mapBounded } from './mapBounded.js';
 import { isAlreadyExists } from './registration.js';
 
 /** Where parked records wait for a person. Server-written, core-readable. */
@@ -77,6 +78,9 @@ export interface ParsedLanding {
   records: ParsedRecord[];
   stillOnTablet: LandKioskRecordsRequest['stillOnTablet'];
 }
+
+/** Children whose records are landed at once, within one call. */
+const CHILDREN_LANDED_AT_ONCE = 5;
 
 const MAX_SEGMENT = 200;
 const MAX_NAME = 200;
@@ -325,9 +329,11 @@ export async function landOne(
   const nowMs = now.getTime();
 
   return db.runTransaction(async (tx) => {
-    const event = await tx.get(eventRef);
-    const student = await tx.get(studentRef);
-    const attendance = await tx.get(hereRef);
+    const [event, student, attendance] = await Promise.all([
+      tx.get(eventRef),
+      tx.get(studentRef),
+      tx.get(hereRef),
+    ]);
     // A pickup with no arrival needs to know whether its arrival was parked.
     const parkedArrival =
       record.kind === 'check-out' && !attendance.exists
@@ -504,11 +510,24 @@ export async function runLandKioskRecords(args: {
   logger: FunctionLogger;
 }): Promise<LandKioskRecordsResponse> {
   const { db, request, caller, now, logger } = args;
-  const outcomes: LandingResult[] = [];
+  const outcomes = new Array<LandingResult>(request.records.length);
   const waitingTaps: number[] = [];
 
-  // In order, one at a time: a pickup in the same call as its arrival must see
-  // the arrival already written.
+  /*
+   * One child's records in order, one at a time: a pickup in the same call as
+   * its arrival must see the arrival already written, and two arrivals of one
+   * child patch the same dates. Different children share nothing but reading
+   * the gathering, so they go side by side — a full call was twenty-five
+   * transactions end to end against the kiosk's twenty-second deadline.
+   */
+  const byChild = new Map<string, number[]>();
+  request.records.forEach((parsed, index) => {
+    const key = parsed.ok ? `child/${parsed.record.studentId}` : `unreadable/${parsed.id}`;
+    const held = byChild.get(key);
+    if (held) held.push(index);
+    else byChild.set(key, [index]);
+  });
+
   /*
    * Arrivals in this call that did not land — a transaction that threw, say.
    * Their pickups later in the same call wait with them: sent on alone, a
@@ -518,15 +537,16 @@ export async function runLandKioskRecords(args: {
    */
   const arrivalsNotIn = new Set<string>();
 
-  for (const parsed of request.records) {
+  const landRecord = async (index: number): Promise<void> => {
+    const parsed = request.records[index]!;
     if (
       parsed.ok &&
       parsed.record.kind === 'check-out' &&
       arrivalsNotIn.has(`${parsed.record.eventId}/${parsed.record.studentId}`)
     ) {
-      outcomes.push({ id: parsed.record.id, outcome: 'waiting', waitingFor: 'arrival' });
+      outcomes[index] = { id: parsed.record.id, outcome: 'waiting', waitingFor: 'arrival' };
       waitingTaps.push(parsed.record.tappedAtMs);
-      continue;
+      return;
     }
     if (!parsed.ok) {
       const card = {
@@ -544,12 +564,12 @@ export async function runLandKioskRecords(args: {
       } catch (error) {
         if (!isAlreadyExists(error)) throw error;
       }
-      outcomes.push({ id: parsed.id, outcome: 'parked', reason: 'unreadable' });
-      continue;
+      outcomes[index] = { id: parsed.id, outcome: 'parked', reason: 'unreadable' };
+      return;
     }
     try {
       const result = await landOne(db, parsed.record, caller, now);
-      outcomes.push(result);
+      outcomes[index] = result;
       if (result.outcome === 'waiting') {
         waitingTaps.push(parsed.record.tappedAtMs);
         if (parsed.record.kind === 'check-in') {
@@ -564,13 +584,16 @@ export async function runLandKioskRecords(args: {
         deviceId: caller.deviceId,
         error: error instanceof Error ? error.message : String(error),
       });
-      outcomes.push({ id: parsed.record.id, outcome: 'waiting', waitingFor: 'retry' });
+      outcomes[index] = { id: parsed.record.id, outcome: 'waiting', waitingFor: 'retry' };
       waitingTaps.push(parsed.record.tappedAtMs);
       if (parsed.record.kind === 'check-in') {
         arrivalsNotIn.add(`${parsed.record.eventId}/${parsed.record.studentId}`);
       }
     }
-  }
+  };
+  await mapBounded([...byChild.values()], CHILDREN_LANDED_AT_ONCE, async (indices) => {
+    for (const index of indices) await landRecord(index);
+  });
 
   // Held through an outage rather than sent as tapped.
   const heldLate = request.records.some(

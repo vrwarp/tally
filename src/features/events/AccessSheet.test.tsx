@@ -185,6 +185,29 @@ beforeEach(() => {
   delivery = 'delivered';
 });
 
+describe('a sheet nobody has opened', () => {
+  it('lays nothing out, so a header can carry one all night', () => {
+    const data = { access: restricted(), events: [sunday] } as unknown as DataContextValue;
+    const auth = { profile: miriam.profile, can: miriam.can } as unknown as AuthContextValue;
+    const toast: ToastContextValue = { toasts: [], show: vi.fn(), dismiss: vi.fn() };
+    const sheet = (open: boolean) => (
+      <AuthContext.Provider value={auth}>
+        <DataContext.Provider value={data}>
+          <ToastContext.Provider value={toast}>
+            <AccessSheet open={open} onClose={() => {}} event={sunday} now={NOW} />
+          </ToastContext.Provider>
+        </DataContext.Provider>
+      </AuthContext.Provider>
+    );
+
+    const { container, rerender } = render(sheet(false));
+    expect(container.querySelector('dialog')).toBeNull();
+
+    rerender(sheet(true));
+    expect(screen.getByText('Sam Okafor')).toBeInTheDocument();
+  });
+});
+
 describe('which state looks like the current one', () => {
   it('marks the live setting as pressed and leaves both options pressable', async () => {
     show();

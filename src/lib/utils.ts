@@ -440,6 +440,7 @@ function approximatelyIncludes(text: string, needle: string, budget: number): bo
 
   for (let i = 1; i <= m; i += 1) {
     row[0] = i;
+    let best = i;
     for (let j = 1; j <= n; j += 1) {
       const same = needle[i - 1] === text[j - 1];
       let cost = prev[j - 1]! + (same ? 0 : 1); // substitute (or free match)
@@ -452,7 +453,18 @@ function approximatelyIncludes(text: string, needle: string, budget: number): bo
         if (transposition < cost) cost = transposition;
       }
       row[j] = cost;
+      if (cost < best) best = cost;
     }
+    /*
+     * A row wholly over budget never comes back under it. A cell only copies or
+     * adds to the row behind, and a transposition adds one to the row behind
+     * that, whose cheapest cell can be at most one below this row's. So the many
+     * names nothing like what was typed go after the needle's first few letters
+     * rather than all of them.
+     */
+    // Stryker disable next-line ConditionalExpression: a short cut to the
+    // answer the final row would have given anyway.
+    if (best > budget) return false;
     // Rotate: this row becomes `prev`, and the row before it becomes `twoBack`.
     const recycled = twoBack;
     twoBack = prev;
@@ -538,6 +550,20 @@ const HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
 const LATIN = /[A-Za-z]/u;
 
 /**
+ * The romanized keys `nameSortKey` has already read back, by `searchName`.
+ *
+ * It is asked from inside a sort comparator, so twice per comparison rather than
+ * once per person: five hundred names written in Han cost some nine thousand
+ * rounds of splitting and re-joining per sort, 3.4ms against 0.07ms for the same
+ * list in Latin, and the roster sorts on every keystroke. The names a key was
+ * read from are held beside it, so an entry only ever answers for exactly them.
+ */
+const ROMANIZED_KEYS = new Map<
+  string,
+  { firstName: string; lastName: string | undefined; key: string }
+>();
+
+/**
  * What to file a person under, when their name is not written in letters.
  *
  * `Intl.Collator` orders Hanzi by stroke or by pinyin depending on the locale,
@@ -575,6 +601,11 @@ export function nameSortKey(person: {
   // name files under itself unless it is written in Han and nothing else.
   if (LATIN.test(person.firstName) || !HAN.test(person.firstName)) return person.firstName;
 
+  const { firstName, lastName, searchName } = person;
+  if (!searchName) return firstName;
+  const held = ROMANIZED_KEYS.get(searchName);
+  if (held && held.firstName === firstName && held.lastName === lastName) return held.key;
+
   /*
    * Which token the romanization is, by position: `searchName` opens with the
    * name itself — `buildSearchName` in `@/types` — and the server appends to
@@ -583,10 +614,16 @@ export function nameSortKey(person: {
    * repeats that function's own whitespace collapsing rather than importing
    * it: this module is in the kiosk's bundle and carries no dependencies.
    */
-  const tokens = person.searchName?.split(' ') ?? [];
-  const name = `${person.firstName} ${person.lastName ?? ''}`.trim().replace(/\s+/g, ' ').split(' ');
+  const tokens = searchName.split(' ');
+  const name = `${firstName} ${lastName ?? ''}`.trim().replace(/\s+/g, ' ').split(' ');
   const romanized = tokens[name.length];
-  return romanized !== undefined && !HAN.test(romanized) ? romanized : person.firstName;
+  const key = romanized !== undefined && !HAN.test(romanized) ? romanized : firstName;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: a memory
+  // bound and not a correctness one, as in `searchKeyOf` above.
+  if (ROMANIZED_KEYS.size >= SEARCH_KEY_CACHE_MAX) ROMANIZED_KEYS.clear();
+  // Stryker disable next-line CallExpression: a miss recomputes the same key.
+  ROMANIZED_KEYS.set(searchName, { firstName, lastName, key });
+  return key;
 }
 
 /**

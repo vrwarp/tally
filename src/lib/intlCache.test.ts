@@ -6,7 +6,7 @@
  * identity assertion pass for the wrong reason.
  */
 import { describe, expect, it } from 'vitest';
-import { dateFormat, relativeFormat } from '@/lib/intlCache';
+import { dateFormat, listFormat, relativeFormat } from '@/lib/intlCache';
 
 describe('dateFormat', () => {
   it('hands back the same formatter for the same locale and options', () => {
@@ -41,5 +41,17 @@ describe('relativeFormat', () => {
 
   it('says "1 day ago" rather than "yesterday", which is what `numeric` buys', () => {
     expect(relativeFormat('en-AU').format(-1, 'day')).toBe('1 day ago');
+  });
+});
+
+describe('listFormat', () => {
+  it('hands back the same formatter for the same locale', () => {
+    const a = listFormat('en-NZ');
+    expect(listFormat('en-NZ')).toBe(a);
+    expect(a.format(['Fri', 'Sat', 'Sun'])).toBe('Fri, Sat and Sun');
+
+    const zh = listFormat('zh-Hant');
+    expect(zh).not.toBe(a);
+    expect(zh.format(['週五', '週日'])).toBe('週五和週日');
   });
 });

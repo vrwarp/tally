@@ -124,7 +124,7 @@ export function offeredOwed({
    * reprint such a row; offering it here would put a count on the glass that
    * the press could not honour.
    */
-  knownIds: ReadonlySet<string>;
+  knownIds: Pick<ReadonlySet<string>, 'has'>;
   /** Children this kiosk registered tonight. */
   newIds: ReadonlySet<string>;
 }): OwedRow[] {

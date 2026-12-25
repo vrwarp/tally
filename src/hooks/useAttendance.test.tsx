@@ -70,6 +70,15 @@ describe('useAttendance', () => {
     expect(result.current.attendance).toEqual([]);
   });
 
+  it('does not republish an empty register on the way in', () => {
+    // The check-in screen builds its whole roster from this array, so a second
+    // empty one on mount is that work done twice for the same answer.
+    const seen: AttendanceRecord[][] = [];
+    renderHook(() => seen.push(useAttendance('event-1').attendance));
+
+    expect(new Set(seen).size).toBe(1);
+  });
+
   it('publishes the register and settles', () => {
     const record = makeAttendance({ id: 'pco_1' });
     const { result } = renderHook(() => useAttendance('event-1'));
@@ -330,5 +339,15 @@ describe('the first frame, before any listener has answered', () => {
     // Both halves have to be true before there is anything to wait for.
     expect(firstFrame(() => useRsvps('friday', false)).loading).toBe(false);
     expect(firstFrame(() => useRsvps(null, false)).loading).toBe(false);
+  });
+});
+
+describe('useRsvps with nothing to listen to', () => {
+  it('does not republish an empty list on the way in', () => {
+    const seen: Rsvp[][] = [];
+    renderHook(() => seen.push(useRsvps('event-1', false).rsvps));
+
+    expect(new Set(seen).size).toBe(1);
+    expect(seen).toHaveLength(1);
   });
 });

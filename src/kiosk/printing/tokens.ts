@@ -18,6 +18,32 @@ import type { KioskBinding } from '../binding';
 import type { KioskStudent } from '../search';
 
 /**
+ * The two formatters behind `{{date}}` and `{{time}}`, built once per locale.
+ *
+ * `toLocaleDateString` and `toLocaleTimeString` resolve their options into a new
+ * formatter on every call, and a label's values are worked out twice — when its
+ * confirm screen opens and again on the press — for every child in the family,
+ * on the main thread. Building the pair costs a hundred times what using it does.
+ *
+ * Keyed by the clock's offset as well as by the locale, because a formatter
+ * holds on to the time zone it was built in: a tablet whose zone is corrected
+ * while the kiosk is open has to print the corrected time on the next sticker.
+ */
+const STAMPS = new Map<string, { date: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
+
+function stampsFor(locale: string, at: Date): { date: Intl.DateTimeFormat; time: Intl.DateTimeFormat } {
+  const key = `${locale}|${at.getTimezoneOffset()}`;
+  const held = STAMPS.get(key);
+  if (held) return held;
+  const made = {
+    date: new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
+    time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }),
+  };
+  STAMPS.set(key, made);
+  return made;
+}
+
+/**
  * The values a template's tokens resolve to for this child at this gathering.
  *
  * All but one. `allergy` is deliberately absent: it is the only value the roster
@@ -59,6 +85,7 @@ export function tokenValuesFor(
   // wants the halves apart: see the `LABEL_TOKENS` comment for why the quotes
   // cost more here than they do on a screen.
   const { firstName, nickname } = splitFirstName(student.firstName);
+  const stamps = stampsFor(locale, now);
   return {
     firstName,
     // Empty, not absent, for the child who has no second name — the same
@@ -75,7 +102,7 @@ export function tokenValuesFor(
     // Empty rather than absent, like `nickname`: a kiosk that looked and found
     // no room sends nothing, and a line that is only this token drops.
     location: binding.location ?? '',
-    date: now.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
-    time: now.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }),
+    date: stamps.date.format(now),
+    time: stamps.time.format(now),
   };
 }

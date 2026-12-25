@@ -27,7 +27,6 @@
  * whatever was cut short.
  */
 import { memo, useRef } from 'react';
-import { useTranslations } from 'use-intl';
 import { WarningBadge } from '@/components/ui';
 import { sameEntry, useRowState } from '@/features/checkin/rowState';
 import type { StudentRowProps } from '@/features/checkin/StudentRow';
@@ -59,10 +58,9 @@ export const StudentTile = memo(function StudentTile({
   readOnly = false,
   allergyNote,
 }: StudentTileProps) {
-  const t = useTranslations('StudentRow');
   const tile = useRef<HTMLDivElement>(null);
   const { student, former, warnings } = entry;
-  const { grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
+  const { t, grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
     useRowState(entry, { mode, isSwapSource, tracksCheckOut, readOnly, allergyNote });
 
   const open = expanded && here && !swapping;

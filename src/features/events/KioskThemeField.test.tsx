@@ -174,13 +174,29 @@ describe('KioskThemeField', () => {
     expect(paintings).not.toHaveBeenCalled();
   });
 
-  it('still asks for one rotation per circle when the theme really changes', async () => {
+  it('repaints only the preview when a hue is picked', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ ...DEFAULT_KIOSK_THEME, backdrop: 'ember' }} />);
+    await user.click(trigger());
+    const circles = () =>
+      screen.getAllByRole('button').map((button) => (button as HTMLElement).style.background);
+    const before = circles().slice(1);
+    paintings.mockClear();
+
+    await user.click(within(group('What you touch')).getByRole('button', { name: 'Ember' }));
+
+    // A circle shows its own hue on this ground, whatever else is chosen.
+    expect(circles().slice(1, before.length + 1)).toEqual(before);
+    expect(paintings).toHaveBeenCalledTimes(1);
+  });
+
+  it('still asks for one rotation per circle when the ground changes', async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(trigger());
     paintings.mockClear();
 
-    await user.click(within(group('What you touch')).getByRole('button', { name: 'Ember' }));
+    await user.click(screen.getByRole('button', { name: 'Light' }));
 
     // Nine hues on the accent row, six on the confirm row (no amber band), nine
     // on the backdrop row — and one more for the preview strip, which is

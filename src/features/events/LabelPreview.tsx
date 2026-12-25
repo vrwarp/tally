@@ -69,9 +69,25 @@ export function LabelPreview({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    /*
+     * Each line measured once per size, for this drawing only.
+     *
+     * A label that overflows is laid out again for the squeeze and again for
+     * every line it drops, and each of those walks every line back down from
+     * its full size a dot at a time — asking the canvas the same questions, a
+     * font change apiece, on every letter typed into the designer. Not kept
+     * between drawings: a font that arrives in the meantime changes the answers.
+     */
+    const widths = new Map<string, number>();
     const measure: MeasureText = (text, fontPx, bold) => {
-      ctx.font = labelFont(fontPx, bold);
-      return ctx.measureText(text).width;
+      const font = labelFont(fontPx, bold);
+      const asked = `${font}|${text}`;
+      const known = widths.get(asked);
+      if (known !== undefined) return known;
+      ctx.font = font;
+      const { width } = ctx.measureText(text);
+      widths.set(asked, width);
+      return width;
     };
 
     // Measured unscaled, in dots, so the layout sees the same numbers the
@@ -112,7 +128,13 @@ export function LabelPreview({
       ctx.fillText(draw.text, draw.x, draw.y);
     }
 
-    setNotes({ dropped: layout.droppedLines, scaled: layout.scaledToFit });
+    // The same object when nothing under the label changed, so that a letter
+    // typed into it does not draw this component twice.
+    setNotes((was) =>
+      was.dropped === layout.droppedLines && was.scaled === layout.scaledToFit
+        ? was
+        : { dropped: layout.droppedLines, scaled: layout.scaledToFit },
+    );
     // `key` stands in for the objects it serialises.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

@@ -28,7 +28,6 @@ import { sameEntry, useRowState, type StudentRowMode } from '@/features/checkin/
 import { initials } from '@/lib/utils';
 import { cn } from '@/lib/cn';
 import type { RosterEntry } from '@/types';
-import { useTranslations } from 'use-intl';
 
 export interface StudentRowProps {
   entry: RosterEntry;
@@ -113,10 +112,9 @@ export const StudentRow = memo(function StudentRow({
   onUndoCheckOut,
   tracksCheckOut = false,
 }: StudentRowProps) {
-  const t = useTranslations('StudentRow');
   const row = useRef<HTMLDivElement>(null);
   const { student, former, warnings } = entry;
-  const { grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
+  const { t, grade, name, who, label, swapping, here, gone, unavailable, inClock, outClock } =
     useRowState(entry, { mode, isSwapSource, tracksCheckOut, readOnly, allergyNote });
   // The card belongs to a check-in. While the screen is picking a person it
   // would be a second, contradictory meaning for the same row.

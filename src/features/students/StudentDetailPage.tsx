@@ -20,7 +20,7 @@
  * the skipped-nights registry, rather than reading a year of registers to
  * derive both.
  */
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
@@ -155,6 +155,8 @@ export function StudentDetailPage() {
   const now = useNow(60_000);
 
   const [editorOpen, setEditorOpen] = useState(false);
+  // Stable, so the closed editor sits out this page's renders. See its memo.
+  const closeEditor = useCallback(() => setEditorOpen(false), []);
   const [statusBusy, setStatusBusy] = useState(false);
   const [push, setPush] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; message: string }>({
     state: 'idle',
@@ -1163,7 +1165,7 @@ export function StudentDetailPage() {
 
       <StudentEditorModal
         open={editorOpen}
-        onClose={() => setEditorOpen(false)}
+        onClose={closeEditor}
         student={student}
         // An edit that reached Planning Center changed the allergies and contact
         // contact this page is showing, not just the roster row behind it.

@@ -29,7 +29,7 @@
  * created. Extend and QR likewise: the person who made the link, or an admin. A
  * control that produces a permission error is worse than no control.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -76,7 +76,13 @@ interface OutstandingSkip {
   id: string;
 }
 
-export function InviteCard({ members, membersError }: InviteCardProps) {
+/*
+ * Memoised because the screen it sits on holds the roster's find field: every
+ * letter typed there re-rendered this card, its form and every invitation in
+ * it, and none of them read the query. Both props keep their identity between
+ * roster snapshots.
+ */
+export const InviteCard = memo(function InviteCard({ members, membersError }: InviteCardProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
@@ -721,4 +727,4 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
       </details>
     </Card>
   );
-}
+});

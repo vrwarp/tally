@@ -14,7 +14,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { withPinyin } from './names/pinyin.js';
@@ -40,6 +40,7 @@ import {
   a32AliasPairs,
   collapseAliasPair,
   existingStudentIdByA32Uuid,
+  type AliasPair,
 } from './backends/aliases.js';
 import {
   createRegistry,
@@ -55,6 +56,8 @@ import {
   scanIdsFor,
   scanRoster,
   studentDocFor,
+  type RosterScan,
+  type StudentLinkage,
 } from './backends/scan.js';
 import {
   BackendPreconditionError,
@@ -269,12 +272,26 @@ async function backendForStudent(
   database: FirestoreLike,
   studentId: string,
 ): Promise<{ backend: PeopleBackend } | BackendProblem> {
-  let backendId = parseStudentId(studentId)?.backendId ?? null;
-  if (!backendId) {
-    const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
-    const linkage = snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
-    backendId = linkage?.backendId ?? null;
-  }
+  return backendHolding(registry, await claimOf(database, studentId));
+}
+
+/**
+ * The claim itself, apart from the registry that answers for it: neither needs
+ * the other to be read, so a handler that wants both asks for them together
+ * instead of making a visitor's document wait behind the configuration.
+ */
+async function claimOf(database: FirestoreLike, studentId: string): Promise<StudentLinkage | null> {
+  const parsed = parseStudentId(studentId);
+  if (parsed) return parsed;
+  const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
+  return snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
+}
+
+function backendHolding(
+  registry: BackendRegistry,
+  claim: StudentLinkage | null,
+): { backend: PeopleBackend } | BackendProblem {
+  const backendId = claim?.backendId ?? null;
   if (!backendId) return registry.defaultPush();
 
   const backend = registry.get(backendId);
@@ -294,6 +311,35 @@ async function backendForStudent(
   return { backend };
 }
 
+/** Whether the last roster read on this instance found a backend connected. */
+let backendsExpected = false;
+
+/**
+ * The registry and the roster scan, for the reads that need both.
+ *
+ * The scan used to wait for the registry, because a deployment with nothing
+ * connected is refused and should not pay for a collection on the way. That is
+ * a wait at every door for an answer that is nearly always yes, so an instance
+ * that found a backend last time starts the scan alongside. The memory only
+ * decides *when* the read starts: what is refused, and what is returned, comes
+ * from the registry and the scan this request made.
+ */
+async function connectedRoster(
+  database: FirestoreLike,
+  building: Promise<BackendRegistry>,
+): Promise<{ registry: BackendRegistry; enabled: BackendId[]; scan: RosterScan }> {
+  const early = backendsExpected ? scanRoster(database) : null;
+  // Being refused outranks a scan that failed, and nobody else is listening.
+  early?.catch(() => {});
+
+  const registry = await building;
+  const enabled = registry.ids();
+  backendsExpected = enabled.length > 0;
+  if (!backendsExpected) throw notConfigured(registry.configErrorOf('pco'));
+
+  return { registry, enabled, scan: await (early ?? scanRoster(database)) };
+}
+
 /** The read-reuse window a backend's answers live under. */
 function cacheTtlOf(registry: BackendRegistry, backendId: BackendId): number {
   return backendId === 'pco'
@@ -311,18 +357,15 @@ function cacheTtlOf(registry: BackendRegistry, backendId: BackendId): number {
  * and must keep working.
  */
 async function resolveDetailsTarget(
-  registry: BackendRegistry,
+  building: Promise<BackendRegistry>,
   database: FirestoreLike,
   data: { pcoPersonId?: string; studentId?: string } | undefined,
 ): Promise<{ backend: PeopleBackend; personId: string }> {
   const studentId = typeof data?.studentId === 'string' ? data.studentId.trim() : '';
   if (studentId) {
-    const parsed = parseStudentId(studentId);
-    let linkage = parsed;
-    if (!linkage) {
-      const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
-      linkage = snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
-    }
+    // The registry is taken as a promise so that a visitor's document is read
+    // beside the configuration rather than after it.
+    const [registry, linkage] = await Promise.all([building, claimOf(database, studentId)]);
     if (!linkage) {
       // An unlinked visitor has no upstream record to have details.
       throw refuse(
@@ -338,6 +381,7 @@ async function resolveDetailsTarget(
     return { backend, personId: linkage.personId };
   }
 
+  const registry = await building;
   const personId = data?.pcoPersonId;
   if (typeof personId !== 'string' || personId.length === 0) {
     throw new HttpsError('invalid-argument', 'pcoPersonId is required.');
@@ -676,6 +720,44 @@ interface RosterResponse {
   perBackend: RosterBackendStatus[];
 }
 
+/** How many pairs are folded side by side. */
+const FOLD_CONCURRENCY = 20;
+
+/**
+ * Folds every pair the roster read found, a wave at a time.
+ *
+ * Usually none or one. The exception is the first read after a church connects
+ * its second backend, when everybody is a pair at once: two writes each, end to
+ * end, is eight hundred round trips in front of a roster of four hundred.
+ *
+ * Two people pointing at one Attendees record are folded in the order they were
+ * found and never side by side, because the pointer left behind is the last
+ * one's.
+ */
+async function foldAliasPairs(database: FirestoreLike, pairs: readonly AliasPair[]): Promise<void> {
+  const byFold = new Map<string, AliasPair[]>();
+  for (const pair of pairs) {
+    const sharing = byFold.get(pair.foldDoc);
+    if (sharing) sharing.push(pair);
+    else byFold.set(pair.foldDoc, [pair]);
+  }
+
+  const groups = [...byFold.values()];
+  for (let from = 0; from < groups.length; from += FOLD_CONCURRENCY) {
+    await Promise.all(
+      groups.slice(from, from + FOLD_CONCURRENCY).map(async (sharing) => {
+        for (const pair of sharing) {
+          await collapseAliasPair(database, pair);
+          logger.info('Folded one student held by both backends', {
+            keeper: pair.keeperDoc,
+            folded: pair.foldDoc,
+          });
+        }
+      }),
+    );
+  }
+}
+
 /**
  * The youth roster: Tally's membership, with Planning Center's names on it.
  *
@@ -698,13 +780,7 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
     await requireMemberOrKiosk(request.auth);
 
     const database = db();
-    const registry = await createRegistry(database);
-    const enabled = registry.ids();
-    if (enabled.length === 0) {
-      throw notConfigured(registry.configErrorOf('pco'));
-    }
-
-    const scan = await scanRoster(database);
+    const { registry, enabled, scan } = await connectedRoster(database, createRegistry(database));
     const force = request.data?.force === true;
 
     /*
@@ -766,13 +842,7 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
     const aliasPairs = pcoResult?.ok ? a32AliasPairs(scan, pcoResult.a32Aliases) : [];
     if (aliasPairs.length > 0) {
       const folded = new Set(aliasPairs.map((pair) => pair.a32PersonId));
-      for (const pair of aliasPairs) {
-        await collapseAliasPair(database, pair);
-        logger.info('Folded one student held by both backends', {
-          keeper: pair.keeperDoc,
-          folded: pair.foldDoc,
-        });
-      }
+      await foldAliasPairs(database, aliasPairs);
       for (const result of results) {
         if (result.backendId !== 'a32' || !result.ok) continue;
         result.people = result.people.filter((person) => !folded.has(person.pcoPersonId));
@@ -811,23 +881,35 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
        * re-creates the record. Only `missing` (confirmed gone) freezes:
        * `unresolved` also holds students a busy pass could not look at, and
        * being unlucky must not read as being deleted. Written only on change,
-       * so a settled roster costs no writes.
+       * so a settled roster costs no writes — and batched when it is not,
+       * because whoever is waiting on this read is waiting on these as well.
        */
+      const flags = new Map<string, boolean>();
       for (const personId of result.missing) {
         const studentDoc = studentDocFor(scan, result.backendId, personId);
-        if (studentDoc && !scan.recordMissing[studentDoc]) {
-          await database.doc(`${PATHS.students}/${studentDoc}`).set(
-            { upstreamRecordMissing: true }, { merge: true });
-        }
+        if (studentDoc && !scan.recordMissing[studentDoc]) flags.set(studentDoc, true);
       }
       const resolved = new Set(result.people.map((person) => person.pcoPersonId));
       for (const [studentDoc, flagged] of Object.entries(scan.recordMissing)) {
         if (!flagged) continue;
         const linkage = linkageOfStudentDoc(scan, studentDoc);
         if (linkage?.backendId === result.backendId && resolved.has(linkage.personId)) {
-          await database.doc(`${PATHS.students}/${studentDoc}`).set(
-            { upstreamRecordMissing: false }, { merge: true });
+          flags.set(studentDoc, false);
         }
+      }
+      // A batch tops out at 500 writes; same headroom as `eventDeletion`.
+      const FLAG_BATCH_LIMIT = 400;
+      const changed = [...flags];
+      for (let from = 0; from < changed.length; from += FLAG_BATCH_LIMIT) {
+        const batch = database.batch();
+        for (const [studentDoc, upstreamRecordMissing] of changed.slice(from, from + FLAG_BATCH_LIMIT)) {
+          batch.set(
+            database.doc(`${PATHS.students}/${studentDoc}`),
+            { upstreamRecordMissing },
+            { merge: true },
+          );
+        }
+        await batch.commit();
       }
     }
 
@@ -970,7 +1052,7 @@ interface PersonDetailsResponse extends PersonDetails {
  * sentence names whichever one failed and the debug payload rides along.
  */
 async function readPersonDetails(
-  registry: BackendRegistry,
+  registry: Promise<BackendRegistry>,
   database: FirestoreLike,
   data: { pcoPersonId?: string; studentId?: string; force?: boolean } | undefined,
 ): Promise<PersonDetailsResponse | null> {
@@ -1034,7 +1116,7 @@ export const getPersonDetails = onCall<
   { secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' },
   async (request): Promise<PersonDetailsResponse | null> => {
     await requireCoreTeam(request.auth?.uid);
-    return readPersonDetails(await createRegistry(db()), db(), request.data);
+    return readPersonDetails(createRegistry(db()), db(), request.data);
   },
 );
 
@@ -1118,7 +1200,7 @@ export const getPersonDetailsBatch = onCall<
     // all empty — and must not cost a registry.
     if (plan.wanted.size === 0) return { details: {}, errors: plan.errors };
 
-    const registry = await createRegistry(db());
+    const registry = createRegistry(db());
     const database = db();
 
     const { details, errors, failures } = await runDetailBatch(
@@ -1133,6 +1215,10 @@ export const getPersonDetailsBatch = onCall<
             : { code: 'internal', message: 'Could not load this student.' },
       },
     );
+
+    // A registry that could not be built is the whole call's failure, as when
+    // it was awaited first — not twenty rows each saying "internal".
+    await registry;
 
     /*
      * Every single one failed, which is a backend having a minute rather than
@@ -1273,13 +1359,7 @@ export const getParentContactStatus = onCall<
   async (request): Promise<AdultContactStatus> => {
     await requireCoreTeam(request.auth?.uid);
 
-    const registry = await createRegistry(db());
-    const enabled = registry.ids();
-    if (enabled.length === 0) {
-      throw notConfigured(registry.configErrorOf('pco'));
-    }
-
-    const scan = await scanRoster(db());
+    const { registry, enabled, scan } = await connectedRoster(db(), createRegistry(db()));
     const force = request.data?.force === true;
 
     /*
@@ -1393,15 +1473,18 @@ export const getPlanningCenterStatus = onCall<
   async (request): Promise<PcoStatusResult> => {
     await requireCoreTeam(request.auth?.uid);
 
-    const { backend, config } = await pcoBackendFor(db());
-
     /*
-     * Read before the configuration is judged, because "how many students have
-     * not reached Planning Center" is most worth knowing in exactly the states
-     * that return early below — write-back off, or the connection broken. The
-     * roster ids from the same scan are only usable once there is a backend.
+     * The roster is read before the configuration is judged, because "how many
+     * students have not reached Planning Center" is most worth knowing in
+     * exactly the states that return early below — write-back off, or the
+     * connection broken. The roster ids from the same scan are only usable once
+     * there is a backend. Neither read waits for the other: both are always
+     * wanted.
      */
-    const scan = await scanRoster(db());
+    const [{ backend, config }, scan] = await Promise.all([
+      pcoBackendFor(db()),
+      scanRoster(db()),
+    ]);
 
     const base = {
       writeBack: config.writeBack,
@@ -1521,8 +1604,9 @@ export const getBackendStatuses = onCall<
     await requireCoreTeam(request.auth?.uid);
 
     const database = db();
-    const registry = await createRegistry(database);
-    const scan = await scanRoster(database);
+    // Side by side: the queue counts are reported whether or not anything is
+    // connected, so the scan never depended on what the registry says.
+    const [registry, scan] = await Promise.all([createRegistry(database), scanRoster(database)]);
     const force = request.data?.force === true;
 
     const backends = await Promise.all(
@@ -1692,6 +1776,32 @@ export const refreshPlanningCenter = onCall<void, Promise<{ status: 'ok' }>>(
 /* -------------------------------------------------------------------------- */
 
 /**
+ * The active student document holding one Attendees person, if there is one.
+ *
+ * What `studentDocFor` answers from a scan, asked about one person: the prefixed
+ * document when the id is the claim, a visitor linked through their fields when
+ * it is not. A scan reads every student on file, which is the right price for a
+ * roster and four hundred documents too many for a single add.
+ */
+async function a32MembershipOf(personId: string): Promise<string | undefined> {
+  const students = getFirestore().collection(PATHS.students);
+  const [own, linked] = await Promise.all([
+    students.doc(studentIdFor('a32', personId)).get(),
+    students.where('upstreamPersonId', '==', personId).get(),
+  ]);
+  if (own.exists && own.data()?.status !== 'inactive') return own.id;
+  // The last in document order, which is the one a scan's map ends up holding.
+  return linked.docs.findLast((document) => {
+    const data = document.data();
+    return (
+      data.status !== 'inactive' &&
+      parseStudentId(document.id) === null &&
+      linkageOfData(data)?.backendId === 'a32'
+    );
+  })?.id;
+}
+
+/**
  * Puts a Planning Center person on Tally's roster.
  *
  * Server-side rather than a Firestore write, because the document id *is* the
@@ -1810,8 +1920,7 @@ export const addRosterMember = onCall<
    */
   if (backendId === 'pco' && checkedA32Alias) {
     try {
-      const scan = await scanRoster(db());
-      const foldDoc = studentDocFor(scan, 'a32', checkedA32Alias);
+      const foldDoc = await a32MembershipOf(checkedA32Alias);
       if (foldDoc && foldDoc !== studentId) {
         await collapseAliasPair(db(), {
           keeperDoc: studentId,
@@ -1908,16 +2017,28 @@ export const importPlanningCenterList = onCall<
     return reportBackendFailure(backend.displayName, error, 'read that Planning Center list', 'backend.unreachable.listMembers');
   }
 
-  const database = db();
-  const batch = database.batch();
+  const firestore = getFirestore();
+  const refs = personIds.map((personId) =>
+    firestore.doc(`${PATHS.students}/${pcoStudentId(personId)}`),
+  );
+  // Whose rows already exist, a chunk per round trip: one point read per person
+  // on the list was four hundred of them end to end before anything was
+  // written. `getAll` bills the same reads and answers in the order asked.
+  const LIST_LOOKUP_CHUNK = 300;
+  const held: DocumentSnapshot[] = [];
+  for (let from = 0; from < refs.length; from += LIST_LOOKUP_CHUNK) {
+    held.push(...(await firestore.getAll(...refs.slice(from, from + LIST_LOOKUP_CHUNK))));
+  }
+
+  const batch = firestore.batch();
   const now = Timestamp.now();
   let added = 0;
   let restored = 0;
   let alreadyOnRoster = 0;
 
-  for (const personId of personIds) {
-    const ref = database.doc(`${PATHS.students}/${pcoStudentId(personId)}`);
-    const snapshot = await ref.get();
+  for (const [index, personId] of personIds.entries()) {
+    const ref = refs[index]!;
+    const snapshot = held[index]!;
     const existing = snapshot.exists ? (snapshot.data() ?? {}) : {};
 
     if (snapshot.exists && existing.status === 'active') {
@@ -2123,15 +2244,19 @@ export const pushStudentToPlanningCenter = onCall<
    * that says which — pushing a visitor to a named backend rather than the
    * default.
    */
-  const registry = await createRegistry(db());
+  const named = isBackendId(request.data?.backendId) ? request.data.backendId : null;
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    named ? null : claimOf(db(), studentId),
+  ]);
   let resolution: { backend: PeopleBackend } | { error: string };
-  if (isBackendId(request.data?.backendId)) {
-    const chosen = registry.get(request.data.backendId);
+  if (named) {
+    const chosen = registry.get(named);
     resolution = chosen
       ? { backend: chosen }
-      : { error: registry.configErrorOf(request.data.backendId) ?? 'Not configured.' };
+      : { error: registry.configErrorOf(named) ?? 'Not configured.' };
   } else {
-    resolution = await backendForStudent(registry, db(), studentId);
+    resolution = backendHolding(registry, claim);
   }
   if ('error' in resolution) {
     return { status: 'skipped', pcoPersonId: null, message: resolution.error };
@@ -2169,8 +2294,11 @@ export const setParentContact = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2238,8 +2366,11 @@ export const updateStudentProfile = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2313,8 +2444,11 @@ export const addParent = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2376,8 +2510,11 @@ export const recreatePlanningCenterPerson = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -3029,16 +3166,39 @@ export const getStudentAttendance = onCall<
         ? data.recurrenceRootId
         : eventId;
 
-  const chains = new Map<string, string>();
-  const chainOf = async (eventId: string): Promise<string> => {
-    const held = chains.get(eventId);
-    if (held !== undefined) return held;
-
-    const snapshot = await firestore.doc(`events/${eventId}`).get();
-    const chain = chainIn(eventId, snapshot.exists ? (snapshot.data() ?? {}) : {});
-
-    chains.set(eventId, chain);
-    return chain;
+  /*
+   * The chains in one round trip per chunk, rather than one point read per
+   * record.
+   *
+   * Every row either query below returns belongs to a different night:
+   * attendance lives at `events/{eventId}/attendance/{studentId}`, one document
+   * per student per event, and the query has already pinned the student. So a
+   * memo has nothing to hit — a student on two weekly gatherings over a year is
+   * around a hundred rows and was around a hundred sequential `events/{id}`
+   * reads, one after another, before the profile could draw.
+   *
+   * `getAll` bills exactly the same reads. What changes is the shape of the
+   * wait: a chunk at a time, in waves rather than one by one or all at once,
+   * which is the argument `ATTENDANCE_READ_CONCURRENCY` makes on the client.
+   * Three hundred refs per call keeps the request comfortably small while
+   * leaving a year of history at one or two calls. Only the two fields
+   * `chainIn` looks at come back, not a year of whole gatherings.
+   */
+  const CHAIN_LOOKUP_CHUNK = 300;
+  const chainByEventId = new Map<string, string>();
+  const learnChains = async (eventIds: Iterable<string>): Promise<void> => {
+    const unknown = [...new Set(eventIds)].filter((eventId) => !chainByEventId.has(eventId));
+    for (let from = 0; from < unknown.length; from += CHAIN_LOOKUP_CHUNK) {
+      const documents = await firestore.getAll(
+        ...unknown
+          .slice(from, from + CHAIN_LOOKUP_CHUNK)
+          .map((eventId) => firestore.doc(`events/${eventId}`)),
+        { fieldMask: ['seriesId', 'recurrenceRootId'] },
+      );
+      for (const document of documents) {
+        chainByEventId.set(document.id, chainIn(document.id, document.data() ?? {}));
+      }
+    }
   };
 
   /** The event id from the document's own path — see `fetchStudentHistory`. */
@@ -3055,6 +3215,9 @@ export const getStudentAttendance = onCall<
       .where('studentId', '==', studentId)
       .where('checkedInAt', '>=', Timestamp.fromMillis(request.data.since))
       .orderBy('checkedInAt', 'desc')
+      // Names only: the answer is in each row's path, so nothing the check-in
+      // recorded has to cross the wire for it.
+      .select()
       .get();
 
     const attended: string[] = [];
@@ -3072,36 +3235,7 @@ export const getStudentAttendance = onCall<
      */
     if (caller.role === 'admin') return { eventIds: distinct, withheld: [] };
 
-    /*
-     * The chains in one round trip per chunk, rather than one point read per
-     * record.
-     *
-     * Every row this query returns belongs to a different night: attendance
-     * lives at `events/{eventId}/attendance/{studentId}`, one document per
-     * student per event, and the query has already pinned the student. So the
-     * memo in `chainOf` had nothing to hit — a student on two weekly gatherings
-     * over a year is around a hundred rows and was around a hundred sequential
-     * `events/{id}` reads, one after another, before the profile could draw.
-     *
-     * `getAll` bills exactly the same reads. What changes is the shape of the
-     * wait: a chunk at a time, in waves rather than one by one or all at once,
-     * which is the argument `ATTENDANCE_READ_CONCURRENCY` makes on the client.
-     * Three hundred refs per call keeps the request comfortably small while
-     * leaving a year of history at one or two calls.
-     */
-    const CHAIN_LOOKUP_CHUNK = 300;
-    const chainByEventId = new Map<string, string>();
-    for (let from = 0; from < distinct.length; from += CHAIN_LOOKUP_CHUNK) {
-      const documents = await firestore.getAll(
-        ...distinct
-          .slice(from, from + CHAIN_LOOKUP_CHUNK)
-          .map((eventId) => firestore.doc(`events/${eventId}`)),
-      );
-      for (const document of documents) {
-        chainByEventId.set(document.id, chainIn(document.id, document.data() ?? {}));
-      }
-    }
-
+    await learnChains(distinct);
     const { allowed } = await reader.partition(chainByEventId.values());
     return partitionStudentHistory(attended, chainByEventId, allowed);
   }
@@ -3154,33 +3288,51 @@ export const getStudentAttendance = onCall<
       exhausted = true;
       break;
     }
-    if (batch.docs.length < pageSize) exhausted = true;
+    /*
+     * In waves of however many rows the page still needs. A row fills at most
+     * one place, so every row of a wave would have been looked at anyway: the
+     * same events are read as one row at a time, in one round trip rather than
+     * twenty, and the page and its cursor stop on the same row.
+     */
+    let from = 0;
+    while (from < batch.docs.length && records.length < pageSize) {
+      const wave = batch.docs.slice(from, from + pageSize - records.length);
+      from += wave.length;
 
-    for (const document of batch.docs) {
-      const data = document.data();
-      const checkedInAt = data.checkedInAt as Timestamp | undefined;
-      last = {
-        checkedInAt: checkedInAt?.toMillis() ?? 0,
-        path: document.ref.path,
-      };
-
-      const eventId = eventIdOf(document.ref);
-      if (!eventId) continue;
-
-      const chain = await chainOf(eventId);
-      if (!(await reader.canWork(chain))) {
-        withheld.add(chain);
-        continue;
+      // An admin is told yes before anything is read, as above, so there is no
+      // chain worth looking up.
+      if (caller.role !== 'admin') {
+        await learnChains(
+          wave.map((document) => eventIdOf(document.ref)).filter((id) => id !== null),
+        );
       }
 
-      records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
-      if (records.length >= pageSize) {
-        // Full with rows of this read still unlooked at: they are the next
-        // page's, so a short last read must not be what says there is none.
-        if (document !== batch.docs[batch.docs.length - 1]) exhausted = false;
-        break;
+      const { allowed } = await reader.partition(chainByEventId.values());
+
+      for (const document of wave) {
+        const data = document.data();
+        const checkedInAt = data.checkedInAt as Timestamp | undefined;
+        last = {
+          checkedInAt: checkedInAt?.toMillis() ?? 0,
+          path: document.ref.path,
+        };
+
+        const eventId = eventIdOf(document.ref);
+        if (!eventId) continue;
+
+        const chain = chainByEventId.get(eventId) ?? eventId;
+        if (caller.role !== 'admin' && !allowed.has(chain)) {
+          withheld.add(chain);
+          continue;
+        }
+
+        records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
       }
     }
+
+    // A short batch is the end only once every row of it has been looked at. A
+    // page that fills partway through one still has nights behind it.
+    if (batch.docs.length < pageSize && from >= batch.docs.length) exhausted = true;
   }
 
   return {
@@ -3407,7 +3559,16 @@ export const claimKioskToken = onCall<
    * name is denormalised onto the row at this moment, the way `transitions`
    * carries `releasedByName`, because the row is the provenance of every
    * morning the kiosk records and profiles come and go.
+   *
+   * Deployed, the mint is a call out to IAM, and it needs nothing the row
+   * does — so it is made while the row is being written, not after, with a
+   * volunteer watching the screen. It is still handed over last: a kiosk never
+   * holds a token whose row did not land, and a mint that fails is heard only
+   * once the row is down, as it always was.
    */
+  const minting = getAuth().createCustomToken(kioskUid(deviceId), { kiosk: true, deviceId });
+  minting.catch(() => undefined);
+
   const approverSnapshot = await db().doc(`${PATHS.users}/${result.uid}`).get();
   const approverData = approverSnapshot.exists ? (approverSnapshot.data() ?? {}) : {};
   const approverName =
@@ -3426,8 +3587,7 @@ export const claimKioskToken = onCall<
   // takes a new code somebody approves.
   if (!standing) return { status: 'expired' };
 
-  const token = await getAuth().createCustomToken(kioskUid(deviceId), { kiosk: true, deviceId });
-  return { status: 'ready', token };
+  return { status: 'ready', token: await minting };
 });
 
 /* -------------------------------------------------------------------------- */
@@ -3530,11 +3690,15 @@ export const createInvitationLink = onCall<
   }
 
   const gatherings = sanitizeGatherings(request.data?.gatherings);
-  await requireOwnGatherings(uid, gatherings);
-
   const now = new Date();
   const database = db();
-  if ((await countLiveLinks(database, now)) >= MAX_LIVE_LINKS) {
+  // Counted while the gatherings are checked, since neither read needs the
+  // other, and looked at only once they have passed: that refusal comes first.
+  const counting = countLiveLinks(database, now);
+  counting.catch(() => undefined);
+  await requireOwnGatherings(uid, gatherings);
+
+  if ((await counting) >= MAX_LIVE_LINKS) {
     throw refuse(
       'resource-exhausted',
       'invite.tooManyLive',
@@ -3636,13 +3800,6 @@ export const readInvitation = onCall<
   if (!lookup.record) return gone;
 
   const invitedBy = typeof lookup.record.invitedBy === 'string' ? lookup.record.invitedBy : '';
-  const inviter = invitedBy ? await database.doc(`${PATHS.users}/${invitedBy}`).get() : null;
-  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
-  const invitedByName =
-    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
-      ? inviterData.displayName.trim()
-      : null;
-
   const keys = Array.isArray(lookup.record.gatherings)
     ? lookup.record.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
@@ -3650,8 +3807,21 @@ export const readInvitation = onCall<
    * Titles only for a link that still opens. A spent or expired one is a
    * sentence about the invitation, and listing what it *would* have been for
    * describes a ministry's calendar to whoever is holding a dead token.
+   *
+   * Who and what are asked together: neither needs the other, and this is the
+   * first thing the app ever says to somebody.
    */
-  const names = lookup.status === 'ok' ? await resolveChainNames(database, keys) : {};
+  const [inviter, names] = await Promise.all([
+    invitedBy ? database.doc(`${PATHS.users}/${invitedBy}`).get() : null,
+    lookup.status === 'ok'
+      ? resolveChainNames(database, keys)
+      : ({} as Record<string, GatheringName>),
+  ]);
+  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
+  const invitedByName =
+    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
+      ? inviterData.displayName.trim()
+      : null;
 
   return {
     status: lookup.status,
@@ -3715,6 +3885,21 @@ export const getKioskEvents = onCall<
   process.env.TZ = MINISTRY_TIME_ZONE;
 
   const database = db();
+  const pairer = identity.kind === 'kiosk' ? identity.approvedBy : identity.uid;
+  /*
+   * Four questions with nothing to say to each other, asked together. In turn
+   * they were four waits a volunteer stood through before the chooser drew;
+   * what each one is for is told below, where its answer is used.
+   */
+  const [registry, listed, caller, printServer] = await Promise.all([
+    createRegistry(database),
+    listKioskEvents(database, new Date(), logger, {
+      days: typeof request.data?.days === 'number' ? request.data.days : undefined,
+    }),
+    readCaller(pairer),
+    identity.kind === 'kiosk' ? readPrintServerForKiosk(database) : null,
+  ]);
+
   /*
    * Whether the registration wizard should ask about allergies rides on every
    * row (see KioskEventEntry) — the same write-back test the retired phone
@@ -3723,13 +3908,10 @@ export const getKioskEvents = onCall<
    * registry's notion of "enabled" needs the secret bindings, which is why
    * this callable mounts BACKEND_SECRETS now.
    */
-  const registry = await createRegistry(database);
   const target = registry.defaultPush();
   const allergiesSupported =
     !('error' in target) && target.backend.capabilities.writeBack === 'full';
-
-  const days = typeof request.data?.days === 'number' ? request.data.days : undefined;
-  const events = await listKioskEvents(database, new Date(), logger, { days, allergiesSupported });
+  const events = listed.map((entry) => ({ ...entry, allergiesSupported }));
 
   /*
    * Everything, with the pairer's own gatherings first.
@@ -3744,8 +3926,6 @@ export const getKioskEvents = onCall<
    * the kiosk draws the rest demoted. An approver who has since been suspended
    * or removed simply works nothing; the kiosk itself is unaffected.
    */
-  const pairer = identity.kind === 'kiosk' ? identity.approvedBy : identity.uid;
-  const caller = await readCaller(pairer);
   const allowed = caller.active
     ? (
         await new ChainAccessReader(getFirestore(), pairer, caller.role === 'admin').partition(
@@ -3763,9 +3943,8 @@ export const getKioskEvents = onCall<
    * goes to a kiosk and to nobody else: a member calling this from the app is
    * a person, and a person reads the address on the Settings screen and never
    * needs the key. `null` here means "no print server", which a kiosk acts on
-   * by forgetting one it had — so it is only ever sent to a kiosk.
+   * by forgetting one it had — so it is only ever read for a kiosk.
    */
-  const printServer = identity.kind === 'kiosk' ? await readPrintServerForKiosk(database) : null;
   return { events: marked, printServer };
 });
 
@@ -4035,7 +4214,6 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
     await requireCoreTeam(request.auth?.uid);
     const database = db();
     const now = new Date();
-    await sweepRegistrations(database, now);
     /*
      * The registry is here to *name* things, not to write them: a duplicate
      * candidate whose name lives in a backend is a row the screen would
@@ -4043,8 +4221,16 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
      * list where the reviewer is being asked which of two rows is the same
      * child. A backend that cannot be reached simply leaves those labels as
      * they were.
+     *
+     * Resolved beside the sweep, which it has nothing to do with. The list is
+     * the one that has to wait: a family that has just expired is not on it.
      */
-    return listPending(database, now, { registry: await createRegistry(database), logger });
+    const resolving = createRegistry(database);
+    // Heard only once the sweep has finished: answering early would leave it
+    // running after the response, where the instance may not be given the CPU.
+    resolving.catch(() => undefined);
+    await sweepRegistrations(database, now);
+    return listPending(database, now, { registry: await resolving, logger });
   },
 );
 

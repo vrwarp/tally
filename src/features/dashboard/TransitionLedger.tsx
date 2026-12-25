@@ -20,7 +20,7 @@
  * Systematically incomplete by nature (the drip caught late, rows aged out
  * before anyone acted) — which is why no report is ever built on it.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Button } from '@/components/ui';
 import { TRANSITION_REASON_LABEL, type Transition } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -46,7 +46,8 @@ export interface TransitionLedgerProps {
   undoBusyId: string | null;
 }
 
-export function TransitionLedger({ rows, showGathering, onUndo, undoBusyId }: TransitionLedgerProps) {
+/** Memoised for the reason `MiaList` is, and a season of releases sorts on every render. */
+export const TransitionLedger = memo(function TransitionLedger({ rows, showGathering, onUndo, undoBusyId }: TransitionLedgerProps) {
   const time = useTimeFormats();
   const t = useTranslations('Ledger');
   const tReason = useTranslations('Transitions');
@@ -153,4 +154,4 @@ export function TransitionLedger({ rows, showGathering, onUndo, undoBusyId }: Tr
       ) : null}
     </section>
   );
-}
+});

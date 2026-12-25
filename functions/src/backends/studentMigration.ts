@@ -51,10 +51,14 @@ export async function migrateStudentMemberships(
 
   const oldRef = db.doc(`${PATHS.students}/${fromStudentId}`);
   const keeperRef = db.doc(`${PATHS.students}/${keeperStudentId}`);
-  const [oldSnapshot, keeperSnapshot] = [await oldRef.get(), await keeperRef.get()];
+  const [oldSnapshot, keeperSnapshot] = await Promise.all([oldRef.get(), keeperRef.get()]);
   const old = oldSnapshot.exists ? (oldSnapshot.data() ?? {}) : {};
 
-  await keeperRef.set(
+  // One commit for the pair: a roster read that follows a merge does this per
+  // student, and every round trip is one the roster waits for.
+  const batch = db.batch();
+  batch.set(
+    keeperRef,
     {
       ...linkageFields(linkage),
       status: 'active',
@@ -69,6 +73,11 @@ export async function migrateStudentMemberships(
     },
     { merge: true },
   );
-  await oldRef.set({ status: 'inactive', mergedIntoStudentId: keeperStudentId }, { merge: true });
+  batch.set(
+    oldRef,
+    { status: 'inactive', mergedIntoStudentId: keeperStudentId },
+    { merge: true },
+  );
+  await batch.commit();
   return { studentId: keeperStudentId };
 }

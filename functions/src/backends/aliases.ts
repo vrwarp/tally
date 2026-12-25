@@ -56,14 +56,19 @@ export function a32AliasPairs(
  * Planning Center person's old document does.
  */
 export async function collapseAliasPair(db: FirestoreLike, pair: AliasPair): Promise<void> {
-  await db.doc(`${PATHS.students}/${pair.keeperDoc}`).set(
+  // One commit: the roster read that found the pair is waiting for this.
+  const batch = db.batch();
+  batch.set(
+    db.doc(`${PATHS.students}/${pair.keeperDoc}`),
     { status: 'active', upstreamRecordMissing: false, mergedFromStudentId: pair.foldDoc },
     { merge: true },
   );
-  await db.doc(`${PATHS.students}/${pair.foldDoc}`).set(
+  batch.set(
+    db.doc(`${PATHS.students}/${pair.foldDoc}`),
     { status: 'inactive', mergedIntoStudentId: pair.keeperDoc },
     { merge: true },
   );
+  await batch.commit();
 }
 
 /**

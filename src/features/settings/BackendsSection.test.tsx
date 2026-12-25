@@ -105,6 +105,16 @@ describe('BackendsSection', () => {
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   });
 
+  it('reads what is saved beside the probe rather than after it', () => {
+    fetchBackendStatuses.mockReturnValue(new Promise(() => {}));
+
+    mount();
+
+    // The probe has not answered, and the read it does not depend on has gone.
+    expect(fetchBackendStatuses).toHaveBeenCalledTimes(1);
+    expect(readAttendees32Config).toHaveBeenCalledTimes(1);
+  });
+
   it('spends a wide card on columns of fact rather than on line length', async () => {
     mount();
 

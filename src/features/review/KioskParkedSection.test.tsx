@@ -19,6 +19,8 @@ let refuse = false;
 let students: Student[] = [];
 let documents: Student[] | 'refused' = [];
 let events: TallyEvent[] = [];
+/** Listeners still open on the whole student collection. */
+let studentListeners = 0;
 
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('@/context/toastContext', () => ({ useToast: () => ({ show }) }));
@@ -27,9 +29,12 @@ vi.mock('@/context/dataContext', () => ({
 }));
 vi.mock('@/services/students', () => ({
   subscribeStudents: (onRows: (rows: Student[]) => void, onError: (error: Error) => void) => {
+    studentListeners += 1;
     if (documents === 'refused') onError(new Error('permission-denied'));
     else onRows(documents);
-    return () => {};
+    return () => {
+      studentListeners -= 1;
+    };
   },
 }));
 vi.mock('@/services/functions', () => ({
@@ -102,6 +107,7 @@ afterEach(() => {
   recreatePlanningCenterPerson.mockReset();
   refreshRoster.mockClear();
   refuse = false;
+  studentListeners = 0;
 });
 
 const FROZEN_NOAH = makeStudent({ id: 'student-noah', firstName: 'Noah', lastName: 'Park', upstreamRecordMissing: true });
@@ -111,6 +117,15 @@ describe('KioskParkedSection', () => {
   it('draws nothing while nothing waits', () => {
     const { container } = draw();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps no listener on the student collection while nothing is parked', () => {
+    const { unmount } = draw({ kids: [NOAH_BACK] });
+    expect(studentListeners).toBe(0);
+    unmount();
+
+    draw({ cards: [record()], kids: [NOAH_BACK] });
+    expect(studentListeners).toBe(1);
   });
 
   it('says so when the list could not be read', () => {

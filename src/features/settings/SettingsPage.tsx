@@ -258,6 +258,9 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        {/* Memoised, each of them: the thresholds above are this page's own
+            state, and a press on a stepper used to render every connection card
+            along with the shut settings dialog inside it. */}
         <ThemeCard className="lg:col-span-2" />
 
         <PlanningCenterCard />

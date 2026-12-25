@@ -34,6 +34,7 @@ import type { BuildRosterInput } from '@/features/roster/predictiveRoster';
 import type { AuthContextValue } from '@/context/authContext';
 import type { DataContextValue } from '@/context/dataContext';
 import type { ToastContextValue } from '@/context/toastContext';
+import type { EventHeaderProps } from '@/features/checkin/EventHeader';
 import type { RosterListProps } from '@/features/checkin/RosterList';
 import type { AttendanceRecord, EventAttendanceSnapshot, Role, TallyEvent, UserProfile } from '@/types';
 import {
@@ -82,6 +83,8 @@ const live = vi.hoisted(() => {
     builds: [] as BuildRosterInput[],
     /** Every props object `RosterList` has been handed, in order. */
     handed: [] as RosterListProps[],
+    /** Every props object `EventHeader` has been handed, in order. */
+    headers: [] as EventHeaderProps[],
     /** Shared empties, so nothing below allocates one per render. */
     nothing: [] as never[],
     noNotes: new Map<string, string>(),
@@ -148,7 +151,12 @@ vi.mock('@/context/authContext', () => ({
 }));
 vi.mock('@/context/toastContext', () => ({ useToast: () => toast }));
 
-vi.mock('@/features/checkin/EventHeader', () => ({ EventHeader: () => null }));
+vi.mock('@/features/checkin/EventHeader', () => ({
+  EventHeader: (props: EventHeaderProps) => {
+    live.headers.push(props);
+    return null;
+  },
+}));
 
 /**
  * The list, as a recorder.
@@ -293,6 +301,7 @@ beforeEach(() => {
   live.event.publish(null);
   live.attendance.publish([]);
   live.handed.length = 0;
+  live.headers.length = 0;
   live.builds.length = 0;
   live.now = null;
   live.attendanceError = null;
@@ -362,6 +371,77 @@ describe('the callbacks the roster is handed', () => {
     expect(after.onUndoCheckOut).toBe(before.onUndoCheckOut);
     expect(after.onSwap).toBe(before.onSwap);
     expect(after.onLeave).toBe(before.onLeave);
+  });
+});
+
+describe('a calendar re-read around the same night', () => {
+  it('rebuilds nothing, until something about this night has changed', () => {
+    open();
+    const before = handed();
+    const built = live.builds.length;
+
+    // What every document written anywhere on the calendar does to this one.
+    act(() => live.event.publish(structuredClone(FRIDAY)));
+    expect(live.builds.length).toBe(built);
+    expect(handed().onPress).toBe(before.onPress);
+    expect(handed().onUndo).toBe(before.onUndo);
+
+    act(() => live.event.publish({ ...FRIDAY, updatedAt: new Date('2026-02-13T19:00:00') }));
+    expect(live.builds.length).toBe(built + 1);
+    expect(live.builds.at(-1)?.event.updatedAt).toEqual(new Date('2026-02-13T19:00:00'));
+  });
+});
+
+describe('the callbacks the roster is handed while a check-in is moved', () => {
+  it('survive a record landing on the attendance stream', () => {
+    const wrong = makeAttendance({ studentId: 'ada', eventId: FRIDAY.id });
+    open(FRIDAY, [wrong]);
+    act(() => handed().onSwap?.(handed().entries.find((row) => row.student.id === 'ada')!));
+    const before = handed();
+    expect(before.mode).toBe('swap');
+
+    act(() => {
+      live.attendance.publish([
+        { ...wrong },
+        makeAttendance({ studentId: 'grace', eventId: FRIDAY.id }),
+      ]);
+    });
+
+    const after = handed();
+    expect(after.entries).not.toBe(before.entries);
+    expect(after.mode).toBe('swap');
+    expect(after.onPress).toBe(before.onPress);
+  });
+});
+
+/**
+ * `EventHeader` is memoised so that typing does not repaint it, and a shallow
+ * compare is only as good as the least steady prop it is given.
+ */
+describe('the header above the search box', () => {
+  it('is handed nothing new by a keystroke', async () => {
+    const user = userEvent.setup();
+    open(FRIDAY, [makeAttendance({ studentId: 'ada', eventId: FRIDAY.id })]);
+    const before = live.headers.at(-1)!;
+    const renders = live.headers.length;
+
+    await user.type(searchBox(), 'gr');
+
+    expect(live.headers.length).toBeGreaterThan(renders);
+    const after = live.headers.at(-1)!;
+    for (const key of Object.keys(after) as (keyof EventHeaderProps)[]) {
+      expect(after[key], key).toBe(before[key]);
+    }
+  });
+
+  it('is handed a new gender count when somebody arrives', () => {
+    open();
+    expect(live.headers.at(-1)?.genderSum).toEqual({ male: 0, female: 0, unset: 0 });
+
+    act(() => {
+      live.attendance.publish([makeAttendance({ studentId: 'ada', eventId: FRIDAY.id })]);
+    });
+    expect(live.headers.at(-1)?.genderSum).toEqual({ male: 0, female: 0, unset: 1 });
   });
 });
 

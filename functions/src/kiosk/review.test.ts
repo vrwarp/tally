@@ -200,6 +200,26 @@ describe('what a reviewer is shown', () => {
     expect(stranger!.sharesFamilyDigits).toBe(false);
   });
 
+  it('reads each roster row once, however many cards mention it', async () => {
+    const db = dbWithRegistration({
+      possibleDuplicateOf: { '0': ['pco_7'], '1': ['pco_7'] },
+      anchorStudentIds: ['pco_7'],
+    });
+    db.seed(`${REGISTRATIONS_COLLECTION}/${'b'.repeat(36)}`, {
+      ...db.get(`${REGISTRATIONS_COLLECTION}/${ID}`),
+    });
+    db.seed('students/pco_7', { status: 'active', firstName: 'Robin', lastName: 'Fields' });
+    const doc = vi.spyOn(db, 'doc');
+
+    const rows = await listPendingRegistrations(db, NOW);
+
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.anchors[0]!.firstName === 'Robin')).toBe(true);
+    // Ten before: two held children and three mentions of the row, on each card.
+    const students = doc.mock.calls.map(([path]) => path).filter((path) => path.startsWith('students/'));
+    expect(students.sort()).toEqual(['students/held-1', 'students/held-2', 'students/pco_7']);
+  });
+
   it('treats a missing phone index as no signal rather than as no match', async () => {
     const db = dbWithRegistration({ possibleDuplicateOf: { '0': ['roster-1'] } });
     db.seed('students/roster-1', { firstName: 'Robin', lastName: 'Fields', status: 'active' });
@@ -780,6 +800,26 @@ describe('who each child already is', () => {
     expect(backend.findStudentCandidates).toHaveBeenCalledTimes(2);
   });
 
+  it('runs the searches side by side rather than one family after another', async () => {
+    let running = 0;
+    let most = 0;
+    const backend = backendWith({
+      findStudentCandidates: vi.fn(async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        running -= 1;
+        return [];
+      }),
+    });
+
+    await listPendingRegistrations(dbWithRegistration({}, ['held-1', 'held-2']), NOW, {
+      registry: registryOf(backend),
+    });
+
+    expect(most).toBe(2);
+  });
+
   it('asks nothing about a child the push already linked', async () => {
     // Cast for the same reason every other `fetchRoster` double here is cast:
     // `RosterResult` carries five bookkeeping fields this assertion has no
@@ -812,11 +852,15 @@ describe('who each child already is', () => {
       registrationId: ID,
     });
 
+    const collection = vi.spyOn(db, 'collection');
     const [row] = await listPendingRegistrations(db, NOW, { registry: registryOf(backend) });
 
     // A counselor's card: the trigger pushed this child minutes after the door,
     // so the question is closed. It is *named* rather than re-asked.
     expect(backend.findStudentCandidates).not.toHaveBeenCalled();
+    // And with no question open, the roster that would filter the answers is
+    // not read — it is the whole of `students`.
+    expect(collection).not.toHaveBeenCalledWith('students');
     expect(row!.children[0]!.linkedTo).toEqual({ personId: '55', name: 'Robin Fields' });
   });
 

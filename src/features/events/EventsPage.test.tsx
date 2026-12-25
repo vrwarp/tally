@@ -22,6 +22,7 @@ import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventsPage } from '@/features/events/EventsPage';
 import { invalidateSnapshotCache } from '@/hooks/useEventSnapshots';
 import { makeEvent, makeSettings } from '../../../tests/factories';
+import type * as NarrowedCount from '@/hooks/useNarrowedCount';
 import type { EventAccess, TallyEvent, UserProfile } from '@/types';
 
 const fetchPastEvents = vi.fn();
@@ -37,6 +38,18 @@ vi.mock('@/services/events', () => ({
 vi.mock('@/services/attendance', () => ({
   fetchAttendanceByEvent: (...args: unknown[]) => fetchAttendanceByEvent(...args),
 }));
+
+/** Every row ahead asks this once as it is drawn, so it counts the rows drawn. */
+const rowDrawn = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useNarrowedCount', async (importOriginal) => {
+  const actual = await importOriginal<typeof NarrowedCount>();
+  return {
+    useNarrowedCount: (target: TallyEvent) => {
+      rowDrawn(target.id);
+      return actual.useNarrowedCount(target);
+    },
+  };
+});
 
 // The editor is a modal full of date pickers and its own Firestore writes.
 // This screen's job is to open it; what it does then is its own test.
@@ -261,6 +274,25 @@ afterEach(() => {
 });
 
 /* -------------------------------------------------------------------------- */
+
+describe('a long calendar', () => {
+  it('leaves the rows alone on a minute tick and when a dialog opens', async () => {
+    show(
+      [30, 31].map((day) =>
+        event({ id: `night-${day}`, title: 'Friday Fellowship', startAt: at(day, 19), endAt: at(day, 21) }),
+      ),
+    );
+    await settle();
+    expect(rowDrawn).toHaveBeenCalled();
+    rowDrawn.mockClear();
+
+    await act(async () => vi.advanceTimersByTimeAsync(180_000));
+    await act(async () => screen.getByRole('button', { name: 'New event' }).click());
+
+    expect(screen.getByRole('dialog', { name: 'Event editor' })).toBeInTheDocument();
+    expect(rowDrawn).not.toHaveBeenCalled();
+  });
+});
 
 describe('the bands', () => {
   it('leads with today, as a card rather than a row', async () => {

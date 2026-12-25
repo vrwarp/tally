@@ -30,7 +30,17 @@ export function useHeightVar<T extends HTMLElement>(name: string): RefCallback<T
       const root = document.documentElement;
       // `offsetHeight` reads 0 for a `display: none` element, which is exactly
       // what a `lg:hidden` bar should contribute to the offset below it.
-      const publish = () => root.style.setProperty(name, `${element.offsetHeight}px`);
+      const publish = () => {
+        const height = `${element.offsetHeight}px`;
+        /*
+         * Written only when it moved. A custom property on `<html>` is inherited
+         * by everything, so writing one restyles the whole document — and a
+         * phone fires `resize` all the way through a scroll as its address bar
+         * folds, which was three of those writes per event, each followed by the
+         * next bar's `offsetHeight` forcing the layout it had just thrown away.
+         */
+        if (root.style.getPropertyValue(name) !== height) root.style.setProperty(name, height);
+      };
 
       publish();
 

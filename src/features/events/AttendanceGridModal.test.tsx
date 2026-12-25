@@ -12,6 +12,7 @@ import { invalidateSnapshotCache } from '@/hooks/useEventSnapshots';
 import { makeEvent, makeStudent } from '../../../tests/factories';
 
 const fetchAttendanceByEvent = vi.hoisted(() => vi.fn());
+const canWork = vi.hoisted(() => vi.fn(() => true));
 vi.mock('@/services/attendance', () => ({ fetchAttendanceByEvent }));
 // The download button toasts; nothing here presses it.
 vi.mock('@/context/toastContext', () => ({ useToast: () => ({ show: vi.fn() }) }));
@@ -34,7 +35,7 @@ vi.mock('@/context/dataContext', () => ({
     events: nights,
     series: [],
     students: [ada],
-    canWork: () => true,
+    canWork,
     rosterBackends: [],
   }),
 }));
@@ -43,6 +44,22 @@ beforeEach(() => {
   invalidateSnapshotCache();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(new Date(2026, 0, 20, 12, 0));
+});
+
+describe('AttendanceGridModal, before anybody opens it', () => {
+  it('neither works out what to offer nor reads a register', () => {
+    canWork.mockClear();
+    fetchAttendanceByEvent.mockClear();
+    fetchAttendanceByEvent.mockReturnValue(new Promise(() => {}));
+
+    const { rerender } = render(<AttendanceGridModal open={false} onClose={() => {}} />);
+    expect(canWork).not.toHaveBeenCalled();
+    expect(fetchAttendanceByEvent).not.toHaveBeenCalled();
+
+    rerender(<AttendanceGridModal open onClose={() => {}} />);
+    expect(screen.getByRole('option', { name: 'Friday Fellowship' })).toBeInTheDocument();
+    expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AttendanceGridModal, in another language', () => {

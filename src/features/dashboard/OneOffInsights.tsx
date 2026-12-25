@@ -9,7 +9,7 @@
  * The one thing a one-off can answer that no other screen does is who we met
  * there and have not seen since. What each one drew is on Events, beside it.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
 import { CopyContactsButton, FollowUpActions } from '@/features/dashboard/FollowUpActions';
@@ -41,8 +41,10 @@ export interface OneOffOnlyListProps {
  * drifted from, and off the new-faces list as soon as their first visit ages
  * out of the window. Rendered only when it has somebody in it — a permanent
  * empty card here would just be a reminder that retreats exist.
+ *
+ * Memoised for the reason `MiaList` is.
  */
-export function OneOffOnlyList({
+export const OneOffOnlyList = memo(function OneOffOnlyList({
   items,
   className,
   exportContext = NO_EXPORT_CONTEXT,
@@ -98,4 +100,4 @@ export function OneOffOnlyList({
       </ListFoot>
     </Card>
   );
-}
+});

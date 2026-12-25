@@ -76,15 +76,31 @@ export function KioskParkedSection() {
     [],
   );
 
+  const cards = useMemo(() => parkedCards(records ?? []), [records]);
+
   /*
    * Tally's own student documents, which the cards walk as the server does
    * (`standingStudent`). The data provider's own query, so the client serves
    * it from the watch it already holds. Until it answers, or if refused, the
    * roster stands in.
+   *
+   * Held only until the parked list answers empty, which it nearly always
+   * does: a second listener on the collection converts every student again on
+   * every snapshot, and with no card on screen nothing reads the result. Asked
+   * from mount all the same, so the first cards are drawn over the documents
+   * rather than offering the roster's guess for a moment.
    */
-  useEffect(() => subscribeStudents(setDocuments, () => setDocuments(null)), []);
+  const waiting = records === null || cards.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const stop = subscribeStudents(setDocuments, () => setDocuments(null));
+    return () => {
+      stop();
+      // Not kept for the next card: by then these could be out of date.
+      setDocuments(null);
+    };
+  }, [waiting]);
 
-  const cards = useMemo(() => parkedCards(records ?? []), [records]);
   const studentsById = useMemo(() => new Map(students.map((student) => [student.id, student])), [students]);
   const documentsById = useMemo(
     () => (documents === null ? studentsById : new Map(documents.map((student) => [student.id, student]))),

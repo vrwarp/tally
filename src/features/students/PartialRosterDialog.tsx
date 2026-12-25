@@ -26,6 +26,7 @@
  * `mergeRoster` drops them and Tally holds no name to put in a row. There is
  * nothing to annotate — only a count to say out loud.
  */
+import { memo } from 'react';
 import { Button, Modal } from '@/components/ui';
 import type { RosterBackendStatus } from '@/services/functions';
 import { useTranslations } from 'use-intl';
@@ -51,7 +52,8 @@ function savedAt(backend: RosterBackendStatus): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
-export function PartialRosterDialog({
+/** Memoised for the reason `StudentEditorModal` is: mounted, closed, and drawn. */
+export const PartialRosterDialog = memo(function PartialRosterDialog({
   open,
   down,
   unresolved,
@@ -115,4 +117,4 @@ export function PartialRosterDialog({
       </div>
     </Modal>
   );
-}
+});

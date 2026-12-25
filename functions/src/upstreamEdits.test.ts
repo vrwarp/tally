@@ -353,6 +353,31 @@ describe('the sweep', () => {
     expect(db.data.has(`${UPSTREAM_EDITS}/stale`)).toBe(false);
   });
 
+  it('clears a morning of landed jobs in one commit', async () => {
+    const db = new FakeFirestore();
+    const old = new Date(nowMs - LANDED_TTL_MS - 1);
+    for (let index = 0; index < 12; index += 1) {
+      db.seed(`${UPSTREAM_EDITS}/${index}`, {
+        studentId: `pco_${index}`,
+        state: index % 2 === 0 ? 'landed' : 'cancelled',
+        createdAt: old,
+        settledAt: old,
+      });
+    }
+    let commits = 0;
+    const batch = db.batch.bind(db);
+    db.batch = () => {
+      commits += 1;
+      return batch();
+    };
+
+    const result = await sweepEdits(deps(db, async () => ({ kind: 'landed' })));
+
+    expect(result).toEqual({ ran: 0, swept: 12 });
+    expect(db.data.size).toBe(0);
+    expect(commits).toBe(1);
+  });
+
   it('does not pick up a job that is settled or still backing off', async () => {
     const db = new FakeFirestore();
     db.seed(`${UPSTREAM_EDITS}/done`, { studentId: 'a', state: 'landed' });
@@ -450,10 +475,42 @@ describe('draining a student rather than a document', () => {
     expect(db.get(`${UPSTREAM_EDITS}/a`)?.state).toBe('landed');
   });
 
+  it('folds a burst in one commit, however many saves were in it', async () => {
+    const db = new FakeFirestore();
+    for (let index = 0; index < 6; index += 1) {
+      db.seed(`${UPSTREAM_EDITS}/${index}`, {
+        studentId: 'pco_101',
+        state: 'queued',
+        patch: { lastName: `Try ${index}` },
+        baseline: { lastName: 'Chen' },
+        createdAt: new Date(nowMs - 1000 + index),
+      });
+    }
+    let commits = 0;
+    const batch = db.batch.bind(db);
+    db.batch = () => {
+      commits += 1;
+      return batch();
+    };
+
+    const sent: EditRecord[] = [];
+    await drainStudent('pco_101', deps(db, async (job) => {
+      sent.push(job);
+      return { kind: 'landed' };
+    }));
+
+    expect(commits).toBe(1);
+    expect(sent.map((job) => job.patch)).toEqual([{ lastName: 'Try 5' }]);
+    expect(db.get(`${UPSTREAM_EDITS}/0`)?.state).toBe('landed');
+    for (let index = 1; index < 6; index += 1) {
+      expect(db.get(`${UPSTREAM_EDITS}/${index}`)?.state).toBe('cancelled');
+    }
+  });
+
   /**
    * A held student is not touched at all — not even folded.
    *
-   * Folding is two writes, retiring the superseded jobs and then moving their
+   * Folding was two writes, retiring the superseded jobs and then moving their
    * patch onto the primary, and it used to happen before anything was
    * claimed. Two drains arriving together could interleave between those
    * writes: the second found a lone primary still carrying the *older*
@@ -516,5 +573,41 @@ describe('draining a student rather than a document', () => {
     const states = await drainStudent('pco_101', deps(db, async () => ({ kind: 'landed' })));
     expect(states).toEqual([]);
     expect(db.get(`${UPSTREAM_EDITS}/a`)?.state).toBe('queued');
+  });
+
+  it('writes the lease once for the ordinary single edit: taken, then given back', async () => {
+    const db = new FakeFirestore();
+    db.seed(`${UPSTREAM_EDITS}/a`, { studentId: 'pco_101', state: 'queued', patch: { lastName: 'X' } });
+
+    await drainStudent('pco_101', deps(db, async () => ({ kind: 'landed' })));
+
+    expect(db.writtenPaths(UPSTREAM_EDIT_LEASES)).toHaveLength(2);
+    expect(db.get(`${UPSTREAM_EDIT_LEASES}/pco_101`)).toBeUndefined();
+  });
+
+  it('pushes the lease out before a second upstream write', async () => {
+    const db = new FakeFirestore();
+    for (const id of ['a', 'b']) {
+      db.seed(`${UPSTREAM_EDITS}/${id}`, {
+        studentId: 'pco_101',
+        state: 'waiting',
+        nextAttemptAt: new Date(nowMs - 1),
+        patch: { lastName: 'X' },
+      });
+    }
+
+    let clock = nowMs;
+    const held: unknown[] = [];
+    await drainStudent('pco_101', {
+      db,
+      now: () => new Date(clock),
+      run: async () => {
+        held.push(db.get(`${UPSTREAM_EDIT_LEASES}/pco_101`)?.untilMs);
+        clock += 60_000;
+        return { kind: 'landed' };
+      },
+    });
+
+    expect(held).toEqual([nowMs + LEASE_MS, nowMs + 60_000 + LEASE_MS]);
   });
 });

@@ -45,6 +45,7 @@ import { EventName } from "../components/EventName";
 import { HoldButton } from "../components/HoldButton";
 import { InstallPrompt } from "../components/InstallPrompt";
 import { useTap } from "../components/tapGuard";
+import { useClock } from "../components/useClock";
 import type { KioskEventEntry, KioskServices } from "../KioskApp";
 import type { KioskBinding } from "../binding";
 import type { PrinterState } from "../printing";
@@ -77,13 +78,6 @@ function dayLabel(
     weekday: "short",
     month: "short",
     day: "numeric",
-  });
-}
-
-function timeLabel(locale: string, ms: number): string {
-  return new Date(ms).toLocaleTimeString(locale, {
-    hour: "numeric",
-    minute: "2-digit",
   });
 }
 
@@ -216,6 +210,9 @@ export function EventChooser({
   // The kiosk's language, not the tablet's: the dates on these rows are
   // formatted against it. See `eventWindow` in ../binding.ts.
   const locale = useLocale();
+  // One formatter for the list: three times a row, on a screen that renders
+  // again for every word the printer says and every row somebody touches.
+  const timeLabel = useClock(locale);
   const tap = useTap();
   const [received, setReceived] = useState<KioskEventEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -739,8 +736,8 @@ export function EventChooser({
                        * come up.
                        */}
                       <span className="font-medium whitespace-nowrap text-ink-200">
-                        {timeLabel(locale, entry.startAt)}–
-                        {timeLabel(locale, entry.endAt)}
+                        {timeLabel(entry.startAt)}–
+                        {timeLabel(entry.endAt)}
                       </span>
                       {/*
                        * An extra date says so beside its hours, because that is
@@ -821,7 +818,7 @@ export function EventChooser({
                     {notOpenYet && (
                       <span className="block font-medium text-ink-500 sm:inline-block">
                         {t("opensAt", {
-                          when: timeLabel(locale, entry.checkInOpensAt),
+                          when: timeLabel(entry.checkInOpensAt),
                         })}
                       </span>
                     )}
@@ -1063,7 +1060,7 @@ export function EventChooser({
               </span>
               <span className="shrink-0 text-white/75">·</span>
               <span className="shrink-0 text-white">
-                {timeLabel(locale, selectedEntry.startAt)}
+                {timeLabel(selectedEntry.startAt)}
               </span>
               {wontPrint && (
                 <>

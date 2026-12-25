@@ -856,3 +856,35 @@ describe('labelBoxFor', () => {
     });
   });
 });
+
+describe('what a layout costs to measure', () => {
+  /*
+   * A real measurer sets a font and shapes a string on every call, so asking
+   * twice is the cost. Counted on the layout that repeats itself most: a block
+   * too tall for its label is squeezed, then loses lines one at a time, and
+   * each of those passes lays out every line again from the top.
+   */
+  it.each<[string, LabelBox]>([
+    ['a die-cut label that has to squeeze and drop', DIE_CUT],
+    ['continuous tape', ENDLESS],
+    ['a turned label, with nothing to shrink to', { width: null, height: 271 }],
+  ])('asks about each string at each size once, on %s', (_name, box) => {
+    const asked: string[] = [];
+    const counting: MeasureText = (text, fontPx, bold) => {
+      asked.push(`${text}@${fontPx}${bold ? 'b' : ''}`);
+      return measure(text, fontPx, bold);
+    };
+    const full = template([
+      line('Bartholomew Featherstonehaugh-Cholmondeley', 'xl', true),
+      line('Sunday Morning Nursery and Toddlers in the East Wing Upstairs', 'lg'),
+      line('8th grade', 'lg'),
+      line('Room 4', 'lg'),
+      line('10:32 AM', 'lg'),
+    ]);
+
+    const result = layoutLabel(full, {}, box, counting);
+
+    expect(result.draws.length).toBeGreaterThan(0);
+    expect(asked).toHaveLength(new Set(asked).size);
+  });
+});

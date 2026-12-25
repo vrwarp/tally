@@ -138,6 +138,27 @@ function describeAuthError(t: AuthTranslator, error: unknown): string {
   return message || t('signInFailed');
 }
 
+/**
+ * Whether two reads of the profile document say the same thing.
+ *
+ * Walks whatever fields are there rather than a list of them, so that a field
+ * added to the profile is compared without anybody remembering to. The dates
+ * are compared by instant: the converter builds new ones on every snapshot.
+ */
+function sameProfile(a: UserProfile | null, b: UserProfile | null): boolean {
+  if (a === null || b === null) return a === b;
+  const fields = Object.keys(b) as (keyof UserProfile)[];
+  return (
+    fields.length === Object.keys(a).length &&
+    fields.every((field) => {
+      const [mine, theirs] = [a[field], b[field]];
+      return mine instanceof Date && theirs instanceof Date
+        ? mine.getTime() === theirs.getTime()
+        : mine === theirs;
+    })
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const t = useTranslations('Auth');
   const [user, setUser] = useState<User | null>(null);
@@ -206,7 +227,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
          * not happened yet.
          */
         if (!next && source.fromCache) return;
-        setProfile(next);
+        /*
+         * The profile already held, when this says the same thing. The listener
+         * asks for metadata changes, so every sign-in delivers one document
+         * from the cache and again once the server confirms it — in new objects
+         * both times, and a new profile re-renders every screen in the app.
+         */
+        setProfile((current) => (sameProfile(current, next) ? current : next));
         setProfileResolved(true);
 
         /*
@@ -480,9 +507,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const stage: AuthStage = !authResolved ? 'session' : user && !profileResolved ? 'profile' : null;
 
+  /*
+   * Turns on the two fields it reads rather than on the profile. `DataProvider`
+   * builds `canWork` from this, so a new one republishes the whole data context
+   * — and the heartbeat above moves `lastSeenAt` twice on every sign-in, once
+   * on this device and once as the server confirms it.
+   */
+  const active = profile?.active;
+  const role = profile?.role;
   const can = useCallback(
-    (required: Role) => (profile?.active ? roleAtLeast(profile.role, required) : false),
-    [profile],
+    (required: Role) => (active && role ? roleAtLeast(role, required) : false),
+    [active, role],
   );
 
   const value = useMemo<AuthContextValue>(

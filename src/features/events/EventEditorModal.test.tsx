@@ -421,6 +421,18 @@ describe('EventEditorModal: a submit the form refuses', () => {
     expect(screen.getByLabelText(/^Title/)).toHaveFocus();
   });
 
+  it('says what is wrong with the check-in window in words', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(screen.getByRole('button', { name: /check-in window/i }));
+    await user.clear(screen.getByLabelText('Opens'));
+    await user.clear(screen.getByLabelText('Closes'));
+    await user.click(screen.getByRole('button', { name: 'Schedule event' }));
+
+    expect(screen.getAllByText('Pick a time.')).toHaveLength(2);
+  });
+
   it('says nothing at all while there is nothing wrong', async () => {
     const user = userEvent.setup();
     show();

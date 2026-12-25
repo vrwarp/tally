@@ -96,6 +96,20 @@ describe('useHeightVar', () => {
     expect(document.documentElement.style.getPropertyValue('--top-bar')).toBe('0px');
   });
 
+  it('writes nothing when it is measured again and has not moved', () => {
+    // A phone fires `resize` for as long as its address bar takes to fold, and
+    // every write to `<html>` restyles the document under it.
+    render(<Bar name="--top-bar" height={48} />);
+    const write = vi.spyOn(document.documentElement.style, 'setProperty');
+
+    observers[0]!.fire();
+    window.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event('resize'));
+
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+
   it('takes the property away again on unmount', () => {
     const { unmount } = render(<Bar name="--top-bar" />);
     expect(document.documentElement.style.getPropertyValue('--top-bar')).toBe('48px');

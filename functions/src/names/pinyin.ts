@@ -41,7 +41,24 @@
  * full of — 單 is *shàn* and not *dān*, 曾 is *zēng* and not *céng*, 查 is *zhā*
  * and not *chá* — need no adjudication: all their readings go in.
  */
-import { pinyin } from 'pinyin-pro';
+import { createRequire } from 'node:module';
+import type * as PinyinPro from 'pinyin-pro';
+
+const require = createRequire(import.meta.url);
+
+/**
+ * The library, loaded by the first Chinese name rather than with the module.
+ *
+ * Every function imports this file through `index.ts`, and parsing the
+ * dictionary took 30–50 ms and four megabytes of heap on each cold start —
+ * including all the callables that never look at a name.
+ */
+let loaded: typeof PinyinPro.pinyin | null = null;
+
+function romanizer(): typeof PinyinPro.pinyin {
+  loaded ??= (require('pinyin-pro') as typeof PinyinPro).pinyin;
+  return loaded;
+}
 
 /**
  * Han characters, in runs.
@@ -138,7 +155,7 @@ export const SURNAME_SPELLINGS: Readonly<Record<string, readonly string[]>> = {
 
 /** Every reading `pinyin-pro` knows for one character, toneless. */
 function readingsOf(character: string): string[] {
-  const all = pinyin(character, { toneType: 'none', multiple: true });
+  const all = romanizer()(character, { toneType: 'none', multiple: true });
   return all.split(' ').filter((reading) => reading.length > 0);
 }
 
@@ -166,6 +183,7 @@ export function pinyinTokens(name: string): string[] {
   const runs = name.match(HAN_RUN);
   if (!runs) return [];
 
+  const pinyin = romanizer();
   const syllables = runs.flatMap((run) => pinyin(run, { type: 'array', toneType: 'none' }));
   if (syllables.length === 0 || syllables.length > MAX_SYLLABLES) return [];
 

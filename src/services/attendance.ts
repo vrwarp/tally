@@ -31,6 +31,7 @@ import {
 } from '@/services/attendancePayloads';
 import { toAttendance, toEvent } from '@/services/converters';
 import { getStudentAttendance } from '@/services/functions';
+import { liveRows } from '@/services/liveRows';
 import { buildStudentPayload, newStudentRef, type StudentDraft } from '@/services/students';
 import type { AttendanceRecord, CheckInMethod, TallyEvent } from '@/types';
 
@@ -40,9 +41,11 @@ export function subscribeAttendance(
   onChange: (records: AttendanceRecord[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
+  // Only the tapped record is read again, not the whole room — see `liveRows`.
+  const toRecords = liveRows((d) => toAttendance(d, eventId));
   return onSnapshot(
     collection(db, paths.attendanceCollection(eventId)),
-    (snapshot) => onChange(snapshot.docs.map((d) => toAttendance(d, eventId))),
+    (snapshot) => onChange(toRecords(snapshot)),
     (error) => onError?.(error),
   );
 }
@@ -358,12 +361,16 @@ export async function fetchAttendanceByEvent(
        */
       try {
         const snapshot = await getDocs(collection(db, paths.attendanceCollection(eventId)));
-        byEvent.set(eventId, {
-          present: new Set(snapshot.docs.map((d) => d.id)),
-          checkedOut: new Set(
-            snapshot.docs.filter((d) => d.get('checkedOutAt') != null).map((d) => d.id),
-          ),
-        });
+        const present = new Set<string>();
+        const checkedOut = new Set<string>();
+        // `docs` is a getter that wraps every document again each time it is
+        // asked, and a cold dashboard comes through here for hundreds of
+        // nights — so it is asked once.
+        for (const document of snapshot.docs) {
+          present.add(document.id);
+          if (document.get('checkedOutAt') != null) checkedOut.add(document.id);
+        }
+        byEvent.set(eventId, { present, checkedOut });
       } catch (cause) {
         if (!isPermissionDenied(cause)) throw cause;
         denied.add(eventId);

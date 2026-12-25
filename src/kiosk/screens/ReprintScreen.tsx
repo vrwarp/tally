@@ -26,14 +26,16 @@
  * land on the affordance rather than on the choice — the same reason the
  * shipping search screen dropped the ring from its quiet control.
  */
-import { useEffect } from 'react';
+import { memo } from 'react';
 import { haptic } from '@/lib/utils';
 import { gradeDescription, type GradeStrings } from '@/lib/grades';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
-import { useTap, useTapGuard } from '../components/tapGuard';
+import { useTap, useTapGuard, type TapHandlers } from '../components/tapGuard';
+import { tallyRender } from '../renderTally';
 import type { KioskStudent } from '../search';
 import { StaffMark } from '../components/StaffMark';
 import { useOverflowFade } from '../components/useOverflowFade';
+import { useScrollReset } from '../components/useScrollReset';
 import { useGrades } from '@/hooks/usePureStrings';
 import { useTranslations } from 'use-intl';
 
@@ -66,6 +68,77 @@ export interface ReprintOutcome {
 function gradeLabel(grades: GradeStrings, grade: number | null): string {
   return grade === null ? '' : gradeDescription(grades, grade);
 }
+
+/**
+ * One child in the list, memoized on what it draws — the search screen's rule.
+ *
+ * This screen renders on every letter, and once more whenever the list's own
+ * measurement changes the ramp (see useOverflowFade), and most letters keep
+ * most of the rows. A row whose child is still here has nothing to redo.
+ */
+const ReprintRow = memo(function ReprintRow({
+  student,
+  present,
+  justSent,
+  rowTap,
+}: {
+  student: KioskStudent;
+  present: boolean;
+  /** This child's name tag is the one that just went to the printer. */
+  justSent: boolean;
+  rowTap: (student: KioskStudent) => TapHandlers;
+}) {
+  tallyRender('ReprintRow');
+  const t = useTranslations('Staff');
+  const grades = useGrades();
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      {...rowTap(student)}
+      /* The box steps where the type does: a 24px name over an
+         18px subline in the phone's 64px box left six pixels of
+         ink to the top edge against twenty to the side. */
+      className="flex h-16 w-full shrink-0 flex-col justify-center rounded-xl bg-ink-800 px-5 text-left active:bg-ink-600 tall:h-20"
+    >
+      {/*
+       * The name gets the row's whole width, and everything else
+       * gets a line of its own under it.
+       *
+       * Side by side, the name was `min-w-0 truncate` against a
+       * `shrink-0` cluster, so the name is what lost — in a list
+       * whose entire difficulty is that Alvarez, Alvarez-Bell and
+       * Alvarado are all in it. Worst on the checked-in row, where
+       * "✓ Checked in" is longer than a grade: the row likeliest to
+       * be a reprint target showed no surname at all.
+       */}
+      <span className="truncate text-xl font-semibold text-ink-100 tall:text-2xl">
+        {student.firstName} {student.lastName}
+      </span>
+      {/* The receipt leads, and takes the checked-in clause's place
+          rather than queueing behind it: on a phone all three
+          clauses do not fit, and the one a volunteer is looking for
+          at that moment is the one that just happened. Presence is
+          context on this screen — never a gate — and it comes back
+          the moment the receipt clears. */}
+      <span className="truncate text-sm text-ink-400 tall:text-lg">
+        {justSent && (
+          <>
+            <span className="font-semibold text-brand-300">{t('nameTagSent')}</span>
+            {' · '}
+          </>
+        )}
+        {gradeLabel(grades, student.grade)}
+        {present && !justSent && (
+          <>
+            {' · '}
+            <span className="font-semibold text-present-400">{t('checkedIn')}</span>
+          </>
+        )}
+      </span>
+    </button>
+  );
+});
 
 export function ReprintScreen({
   buffer,
@@ -105,14 +178,11 @@ export function ReprintScreen({
   onDone: () => void;
 }) {
   const t = useTranslations('Staff');
-  const grades = useGrades();
   const rowTap = useTapGuard(onPick);
   const tap = useTap();
   const { regionRef, contentRef, overflowing, fadeVars } = useOverflowFade();
 
-  useEffect(() => {
-    if (regionRef.current) regionRef.current.scrollTop = 0;
-  }, [buffer, regionRef]);
+  const onScroll = useScrollReset(regionRef, buffer);
 
   const rows = outcome.results.length > 0;
   const truncated = outcome.total > outcome.results.length;
@@ -184,6 +254,7 @@ export function ReprintScreen({
       <div className="mb-4 flex min-h-0 flex-col">
         <div
           ref={regionRef}
+          onScroll={onScroll}
           className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain scroll-touch px-6 ${
             overflowing ? 'kiosk-list-fade' : ''
           }`}
@@ -221,67 +292,24 @@ export function ReprintScreen({
                 </div>
               )}
 
-              {outcome.results.map((student) => {
-                const present = presentIds.has(student.id);
-                /*
-                 * The receipt, on the row it belongs to.
-                 *
-                 * Not `present-400`: that token means checked in, and it was
-                 * being spent on a sentence whose whole job is to say that
-                 * nothing was checked in. Brand is the app's own accent and the
-                 * row is where the volunteer's eye already is, having just come
-                 * back from the confirm for this child.
-                 */
-                const justSent = sentId === student.id;
-                return (
-                  <button
-                    key={student.id}
-                    type="button"
-                    tabIndex={-1}
-                    {...rowTap(student)}
-                    /* The box steps where the type does: a 24px name over an
-                       18px subline in the phone's 64px box left six pixels of
-                       ink to the top edge against twenty to the side. */
-                    className="flex h-16 w-full shrink-0 flex-col justify-center rounded-xl bg-ink-800 px-5 text-left active:bg-ink-600 tall:h-20"
-                  >
-                    {/*
-                     * The name gets the row's whole width, and everything else
-                     * gets a line of its own under it.
-                     *
-                     * Side by side, the name was `min-w-0 truncate` against a
-                     * `shrink-0` cluster, so the name is what lost — in a list
-                     * whose entire difficulty is that Alvarez, Alvarez-Bell and
-                     * Alvarado are all in it. Worst on the checked-in row, where
-                     * "✓ Checked in" is longer than a grade: the row likeliest to
-                     * be a reprint target showed no surname at all.
-                     */}
-                    <span className="truncate text-xl font-semibold text-ink-100 tall:text-2xl">
-                      {student.firstName} {student.lastName}
-                    </span>
-                    {/* The receipt leads, and takes the checked-in clause's place
-                        rather than queueing behind it: on a phone all three
-                        clauses do not fit, and the one a volunteer is looking for
-                        at that moment is the one that just happened. Presence is
-                        context on this screen — never a gate — and it comes back
-                        the moment the receipt clears. */}
-                    <span className="truncate text-sm text-ink-400 tall:text-lg">
-                      {justSent && (
-                        <>
-                          <span className="font-semibold text-brand-300">{t('nameTagSent')}</span>
-                          {' · '}
-                        </>
-                      )}
-                      {gradeLabel(grades, student.grade)}
-                      {present && !justSent && (
-                        <>
-                          {' · '}
-                          <span className="font-semibold text-present-400">{t('checkedIn')}</span>
-                        </>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
+              {outcome.results.map((student) => (
+                <ReprintRow
+                  key={student.id}
+                  student={student}
+                  present={presentIds.has(student.id)}
+                  /*
+                   * The receipt, on the row it belongs to.
+                   *
+                   * Not `present-400`: that token means checked in, and it was
+                   * being spent on a sentence whose whole job is to say that
+                   * nothing was checked in. Brand is the app's own accent and the
+                   * row is where the volunteer's eye already is, having just come
+                   * back from the confirm for this child.
+                   */
+                  justSent={sentId === student.id}
+                  rowTap={rowTap}
+                />
+              ))}
             </div>
           </div>
 

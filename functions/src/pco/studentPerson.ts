@@ -87,10 +87,17 @@ export async function graftMergedStudent(
 
   const oldRef = db.doc(`${PATHS.students}/${studentId}`);
   const keeperRef = db.doc(`${PATHS.students}/${keeperStudentId}`);
-  const [oldSnapshot, keeperSnapshot] = [await oldRef.get(), await keeperRef.get()];
+  const [oldSnapshot, keeperSnapshot] = await Promise.all([oldRef.get(), keeperRef.get()]);
   const old = oldSnapshot.exists ? (oldSnapshot.data() ?? {}) : {};
 
-  await keeperRef.set(
+  /*
+   * One commit rather than two writes in a row: every read that finds a merge
+   * waits for this before it can answer, and the roster does one per relink. It
+   * also means the membership is never seen on both documents at once.
+   */
+  const batch = db.batch();
+  batch.set(
+    keeperRef,
     {
       pcoPersonId: keeperPersonId,
       upstreamBackend: 'pco',
@@ -105,10 +112,12 @@ export async function graftMergedStudent(
     },
     { merge: true },
   );
-  await oldRef.set(
+  batch.set(
+    oldRef,
     { status: 'inactive', mergedIntoStudentId: keeperStudentId },
     { merge: true },
   );
+  await batch.commit();
   return { studentId: keeperStudentId };
 }
 

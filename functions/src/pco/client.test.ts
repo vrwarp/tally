@@ -270,6 +270,98 @@ describe('paginate', () => {
   });
 });
 
+describe('paginate with pages in flight together', () => {
+  /** `total` people, behind a server that counts what is asked of it at once. */
+  function countingServer(total: number, fail?: (offset: number) => Response | null) {
+    const urls: string[] = [];
+    const flight = { now: 0, max: 0 };
+    const client = createPcoClient({
+      appId: 'a',
+      secret: 'b',
+      maxRetries: 0,
+      fetchImpl: (async (input: Parameters<typeof fetch>[0]) => {
+        const url = new URL(String(input));
+        const offset = Number(url.searchParams.get('offset'));
+        const perPage = Number(url.searchParams.get('per_page'));
+        urls.push(url.toString());
+        flight.now += 1;
+        flight.max = Math.max(flight.max, flight.now);
+        // Later pages answer first, which is the order that would show up as a
+        // shuffled roster if anything here read them as they landed.
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, 15 - offset)));
+        flight.now -= 1;
+        const failure = fail?.(offset);
+        if (failure) return failure;
+        const ids = Array.from({ length: Math.min(perPage, total - offset) }, (_, i) =>
+          String(offset + i),
+        );
+        const next = offset + perPage;
+        return json({
+          data: personPage(ids),
+          meta: { total_count: total, ...(next < total ? { next: { offset: next } } : {}) },
+        });
+      }) as unknown as typeof fetch,
+    });
+    return { client, urls, flight };
+  }
+
+  const read = async (client: ReturnType<typeof countingServer>['client'], maxPages?: number) => {
+    const ids: string[] = [];
+    const options = { perPage: 2, concurrency: 3, maxPages };
+    for await (const page of client.paginate<PcoPerson>('/people', {}, options)) {
+      ids.push(...page.data.map((person) => person.id));
+    }
+    return ids;
+  };
+
+  it('reads every page once, in order, a few at a time', async () => {
+    const { client, urls, flight } = countingServer(15);
+
+    expect(await read(client)).toEqual(Array.from({ length: 15 }, (_, i) => String(i)));
+    expect(urls).toHaveLength(8);
+    expect(new Set(urls).size).toBe(8);
+    expect(flight.max).toBe(3);
+  });
+
+  it('asks one page at a time unless told otherwise', async () => {
+    const { client, flight } = countingServer(4);
+    for await (const page of client.paginate('/people', {}, { perPage: 1 })) void page;
+
+    expect(flight.max).toBe(1);
+  });
+
+  it('reports the earliest page that failed', async () => {
+    const { client } = countingServer(15, (offset) =>
+      offset === 4 || offset === 6 ? json({ errors: [] }, { status: 400 + offset }) : null,
+    );
+
+    await expect(read(client)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('still refuses to iterate past the page cap', async () => {
+    const { client, urls } = countingServer(15);
+
+    await expect(read(client, 3)).rejects.toThrow(/exceeded 3 pages/);
+    expect(urls).toHaveLength(3);
+  });
+
+  it('follows a cursor that steps somewhere it did not expect', async () => {
+    const { client, urls } = makeClient([
+      json({ data: personPage(['1', '2']), meta: { total_count: 9, next: { offset: 5 } } }),
+      json({ data: personPage(['6']) }),
+    ]);
+
+    const ids: string[] = [];
+    const options = { perPage: 2, concurrency: 4 };
+    for await (const page of client.paginate<PcoPerson>('/people', {}, options)) {
+      ids.push(...page.data.map((person) => person.id));
+    }
+
+    expect(ids).toEqual(['1', '2', '6']);
+    expect(urls).toHaveLength(2);
+  });
+});
+
 /* -------------------------------------------------------------------------- */
 /* Retries and errors                                                          */
 /* -------------------------------------------------------------------------- */

@@ -279,6 +279,22 @@ describe('createTtlCache', () => {
     });
   });
 
+  it('lets go of expired answers nobody asks for again', async () => {
+    let at = 0;
+    const cache = createTtlCache({ ttlMs: 1000, now: () => at });
+    for (let i = 0; i < 5; i += 1) await cache.get(`roster-${i}`, async () => i);
+    at = 500;
+    await cache.get('still-good', async () => 'yes');
+    expect(cache.size).toBe(6);
+
+    at = 1200;
+    await cache.get('next', async () => 'new');
+
+    // The five expired ones are gone, and the live one is still answered.
+    expect(cache.size).toBe(2);
+    expect(await cache.get('still-good', async () => 'no')).toBe('yes');
+  });
+
   it('bounds how much it holds', async () => {
     const cache = createTtlCache({ ttlMs: 30_000, maxEntries: 3 });
     const source = counter();

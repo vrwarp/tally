@@ -29,6 +29,7 @@ import { createPcoClient, type PcoClient } from './client.js';
 import {
   checkInsBaseUrl,
   checkInsRootEventId,
+  fetchCheckInsHistory,
   importCheckInsEvent,
   listCheckInsEvents,
 } from './checkins.js';
@@ -67,6 +68,37 @@ async function runImport(world: ReturnType<typeof harness>, pcoEventId: string) 
     now: NOW,
     logger: SILENT_LOGGER,
   });
+}
+
+/**
+ * The same database with every read held open for a tick, counting how many
+ * waits a caller lined up end to end — which is what a round trip costs. Reads
+ * issued together share one wait.
+ */
+class SlowReads extends FakeFirestore {
+  waits = 0;
+  private tick: Promise<void> | null = null;
+
+  private roundTrip(): Promise<void> {
+    this.tick ??= new Promise((resolve) => {
+      this.waits += 1;
+      setTimeout(() => {
+        this.tick = null;
+        resolve();
+      }, 0);
+    });
+    return this.tick;
+  }
+
+  override doc(path: string) {
+    const ref = super.doc(path);
+    return { ...ref, get: () => this.roundTrip().then(() => ref.get()) };
+  }
+
+  override collection(path: string) {
+    const ref = super.collection(path);
+    return { ...ref, get: () => this.roundTrip().then(() => ref.get()) };
+  }
 }
 
 /** Ids the fixture's four Friday nights derive, in ministry-local days. */
@@ -127,6 +159,35 @@ describe('listCheckInsEvents', () => {
     const world = harness();
     const events = await listCheckInsEvents({ client: world.client, db: world.db });
     expect(events.map((event) => event.id)).not.toContain(CHECKINS_ARCHIVED_EVENT_ID);
+  });
+
+  it('asks an event\'s three questions together, and never floods Planning Center', async () => {
+    const store = new SimulatorStore();
+    const simulator = createSimulatorFetch(store);
+    let inFlight = 0;
+    let peak = 0;
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: checkInsBaseUrl(SIMULATOR_ORIGIN)!,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+
+    const events = await listCheckInsEvents({ client, db: new FakeFirestore() });
+
+    expect(events.length).toBeGreaterThan(1);
+    expect(events.map((event) => event.name)).toEqual(
+      events.map((event) => event.name).sort((a, b) => a.localeCompare(b)),
+    );
+    // Two events of two requests each. Serially this was one.
+    expect(peak).toBe(4);
   });
 
   it('reports a chain that already exists in Tally', async () => {
@@ -253,6 +314,18 @@ describe('importCheckInsEvent', () => {
     expect(sofia.isFirstEver).toBe(true);
   });
 
+  it('reads what already exists in waves, not one document at a time', async () => {
+    const world = harness();
+    const db = new SlowReads();
+    const summary = await runImport({ ...world, db }, CHECKINS_WEEKLY_EVENT_ID);
+
+    expect(summary.gatherings.created).toBe(3);
+    expect(summary.students.added).toBe(4);
+    // One wave each for the nights, the students and the registers — a serial
+    // walk waited ten times for the same three nights and four students.
+    expect(db.waits).toBe(3);
+  });
+
   it('is idempotent: a re-run converges on the same documents', async () => {
     const world = harness();
     await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
@@ -272,6 +345,24 @@ describe('importCheckInsEvent', () => {
     for (const [path, value] of before) {
       expect(world.db.get(path)).toEqual(value);
     }
+  });
+
+  it('sends a re-run only the rows that differ', async () => {
+    const world = harness();
+    const first = await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
+    const path = `events/${ROOT}/attendance/pco_${FIXTURE_IDS.amara}`;
+    const row = world.db.get(path)!;
+    // One row carries something the import never writes, and is put back.
+    world.db.seed(path, { ...row, note: 'left early' });
+    world.db.writes.length = 0;
+
+    const summary = await runImport(world, CHECKINS_WEEKLY_EVENT_ID);
+
+    // Seven rows were rewritten here to change none of them.
+    expect(world.db.writtenPaths('events/')).toEqual([path]);
+    expect(world.db.get(path)).toEqual(row);
+    // The summary is about whose rows they are, so it does not move.
+    expect(summary.checkIns).toEqual(first.checkIns);
   });
 
   it('never overwrites a night a leader has edited or a row a counselor wrote', async () => {
@@ -389,6 +480,31 @@ describe('importCheckInsEvent', () => {
     expect(root.mode).toBe('recurring');
   });
 
+  it('walks the periods while it walks the check-ins, not before', async () => {
+    const store = new SimulatorStore({ pageSize: 2 });
+    const simulator = createSimulatorFetch(store);
+    const order: string[] = [];
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: checkInsBaseUrl(SIMULATOR_ORIGIN)!,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        order.push(/event_periods|check_ins/.exec(String(args[0]))?.[0] ?? 'event');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return simulator(...args);
+      },
+    });
+
+    await runImport({ store, client, db: new FakeFirestore() }, CHECKINS_WEEKLY_EVENT_ID);
+
+    // The event itself still goes first and alone: one that is not there must
+    // answer for the whole import before either sweep starts.
+    expect(order[0]).toBe('event');
+    expect(order.filter((name) => name === 'event_periods').length).toBeGreaterThan(1);
+    expect(order.indexOf('check_ins')).toBeLessThan(order.lastIndexOf('event_periods'));
+  });
+
   it('walks pagination rather than trusting one page', async () => {
     // Page size 2 forces every sweep — events, periods, check-ins — to walk.
     const world = harness({ pageSize: 2 });
@@ -396,5 +512,27 @@ describe('importCheckInsEvent', () => {
 
     expect(summary.gatherings).toMatchObject({ created: 3 });
     expect(summary.checkIns).toMatchObject({ written: 7 });
+  });
+});
+
+describe('fetching a history that fails part way', () => {
+  it('stops the other sweep asking for pages once one has failed', async () => {
+    let pages = 0;
+    const client = {
+      get: async () => ({ data: { id: '1', attributes: {} } }),
+      paginate: (path: string) =>
+        (async function* () {
+          if (path.endsWith('/event_periods')) throw new Error('periods refused');
+          for (; pages < 50; ) {
+            pages += 1;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            yield { data: [], included: [] };
+          }
+        })(),
+    } as unknown as PcoClient;
+
+    await expect(fetchCheckInsHistory(client, '1')).rejects.toThrow('periods refused');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pages).toBe(1);
   });
 });

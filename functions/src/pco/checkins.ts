@@ -50,7 +50,13 @@ import {
   type OccurrenceSource,
 } from '../generated/materialize.js';
 import { EVERY_WEEKDAY, type RecurrenceRule } from '../generated/recurrenceCore.js';
-import { toDateOrNull, type FirestoreLike, type FunctionLogger } from '../firestore.js';
+import {
+  toDateOrNull,
+  type DocumentSnapshotLike,
+  type FirestoreLike,
+  type FunctionLogger,
+  type QuerySnapshotLike,
+} from '../firestore.js';
 import type { PcoClient } from './client.js';
 import type { JsonApiResource } from './types.js';
 
@@ -170,6 +176,14 @@ export interface CheckInsEventSummary {
 }
 
 /**
+ * Events being counted at once. Two requests to Planning Center each, so this
+ * is the four in flight the roster's `STRAGGLER_CONCURRENCY` settled on: wide
+ * enough that a picker opens in one wait or two, narrow enough not to turn the
+ * queue into 429s.
+ */
+const EVENTS_IN_FLIGHT = 2;
+
+/**
  * The Check-Ins events a leader can import — with enough on each row to
  * recognise the right one and to notice the wrong one, which is the entire
  * job of a picker (compare `fetchLists`). Archived events are left out: an
@@ -178,7 +192,8 @@ export interface CheckInsEventSummary {
  *
  * Cost: one request for the list, two per event for the counts, one Firestore
  * read per event for "already imported". A church has a handful of events, not
- * hundreds.
+ * hundreds. An event's three questions are independent, so they are asked
+ * together, and `EVENTS_IN_FLIGHT` events at a time.
  */
 export async function listCheckInsEvents(args: {
   client: PcoClient;
@@ -195,41 +210,42 @@ export async function listCheckInsEvents(args: {
   }
 
   const summaries: CheckInsEventSummary[] = [];
-  for (const event of events) {
-    /*
-     * `gte` the epoch is not decoration: Check-Ins holds the odd period with no
-     * date at all (a kiosk opened against nothing), and with `order=starts_at`
-     * those sort first. The range filter excludes them, so both the count and
-     * the "since" date describe gatherings that actually have a when.
-     */
-    const periods = await client.get<EventPeriod[]>(
-      `/events/${encodeURIComponent(event.id)}/event_periods`,
-      {
-        where: { starts_at: { gte: '1970-01-01T00:00:00Z' } },
-        order: 'starts_at',
-        per_page: 1,
-      },
-    );
-    const checkIns = await client.get<CheckIn[]>(
-      `/events/${encodeURIComponent(event.id)}/check_ins`,
-      { filter: ['attendee'], per_page: 1 },
-    );
-
-    const root = await db
-      .doc(`events/${checkInsRootEventId(event.id)}`)
-      .get();
-
-    const first = Array.isArray(periods.data) ? periods.data[0] : undefined;
-    summaries.push({
-      id: event.id,
-      name: event.attributes?.name ?? `Event ${event.id}`,
-      frequency: event.attributes?.frequency ?? null,
-      gatheringCount: periods.meta?.total_count ?? 0,
-      checkInCount: checkIns.meta?.total_count ?? 0,
-      firstGatheringAt: first?.attributes?.starts_at ?? null,
-      alreadyImported: root.exists,
-    });
-  }
+  await readInWaves(
+    events,
+    EVENTS_IN_FLIGHT,
+    (event) =>
+      Promise.all([
+        /*
+         * `gte` the epoch is not decoration: Check-Ins holds the odd period with
+         * no date at all (a kiosk opened against nothing), and with
+         * `order=starts_at` those sort first. The range filter excludes them, so
+         * both the count and the "since" date describe gatherings that actually
+         * have a when.
+         */
+        client.get<EventPeriod[]>(`/events/${encodeURIComponent(event.id)}/event_periods`, {
+          where: { starts_at: { gte: '1970-01-01T00:00:00Z' } },
+          order: 'starts_at',
+          per_page: 1,
+        }),
+        client.get<CheckIn[]>(`/events/${encodeURIComponent(event.id)}/check_ins`, {
+          filter: ['attendee'],
+          per_page: 1,
+        }),
+        db.doc(`events/${checkInsRootEventId(event.id)}`).get(),
+      ]),
+    (event, [periods, checkIns, root]) => {
+      const first = Array.isArray(periods.data) ? periods.data[0] : undefined;
+      summaries.push({
+        id: event.id,
+        name: event.attributes?.name ?? `Event ${event.id}`,
+        frequency: event.attributes?.frequency ?? null,
+        gatheringCount: periods.meta?.total_count ?? 0,
+        checkInCount: checkIns.meta?.total_count ?? 0,
+        firstGatheringAt: first?.attributes?.starts_at ?? null,
+        alreadyImported: root.exists,
+      });
+    },
+  );
 
   return summaries;
 }
@@ -269,36 +285,57 @@ export async function fetchCheckInsHistory(
 ): Promise<CheckInsHistory> {
   const event = await client.get<CheckInsEvent>(`/events/${encodeURIComponent(pcoEventId)}`);
 
+  // Set by whichever sweep fails first, so the other stops asking for pages
+  // nobody will read: they would come out of the same rate limit.
+  let failed = false;
+
   const periods: EventPeriod[] = [];
   const eventTimesByPeriod = new Map<string, JsonApiResource<PcoEventTimeAttributes>[]>();
-  for await (const page of client.paginate<EventPeriod>(
-    `/events/${encodeURIComponent(pcoEventId)}/event_periods`,
-    { include: ['event_times'], order: 'starts_at' },
-  )) {
-    periods.push(...page.data);
-    for (const included of page.included) {
-      if (included.type !== 'EventTime') continue;
-      const periodId = relationshipId(included, 'event_period');
-      if (!periodId) continue;
-      const list = eventTimesByPeriod.get(periodId) ?? [];
-      list.push(included as JsonApiResource<PcoEventTimeAttributes>);
-      eventTimesByPeriod.set(periodId, list);
+  const sweepPeriods = async (): Promise<void> => {
+    for await (const page of client.paginate<EventPeriod>(
+      `/events/${encodeURIComponent(pcoEventId)}/event_periods`,
+      { include: ['event_times'], order: 'starts_at' },
+    )) {
+      periods.push(...page.data);
+      for (const included of page.included) {
+        if (included.type !== 'EventTime') continue;
+        const periodId = relationshipId(included, 'event_period');
+        if (!periodId) continue;
+        const list = eventTimesByPeriod.get(periodId) ?? [];
+        list.push(included as JsonApiResource<PcoEventTimeAttributes>);
+        eventTimesByPeriod.set(periodId, list);
+      }
+      if (failed) break;
     }
-  }
+  };
 
   const checkIns: CheckIn[] = [];
   const persons = new Map<string, JsonApiResource<PcoCheckInsPersonAttributes>>();
-  for await (const page of client.paginate<CheckIn>(
-    `/events/${encodeURIComponent(pcoEventId)}/check_ins`,
-    { include: ['person'], order: 'created_at' },
-  )) {
-    checkIns.push(...page.data);
-    for (const included of page.included) {
-      if (included.type === 'Person') {
-        persons.set(included.id, included as JsonApiResource<PcoCheckInsPersonAttributes>);
+  const sweepCheckIns = async (): Promise<void> => {
+    for await (const page of client.paginate<CheckIn>(
+      `/events/${encodeURIComponent(pcoEventId)}/check_ins`,
+      { include: ['person'], order: 'created_at' },
+    )) {
+      checkIns.push(...page.data);
+      for (const included of page.included) {
+        if (included.type === 'Person') {
+          persons.set(included.id, included as JsonApiResource<PcoCheckInsPersonAttributes>);
+        }
       }
+      if (failed) break;
     }
-  }
+  };
+
+  // Side by side: neither sweep needs the other's answer, so the periods' pages
+  // are walked inside the time the check-ins' far longer sweep takes anyway.
+  await Promise.all(
+    [sweepPeriods, sweepCheckIns].map((sweep) =>
+      sweep().catch((error: unknown) => {
+        failed = true;
+        throw error;
+      }),
+    ),
+  );
 
   return {
     eventId: pcoEventId,
@@ -735,6 +772,40 @@ class BatchWriter {
   }
 }
 
+/**
+ * Point reads in flight at once while an import looks at what already exists.
+ *
+ * Comfortably inside the hundred streams one Firestore channel carries, and
+ * bounded so a two-year chain is not one burst of several hundred reads.
+ */
+const DOCUMENT_READ_WAVE = 50;
+
+/** The same, for whole registers: each is a night's every row, not a document. */
+const REGISTER_READ_WAVE = 10;
+
+/**
+ * Reads something for every item, a wave at a time, and settles each answer in
+ * item order.
+ *
+ * An import reads a document per night and per student, and one after another
+ * each of those is a round trip the leader watching the button waits out. The
+ * decisions stay strictly in plan order whichever read lands first, so batches
+ * and counts come out exactly as a serial walk would leave them, and only one
+ * wave of answers is held at once.
+ */
+async function readInWaves<Item, Answer>(
+  items: readonly Item[],
+  wave: number,
+  read: (item: Item) => Promise<Answer>,
+  settle: (item: Item, answer: Answer) => void,
+): Promise<void> {
+  for (let from = 0; from < items.length; from += wave) {
+    const slice = items.slice(from, from + wave);
+    const answers = await Promise.all(slice.map(read));
+    slice.forEach((item, position) => settle(item, answers[position]!));
+  }
+}
+
 function eventPayload(
   plan: ImportPlan,
   event: PlannedEvent,
@@ -767,6 +838,28 @@ function eventPayload(
 }
 
 /**
+ * Whether a register already holds exactly the row an import would write.
+ *
+ * Topping a chain up re-derives every row of its history, and all but the last
+ * week's come out as they are: two years of a sixty-strong gathering was six
+ * thousand writes to say nothing new. Exact on purpose, keys included, since
+ * the write replaces the document: a row carrying anything else is still put
+ * back to what the import says.
+ */
+function sameAttendanceRow(
+  held: Record<string, unknown>,
+  wanted: Record<string, unknown> & { checkedInAt: Date },
+): boolean {
+  const keys = Object.keys(wanted);
+  if (Object.keys(held).length !== keys.length) return false;
+  return keys.every((key) =>
+    key === 'checkedInAt'
+      ? toDateOrNull(held[key])?.getTime() === wanted.checkedInAt.getTime()
+      : held[key] === wanted[key],
+  );
+}
+
+/**
  * Writes a plan into Firestore, deciding everything that depends on what is
  * already there: which documents exist, whose attendance may be rewritten, and
  * whether an imported row is genuinely a student's first ever.
@@ -790,17 +883,21 @@ export async function executeImport(args: {
 
   let eventsCreated = 0;
   let eventsExisting = 0;
-  for (const event of plan.events) {
-    const snapshot = await db.doc(`events/${event.id}`).get();
-    if (snapshot.exists) {
-      // A leader may have renamed, moved or cancelled this night since the
-      // last import. Their edit outranks a re-derivation of the same facts.
-      eventsExisting += 1;
-      continue;
-    }
-    writer.set(`events/${event.id}`, eventPayload(plan, event, provenance, now));
-    eventsCreated += 1;
-  }
+  await readInWaves(
+    plan.events,
+    DOCUMENT_READ_WAVE,
+    (event) => db.doc(`events/${event.id}`).get(),
+    (event, snapshot) => {
+      if (snapshot.exists) {
+        // A leader may have renamed, moved or cancelled this night since the
+        // last import. Their edit outranks a re-derivation of the same facts.
+        eventsExisting += 1;
+        return;
+      }
+      writer.set(`events/${event.id}`, eventPayload(plan, event, provenance, now));
+      eventsCreated += 1;
+    },
+  );
 
   /* ---- students ---------------------------------------------------------- */
 
@@ -809,9 +906,8 @@ export async function executeImport(args: {
   /** first-attended instant per student, as the write will leave it. */
   const effectiveFirst = new Map<string, number>();
 
-  for (const student of plan.students) {
+  const settleStudent = (student: PlannedStudent, snapshot: DocumentSnapshotLike): void => {
     const path = `students/${student.studentId}`;
-    const snapshot = await db.doc(path).get();
 
     if (!snapshot.exists) {
       writer.set(path, {
@@ -830,7 +926,7 @@ export async function executeImport(args: {
       });
       studentsAdded += 1;
       effectiveFirst.set(student.studentId, student.firstAttendedAt.getTime());
-      continue;
+      return;
     }
 
     studentsExisting += 1;
@@ -893,7 +989,13 @@ export async function executeImport(args: {
     // `status` is deliberately absent: a student somebody removed from the
     // roster stays removed, history import or no history import.
     if (Object.keys(patch).length > 0) writer.set(path, patch, { merge: true });
-  }
+  };
+  await readInWaves(
+    plan.students,
+    DOCUMENT_READ_WAVE,
+    (student) => db.doc(`students/${student.studentId}`).get(),
+    settleStudent,
+  );
 
   /* ---- attendance --------------------------------------------------------- */
 
@@ -906,8 +1008,10 @@ export async function executeImport(args: {
 
   let written = 0;
   let kept = 0;
-  for (const [eventDocId, rows] of rowsByEvent) {
-    const existing = await db.collection(`events/${eventDocId}/attendance`).get();
+  const settleRegister = (
+    [eventDocId, rows]: [string, PlannedAttendance[]],
+    existing: QuerySnapshotLike,
+  ): void => {
     const byStudent = new Map(existing.docs.map((doc) => [doc.id, doc.data() ?? {}]));
 
     for (const row of rows) {
@@ -932,7 +1036,7 @@ export async function executeImport(args: {
       const isFirstEver =
         row.earliestForStudent && first !== undefined && first === row.eventStartAt.getTime();
 
-      writer.set(`events/${eventDocId}/attendance/${row.studentId}`, {
+      const payload = {
         studentId: row.studentId,
         eventId: eventDocId,
         seriesId: null,
@@ -940,10 +1044,21 @@ export async function executeImport(args: {
         checkedInBy: provenance.actor,
         method: IMPORT_METHOD,
         isFirstEver,
-      });
+      };
+      // Counted either way: the summary says which rows are the import's, and
+      // this one is, whether or not it had to be sent again.
+      if (!held || !sameAttendanceRow(held, payload)) {
+        writer.set(`events/${eventDocId}/attendance/${row.studentId}`, payload);
+      }
       written += 1;
     }
-  }
+  };
+  await readInWaves(
+    [...rowsByEvent],
+    REGISTER_READ_WAVE,
+    ([eventDocId]) => db.collection(`events/${eventDocId}/attendance`).get(),
+    settleRegister,
+  );
 
   await writer.flush();
 

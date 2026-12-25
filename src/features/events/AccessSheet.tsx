@@ -77,7 +77,7 @@
  * on — so a suspended member stays on the list with a badge, is left out of
  * every count of who can take attendance, and is never named as the way in.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, CheckboxField, Modal, TextField } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
@@ -249,7 +249,24 @@ function SuspendedBadge() {
   return <Badge tone="danger">{t('suspended')}</Badge>;
 }
 
-export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
+/**
+ * Nothing at all until the first time it is opened.
+ *
+ * The check-in header carries one of these for the whole night, and `Modal`
+ * lays its children out whether or not the dialog is showing — so the sheet was
+ * working out its lists, and rendering them into a shut dialog, for every tap
+ * at the door. Shut and staying shut there is nothing to render for either:
+ * the clock and the closures it is handed are read again when it opens.
+ */
+export function AccessSheet(props: AccessSheetProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened || props.open ? <AccessSheetDialog {...props} /> : null;
+}
+
+const AccessSheetDialog = memo(AccessSheetBody, (was, is) => !was.open && !is.open);
+
+function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
   const t = useTranslations('Access');
   const tCommon = useTranslations('Common');
   const tEvents = useTranslations('Events');

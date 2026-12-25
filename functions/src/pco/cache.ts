@@ -90,6 +90,23 @@ export function createTtlCache(options: TtlCacheOptions): TtlCache {
     }
   }
 
+  /**
+   * Drops answers nobody can be given any more, oldest first.
+   *
+   * An expired entry was otherwise only noticed when its own key was asked for
+   * again, and most never are: every student added is a new roster key, so an
+   * evening of building one left a copy of the whole roster behind per tap,
+   * held until 500 keys had gone by. Entries sit in the order they were loaded,
+   * so stopping at the first live one makes this a look at the front of the map
+   * and not a walk of it.
+   */
+  function dropExpired(at: number): void {
+    for (const [key, entry] of entries) {
+      if (entry.inFlight || entry.expiresAt > at) return;
+      entries.delete(key);
+    }
+  }
+
   return {
     get ttlMs() {
       return ttlMs;
@@ -121,6 +138,7 @@ export function createTtlCache(options: TtlCacheOptions): TtlCache {
       }
 
       stats.misses += 1;
+      dropExpired(at);
 
       const inFlight = load();
       const entry: Entry = { expiresAt: at + ttlMs, inFlight };

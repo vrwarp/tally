@@ -17,7 +17,7 @@
  * from the same `kioskPalette()` the kiosk itself is sent, which is what stops
  * the two disagreeing.
  */
-import { useId, useMemo, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import {
   CONFIRM_HUES,
   DEFAULT_KIOSK_THEME,
@@ -80,14 +80,18 @@ const SLOTS = [
  * secondary text on the cards, so the circle is still the room's own colour and
  * not a swatch-only invention. What the wash itself looks like is the preview's
  * job, and the preview is underneath.
+ *
+ * Painted over the default theme rather than the one being edited. A family is
+ * turned by its own slot and by nothing else, so the other two choices cannot
+ * reach the hex this reads — carrying them only turned two more ramps for it.
  */
-function swatch(theme: KioskTheme, slot: Slot, hue: string): string {
+function swatch(ground: KioskGround, slot: Slot, hue: string): string {
   const family = slot === 'accent' ? 'brand' : slot === 'confirm' ? 'present' : 'ink';
-  const step = slot !== 'backdrop' ? '400' : theme.ground === 'light' ? '500' : '700';
-  return painted({ ...theme, [slot]: hue })[`--color-${family}-${step}`];
+  const step = slot !== 'backdrop' ? '400' : ground === 'light' ? '500' : '700';
+  return painted({ ...DEFAULT_KIOSK_THEME, ground, [slot]: hue })[`--color-${family}-${step}`];
 }
 
-export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
+export const KioskThemeField = memo(function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
   const t = useTranslations('KioskTheme');
   const tCommon = useTranslations('Common');
   const [open, setOpen] = useState(false);
@@ -98,7 +102,7 @@ export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
   const colours = useMemo(() => painted(theme), [theme]);
 
   /*
-   * Every circle in the grid, resolved once per theme instead of once per render.
+   * Every circle in the grid, resolved once per ground instead of once per render.
    *
    * There are 24 of them and each one is a whole palette rotation — an oklch
    * round trip through `kioskPalette` for a single hex. This field lives inside
@@ -106,8 +110,9 @@ export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
    * box, so *with the picker open* typing a gathering's name was paying for 24
    * rotations per character on a phone that is already slow. Shut, the grid is
    * not rendered at all and never was, so it cost nothing then and costs
-   * nothing now. Nothing about the swatches depends on what is being typed, so
-   * they are cached on the theme instead.
+   * nothing now. Nothing about the swatches depends on what is being typed —
+   * nor on which hues are picked, only on the ground they are shown for — so
+   * they are cached on that, and tapping along a row repaints none of them.
    *
    * `open` is in the callback rather than around the hook because a hook cannot
    * be called conditionally, and the grid only exists inside the `open ?` branch
@@ -123,12 +128,12 @@ export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
             SLOTS.flatMap(({ slot, offered }) =>
               offered.map((hue): [string, string] => [
                 `${slot}:${hue.name}`,
-                swatch(theme, slot, hue.name),
+                swatch(theme.ground, slot, hue.name),
               ]),
             ),
           )
         : null,
-    [open, theme],
+    [open, theme.ground],
   );
 
   const summary = value
@@ -286,4 +291,4 @@ export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
       </p>
     </div>
   );
-}
+});

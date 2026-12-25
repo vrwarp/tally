@@ -87,6 +87,42 @@ describe('pushStudent', () => {
     expect(doc.pcoPersonId).toBeUndefined();
   });
 
+  it('asks Attendees nothing about a student it is only going to skip', async () => {
+    db.seed('students/not-queued', { firstName: 'Lani', lastName: 'Kahale', status: 'active' });
+    db.seed('students/linked', {
+      firstName: 'Lani', lastName: 'Kahale', status: 'active',
+      upstreamBackend: 'a32', upstreamPersonId: idOf('Priya'),
+    });
+    const createOnly = a32Config({ writeBack: 'create' });
+
+    for (const studentId of ['not-queued', 'linked']) {
+      const result = await pushStudent({ db, client, config: createOnly, cache, studentId });
+      expect(result.status).toBe('skipped');
+    }
+    expect(store.requests).toHaveLength(0);
+  });
+
+  it('reads the student document once', async () => {
+    db.seed('students/visitor-once', {
+      firstName: 'Keanu', lastName: 'Kahale', grade: 8, status: 'active', upstreamPushPending: true,
+    });
+    let reads = 0;
+    const doc = db.doc.bind(db);
+    db.doc = (path) => {
+      const ref = doc(path);
+      const get = ref.get.bind(ref);
+      ref.get = () => {
+        reads += 1;
+        return get();
+      };
+      return ref;
+    };
+
+    const result = await pushStudent({ db, client, config, cache, studentId: 'visitor-once' });
+    expect(result.status).toBe('created');
+    expect(reads).toBe(1);
+  });
+
   it('creates the person with the gender a leader set, and UNSPECIFIED otherwise', async () => {
     db.seed('students/visitor-g', {
       firstName: 'Lani', lastName: 'Kahale', grade: 6, gender: 'female', status: 'active', upstreamPushPending: true,
@@ -1013,6 +1049,52 @@ describe('recreateStudent + checkPerson', () => {
 /* createFamily — the same judgement as Planning Center, over folks            */
 /* -------------------------------------------------------------------------- */
 
+describe('a name more people share than one page of a search holds', () => {
+  const PHONE = '(808) 555-0177';
+  beforeEach(() => {
+    for (let index = 0; index < 30; index += 1) {
+      store.createAttendee({
+        firstName: 'Test',
+        lastName: 'Person',
+        infos: index === 29 ? { contacts: { phone1: PHONE } } : {},
+      });
+    }
+  });
+
+  it('still pushes a student', async () => {
+    db.seed('students/t-1', {
+      firstName: 'Test', lastName: 'Person', grade: 8, status: 'active', upstreamPushPending: true,
+    });
+    const result = await pushStudent({ db, client, config, cache, studentId: 't-1' });
+    expect(['created', 'linked']).toContain(result.status);
+  });
+
+  it('offers all of them as a parent, and finds the one with the number', async () => {
+    const search = { db, client, config, cache, firstName: 'Test', lastName: 'Person' };
+    expect(await findAdultCandidates(search)).not.toHaveLength(0);
+
+    const child = { firstName: 'Lani', lastName: 'Kahale', grade: 8, status: 'active' };
+    db.seed('students/t-2', { ...child, upstreamPushPending: true });
+    const { pcoPersonId } = await pushStudent({ db, client, config, cache, studentId: 't-2' });
+    const refused = await addParent({ ...search, studentId: 't-2' });
+    expect(refused.status).toBe('existing-people');
+
+    const before = store.attendees.size;
+    await createFamily({ ...search, studentIds: ['t-2'], phone: PHONE });
+    expect(pcoPersonId).toBeTruthy();
+    expect(store.attendees.size).toBe(before);
+  });
+
+  it('stops reading at a hundred', async () => {
+    for (let index = 0; index < 100; index += 1) {
+      store.createAttendee({ firstName: 'Test', lastName: 'Person' });
+    }
+    store.requests.length = 0;
+    await findAdultCandidates({ db, client, config, cache, firstName: 'Test', lastName: 'Person' });
+    expect(store.requests.filter((request) => request.path.includes('datagrid_data_attendee'))).toHaveLength(4);
+  });
+});
+
 describe('createFamily', () => {
   /** A child Tally pushed a moment ago: linked, in the folk the push minted. */
   const pushed = async (studentId: string, firstName: string, lastName: string) => {
@@ -1192,6 +1274,44 @@ describe('findAdultCandidates', () => {
     expect(ids).not.toContain(child.id);
     expect(candidates.find((c) => c.personId === matching.id)?.corroborated).toBe(true);
     expect(candidates.find((c) => c.personId === namesake.id)?.corroborated).toBe(false);
+  });
+
+  it('names the members of each family in order, within the lookup cap, once each', async () => {
+    const adult = store.createAttendee({ firstName: 'Test', lastName: 'Person' });
+    const folks = [store.createFolk(0, 'First family'), store.createFolk(0, 'Second family')];
+    const childRole = store.relations.find((relation) => relation.title === 'child')!.id;
+    const parentRole = store.relations.find((relation) => relation.title === 'parent')!.id;
+    for (const folk of folks) store.addFolkAttendee(folk.id, adult.id, parentRole);
+    const members = Array.from({ length: 10 }, (_, index) =>
+      store.createAttendee({ firstName: `Kid${index}`, lastName: 'Person' }),
+    );
+    // Kid0 to Kid5 in one family; Kid5 again, then Kid6 to Kid9, in the other.
+    members.forEach((member, index) => {
+      if (index <= 5) store.addFolkAttendee(folks[0]!.id, member.id, childRole);
+      if (index >= 5) store.addFolkAttendee(folks[1]!.id, member.id, childRole);
+    });
+
+    const [candidate] = await findAdultCandidates({
+      db, client, config, cache, firstName: 'Test', lastName: 'Person',
+    });
+
+    const named = Object.fromEntries(
+      candidate!.households!.map((household) => [household.name, household.memberNames]),
+    );
+    const lookups = store.requests.filter((request) =>
+      members.some((member) => request.path.includes(member.id)),
+    );
+    expect(lookups).toHaveLength(8);
+    expect(new Set(lookups.map((request) => request.path)).size).toBe(8);
+    // Eight people, listed in folk order; the shared one is in both lists.
+    const first = ['Kid0', 'Kid1', 'Kid2', 'Kid3', 'Kid4', 'Kid5'];
+    const second = ['Kid5', 'Kid6', 'Kid7', 'Kid8', 'Kid9'];
+    const listed = (names: string[]) => names.map((name) => name.split(' ')[0]!);
+    expect(first).toEqual(expect.arrayContaining(listed(named['First family']!)));
+    expect(second).toEqual(expect.arrayContaining(listed(named['Second family']!)));
+    expect([...listed(named['First family']!)]).toEqual([...listed(named['First family']!)].sort());
+    expect([...listed(named['Second family']!)]).toEqual([...listed(named['Second family']!)].sort());
+    expect(new Set([...listed(named['First family']!), ...listed(named['Second family']!)]).size).toBe(8);
   });
 
   it('leaves out the family’s own children', async () => {

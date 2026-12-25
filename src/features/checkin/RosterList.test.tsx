@@ -18,7 +18,21 @@ import { fireEvent, render } from '@/test/rtl';
 import { describe, expect, it, vi } from 'vitest';
 import { RosterList } from '@/features/checkin/RosterList';
 import { makeAttendance, makeStudent } from '../../../tests/factories';
+import type * as Utils from '@/lib/utils';
 import type { AttendanceRecord, RosterEntry, Student } from '@/types';
+
+/** One call per row painted, whichever shape it is painted in. */
+const painted = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof Utils>();
+  return {
+    ...actual,
+    initials: (first: string, last: string) => {
+      painted(first);
+      return actual.initials(first, last);
+    },
+  };
+});
 
 function entryFor(student: Student, attendance: AttendanceRecord | null = null): RosterEntry {
   return {
@@ -151,5 +165,27 @@ describe('RosterList', () => {
     expect(document.activeElement).toBe(rows[4]);
     fireEvent.keyDown(list, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(rows[2]);
+  });
+
+  it.each([false, true])('repaints no row for a new tab (wide: %s)', (wide) => {
+    const steady = { flashing: new Set<string>(), busy: new Set<string>(), onPress: () => {} };
+    const at = (focus: string, entries = ROSTER) => (
+      <MemoryRouter>
+        <RosterList
+          title={focus}
+          entries={entries}
+          wide={wide}
+          canOpenProfile
+          profileRestore={{ focus }}
+          {...steady}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(at('recent', ROSTER.slice(0, 3)));
+    painted.mockClear();
+
+    // Three rows both lists hold, and the two only the second one does.
+    rerender(at('all'));
+    expect(painted.mock.calls.map(([first]) => first as string)).toEqual(['Dee', 'Eve']);
   });
 });

@@ -24,7 +24,16 @@
  * around a dozen controls, taller than a laptop viewport, and it was scrolling
  * inside a panel two thousand pixels wide.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import {
   Button,
   CheckboxField,
@@ -46,7 +55,7 @@ import {
 } from '@/features/events/KioskBackdropField';
 import { KioskThemeField } from '@/features/events/KioskThemeField';
 import { LabelTemplateField } from '@/features/events/LabelTemplateField';
-import { gatheringOptions } from '@/lib/gatherings';
+import { gatheringOptions, type GatheringOption } from '@/lib/gatherings';
 import { chainTemplate, extraDateDefaults, suggestedExtraChain } from '@/features/events/extraDates';
 import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
@@ -67,6 +76,9 @@ import type { EventMode, RecurrenceRule, TallyEvent } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { chainKey } from '@/lib/materialize';
+
+/** Shared, so a form that offers no gatherings hands down the same nothing. */
+const NO_CHAINS: GatheringOption[] = [];
 
 /** House defaults for the check-in window, in minutes around the event. */
 const OPENS_BEFORE_MIN = 60;
@@ -402,13 +414,29 @@ export interface EventEditorModalProps {
   onSaved?: (eventId: string) => void;
 }
 
-export function EventEditorModal({
-  open,
-  onClose,
-  event,
-  defaults,
-  onSaved,
-}: EventEditorModalProps) {
+/**
+ * Nothing at all until the first time it is opened.
+ *
+ * `Modal` lays its children out whether or not the dialog is showing, and the
+ * event page keeps two of these beside a live register — so a form nobody had
+ * asked for, label canvas included, was being built on arrival and rebuilt with
+ * every arrival at the door. Once opened it stays mounted, so whatever somebody
+ * unfolded in it is still unfolded the next time.
+ */
+export function EventEditorModal(props: EventEditorModalProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  return opened || props.open ? <EventEditorDialog {...props} /> : null;
+}
+
+/**
+ * Shut and staying shut, there is nothing to render for: the hosts hand down
+ * fresh closures and a fresh `defaults` every time, and opening reads all of
+ * them again.
+ */
+const EventEditorDialog = memo(EventEditorForm, (was, is) => !was.open && !is.open);
+
+function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEditorModalProps) {
   const t = useTranslations('EventEditor');
   const tCommon = useTranslations('Common');
   const tErrors = useTranslations('Errors');
@@ -475,7 +503,49 @@ export function EventEditorModal({
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [refusals]);
 
-  const patch = (next: Partial<EditorForm>) => setForm((current) => ({ ...current, ...next }));
+  const patch = useCallback(
+    (next: Partial<EditorForm>) => setForm((current) => ({ ...current, ...next })),
+    [],
+  );
+
+  /*
+   * One handler per memoised field, each the same function for the life of the
+   * form. The title and the notes are typed into this component's own state, so
+   * every character renders it — and with a fresh closure per field that was the
+   * whole label designer, the recurrence preview and both kiosk panels redrawn
+   * for a letter in a text box none of them reads.
+   */
+  const setIcon = useCallback((icon: string | null) => patch({ icon: icon ?? '' }), [patch]);
+  const setRecurrence = useCallback(
+    (recurrence: RecurrenceRule) => patch({ recurrence }),
+    [patch],
+  );
+  const setOpens = useCallback(
+    (value: string) => patch({ checkInOpens: value, opensPinned: true }),
+    [patch],
+  );
+  const setCloses = useCallback(
+    (value: string) => patch({ checkInCloses: value, closesPinned: true }),
+    [patch],
+  );
+  const setGradeRange = useCallback(
+    (gradeRange: GatheringGrades | null) => patch({ gradeRange }),
+    [patch],
+  );
+  const setLabelTemplate = useCallback(
+    (labelTemplate: LabelTemplate | null) => patch({ labelTemplate }),
+    [patch],
+  );
+  const setKioskTheme = useCallback(
+    (kioskTheme: KioskTheme | null) => patch({ kioskTheme }),
+    [patch],
+  );
+  const setKioskBackdrop = useCallback(
+    (kioskBackdrop: KioskBackdropChoice) => patch({ kioskBackdrop }),
+    [patch],
+  );
+  // The same `Date` until the field changes: it is a prop, compared by identity.
+  const anchor = useMemo(() => parseLocal(form.start), [form.start]);
 
   const handleStartChange = (value: string) => {
     setForm((current) => {
@@ -674,11 +744,20 @@ export function EventEditorModal({
 
   const formId = `event-editor-${event?.id ?? 'new'}`;
 
+  // The gatherings a trip can borrow its regulars from. Only offered on a
+  // one-off, so only worked out for one — and once per calendar, not once per
+  // letter: it walks every event loaded.
+  const offersChains = open && form.mode === 'oneoff';
+  const chains = useMemo(
+    () => (offersChains ? gatheringOptions(events, series) : NO_CHAINS),
+    [offersChains, events, series],
+  );
+
   // Only while writing a new one-off: an existing trip has its own history and
   // turning it into a night of something else is a different act.
   const suggested =
     !isEditing && form.mode === 'oneoff'
-      ? suggestedExtraChain(form, gatheringOptions(events, series))
+      ? suggestedExtraChain(form, chains)
       : null;
   // Dropped after the match rather than before it, so a gathering this reader
   // is not on never sends their event to a shorter-named one instead. The rules
@@ -731,12 +810,24 @@ export function EventEditorModal({
         )
         .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())
     : [];
-  const listFormat = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' });
+  // Built only for a gathering that has some, which most never do: a list
+  // formatter costs far more to construct than to use, and this is per letter.
+  const extraDates =
+    upcomingExtras.length > 0
+      ? new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' }).format(
+          upcomingExtras.map((extra) => time.shortDate(extra.startAt)),
+        )
+      : '';
   const summary = summariseErrors(t, errors, form) ?? saveError;
+  // The section draws sentences, and is memoised: one object per change.
+  const windowErrors = useMemo(
+    () => ({
+      checkInOpens: errors.checkInOpens && t(errors.checkInOpens),
+      checkInCloses: errors.checkInCloses && t(errors.checkInCloses),
+    }),
+    [errors.checkInOpens, errors.checkInCloses, t],
+  );
 
-  // The gatherings a trip can borrow its regulars from. Only offered on a
-  // one-off, so it costs nothing to compute for the other half of the form.
-  const chains = gatheringOptions(events, series);
   // A chain whose last night is older than the loaded window is not in this
   // list, and dropping it on open would quietly unset the field on the next
   // save — so what was already chosen stays choosable.
@@ -842,7 +933,7 @@ export function EventEditorModal({
             */}
           <IconPickerField
             value={form.icon || null}
-            onChange={(icon) => patch({ icon: icon ?? '' })}
+            onChange={setIcon}
             hint={t('iconHint')}
           />
 
@@ -967,7 +1058,7 @@ export function EventEditorModal({
               <p className="text-xs leading-snug text-ink-500 @min-[26rem]:col-span-2">
                 {t('extrasUnchanged', {
                   count: upcomingExtras.length,
-                  dates: listFormat.format(upcomingExtras.map((extra) => time.shortDate(extra.startAt))),
+                  dates: extraDates,
                 })}
               </p>
             ) : null}
@@ -976,9 +1067,9 @@ export function EventEditorModal({
           {/* Below the date on purpose: every option here is phrased from it. */}
           {repeats(form) ? (
             <RecurrenceField
-              anchor={parseLocal(form.start)}
+              anchor={anchor}
               value={form.recurrence}
-              onChange={(recurrence) => patch({ recurrence })}
+              onChange={setRecurrence}
               error={errors.recurrence ? t(errors.recurrence) : null}
             />
           ) : null}
@@ -990,9 +1081,9 @@ export function EventEditorModal({
             closes={form.checkInCloses}
             start={form.start}
             pinned={form.opensPinned || form.closesPinned}
-            errors={errors}
-            onOpensChange={(value) => patch({ checkInOpens: value, opensPinned: true })}
-            onClosesChange={(value) => patch({ checkInCloses: value, closesPinned: true })}
+            errors={windowErrors}
+            onOpensChange={setOpens}
+            onClosesChange={setCloses}
           />
 
           {/*
@@ -1041,7 +1132,7 @@ export function EventEditorModal({
           {form.mode === 'oneoff' && form.requiresRsvp ? null : (
             <GradeRangeField
               value={form.gradeRange}
-              onChange={(gradeRange) => patch({ gradeRange })}
+              onChange={setGradeRange}
             />
           )}
 
@@ -1065,7 +1156,7 @@ export function EventEditorModal({
           {form.mode === 'recurring' ? (
             <LabelTemplateField
               value={form.labelTemplate}
-              onChange={(labelTemplate) => patch({ labelTemplate })}
+              onChange={setLabelTemplate}
             />
           ) : null}
 
@@ -1074,7 +1165,7 @@ export function EventEditorModal({
               template this one is offered on a one-off too. */}
           <KioskThemeField
             value={form.kioskTheme}
-            onChange={(kioskTheme) => patch({ kioskTheme })}
+            onChange={setKioskTheme}
           />
 
           {/* Beside the colours because they are one decision about one
@@ -1083,7 +1174,7 @@ export function EventEditorModal({
           <KioskBackdropField
             value={form.kioskBackdrop}
             theme={form.kioskTheme}
-            onChange={(kioskBackdrop) => patch({ kioskBackdrop })}
+            onChange={setKioskBackdrop}
           />
 
           <TextField

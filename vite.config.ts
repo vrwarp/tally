@@ -62,6 +62,46 @@ const recordMainAppGraph: Plugin = {
   },
 };
 
+/**
+ * Firestore's regex engine, left out of the main app.
+ *
+ * The full SDK imports `re2js`, a whole RE2 implementation in JavaScript, for
+ * three operators — `like`, `regex_contains`, `regex_match` — that only a
+ * *pipeline* query can express. It was a third of the firestore chunk, and since
+ * the SDK reaches those operators through a registry nothing can tree-shake it,
+ * so every counselor's phone downloaded and parsed it to never call it. Tally
+ * makes no pipeline queries: they are a separate entry point,
+ * `firebase/firestore/pipelines`, and nothing under `src/` imports it.
+ *
+ * The day something does, the build fails here rather than shipping an operator
+ * that cannot match; delete this plugin then. Build only, because the dev
+ * server's dependency bundling never consults it and nobody waits on those
+ * bytes.
+ */
+const NO_REGEX_ENGINE = '\0tally:no-regex-engine';
+
+const withoutPipelineRegex: Plugin = {
+  name: 'tally:without-pipeline-regex',
+  apply: 'build',
+  enforce: 'pre',
+  resolveId(source) {
+    if (/^(firebase|@firebase)\/firestore\/pipelines$/.test(source)) {
+      this.error(
+        'Pipeline queries need the regex engine `withoutPipelineRegex` in ' +
+          'vite.config.ts leaves out. Remove that plugin along with adding them.',
+      );
+    }
+    return source === 're2js' ? NO_REGEX_ENGINE : null;
+  },
+  load(id) {
+    if (id !== NO_REGEX_ENGINE) return null;
+    return (
+      'export const RE2JS = { compile() { ' +
+      "throw new Error('Pipeline queries are not part of this build.'); } };"
+    );
+  },
+};
+
 export default defineConfig({
   /*
    * Compile-time flag gating the end-to-end sign-in hook (see src/lib/firebase.ts).
@@ -76,6 +116,7 @@ export default defineConfig({
   },
   plugins: [
     compileMessages(),
+    withoutPipelineRegex,
     react(),
     tailwindcss(),
     // Must come before VitePWA: it is what the `manifestTransforms` below read.
@@ -83,6 +124,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/icon-192.png'],
+      // Left on, this precaches every icon the manifest names, whatever
+      // `globIgnores` below says.
+      includeManifestIcons: false,
       manifest: {
         name: 'Tally',
         short_name: 'Tally',
@@ -131,6 +175,10 @@ export default defineConfig({
          * `recordMainAppGraph` at the top of this file.
          */
         globIgnores: [
+          // The two large launcher icons. The operating system fetches them when
+          // somebody installs the app and no screen draws them, so precaching
+          // them only cost every device the download.
+          'icons/icon-512*.png',
           'kiosk.html',
           // Precaching this would pin a staging page to whatever shipped the day
           // somebody last opened Tally on the tablet, and its whole value is

@@ -412,6 +412,50 @@ describe('createFamily against the simulator', () => {
     expect(h.store.membershipsForHousehold(households[0]!.id)).toHaveLength(3);
   });
 
+  it('reads the family together, a few requests at a time', async () => {
+    const simulator = createSimulatorFetch(h.store);
+    let inFlight = 0;
+    let peak = 0;
+    h.client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: SIMULATOR_ORIGIN,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+    const studentIds = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'].map((first_name) => {
+      const person = h.store.createPerson({ first_name, last_name: 'Fields', child: true });
+      h.db.seed(`students/t-${first_name}`, annotation({ pcoPersonId: person.id }));
+      return `t-${first_name}`;
+    });
+
+    const result = await build({ studentIds });
+
+    // In the order they were asked for, whichever read came back first.
+    expect(result.linkedChildren).toEqual(studentIds);
+    // Serially this was one; unbounded it would be six, and a 429.
+    expect(peak).toBe(4);
+  });
+
+  it('sees what one child’s merge wrote before it settles the next', async () => {
+    const kept = h.store.createPerson({ first_name: 'Robin', last_name: 'Fields', child: true });
+    const dup = h.store.createPerson({ first_name: 'Robyn', last_name: 'Fields', child: true });
+    h.store.buryPerson(dup.id, kept.id);
+    h.db.seed(`students/pco_${dup.id}`, annotation());
+    // On nobody's roster until the first child is grafted onto it.
+    h.db.seed(`students/pco_${kept.id}`, annotation({ status: 'inactive' }));
+
+    const result = await build({ studentIds: [`pco_${dup.id}`, `pco_${kept.id}`] });
+
+    expect(result.linkedChildren).toEqual([`pco_${dup.id}`, `pco_${kept.id}`]);
+  });
+
   /*
    * The bug this exists to keep fixed.
    *
@@ -634,6 +678,40 @@ describe('createFamily against the simulator', () => {
     expect(h.store.phonesFor(dana.id)).toHaveLength(phonesBefore);
   });
 
+  it('reads a chosen adult without reading everybody in their households', async () => {
+    const dana = h.store.createPerson({ first_name: 'Dana', last_name: 'Whitfield', child: false });
+    h.store.addPhone(dana.id, '(510) 555-0142');
+    for (const first_name of ['Ada', 'Bo', 'Cy']) {
+      const member = h.store.createPerson({ first_name, last_name: 'Whitfield', child: true });
+      h.store.createHousehold({
+        attributes: { name: 'Whitfield Household', primary_contact_id: dana.id },
+        memberIds: [dana.id, member.id],
+      });
+    }
+    const oldest = h.store.householdsForPerson(dana.id)[0]!;
+    const child = h.store.createPerson({ first_name: 'Di', last_name: 'Whitfield', child: true });
+    h.db.seed('students/t-new', annotation({ pcoPersonId: child.id }));
+
+    const result = await build({
+      studentIds: ['t-new'],
+      parentPersonId: dana.id,
+      phone: '(510) 555-9999',
+    });
+
+    // Everything the chosen adult's record is asked for is still answered.
+    expect(result.status).toBe('joined');
+    expect(result.skipped).toEqual(['phone']);
+    expect(h.store.householdsForPerson(child.id).map((household) => household.id)).toEqual([
+      oldest.id,
+    ]);
+    // One request, where three households used to make it four.
+    expect(
+      h.store.requestLog.filter(
+        (entry) => entry.method === 'GET' && entry.path.endsWith('/household_memberships'),
+      ),
+    ).toHaveLength(0);
+  });
+
   it('reports a chosen adult Planning Center no longer has, rather than inventing one', async () => {
     const child = h.store.createPerson({ first_name: 'Ada', last_name: 'Fields', child: true });
     h.db.seed('students/t-new', annotation({ pcoPersonId: child.id }));
@@ -754,6 +832,42 @@ describe('findAdultCandidates against the simulator', () => {
      * picker with one option is not a question anybody needs asked.
      */
     expect(candidate?.households).toBeUndefined();
+  });
+
+  it('reads an adult’s families side by side, and lists them in the same order', async () => {
+    const parent = h.store.createPerson({ first_name: 'Twice', last_name: 'Over', child: false });
+    for (const first_name of ['Ada', 'Bo', 'Cy']) {
+      const child = h.store.createPerson({ first_name, last_name: 'Over', child: true });
+      h.store.createHousehold({
+        attributes: { name: 'Over Household', primary_contact_id: parent.id },
+        memberIds: [parent.id, child.id],
+      });
+    }
+    const simulator = createSimulatorFetch(h.store);
+    let inFlight = 0;
+    let peak = 0;
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: SIMULATOR_ORIGIN,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+
+    const [candidate] = await findAdultCandidates({ client, firstName: 'Twice', lastName: 'Over' });
+
+    expect(candidate?.households?.map((household) => household.memberNames)).toEqual([
+      ['Ada Over'],
+      ['Bo Over'],
+      ['Cy Over'],
+    ]);
+    expect(peak).toBe(3);
   });
 
   it('names both families, and their members, for an adult who heads two', async () => {

@@ -34,6 +34,7 @@ import {
   type DeletionSummary,
   type DeletionTarget,
 } from '@/services/functions';
+import { liveRows } from '@/services/liveRows';
 import type {
   AppSettings,
   EventMode,
@@ -104,9 +105,12 @@ export function subscribeEvents(
     orderBy('startAt', 'desc'),
   );
 
+  // Each conversion normalises a recurrence and sanitises a label template and
+  // a theme, over a year of gatherings — so only the edited one is redone.
+  const toEvents = liveRows(toEvent);
   return onSnapshot(
     q,
-    (snapshot) => onChange(snapshot.docs.map(toEvent)),
+    (snapshot) => onChange(toEvents(snapshot)),
     (error) => onError?.(error),
   );
 }

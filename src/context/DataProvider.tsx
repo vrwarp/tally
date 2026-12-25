@@ -71,6 +71,16 @@ export const EVENT_WINDOW_DAYS = 365;
 const STREAMS: readonly DataStream[] = ['students', 'events', 'series', 'settings', 'access'];
 
 /**
+ * No edits in flight, as one array rather than a new one each time.
+ *
+ * It is what a counselor always has and a leader nearly always does, and the
+ * effect that says so runs after the first render. A fresh `[]` there is a
+ * state change: the roster was merged again and the whole context republished,
+ * at the slowest moment the app has, to say nothing.
+ */
+const NO_EDITS: UpstreamEdit[] = [];
+
+/**
  * How often the roster is re-read while the app is open.
  *
  * This is not the cache — that lives on the server and is measured in seconds.
@@ -130,6 +140,11 @@ function rosterSignature(students: readonly Student[]): string {
       )
       .join(ROW_SEPARATOR)
   );
+}
+
+/** The people this device saved last time, or null when it holds nobody. */
+function cachedStudents(): Student[] | null {
+  return cachedRoster()?.students ?? null;
 }
 
 type ErrorTranslator = ReturnType<typeof useTranslations<'Errors'>>;
@@ -240,8 +255,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
 
   // Seeded from this device so a cold start on bad signal draws names
-  // immediately rather than an empty roster with a spinner over it.
-  const [roster, setRoster] = useState<Student[]>(() => cachedRoster()?.students ?? []);
+  // immediately rather than an empty roster with a spinner over it. Read once:
+  // it is a few hundred people parsed out of `localStorage` and converted, on
+  // the main thread, before the first name is drawn.
+  const [saved] = useState(cachedStudents);
+  const [roster, setRoster] = useState<Student[]>(() => saved ?? []);
   const [rosterLoading, setRosterLoading] = useState(true);
   const [rosterSettled, setRosterSettled] = useState(false);
   /**
@@ -258,7 +276,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * lists below, and what having `tErrors` in them used to cost.
    */
   const [rosterCause, setRosterCause] = useState<{ cause: unknown } | null>(null);
-  const [rosterOffline, setRosterOffline] = useState(() => cachedRoster() !== null);
+  const [rosterOffline, setRosterOffline] = useState(saved !== null);
   const [rosterFetchedAt, setRosterFetchedAt] = useState<Date | null>(null);
   const [rosterBackends, setRosterBackends] = useState<RosterBackendStatus[]>([]);
 
@@ -752,19 +770,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * has never had a failure holds a handful of documents. It is also core-team
    * only at the rules, so a counselor's listener is never opened at all.
    */
-  const [upstreamEdits, setUpstreamEdits] = useState<UpstreamEdit[]>([]);
+  const [upstreamEdits, setUpstreamEdits] = useState<UpstreamEdit[]>(NO_EDITS);
 
   useEffect(() => {
     if (!canReadEdits) {
-      setUpstreamEdits([]);
+      setUpstreamEdits(NO_EDITS);
       return;
     }
-    return subscribeUpstreamEdits(setUpstreamEdits, () => {
-      // Deliberately quiet. The queue is an aid to somebody already editing;
-      // a listener the rules refuse must not put an error banner in front of a
-      // leader who was doing something else entirely.
-      setUpstreamEdits([]);
-    });
+    return subscribeUpstreamEdits(
+      (next) => setUpstreamEdits(next.length === 0 ? NO_EDITS : next),
+      () => {
+        // Deliberately quiet. The queue is an aid to somebody already editing;
+        // a listener the rules refuse must not put an error banner in front of a
+        // leader who was doing something else entirely.
+        setUpstreamEdits(NO_EDITS);
+      },
+    );
   }, [canReadEdits]);
 
   /*
@@ -806,11 +827,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * its input array by reference when no edit is in flight, and when one is,
    * `if (!edit) return student` leaves every other row's identity alone.
    */
-  const students = useMemo(() => {
-    const merged = reuseRows(lastRoster.current, mergeRoster(roster, documents));
-    lastRoster.current = merged;
-    return applyPendingEdits(merged, upstreamEdits);
-  }, [roster, documents, upstreamEdits]);
+  const merged = useMemo(() => {
+    const rows = reuseRows(lastRoster.current, mergeRoster(roster, documents));
+    lastRoster.current = rows;
+    return rows;
+  }, [roster, documents]);
+
+  /*
+   * On its own, because one queued edit is several snapshots — queued, sending,
+   * landed, swept — and none of them moves who is on the roster.
+   * Merging and comparing five hundred rows again for each was the expensive
+   * half of the work, done for the half that touches one row.
+   */
+  const students = useMemo(
+    () => applyPendingEdits(merged, upstreamEdits),
+    [merged, upstreamEdits],
+  );
 
   /* ---- The calendar ------------------------------------------------------ */
 

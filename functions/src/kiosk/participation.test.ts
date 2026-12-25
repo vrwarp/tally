@@ -298,4 +298,34 @@ describe('buildParticipationIndex', () => {
     expect(summary.chains).toBe(0);
     expect(scopes(db)).toEqual({});
   });
+
+  it('reads the registers side by side, and no more than its ceiling at once', async () => {
+    const db = new FakeFirestore();
+    for (let week = 1; week <= 45; week += 1) {
+      seedEvent(db, `f${week}`, { startAt: daysAgo(week * 7), seriesId: 'friday', present: ['ada'] });
+    }
+
+    let inFlight = 0;
+    let most = 0;
+    const collection = db.collection.bind(db);
+    db.collection = (path) => {
+      const ref = collection(path);
+      if (!path.endsWith('/attendance')) return ref;
+      return {
+        ...ref,
+        get: async () => {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          inFlight -= 1;
+          return ref.get();
+        },
+      };
+    };
+
+    const summary = await buildParticipationIndex(db, { builtBy: 'test', now: NOW });
+
+    expect(summary.instances).toBe(45);
+    expect(most).toBe(20);
+  });
 });

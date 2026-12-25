@@ -181,6 +181,20 @@ export function StudentsPage() {
     setBadge({ student, action });
   }, []);
 
+  /*
+   * Stable too, for the dialogs this page keeps mounted — these two and the
+   * partial-export one. They draw their contents while closed, so an inline
+   * closure is all of that re-rendered on every letter of a search.
+   */
+  const closeEditor = useCallback(() => setEditorOpen(false), []);
+  const closeAddFromPco = useCallback(() => {
+    setAddFromPcoOpen(false);
+    // The modal refreshes after each add, but a read that failed on the
+    // way out would otherwise leave the list a student short with no way
+    // to notice short of a reload.
+    void refreshRoster(true);
+  }, [refreshRoster]);
+
   /** Whoever is already here, so the Planning Center search can say so. */
   const rosterIds = useMemo(() => new Set(students.map((student) => student.id)), [students]);
 
@@ -343,6 +357,16 @@ export function StudentsPage() {
     });
   }, []);
 
+  const confirmPartial = useCallback(() => settlePartial(true), [settlePartial]);
+  const cancelPartial = useCallback(() => settlePartial(false), [settlePartial]);
+  const retryPartial = useCallback(() => {
+    // Stands the export down rather than holding the dialog open over a
+    // read in flight: if the retry lands, the warning banner clears and
+    // the button is one press away, now describing a whole roster.
+    void refreshRoster(true);
+    settlePartial(false);
+  }, [refreshRoster, settlePartial]);
+
   const buildExport = useCallback(
     () => ({
       filename: exportFilename({
@@ -495,15 +519,9 @@ export function StudentsPage() {
         down={backendsDown}
         unresolved={unresolved}
         retrying={rosterLoading}
-        onConfirm={() => settlePartial(true)}
-        onCancel={() => settlePartial(false)}
-        onRetry={() => {
-          // Stands the export down rather than holding the dialog open over a
-          // read in flight: if the retry lands, the warning banner clears and
-          // the button is one press away, now describing a whole roster.
-          void refreshRoster(true);
-          settlePartial(false);
-        }}
+        onConfirm={confirmPartial}
+        onCancel={cancelPartial}
+        onRetry={retryPartial}
       />
 
       {/*
@@ -696,35 +714,14 @@ export function StudentsPage() {
             />
           )
         ) : (
-          /*
-            Two columns of names where there is room for them, and only there.
-
-            At 1440 a row is about 999px wide and roughly half of it is carrying
-            nothing: the note lane is blank on almost every row and the badge
-            lane's spacer is blank on every row without a flag. The brief rules
-            out spending that width on more *about* a minor, and contact details
-            is fetched per student on purpose — so the width goes back into
-            rows, which is the thing this screen is short of: twelve of fifty
-            above the fold becomes about twenty-four.
-
-            `columns-2` rather than a grid because column flow is down-then-
-            across: the list is A–Z and stays A–Z, with the first half in the
-            left column. `break-inside-avoid` on the row is what stops a name
-            being cut in half at the foot of the first column.
-          */
-          <ul className="divide-y divide-ink-800 xl:columns-2 xl:gap-x-6">
-            {visible.map((student) => (
-              <StudentListRow
-                key={student.id}
-                student={student}
-                unreachable={isUnreachable(student, reachable)}
-                now={now}
-                edit={editsByStudent.get(student.id) ?? null}
-                uid={user?.uid ?? null}
-                onBadge={openBadge}
-              />
-            ))}
-          </ul>
+          <StudentList
+            students={visible}
+            reachable={reachable}
+            now={now}
+            editsByStudent={editsByStudent}
+            uid={user?.uid ?? null}
+            onBadge={openBadge}
+          />
         )}
       </Card>
 
@@ -738,18 +735,12 @@ export function StudentsPage() {
       ) : null}
 
       {user && !readOnly ? (
-        <StudentEditorModal open={editorOpen} onClose={() => setEditorOpen(false)} />
+        <StudentEditorModal open={editorOpen} onClose={closeEditor} />
       ) : null}
 
       <AddFromPlanningCenterModal
         open={addFromPcoOpen}
-        onClose={() => {
-          setAddFromPcoOpen(false);
-          // The modal refreshes after each add, but a read that failed on the
-          // way out would otherwise leave the list a student short with no way
-          // to notice short of a reload.
-          void refreshRoster(true);
-        }}
+        onClose={closeAddFromPco}
         onRoster={rosterIds}
       />
     </PageFrame>
@@ -801,6 +792,63 @@ function ChipCount({ active, children }: { active: boolean; children: ReactNode 
     </span>
   );
 }
+
+/**
+ * The rows, behind one memo of their own.
+ *
+ * Deferring the query buys nothing for a list the page rebuilds inline. The
+ * urgent half of every keystroke — the commit that exists to paint the letter —
+ * still walked the whole roster to hand five hundred memoised rows the props
+ * they already had, and so did opening a badge or a sheet. Every prop here
+ * keeps its identity across those, so they now stop at this line.
+ */
+const StudentList = memo(function StudentList({
+  students,
+  reachable,
+  now,
+  editsByStudent,
+  uid,
+  onBadge,
+}: {
+  students: readonly Student[];
+  reachable: ReadonlyMap<string, boolean>;
+  now: Date;
+  editsByStudent: ReadonlyMap<string, UpstreamEdit>;
+  uid: string | null;
+  onBadge: (student: Student, action: RowBadgeAction) => void;
+}) {
+  return (
+    /*
+      Two columns of names where there is room for them, and only there.
+
+      At 1440 a row is about 999px wide and roughly half of it is carrying
+      nothing: the note lane is blank on almost every row and the badge
+      lane's spacer is blank on every row without a flag. The brief rules
+      out spending that width on more *about* a minor, and contact details
+      is fetched per student on purpose — so the width goes back into
+      rows, which is the thing this screen is short of: twelve of fifty
+      above the fold becomes about twenty-four.
+
+      `columns-2` rather than a grid because column flow is down-then-
+      across: the list is A–Z and stays A–Z, with the first half in the
+      left column. `break-inside-avoid` on the row is what stops a name
+      being cut in half at the foot of the first column.
+    */
+    <ul className="divide-y divide-ink-800 xl:columns-2 xl:gap-x-6">
+      {students.map((student) => (
+        <StudentListRow
+          key={student.id}
+          student={student}
+          unreachable={isUnreachable(student, reachable)}
+          now={now}
+          edit={editsByStudent.get(student.id) ?? null}
+          uid={uid}
+          onBadge={onBadge}
+        />
+      ))}
+    </ul>
+  );
+});
 
 /** Memoised so retyping in the search box only re-renders the rows that change. */
 const StudentListRow = memo(function StudentListRow({

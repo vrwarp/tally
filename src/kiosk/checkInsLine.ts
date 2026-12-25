@@ -2,6 +2,7 @@
  * The one sentence the kiosk says about the records still on it — on the staff
  * menu's row and at the head of the Check-ins screen, so the two cannot drift.
  */
+import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 
 /**
@@ -32,16 +33,25 @@ export interface CheckInsSummary {
 export function useCheckInsLine(summary: CheckInsSummary): string | null {
   const t = useTranslations('Staff');
   const locale = useLocale();
-  if (summary.held > 0) return t('checkInsHeld', { count: summary.held });
-  if (summary.count === 0) return null;
-  if (summary.problem === 'server') return t('checkInsServer');
-  if (summary.problem === 'network' && summary.oldestAtMs !== null) {
-    return t('checkInsNetwork', {
-      time: new Date(summary.oldestAtMs).toLocaleTimeString(locale, {
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    });
-  }
-  return null;
+  const { count, held, problem, oldestAtMs } = summary;
+  /*
+   * Worked out when what it says changes, not on every render. `KioskApp` asks
+   * for this line whatever screen is up, and `toLocaleTimeString` builds a
+   * formatter per call: with records waiting and the internet gone, that was
+   * one per letter typed. See `clock` in binding.ts, which found the same.
+   */
+  return useMemo(() => {
+    if (held > 0) return t('checkInsHeld', { count: held });
+    if (count === 0) return null;
+    if (problem === 'server') return t('checkInsServer');
+    if (problem === 'network' && oldestAtMs !== null) {
+      return t('checkInsNetwork', {
+        time: new Date(oldestAtMs).toLocaleTimeString(locale, {
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+      });
+    }
+    return null;
+  }, [t, locale, count, held, problem, oldestAtMs]);
 }

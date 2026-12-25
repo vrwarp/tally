@@ -15,7 +15,7 @@
  * are not, and putting them all on screen would tax the common case to pay for
  * the rare one.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { NumberStepperField, SelectField, TextField } from '@/components/ui';
 import {
   MAX_COUNT,
@@ -120,7 +120,7 @@ export interface RecurrenceFieldProps {
   error?: string | null;
 }
 
-export function RecurrenceField({ anchor, value, onChange, error }: RecurrenceFieldProps) {
+export const RecurrenceField = memo(function RecurrenceField({ anchor, value, onChange, error }: RecurrenceFieldProps) {
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
   const t = useTranslations('Recurrence');
@@ -314,4 +314,4 @@ export function RecurrenceField({ anchor, value, onChange, error }: RecurrenceFi
       )}
     </div>
   );
-}
+});

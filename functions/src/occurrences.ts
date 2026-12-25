@@ -246,11 +246,31 @@ export async function materializeOccurrence(
   logger: FunctionLogger,
   options: MaterializeOptions = {},
 ): Promise<MaterializeResult | null> {
+  /*
+   * Already a document, which is a success and not a collision.
+   *
+   * The projection stops offering a night the moment something stands for it,
+   * so the check below would refuse one that already exists — and the client
+   * calls this as "make sure it exists", from a screen that may have been
+   * holding a stale copy since before another device materialised it. Answering
+   * with the id it asked about is the only reading of that request that does
+   * not break a check-in for the second counselor through the door.
+   *
+   * Asked before the collection is read: one document answers it, against
+   * several hundred that would be read and then not used.
+   */
+  const derived = occurrenceId(request.chain, request.startAt);
+  if ((await firestore.doc(`${EVENTS}/${derived}`).get()).exists) {
+    return { id: derived, created: false };
+  }
+
   const snapshot = await firestore.collection(EVENTS).get();
   const since = new Date(now.getTime() - (options.lookbackDays ?? LOOKBACK_DAYS) * 86_400_000);
 
   const sources: OccurrenceSource[] = [];
   for (const doc of snapshot.docs) {
+    // Written since the check above, by the tap that got there first.
+    if (doc.id === derived) return { id: derived, created: false };
     const data = doc.data();
     if (!data) continue;
     const source = toSource(doc.id, data);
@@ -261,21 +281,6 @@ export async function materializeOccurrence(
       continue;
     }
     if (source.startAt >= since) sources.push(source);
-  }
-
-  /*
-   * Already a document, which is a success and not a collision.
-   *
-   * The projection stops offering a night the moment something stands for it,
-   * so the check below would refuse one that already exists — and the client
-   * calls this as "make sure it exists", from a screen that may have been
-   * holding a stale copy since before another device materialised it. Answering
-   * with the id it asked about is the only reading of that request that does
-   * not break a check-in for the second counselor through the door.
-   */
-  const derived = occurrenceId(request.chain, request.startAt);
-  if ((await firestore.doc(`${EVENTS}/${derived}`).get()).exists) {
-    return { id: derived, created: false };
   }
 
   const occurrence = findProjectedOccurrence(sources, request.chain, request.startAt, now, options);
@@ -504,7 +509,11 @@ export async function pruneMaterializedOccurrences(
       continue;
     }
 
-    const attendance = await firestore.collection(`${EVENTS}/${source.id}/attendance`).get();
+    // Ids only: whether anybody is on the register is the whole question.
+    const attendance = await firestore
+      .collection(`${EVENTS}/${source.id}/attendance`)
+      .select()
+      .get();
     if (attendance.docs.length > 0) {
       result.attended.push(source.id);
       continue;

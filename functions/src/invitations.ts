@@ -192,7 +192,10 @@ export function sanitizeGatherings(value: unknown): string[] {
  * open anything is not holding a place.
  */
 export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<number> {
-  const snapshot = await db.collection(PATHS.invitations).get();
+  const snapshot = await db
+    .collection(PATHS.invitations)
+    .select('resolvedAt', 'tokenExpiresAt')
+    .get();
   return snapshot.docs.filter((entry) => {
     if (!isLinkId(entry.id)) return false;
     const record = (entry.data() ?? {}) as InvitationRecord;
@@ -494,10 +497,8 @@ export async function placeOnGatherings(
   db: FirestoreLike,
   input: { uid: string; invitedBy: string; gatherings: readonly string[]; now: Date },
 ): Promise<Placement> {
-  const placed: string[] = [];
-  const skipped: string[] = [];
   const chains = input.gatherings.filter(isChainKey).slice(0, MAX_GATHERINGS);
-  if (chains.length === 0) return { placed, skipped };
+  if (chains.length === 0) return { placed: [], skipped: [] };
 
   const inviterSnapshot = await db.doc(`${PATHS.users}/${input.invitedBy}`).get();
   const inviter = inviterSnapshot.exists ? (inviterSnapshot.data() ?? {}) : {};
@@ -507,11 +508,11 @@ export async function placeOnGatherings(
   const inviterMayAdd =
     inviter.active === true && (inviter.role === 'counselor' || inviter.role === 'core');
 
-  for (const chain of chains) {
+  const place = (chain: string): Promise<boolean> => {
     const ref = db.doc(`${PATHS.eventAccess}/${chain}`);
     // One transaction per gathering: two people redeeming in the same second,
     // or a leader editing the list meanwhile, must not write over each other.
-    const onIt = await db.runTransaction(async (tx) => {
+    return db.runTransaction(async (tx) => {
       const snapshot = await tx.get(ref);
       const access = snapshot.exists ? (snapshot.data() ?? {}) : {};
       if (access.restricted !== true) return true;
@@ -541,10 +542,16 @@ export async function placeOnGatherings(
       }
       return true;
     });
-    (onIt ? placed : skipped).push(chain);
-  }
+  };
 
-  return { placed, skipped };
+  // Each chain is its own document and its own decision, so they are asked
+  // about together rather than in a queue the new member waits out.
+  const outcomes = await Promise.all(chains.map(place));
+
+  return {
+    placed: chains.filter((_, index) => outcomes[index]),
+    skipped: chains.filter((_, index) => !outcomes[index]),
+  };
 }
 
 /**
@@ -583,10 +590,18 @@ export async function resolveChainNames(
     return snapshot.exists ? snapshot : null;
   };
 
-  for (const key of new Set(keys.filter(isChainKey).slice(0, MAX_GATHERINGS))) {
-    const series = await read(`${PATHS.eventSeries}/${key}`);
-    const event = series ? null : await read(`${PATHS.events}/${key}`);
-    const data = (series ?? event)?.data() ?? {};
+  // Side by side, so a link naming twenty gatherings costs the person waiting
+  // on it two round trips rather than forty.
+  const wanted = [...new Set(keys.filter(isChainKey).slice(0, MAX_GATHERINGS))];
+  const found = await Promise.all(
+    wanted.map(
+      async (key) =>
+        (await read(`${PATHS.eventSeries}/${key}`)) ?? (await read(`${PATHS.events}/${key}`)),
+    ),
+  );
+
+  for (const [index, key] of wanted.entries()) {
+    const data = found[index]?.data() ?? {};
     const startAt = data.startAt;
     names[key] = {
       title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : key,
@@ -639,6 +654,9 @@ export const ACCESS_REQUEST_LIFE_MS = 7 * 86_400_000;
 
 const ACCESS_REQUESTS = 'accessRequests';
 
+/** Firestore's write batch tops out at 500. Same headroom as `eventDeletion`. */
+const BATCH_LIMIT = 400;
+
 /**
  * Sweeps asks nobody needs any longer.
  *
@@ -665,8 +683,15 @@ export async function sweepAccessRequests(
     const askedAt = (entry.data() ?? {}).askedAt;
     if (!(askedAt instanceof Timestamp)) continue;
     if (now.getTime() - askedAt.toMillis() < ACCESS_REQUEST_LIFE_MS) continue;
-    await db.doc(`${ACCESS_REQUESTS}/${entry.id}`).delete();
     swept.push(entry.id);
+  }
+
+  for (let index = 0; index < swept.length; index += BATCH_LIMIT) {
+    const batch = db.batch();
+    for (const id of swept.slice(index, index + BATCH_LIMIT)) {
+      batch.delete(db.doc(`${ACCESS_REQUESTS}/${id}`));
+    }
+    await batch.commit();
   }
 
   return { swept };

@@ -109,9 +109,26 @@ export interface RosterScan {
   heldForReview: number;
 }
 
+/**
+ * Everything the scan, `linkageOfData` and `isHeldForReview` look at.
+ *
+ * Every roster read starts with this pass, over everybody who has ever been on
+ * the roster, and the rest of a student document — what a family typed at the
+ * door, who edited it and when — is not part of the question. A field one of
+ * the three starts reading has to be named here.
+ */
+const SCANNED_FIELDS = [
+  'status',
+  'upstreamBackend',
+  'upstreamPersonId',
+  'pcoPersonId',
+  'pendingReview',
+  'upstreamRecordMissing',
+];
+
 /** One scan of the students collection, for the things anybody asks of it. */
 export async function scanRoster(database: FirestoreLike): Promise<RosterScan> {
-  const snapshot = await database.collection(PATHS.students).get();
+  const snapshot = await database.collection(PATHS.students).select(...SCANNED_FIELDS).get();
   const scan: RosterScan = {
     personIds: emptyPerBackend(() => []),
     linkedPersonIds: emptyPerBackend(() => []),
@@ -160,6 +177,44 @@ export function scanIdsFor(scan: RosterScan, backendId: BackendId): string[] {
   return [...scan.personIds[backendId], ...scan.linkedPersonIds[backendId]];
 }
 
+/** The two lookups below, keyed the way they are asked rather than walked. */
+interface ScanIndex {
+  /** Who holds a prefixed document, per backend. */
+  members: Record<BackendId, Set<string>>;
+  /** Visitor document id -> the person its linkage fields name. */
+  linkageByStudentId: Map<string, StudentLinkage>;
+}
+
+const indexes = new WeakMap<RosterScan, ScanIndex>();
+
+/**
+ * Built once per scan, on the first lookup.
+ *
+ * Both lookups are asked once per person — every row of the phone index, every
+ * alias, every frozen student — and walking the roster for each answer made
+ * those loops quadratic. Held beside the scan rather than on it, so a scan
+ * stays plain data; nothing changes one after `scanRoster` returns it.
+ */
+function indexOf(scan: RosterScan): ScanIndex {
+  const held = indexes.get(scan);
+  if (held) return held;
+
+  const linkageByStudentId = new Map<string, StudentLinkage>();
+  for (const backendId of BACKEND_IDS) {
+    for (const [personId, docId] of Object.entries(scan.studentIdByLinkedPersonId[backendId])) {
+      if (!linkageByStudentId.has(docId)) linkageByStudentId.set(docId, { backendId, personId });
+    }
+  }
+  const index: ScanIndex = {
+    members: Object.fromEntries(
+      BACKEND_IDS.map((id) => [id, new Set(scan.personIds[id])]),
+    ) as Record<BackendId, Set<string>>,
+    linkageByStudentId,
+  };
+  indexes.set(scan, index);
+  return index;
+}
+
 /**
  * The student document a backend person's answer lands on — the prefixed
  * document when the id is the claim, the visitor document when the linkage is.
@@ -169,7 +224,7 @@ export function studentDocFor(
   backendId: BackendId,
   personId: string,
 ): string | undefined {
-  return scan.personIds[backendId].includes(personId)
+  return indexOf(scan).members[backendId].has(personId)
     ? studentIdFor(backendId, personId)
     : scan.studentIdByLinkedPersonId[backendId][personId];
 }
@@ -182,11 +237,5 @@ export function studentDocFor(
 export function linkageOfStudentDoc(scan: RosterScan, studentDoc: string): StudentLinkage | null {
   const parsed = parseStudentId(studentDoc);
   if (parsed) return parsed;
-  for (const backendId of BACKEND_IDS) {
-    const entry = Object.entries(scan.studentIdByLinkedPersonId[backendId]).find(
-      ([, docId]) => docId === studentDoc,
-    );
-    if (entry) return { backendId, personId: entry[0] };
-  }
-  return null;
+  return indexOf(scan).linkageByStudentId.get(studentDoc) ?? null;
 }

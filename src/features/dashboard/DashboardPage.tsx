@@ -52,14 +52,15 @@ import { TransitionLedger, type LedgerRow } from '@/features/dashboard/Transitio
 import { UnseenList } from '@/features/dashboard/UnseenList';
 import {
   computeAttendanceTrend,
-  computeIncompleteProfiles,
   computeMiaByGathering,
   computeMissedLast,
-  computeNewVisitors,
   computeOneOffOnly,
   gatheringsOnCalendar,
   groupByGathering,
   isInertRelease,
+  isUnreachable,
+  nameArrivals,
+  recentArrivals,
   restingGatherings,
   selectInsightsWindow,
   splitUnseen,
@@ -68,7 +69,7 @@ import { chainKey } from '@/lib/materialize';
 import { presumedCancelled } from '@/lib/sessionHistory';
 import { sameItems } from '@/lib/utils';
 import { releaseStudent, undoRelease } from '@/services/transitions';
-import { studentFullName, type MiaStudent, type NewVisitor, type TallyEvent, type Transition, type TransitionReason } from '@/types';
+import { studentFullName, type MiaStudent, type NewVisitor, type Student, type TallyEvent, type Transition, type TransitionReason } from '@/types';
 
 /** The page of the people no gathering can claim. */
 const OTHERS_PATH = '/dashboard?show=others';
@@ -289,14 +290,26 @@ export function DashboardPage() {
   const restingHere = activeKey ? (resting.get(activeKey) ?? null) : null;
 
   /*
+   * Whether this view has the people no gathering can claim on it, and whether
+   * it has any call list at all. The list of gatherings, which is what the
+   * screen opens on, has neither, and working them out anyway put a pass over
+   * the roster for every gathering's nights behind each check-in that moved it.
+   */
+  const showsUnclaimed = showOthers || (active !== null && offered.length === 1);
+  const showsCalls = active !== null || showsUnclaimed;
+
+  /*
    * Computed over the whole window and filtered afterwards, never computed from
    * the filtered history: which gathering a first-timer walked into is a fact
    * about the calendar, and a window narrowed to Sunday would attribute a
    * Friday arrival to Sunday.
    */
   const miaRows = useMemo(
-    () => computeMiaByGathering(students, snapshots, settings, series, transitions, resting),
-    [students, snapshots, settings, series, transitions, resting],
+    () =>
+      showsCalls
+        ? computeMiaByGathering(students, snapshots, settings, series, transitions, resting)
+        : [],
+    [showsCalls, students, snapshots, settings, series, transitions, resting],
   );
   // Rows for one gathering, or the ones no gathering can claim.
   const mia = useMemo(
@@ -410,6 +423,7 @@ export function DashboardPage() {
    * stood down rather than dropped.
    */
   const ledgerRows = useMemo<LedgerRow[]>(() => {
+    if (!showsCalls) return [];
     const scoped = activeKey
       ? transitions.filter((transition) => transition.chainKey === activeKey)
       : transitions;
@@ -419,12 +433,21 @@ export function DashboardPage() {
     for (const entry of [...planned, ...gatherings]) titles.set(entry.key, entry.title);
     const byChain = new Map(gatherings.map((gathering) => [gathering.key, gathering.snapshots]));
 
+    /*
+     * Every id a student answers to, own and merged, indexed once: a search of
+     * the roster per release was a season of releases times the whole ministry,
+     * and one naming somebody no longer on it read to the end every time. The
+     * first student to claim an id keeps it.
+     */
+    const byId = new Map<string, Student>();
+    for (const student of students) {
+      for (const id of [student.id, ...(student.mergedFromStudentIds ?? [])]) {
+        if (!byId.has(id)) byId.set(id, student);
+      }
+    }
+
     return scoped.map((transition) => {
-      const student = students.find(
-        (candidate) =>
-          candidate.id === transition.studentId ||
-          (candidate.mergedFromStudentIds ?? []).includes(transition.studentId),
-      );
+      const student = byId.get(transition.studentId);
       return {
         transition,
         studentName: student ? studentFullName(student) : t('Dashboard.someoneUnknown'),
@@ -436,7 +459,7 @@ export function DashboardPage() {
         ),
       };
     });
-  }, [transitions, activeKey, planned, gatherings, students, t]);
+  }, [showsCalls, transitions, activeKey, planned, gatherings, students, t]);
 
   const handleLedgerUndo = useCallback(
     async (transition: Transition) => {
@@ -460,13 +483,26 @@ export function DashboardPage() {
    * is on the student document and streams live — but the history above is
    * finished nights only, on purpose, so nothing in it can name the night they
    * are standing in. The row said "Unknown event" for the whole of a visitor's
-   * first evening, which is exactly when a leader reads it. `computeNewVisitors`
+   * first evening, which is exactly when a leader reads it. `nameArrivals`
    * falls back to the gathering that began on that instant; passing the events
    * unfiltered is what lets it.
    */
+  /*
+   * The clock decides only who is still inside the eight weeks, and almost no
+   * minute moves anybody out of them. Held on to like `recentEvents` above, or
+   * every tick named every first-timer afresh and handed new rows to the cards,
+   * the names on them and the one-off list, on a tab somebody left open.
+   */
+  const lastArrivals = useRef<Student[]>([]);
+  const arrivals = useMemo(() => {
+    const recent = recentArrivals(students, now);
+
+    if (!sameItems(lastArrivals.current, recent)) lastArrivals.current = recent;
+    return lastArrivals.current;
+  }, [students, now]);
   const visitorRows = useMemo(
-    () => computeNewVisitors(students, snapshots, now, events),
-    [students, snapshots, now, events],
+    () => nameArrivals(arrivals, snapshots, events),
+    [arrivals, snapshots, events],
   );
   /**
    * One gathering's first-timers, or the ones no row on the list accounts for:
@@ -493,9 +529,14 @@ export function DashboardPage() {
    * Asked here, by the one screen that lists the students nobody can reach.
    */
   const adultContact = useAdultContact();
+  // Counted, not listed: `computeIncompleteProfiles` puts them in order by name,
+  // and the link this feeds says only how many, where the unclaimed are shown.
   const incomplete = useMemo(
-    () => computeIncompleteProfiles(students, adultContact.reachable).length,
-    [students, adultContact.reachable],
+    () =>
+      showsUnclaimed
+        ? students.filter((student) => isUnreachable(student, adultContact.reachable)).length
+        : 0,
+    [showsUnclaimed, students, adultContact.reachable],
   );
 
   /*
@@ -566,9 +607,10 @@ export function DashboardPage() {
   // Somebody new at the retreat is a new face, and is on that list with a name
   // and a date. Once is enough.
   const oneOffOnly = useMemo(() => {
+    if (!showsUnclaimed) return [];
     const fresh = new Set(newVisitors.map((row) => row.student.id));
     return computeOneOffOnly(students, snapshots).filter((row) => !fresh.has(row.student.id));
-  }, [students, snapshots, newVisitors]);
+  }, [showsUnclaimed, students, snapshots, newVisitors]);
 
   if (loading) return <LoadingScreen message={t('Dashboard.loading')} />;
 
@@ -797,7 +839,7 @@ export function DashboardPage() {
       {/* A count and a way to the list, not a second copy of it. Held until
           both reads are in: a number that says 5 and becomes 12 a second later
           has already been read and believed. */}
-      {(showOthers || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
+      {showsUnclaimed && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
         <Link
           to="/students"
           state={{ quick: 'incomplete' }}

@@ -23,6 +23,7 @@
 import { act, renderHook, waitFor } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidatePersonDetails, usePersonDetails } from '@/hooks/usePersonDetails';
+import { useLocaleControl } from '@/i18n/localeContext';
 import { makeStudent } from '../../tests/factories';
 import type { PcoPersonDetails, Student } from '@/types';
 
@@ -536,6 +537,46 @@ describe('a late answer', () => {
     expect(result.current.details?.contactName).toBe('Sam');
   });
 
+  it('is kept for when somebody comes back to that student', async () => {
+    let answerFirst: (value: { data: PcoPersonDetails | null }) => void = () => {};
+    getPersonDetails.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    const first = renderHook(() => usePersonDetails(linked()));
+    first.unmount();
+    await act(async () => {
+      answerFirst({ data: details({ contactName: 'Dana Rivera' }) });
+    });
+
+    // Paid for already, so opening them again asks Planning Center nothing.
+    const again = renderHook(() => usePersonDetails(linked()));
+    expect(again.result.current.details?.contactName).toBe('Dana Rivera');
+    expect(getPersonDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not kept when something was written while it was out', async () => {
+    let answerFirst: (value: { data: PcoPersonDetails | null }) => void = () => {};
+    getPersonDetails.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    const first = renderHook(() => usePersonDetails(linked()));
+    first.unmount();
+    // An edit landed upstream, so what the read is carrying is from before it.
+    invalidatePersonDetails('pco_101');
+    await act(async () => {
+      answerFirst({ data: details({ contactName: 'Before the edit' }) });
+    });
+
+    const again = renderHook(() => usePersonDetails(linked()));
+    expect(again.result.current.details).toBeNull();
+    await waitFor(() => expect(again.result.current.details?.contactName).toBe('Dana Rivera'));
+    expect(getPersonDetails).toHaveBeenCalledTimes(2);
+  });
+
   it('does not put the previous student’s failure on this student’s screen', async () => {
     let failFirst: (cause: unknown) => void = () => {};
     getPersonDetails.mockReturnValueOnce(
@@ -598,5 +639,26 @@ describe('a late answer', () => {
     await act(async () => {
       answer({ data: details() });
     });
+  });
+});
+
+describe('choosing another language', () => {
+  function withSwitcher() {
+    return renderHook(() => ({ ...usePersonDetails(linked()), locale: useLocaleControl() }));
+  }
+
+  it('does not read again for a student whose read failed, and says so in the new language', async () => {
+    getPersonDetails.mockRejectedValue(new Error('unavailable'));
+    const { result } = withSwitcher();
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    const inEnglish = result.current.error;
+
+    act(() => result.current.locale.setLocale('zh-Hant'));
+
+    // A call list is twenty of these, and the tap changed nothing about whom
+    // to ring.
+    await waitFor(() => expect(result.current.error).not.toBe(inEnglish));
+    expect(result.current.error).toBeTruthy();
+    expect(getPersonDetails).toHaveBeenCalledTimes(1);
   });
 });

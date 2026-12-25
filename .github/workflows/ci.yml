@@ -40,6 +40,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          # Both lockfiles, in every job that installs from both. On the root
+          # one alone this shared a cache with the jobs that never install the
+          # functions, and since those finish first, theirs was the copy saved:
+          # the functions' own packages came off the network on every run.
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
       - run: npm run lint
@@ -64,6 +71,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
       - name: App unit tests
@@ -86,11 +96,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Each CLI release names the emulator build it wants, so the CLI's version
+      # is the key. A cache that already exists is never written again: keyed on
+      # the runner alone it went on restoring the old jar after an upgrade, and
+      # every job fetched the new one, 137 MB, on every run from then on.
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
       - run: npm ci
       - run: npm run test:rules
 
@@ -108,12 +127,17 @@ jobs:
           - chromium-mobile
           - webkit-desktop
           - webkit-mobile
+    env:
+      BROWSER: ${{ startsWith(matrix.project, 'webkit') && 'webkit' || 'chromium' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -128,12 +152,16 @@ jobs:
           version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Only the engine this job's project runs in. Each browser brings its own
+      # apt packages and binaries, and no spec launches the other one. The
+      # engine is part of the key because the first job to finish writes the
+      # cache, which would otherwise hold one browser for all four.
       - name: Cache the browsers
         id: browser-cache
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ env.BROWSER }}
 
       # System dependencies are not cached, so they are installed either way;
       # only the browser binaries themselves come from the cache. That apt run
@@ -153,7 +181,7 @@ jobs:
         # lets the job carry on to the retry below.
         timeout-minutes: 5
         continue-on-error: true
-        run: npm run e2e:install
+        run: npx playwright install --with-deps "$BROWSER"
       - name: Install browsers (retry)
         if: steps.install-browsers.outcome == 'failure'
         timeout-minutes: 5
@@ -162,13 +190,18 @@ jobs:
           # A first attempt killed mid-unpack leaves dpkg half-configured, and
           # apt refuses to install anything until that is put right.
           sudo dpkg --configure -a
-          npm run e2e:install
+          npx playwright install --with-deps "$BROWSER"
 
+      - name: Resolve the Firebase CLI version
+        id: firebase-tools
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the emulator jars
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ runner.os }}
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
 
       - name: Run ${{ matrix.project }}
         run: npx playwright test --project=${{ matrix.project }}
