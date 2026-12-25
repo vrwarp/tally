@@ -39,6 +39,10 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          # Both lockfiles, as in ci.yml: this job installs from both.
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
 
@@ -114,6 +118,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       # The Firestore emulator the rules suite runs against is a Java program.
       - uses: actions/setup-java@v6
         with:

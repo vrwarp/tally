@@ -40,6 +40,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          # Both lockfiles, in every job that installs from both. On the root
+          # one alone this shared a cache with the jobs that never install the
+          # functions, and since those finish first, theirs was the copy saved:
+          # the functions' own packages came off the network on every run.
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
       - run: npm run lint
@@ -64,6 +71,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
       - run: npm --prefix functions ci
       - name: App unit tests
@@ -114,6 +124,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
