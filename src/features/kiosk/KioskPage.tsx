@@ -404,9 +404,9 @@ function PairForm({ blocked }: { blocked: boolean }) {
  * staging tablets is their job and this page is already dense for everyone
  * else.
  *
- * The link is held in state and never anywhere else. It is a credential: it
- * signs a kiosk in as whoever pressed the button, and the warning under it says
- * so in those words rather than in security language nobody reads.
+ * The link is held in state and never anywhere else. It is a credential: any
+ * device that opens it becomes a kiosk, and the warning under it says so in
+ * those words rather than in security language nobody reads.
  */
 function StagingLinkSection() {
   const t = useTranslations('KioskPair');

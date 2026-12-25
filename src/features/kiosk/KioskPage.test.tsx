@@ -188,7 +188,10 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
     expect(
       await screen.findByText(`${window.location.origin}/kiosk?pair=K7MQ2X.${'a'.repeat(32)}`),
     ).toBeInTheDocument();
-    expect(screen.getByText(/treat it like a password/i)).toBeInTheDocument();
+    const warning = screen.getByText(/treat it like a password/i);
+    // A kiosk holds an identity of its own; it never signs in as whoever made the link.
+    expect(warning).toHaveTextContent('Any device that opens it becomes one of your church’s kiosks');
+    expect(warning).not.toHaveTextContent('as you');
   });
 
   it('says so when the server is holding too many pairings, without blaming the reader', async () => {

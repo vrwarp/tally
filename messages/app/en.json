@@ -1105,7 +1105,7 @@
     "stagingMake": "Make a link",
     "stagingMaking": "Making…",
     "stagingAgain": "Make another",
-    "stagingShownOnce": "Shown once, and good for one tablet within the hour. It lets a kiosk in without asking anybody, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
+    "stagingShownOnce": "Shown once, and good for an hour. Any device that opens it becomes one of your church’s kiosks, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
     "stagingBusy": "Too many pairings are open at the moment. Try again in a few minutes.",
     "stagingFailed": "That didn’t work. Try again.",
     "stagingCopy": "Copy the link",

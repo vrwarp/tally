@@ -1105,7 +1105,7 @@
     "stagingMake": "Crear un enlace",
     "stagingMaking": "Creando…",
     "stagingAgain": "Crear otro",
-    "stagingShownOnce": "Se muestra una sola vez y sirve para una sola tableta, durante una hora. Deja entrar a un kiosco sin preguntarle a nadie, así que trátalo como una contraseña: ponlo directamente en la configuración de la tableta y en ningún otro lugar.",
+    "stagingShownOnce": "Se muestra una sola vez y dura una hora. Cualquier dispositivo que lo abra se convierte en un kiosco de tu iglesia, así que trátalo como una contraseña: ponlo directamente en la configuración de la tableta y en ningún otro lugar.",
     "stagingBusy": "Hay demasiadas vinculaciones abiertas en este momento. Prueba otra vez en unos minutos.",
     "stagingFailed": "No funcionó. Prueba otra vez.",
     "stagingCopy": "Copiar el enlace",

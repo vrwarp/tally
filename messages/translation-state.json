@@ -6283,7 +6283,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.stagingShownOnce": {
-    "source": "Shown once, and good for one tablet within the hour. It lets a kiosk in without asking anybody, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
+    "source": "Shown once, and good for an hour. Any device that opens it becomes one of your church’s kiosks, so treat it like a password: put it straight into the tablet’s settings and nowhere else.",
     "context": "Warning under a freshly created pairing link. It is a credential; the point is that it will not be shown again and should not be stored anywhere but the tablet policy.",
     "es-MX": "machine",
     "zh-Hans": "machine",
