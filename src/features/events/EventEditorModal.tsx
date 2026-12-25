@@ -412,7 +412,7 @@ export function EventEditorModal({
   const tCommon = useTranslations('Common');
   const locale = useLocale();
   const time = useTimeFormats();
-  const { events, series, access } = useData();
+  const { events, series, access, canWork } = useData();
   const { user } = useAuth();
   const { show } = useToast();
 
@@ -669,9 +669,16 @@ export function EventEditorModal({
 
   // Only while writing a new one-off: an existing trip has its own history and
   // turning it into a night of something else is a different act.
-  const extraSuggestion =
+  const suggested =
     !isEditing && form.mode === 'oneoff'
       ? suggestedExtraChain(form, gatheringOptions(events, series))
+      : null;
+  // Dropped after the match rather than before it, so a gathering this reader
+  // is not on never sends their event to a shorter-named one instead. The rules
+  // would refuse the night anyway: only somebody on a gathering adds to it.
+  const extraSuggestion =
+    suggested && canWork({ id: suggested.key, seriesId: null, recurrenceRootId: null })
+      ? suggested
       : null;
 
   /*

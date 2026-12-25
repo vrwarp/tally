@@ -590,4 +590,14 @@ describe('EventEditorModal: an extra date', () => {
       requiresRsvp: false,
     });
   });
+
+  it('does not point at a gathering the reader is not on, where the save would be refused', async () => {
+    const user = userEvent.setup();
+    show(null, undefined, { canWork: (candidate) => candidate.id !== FRIDAY });
+
+    await user.selectOptions(typeSelect('Type'), 'oneoff');
+    await user.type(screen.getByLabelText(/^Title/), 'Friday Fellowship Christmas Party');
+
+    expect(screen.queryByRole('button', { name: 'Make it an extra date' })).not.toBeInTheDocument();
+  });
 });
