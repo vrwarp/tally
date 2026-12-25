@@ -26,7 +26,9 @@
  * *idempotent* while the pairing lives: a kiosk whose claim response is lost to
  * a wifi blip retries the same call, and refusing the retry would brick the
  * pairing at its very last step. Re-minting to the secret's holder is harmless;
- * the pairing document expires either way.
+ * the pairing document expires either way. The retry must come from the device
+ * that claimed first: one approval stands up one kiosk, and a staging link lives
+ * an hour in a management console.
  *
  * Nothing here is written by a browser. The documents live under
  * `kioskPairings/{code}`, which the security rules deny to every client — these
@@ -101,6 +103,8 @@ interface PairingDocView {
   deviceName: string | null;
   expiresAt: Date | null;
   claimedAt: Date | null;
+  /** The device the first claim came from — the only one a retry may come from. */
+  claimedBy: string | null;
 }
 
 function readPairing(data: Record<string, unknown>): PairingDocView {
@@ -111,6 +115,7 @@ function readPairing(data: Record<string, unknown>): PairingDocView {
     deviceName: kioskName(data.deviceName),
     expiresAt: toDateOrNull(data.expiresAt),
     claimedAt: toDateOrNull(data.claimedAt),
+    claimedBy: typeof data.claimedBy === 'string' ? data.claimedBy : null,
   };
 }
 
@@ -183,6 +188,7 @@ export async function startPairing(
         approvedAt: approvedBy === null ? null : Timestamp.fromDate(now),
         deviceName: approvedBy === null ? null : kioskName(deviceName),
         claimedAt: null,
+        claimedBy: null,
       });
       return { code, secret, expiresInSeconds: Math.floor(ttl / 1000) };
     } catch (error) {
@@ -245,29 +251,38 @@ export type ClaimPairingResult =
  *
  * A wrong secret answers `not-found` rather than anything more specific:
  * distinguishing "no such code" from "right code, wrong secret" only helps
- * somebody probing codes they saw on a screen.
+ * somebody probing codes they saw on a screen. A pairing another device has
+ * already collected answers the same, and that kiosk shows a code of its own.
+ *
+ * In a transaction, so two tablets staged with one link cannot both be first.
  */
 export async function claimPairing(
   db: FirestoreLike,
   rawCode: string,
   secret: string,
+  deviceId: string,
   now: Date,
 ): Promise<ClaimPairingResult> {
   const code = normalizeCode(rawCode);
   if (code.length !== CODE_LENGTH) return { status: 'not-found' };
 
   const ref = db.doc(`${PAIRING_COLLECTION}/${code}`);
-  const snapshot = await ref.get();
-  if (!snapshot.exists) return { status: 'not-found' };
+  return db.runTransaction(async (tx): Promise<ClaimPairingResult> => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return { status: 'not-found' };
 
-  const pairing = readPairing(snapshot.data() ?? {});
-  if (pairing.secretHash !== hashSecret(secret)) return { status: 'not-found' };
-  if (isExpired(pairing, now)) return { status: 'expired' };
-  if (pairing.status !== 'approved' || !pairing.approvedBy) return { status: 'pending' };
+    const pairing = readPairing(snapshot.data() ?? {});
+    if (pairing.secretHash !== hashSecret(secret)) return { status: 'not-found' };
+    if (isExpired(pairing, now)) return { status: 'expired' };
+    if (pairing.status !== 'approved' || !pairing.approvedBy) return { status: 'pending' };
+    if (pairing.claimedBy !== null && pairing.claimedBy !== deviceId) {
+      return { status: 'not-found' };
+    }
 
-  // First successful claim is worth remembering; later ones are retries.
-  if (pairing.claimedAt === null) {
-    await ref.set({ claimedAt: Timestamp.fromDate(now) }, { merge: true });
-  }
-  return { status: 'ready', uid: pairing.approvedBy, deviceName: pairing.deviceName };
+    // First successful claim is worth remembering; later ones are retries.
+    if (pairing.claimedAt === null) {
+      tx.set(ref, { claimedAt: Timestamp.fromDate(now), claimedBy: deviceId }, { merge: true });
+    }
+    return { status: 'ready', uid: pairing.approvedBy, deviceName: pairing.deviceName };
+  });
 }

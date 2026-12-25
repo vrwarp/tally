@@ -20,6 +20,7 @@ import {
 } from './pairing.js';
 
 const NOW = new Date('2026-08-07T18:00:00Z');
+const TABLET = 'kiosk-lobby-0001';
 const LATER = new Date(NOW.getTime() + PAIRING_TTL_MS + 1);
 
 async function started(db: FakeFirestore, now = NOW): Promise<StartPairingResult> {
@@ -73,7 +74,7 @@ describe('startPairing, pre-approved for a staging link', () => {
     expect(stored.approvedAt).not.toBeNull();
 
     // And it really does claim, in one step, to the approver's uid.
-    expect(await claimPairing(db, result.code, result.secret, NOW)).toEqual({
+    expect(await claimPairing(db, result.code, result.secret, TABLET, NOW)).toEqual({
       status: 'ready',
       uid: 'leader-1',
       deviceName: null,
@@ -84,7 +85,7 @@ describe('startPairing, pre-approved for a staging link', () => {
     const db = new FakeFirestore();
     const named = await startPairing(db, NOW, 'leader-1', ' Welcome desk ');
     if (named === 'busy') throw new Error('unexpected busy');
-    expect(await claimPairing(db, named.code, named.secret, NOW)).toMatchObject({
+    expect(await claimPairing(db, named.code, named.secret, TABLET, NOW)).toMatchObject({
       deviceName: 'Welcome desk',
     });
 
@@ -112,14 +113,37 @@ describe('startPairing, pre-approved for a staging link', () => {
 
     // Well past the ordinary ten minutes, and still good.
     const halfway = new Date(NOW.getTime() + PAIRING_TTL_MS * 3);
-    expect(await claimPairing(db, result.code, result.secret, halfway)).toMatchObject({
+    expect(await claimPairing(db, result.code, result.secret, TABLET, halfway)).toMatchObject({
       status: 'ready',
     });
 
     // And stale by the afternoon, so one left in somebody's notes is no use.
     const tomorrow = new Date(NOW.getTime() + PAIRING_LINK_TTL_MS + 1);
-    expect(await claimPairing(db, result.code, result.secret, tomorrow)).toEqual({
+    expect(await claimPairing(db, result.code, result.secret, TABLET, tomorrow)).toEqual({
       status: 'expired',
+    });
+  });
+
+  it('pairs one tablet: the same link on a second one collects nothing', async () => {
+    const db = new FakeFirestore();
+    const link = await startPairing(db, NOW, 'leader-1');
+    if (link === 'busy') throw new Error('unexpected busy');
+
+    // Both at once, which is what two tablets staged from one policy do.
+    const claims = await Promise.all([
+      claimPairing(db, link.code, link.secret, TABLET, NOW),
+      claimPairing(db, link.code, link.secret, 'kiosk-other-0002', NOW),
+    ]);
+    expect(claims.map((claim) => claim.status).sort()).toEqual(['not-found', 'ready']);
+
+    const paired = claims[0].status === 'ready' ? TABLET : 'kiosk-other-0002';
+    const refused = paired === TABLET ? 'kiosk-other-0002' : TABLET;
+    expect(await claimPairing(db, link.code, link.secret, refused, NOW)).toEqual({
+      status: 'not-found',
+    });
+    // The one that has it may still retry a claim whose answer it never saw.
+    expect(await claimPairing(db, link.code, link.secret, paired, NOW)).toMatchObject({
+      status: 'ready',
     });
   });
 
@@ -128,7 +152,7 @@ describe('startPairing, pre-approved for a staging link', () => {
     const plain = await started(db);
     expect(db.get(`kioskPairings/${plain.code}`)!.status).toBe('pending');
     expect(plain.expiresInSeconds).toBe(Math.floor(PAIRING_TTL_MS / 1000));
-    expect(await claimPairing(db, plain.code, plain.secret, NOW)).toEqual({ status: 'pending' });
+    expect(await claimPairing(db, plain.code, plain.secret, TABLET, NOW)).toEqual({ status: 'pending' });
   });
 
   it('counts against the same live cap as any other pairing', async () => {
@@ -166,7 +190,7 @@ describe('approvePairing', () => {
     const { code, secret } = await started(db);
 
     await approvePairing(db, code, 'staff-1', NOW, '  Nursery   door ');
-    expect(await claimPairing(db, code, secret, NOW)).toEqual({
+    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual({
       status: 'ready',
       uid: 'staff-1',
       deviceName: 'Nursery door',
@@ -179,7 +203,7 @@ describe('approvePairing', () => {
 
     await approvePairing(db, code, 'staff-1', NOW, 'Lobby');
     await approvePairing(db, code, 'staff-2', NOW, '   ');
-    expect(await claimPairing(db, code, secret, NOW)).toEqual({
+    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual({
       status: 'ready',
       uid: 'staff-2',
       deviceName: 'Lobby',
@@ -192,13 +216,13 @@ describe('claimPairing', () => {
     const db = new FakeFirestore();
     const { code, secret } = await started(db);
 
-    expect(await claimPairing(db, code, secret, NOW)).toEqual({ status: 'pending' });
+    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual({ status: 'pending' });
 
     await approvePairing(db, code, 'staff-1', NOW);
     const ready = { status: 'ready', uid: 'staff-1', deviceName: null };
-    expect(await claimPairing(db, code, secret, NOW)).toEqual(ready);
+    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual(ready);
     // The kiosk's first claim response fell on the floor; the retry succeeds.
-    expect(await claimPairing(db, code, secret, NOW)).toEqual(ready);
+    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual(ready);
   });
 
   it('treats a wrong secret exactly like an unknown code', async () => {
@@ -206,7 +230,7 @@ describe('claimPairing', () => {
     const { code } = await started(db);
     await approvePairing(db, code, 'staff-1', NOW);
 
-    expect(await claimPairing(db, code, 'wrong-secret', NOW)).toEqual({ status: 'not-found' });
+    expect(await claimPairing(db, code, 'wrong-secret', TABLET, NOW)).toEqual({ status: 'not-found' });
   });
 
   it('refuses an expired pairing even with the right secret', async () => {
@@ -214,6 +238,6 @@ describe('claimPairing', () => {
     const { code, secret } = await started(db);
     await approvePairing(db, code, 'staff-1', NOW);
 
-    expect(await claimPairing(db, code, secret, LATER)).toEqual({ status: 'expired' });
+    expect(await claimPairing(db, code, secret, TABLET, LATER)).toEqual({ status: 'expired' });
   });
 });

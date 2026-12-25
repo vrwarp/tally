@@ -3393,7 +3393,7 @@ export const claimKioskToken = onCall<
   }
 
   const now = new Date();
-  const result = await claimPairing(db(), code, secret, now);
+  const result = await claimPairing(db(), code, secret, deviceId, now);
   if (result.status !== 'ready') return { status: result.status };
 
   /*

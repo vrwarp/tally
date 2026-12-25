@@ -683,11 +683,13 @@ chooser rather than a gathering that finished last week.
 | `secretHash` | string | SHA-256 of the kiosk-held secret. The plaintext never touches Firestore — the code is public by design (it is on a screen in a lobby), and the secret is what stops a bystander who saw it from racing the kiosk for the token. |
 | `status` | `'pending' \| 'approved'` | |
 | `approvedBy`, `approvedAt` | — | The staff member who vouched for the code. Copied onto the device row at claim time; nothing about the kiosk's session reads their profile afterwards. |
-| `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime; expired documents are swept opportunistically by the next `startKioskPairing` call. |
+| `claimedBy` | string or null | The device id the first claim came from. A retry is answered to that device only, so one approval — or one staging link — stands up one kiosk. |
+| `createdAt`, `expiresAt`, `claimedAt` | — | Ten-minute lifetime (an hour for a staging link); expired documents are swept opportunistically by the next `startKioskPairing` call. |
 
 **Who writes: nobody, from a client.** The rules deny every read and write; the three pairing
 callables and the Admin SDK are the only parties. Claiming is idempotent while the pairing lives —
-a kiosk whose claim response is lost to a wifi blip retries the same call — and the guardrails on
+a kiosk whose claim response is lost to a wifi blip retries the same call, and only the device that
+claimed first may — and the guardrails on
 the unauthenticated ends are a cap on live pairings, the expiry, and the fact that no token exists
 until an authenticated approval does.
 
