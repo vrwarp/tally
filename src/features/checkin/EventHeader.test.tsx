@@ -318,7 +318,8 @@ describe('who is on the gathering', () => {
           id: 'friday-fellowship__sam',
           chainKey: 'friday-fellowship',
           uid: 'sam',
-          name: 'Sam Whitfield',
+          // What Sam's own browser wrote. The leader is told who the account is.
+          name: 'Ruth Kim',
           askedAt: new Date('2026-02-13T18:40:00'),
           clearedAt: null,
           clearedBy: null,
@@ -327,7 +328,7 @@ describe('who is on the gathering', () => {
     });
 
     expect(toastShown).toHaveBeenCalledWith(
-      'Sam Whitfield is asking to be added',
+      'Sam Okafor is asking to be added',
       expect.objectContaining({ action: expect.objectContaining({ label: 'See' }) }),
     );
   });

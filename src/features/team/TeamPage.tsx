@@ -319,6 +319,7 @@ function useConsequence(
      * its silence about the addresses they typed would read as there being none.
      */
     const signedIn = new Set([...byUid.values()].map((one) => canonicalEmail(one.email)));
+    if (invitations === null) parts.push(t('armSuspendUnchecked'));
     const byAddress = (invitations ?? []).filter(
       (one) =>
         one.email &&
@@ -326,8 +327,19 @@ function useConsequence(
         one.resolvedAt === null &&
         one.invitedBy === member.id &&
         !signedIn.has(canonicalEmail(one.email)),
-    ).length;
-    if (byAddress > 0) parts.push(t('armSuspendByAddress', { count: byAddress }));
+    );
+    if (byAddress.length > 0) {
+      // Named too: an address the admin does not know may be this person's own.
+      const addresses = byAddress.slice(0, 3).map((one) => one.email ?? '');
+      if (byAddress.length > 3) addresses.push(t('moreLinks', { count: byAddress.length - 3 }));
+      parts.push(
+        t('armSuspendByAddress', {
+          names: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
+            addresses,
+          ),
+        }),
+      );
+    }
     return parts.join(' ');
   };
 }

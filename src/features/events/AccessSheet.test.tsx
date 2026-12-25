@@ -651,7 +651,8 @@ describe('an ask, on the roster of somebody who can answer it', () => {
       id: 'friday-fellowship__jo',
       chainKey: 'sunday-school',
       uid: 'jo',
-      name: 'Jo Adeyemi',
+      // Whatever their browser wrote. The directory calls this account Jo Whitfield.
+      name: 'Ruth Kim',
       askedAt: new Date('2026-02-13T18:00:00'),
       clearedAt: null,
       clearedBy: null,
@@ -675,7 +676,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     asking([{ ...waiting[0], earlier: { clearedBy: 'jo', clearedAt: new Date() } }]);
     show(restricted());
 
-    expect(await screen.findByText('Jo Adeyemi')).toBeInTheDocument();
+    expect(await screen.findByText('Jo Whitfield')).toBeInTheDocument();
     expect(screen.queryByText(/earlier ask/)).not.toBeInTheDocument();
   });
 
@@ -702,7 +703,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     // landing thirteen pixels to the right of Add.
     await user.click(await screen.findByRole('button', { name: 'Clear' }));
     expect(clearAccessRequest).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Clear Jo Adeyemi’s ask/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Clear Jo Whitfield’s ask/);
 
     await user.click(screen.getByRole('button', { name: 'Yes, clear it' }));
 
@@ -744,7 +745,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     await user.click(await screen.findByRole('button', { name: 'Add' }));
 
     await waitFor(() =>
-      expect(toast.show).toHaveBeenCalledWith('Jo Adeyemi is on this gathering.', {
+      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield is on this gathering.', {
         tone: 'success',
       }),
     );

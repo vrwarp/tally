@@ -579,6 +579,8 @@ describe('JoinPage — a link that opens nothing', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Ask an admin or somebody on the core team for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
+    // In case an earlier press got as far as putting them on the team.
+    expect(refreshProfile).toHaveBeenCalled();
   });
 
   it('does not send the holder of a used link back to somebody who has left the team', async () => {

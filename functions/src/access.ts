@@ -469,7 +469,9 @@ function grantedByLink(record: InvitationRecord, maker: Record<string, unknown> 
  * them. Deliberately narrower than `grantedByLink`, which asks for a current
  * admin: `invitedBy` is write-once, so an admin who raises a core member's
  * invitation leaves that core member's name on it, and the rules already hold
- * writing an elevated role to admins.
+ * writing an elevated role to admins. The gap that leaves: raised by an admin
+ * who is suspended afterwards, on a row in somebody else's name, it still
+ * grants the role. The row does not record who raised it.
  */
 async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
   const role = readRole(record.role) ?? 'counselor';

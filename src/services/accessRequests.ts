@@ -159,7 +159,7 @@ export async function askAgain(chainKey: string, uid: string, name: string): Pro
 }
 
 /**
- * Marks an ask answered. Anybody on the gathering, or the asker taking it back.
+ * Marks an ask answered. Anybody on the gathering who could add them.
  *
  * `updateDoc` rather than a merged `set`, because the rules admit a change to
  * exactly these fields and a whole-document write reads as touching every

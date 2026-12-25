@@ -529,7 +529,7 @@ toast. "Ask to be added" (P7) stays on the page.
   otherwise return a former leader to Nursery with nothing on screen saying so.
 - The sentence also names the unused invitation links that stop with them (P2) — "Their invitation
   links for “Jo, nursery” and “Ben” will stop working" — because those are the people to send
-  another, and counts the people invited by email who can still sign in. Those invitations do not
+  another, and names the addresses they invited by email, who can still sign in. Those invitations do not
   stop, and once the sentence speaks of links its silence would read as there being none.
 - Role changes get a toast with **Undo**. No arm step: reversible and not destructive.
 - Suspension stamps `accessEndedAt` / `accessEndedBy`; un-suspending stamps `accessRestoredAt`;

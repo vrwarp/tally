@@ -629,11 +629,12 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     narrow({ nursery: [MIRIAM.id, SAM.id] });
     subscribeChainRequests.mockImplementation(
       (_chain: string, next: (requests: AccessRequest[]) => void) => {
-        next([ask]);
+        // The name on the ask is what the asker's own browser wrote.
+        next([{ ...ask, name: 'Ruth Kim' }]);
         return () => {};
       },
     );
-    show(SAM);
+    show(SAM, [MIRIAM, SAM, makeUser({ id: ask.uid, displayName: 'Jo Smith' })]);
 
     expect(screen.getByText(/Jo Smith · Nursery/)).toBeInTheDocument();
   });

@@ -2831,7 +2831,9 @@ describe('asking to be added', () => {
     await assertFails(getDoc(at(asUser(env, UID.inactive))));
   });
 
-  it('is cleared by somebody on the gathering, or by the asker taking it back', async () => {
+  it('is cleared by somebody on the gathering, and not by the asker', async () => {
+    // Taking it back would let them ask all evening with nobody answering, and
+    // put their own name where a leader's no was.
     await seedAsk();
     await assertSucceeds(
       updateDoc(at(asUser(env, UID.counselor)), {
@@ -2841,7 +2843,7 @@ describe('asking to be added', () => {
     );
 
     await seedAsk(ID.restrictedSeries, UID.outsiderCore);
-    await assertSucceeds(
+    await assertFails(
       updateDoc(at(asUser(env, UID.outsiderCore), ID.restrictedSeries, UID.outsiderCore), {
         clearedBy: UID.outsiderCore,
         clearedAt: serverTimestamp(),
@@ -2947,13 +2949,12 @@ describe('asking to be added', () => {
     await assertFails(setDoc(at(asUser(env, UID.outsider)), ask()));
   });
 
-  it('does not let the wait be skipped by saying it was cleared yesterday', async () => {
-    // The asker may take their own ask back, so the moment has to be the
-    // server's: otherwise a backdated clear is a button that is always there.
+  it('is cleared at the moment it is cleared, whoever does it', async () => {
+    // A backdated clear is a wait already served.
     await seedAsk();
     await assertFails(
-      updateDoc(at(asUser(env, UID.outsider)), {
-        clearedBy: UID.outsider,
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
         clearedAt: hoursAgo(24),
       }),
     );

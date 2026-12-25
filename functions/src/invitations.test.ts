@@ -7,7 +7,7 @@
  * the old one out, a spent one stays spent, and an inviter who has since been
  * taken off a gathering cannot still seed people onto it.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore } from './testing/fakeFirestore.js';
 import { redeemLinkForCaller } from './access.js';
@@ -112,6 +112,32 @@ describe('tokens', () => {
   });
 });
 
+describe('a row somebody wrote by hand', () => {
+  // Firestore throws on a path with a slash too many. An admin who left one of
+  // these behind would have stopped the whole team making links.
+  it.each(['link_zzz', `link_${'a'.repeat(64)}`])('does not stop anybody making links: %s', async (id) => {
+    const db = new FakeFirestore();
+    db.seed(`invitations/${id}`, { kind: 'link', invitedBy: 'x/y', role: 'counselor' });
+    const doc = db.doc.bind(db);
+    vi.spyOn(db, 'doc').mockImplementation((path) => {
+      if (path.split('/').length !== 2) throw new Error(`"${path}" is not a document`);
+      return doc(path);
+    });
+
+    // The count every Create and Extend starts with.
+    await expect(countLiveLinks(db, NOW)).resolves.toBe(0);
+  });
+
+  it('is not extended into a link', async () => {
+    const db = new FakeFirestore();
+    db.seed('invitations/link_zzz', { kind: 'link', invitedBy: MIRIAM, role: 'counselor' });
+
+    expect(
+      await refreshLink(db, { id: 'link_zzz', mintedBy: MIRIAM, life: 'link', now: NOW }),
+    ).toBeNull();
+  });
+});
+
 describe('sanitising what an inviter typed', () => {
   it('keeps a label as words and refuses an empty one', () => {
     expect(sanitizeLabel('  Jo, nursery, Marie’s daughter  ')).toBe('Jo, nursery, Marie’s daughter');
@@ -125,6 +151,9 @@ describe('sanitising what an inviter typed', () => {
     expect(isChainKey('a/b')).toBe(false);
     expect(isChainKey('..')).toBe(false);
     expect(isChainKey('')).toBe(false);
+    // Reserved: the join would put somebody on the team, then fail, and leave
+    // the link unused for the next person.
+    expect(isChainKey('__x__')).toBe(false);
   });
 
   it('dedupes gatherings and caps the list', () => {

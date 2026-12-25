@@ -40,7 +40,7 @@ import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
 import { useChainRequests } from '@/features/events/useAccessRequests';
-import { useTeam } from '@/features/events/useTeam';
+import { askerName, useTeam } from '@/features/events/useTeam';
 import { cn } from '@/lib/cn';
 import { chainKey } from '@/lib/materialize';
 import {
@@ -163,7 +163,7 @@ export const EventHeader = memo(function EventHeader({
    * lands, or when it cannot be read, the raw size stands in, rather than a
    * "0" that reads as nobody.
    */
-  const { byUid } = useTeam(restricted);
+  const { byUid, loading: teamLoading } = useTeam(restricted);
   const onGathering = useMemo(() => {
     const members = [...(list?.members ?? [])];
     if (byUid.size === 0) return members.length;
@@ -223,15 +223,18 @@ export const EventHeader = memo(function EventHeader({
       };
       return;
     }
+    // The directory is what says who somebody is, so an ask waits for it.
+    if (teamLoading) return;
     for (const row of asks.outstanding) {
       const key = askKey(row);
       if (announced.current.ids.has(key)) continue;
       announced.current.ids.add(key);
-      show(t('somebodyAsking', { name: row.name }), {
+      const name = askerName(row, byUid);
+      show(name ? t('somebodyAsking', { name }) : t('askWaiting'), {
         action: { label: t('see'), onPress: () => onAccessSheetChange(event) },
       });
     }
-  }, [asks.outstanding, asks.settled, asksFor, show, t, onAccessSheetChange, event]);
+  }, [asks.outstanding, asks.settled, asksFor, show, t, onAccessSheetChange, event, byUid, teamLoading]);
 
   const isToday = startOfDay(event.startAt).getTime() === startOfDay(now).getTime();
 

@@ -52,6 +52,7 @@ import { Badge, Button } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
+import { askerName } from '@/features/events/useTeam';
 import { useChainTitles } from '@/features/team/gatherings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { isOutstanding, markAskAdded, subscribeChainRequests } from '@/services/accessRequests';
@@ -524,7 +525,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
             {asks.map((ask) => (
               <li key={ask.id} className="text-sm text-ink-300">
                 {t('askRow', {
-                  name: ask.name,
+                  name: askerName(ask, byUid) ?? t('somebody'),
                   gathering: chainTitles.get(ask.chainKey) ?? t('unknownGathering'),
                   when: ask.askedAt ? time.relative(ask.askedAt, now) : '',
                 })}

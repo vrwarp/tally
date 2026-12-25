@@ -85,7 +85,7 @@ import { useToast } from '@/context/toastContext';
 import { approversFallback, rankApprovers } from '@/features/events/approvers';
 import { AskToBeAdded } from '@/features/events/AskToBeAdded';
 import { useChainRequests } from '@/features/events/useAccessRequests';
-import { fullName, useTeam } from '@/features/events/useTeam';
+import { askerName, fullName, useTeam } from '@/features/events/useTeam';
 import { chainKey } from '@/lib/materialize';
 import { isPermissionDenied } from '@/lib/permissionDenied';
 import { cn } from '@/lib/cn';
@@ -416,6 +416,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
     [prefill.uids, byUid, uid, list],
   );
   const you = uid ? byUid.get(uid) : undefined;
+  const whoAsks = (request: AccessRequest) => askerName(request, byUid) ?? tTeam('somebody');
 
   /**
    * On the document, and not there when the sheet opened: somebody else added
@@ -611,8 +612,8 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
       }
       show(
         alsoAdd
-          ? t('addedFromAsk', { name: request.name })
-          : t('cleared', { name: request.name }),
+          ? t('addedFromAsk', { name: whoAsks(request) })
+          : t('cleared', { name: whoAsks(request) }),
         { tone: 'success' },
       );
     } catch (cause) {
@@ -756,7 +757,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                   key={request.id}
                   className="rounded-xl px-3 py-2.5 ring-1 ring-ink-800"
                 >
-                  <p className="text-sm text-ink-100">{request.name}</p>
+                  <p className="text-sm text-ink-100">{whoAsks(request)}</p>
                   {request.askedAt ? (
                     <p className="text-xs text-ink-500">
                       {t('askRowWhen', { when: time.relative(request.askedAt) })}
@@ -773,7 +774,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                   {clearing === request.id ? (
                     <>
                       <p role="alert" className="mt-1.5 text-xs leading-snug text-ink-300">
-                        {t('clearAsk', { name: request.name })}
+                        {t('clearAsk', { name: whoAsks(request) })}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Button variant="ghost" onClick={() => setClearing(null)}>

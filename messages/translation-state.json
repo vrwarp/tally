@@ -5604,8 +5604,15 @@
     "zh-Hant": "machine"
   },
   "Team.armSuspendByAddress": {
-    "source": "{count, plural, one {One person they invited by email can still sign in.} other {# people they invited by email can still sign in.}}",
-    "context": "Follows Team.armSuspendLinks. These invitations do not stop.",
+    "source": "People they invited by email can still sign in: {names}.",
+    "context": "Follows Team.armSuspendLinks. These invitations do not stop. {names} is a list of email addresses.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendUnchecked": {
+    "source": "The invitations they sent could not be checked.",
+    "context": "In the same paragraph as Team.armSuspendLinks, when the list of invitations could not be read or has not arrived.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

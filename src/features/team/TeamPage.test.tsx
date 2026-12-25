@@ -1122,7 +1122,7 @@ describe('TeamPage — ending and restoring access', () => {
       made('taken-over', { mintedBy: ADMIN.id }),
       made('expired', { tokenExpiresAt: new Date(Date.now() - 86_400_000) }),
       made('used', { resolvedAt: new Date() }),
-      makeInvitation({ invitedBy: MARCUS.id }),
+      makeInvitation({ email: 'second@example.org', invitedBy: MARCUS.id }),
     ]);
 
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
@@ -1133,7 +1133,7 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
     // And the one that does not stop, or the sentence would read as all of it.
     expect(
-      screen.getByText(/One person they invited by email can still sign in\./),
+      screen.getByText(/People they invited by email can still sign in: second@example\.org\./),
     ).toBeInTheDocument();
   });
 

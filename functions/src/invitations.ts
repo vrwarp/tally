@@ -150,8 +150,13 @@ export function linkId(token: string): string {
   return `${LINK_PREFIX}${hashToken(token)}`;
 }
 
+/**
+ * The whole shape, as the rules have it. A client may write an address
+ * invitation under any other id, and one that merely starts with `link_` would
+ * otherwise be counted, extended and handed out as though this server made it.
+ */
 export function isLinkId(id: string): boolean {
-  return id.startsWith(LINK_PREFIX);
+  return /^link_[0-9a-f]{64}$/.test(id);
 }
 
 /**
@@ -190,7 +195,9 @@ export function isChainKey(value: unknown): value is string {
     value.length <= 200 &&
     !value.includes('/') &&
     value !== '.' &&
-    value !== '..'
+    value !== '..' &&
+    // Firestore keeps these for itself, and throws on them.
+    !/^__.*__$/.test(value)
   );
 }
 
@@ -212,7 +219,9 @@ export function linkMaker(record: InvitationRecord): string {
 
 /** Somebody's profile while they are on the team, and null once they are not. */
 export async function onTheTeam(db: FirestoreLike, uid: string): Promise<Record<string, unknown> | null> {
-  if (!uid) return null;
+  // An address invitation's `invitedBy` is written by a client, and one with a
+  // slash in it throws: everybody's Create would fail on that one row.
+  if (!uid || uid.includes('/')) return null;
   const snapshot = await db.doc(`${PATHS.users}/${uid}`).get();
   const profile = snapshot.exists ? (snapshot.data() ?? {}) : {};
   return profile.active === true ? profile : null;

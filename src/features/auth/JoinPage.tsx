@@ -220,9 +220,11 @@ export function JoinPage() {
          * arrived: the wifi dropped after the server had written the profile,
          * and "Try again" finds the link spent. So the profile is looked for
          * before anybody is told to go and ask for another link — the listener
-         * may have given up while there was nothing to see.
+         * may have given up while there was nothing to see. A link that has
+         * stopped can hide the same thing: a Join cut off after the profile and
+         * before the link was marked, whose maker was suspended in between.
          */
-        if (result.linkStatus === 'spent') await refreshProfile();
+        if (result.linkStatus === 'spent' || result.linkStatus === 'stopped') await refreshProfile();
         setPhase({
           kind: 'invitation',
           invitation: { ...invitation, status: result.linkStatus, gatherings: [] },
