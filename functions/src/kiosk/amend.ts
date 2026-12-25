@@ -278,6 +278,16 @@ async function amendChild(context: {
     };
   }
 
+  const children = record.children.map((entry, at_) => (at_ === index ? corrected : entry));
+
+  /*
+   * The rescan reported below, started here so the roster is read while the
+   * row is being written. The two cannot see each other: this registration's
+   * own students are left out of the scan.
+   */
+  const rescanning = findRosterDuplicates(db, children, { excludeStudentIds: record.studentIds });
+  rescanning.catch(() => {});
+
   /* ---- The roster row ----------------------------------------------------- */
 
   const at = Timestamp.fromDate(now);
@@ -315,7 +325,6 @@ async function amendChild(context: {
 
   /* ---- The record, and the suspicion it carries --------------------------- */
 
-  const children = record.children.map((entry, at_) => (at_ === index ? corrected : entry));
   const allergyNotes = Array.from(
     { length: children.length },
     (_, at_) => (at_ === index ? allergies : (record.allergies[at_] ?? null)),
@@ -334,9 +343,7 @@ async function amendChild(context: {
   let possibleDuplicateOf = record.possibleDuplicateOf;
   let rescanned = true;
   try {
-    const found = await findRosterDuplicates(db, children, {
-      excludeStudentIds: record.studentIds,
-    });
+    const found = await rescanning;
     /*
      * Dense, with an empty list for every child the rescan cleared.
      *
