@@ -28,7 +28,7 @@
  * image in memory until the event is actually saved, so closing the editor
  * abandons the upload with the rest of the form.
  */
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   BackdropImageError,
   describePrepared,
@@ -103,7 +103,7 @@ function uploadedOn(locale: string, date: Date): string {
   return date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }
 
-export function KioskBackdropField({ value, theme, onChange }: KioskBackdropFieldProps) {
+export const KioskBackdropField = memo(function KioskBackdropField({ value, theme, onChange }: KioskBackdropFieldProps) {
   const t = useTranslations('KioskBackdrop');
   const tCommon = useTranslations('Common');
   const locale = useLocale();
@@ -358,4 +358,4 @@ export function KioskBackdropField({ value, theme, onChange }: KioskBackdropFiel
       </p>
     </div>
   );
-}
+});

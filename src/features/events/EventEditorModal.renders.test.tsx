@@ -110,3 +110,16 @@ describe('EventEditorModal, shut', () => {
     );
   });
 });
+
+describe('EventEditorModal, being typed into', () => {
+  it('leaves the label designer alone while somebody types a title', async () => {
+    const user = userEvent.setup();
+    render(editor(true));
+    previews.mockClear();
+
+    await user.type(screen.getByLabelText(/^Title/), ' Winter');
+
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('Friday Fellowship Winter');
+    expect(previews).not.toHaveBeenCalled();
+  });
+});

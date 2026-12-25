@@ -24,7 +24,16 @@
  * around a dozen controls, taller than a laptop viewport, and it was scrolling
  * inside a panel two thousand pixels wide.
  */
-import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import {
   Button,
   CheckboxField,
@@ -484,7 +493,49 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [refusals]);
 
-  const patch = (next: Partial<EditorForm>) => setForm((current) => ({ ...current, ...next }));
+  const patch = useCallback(
+    (next: Partial<EditorForm>) => setForm((current) => ({ ...current, ...next })),
+    [],
+  );
+
+  /*
+   * One handler per memoised field, each the same function for the life of the
+   * form. The title and the notes are typed into this component's own state, so
+   * every character renders it — and with a fresh closure per field that was the
+   * whole label designer, the recurrence preview and both kiosk panels redrawn
+   * for a letter in a text box none of them reads.
+   */
+  const setIcon = useCallback((icon: string | null) => patch({ icon: icon ?? '' }), [patch]);
+  const setRecurrence = useCallback(
+    (recurrence: RecurrenceRule) => patch({ recurrence }),
+    [patch],
+  );
+  const setOpens = useCallback(
+    (value: string) => patch({ checkInOpens: value, opensPinned: true }),
+    [patch],
+  );
+  const setCloses = useCallback(
+    (value: string) => patch({ checkInCloses: value, closesPinned: true }),
+    [patch],
+  );
+  const setGradeRange = useCallback(
+    (gradeRange: GatheringGrades | null) => patch({ gradeRange }),
+    [patch],
+  );
+  const setLabelTemplate = useCallback(
+    (labelTemplate: LabelTemplate | null) => patch({ labelTemplate }),
+    [patch],
+  );
+  const setKioskTheme = useCallback(
+    (kioskTheme: KioskTheme | null) => patch({ kioskTheme }),
+    [patch],
+  );
+  const setKioskBackdrop = useCallback(
+    (kioskBackdrop: KioskBackdropChoice) => patch({ kioskBackdrop }),
+    [patch],
+  );
+  // The same `Date` until the field changes: it is a prop, compared by identity.
+  const anchor = useMemo(() => parseLocal(form.start), [form.start]);
 
   const handleStartChange = (value: string) => {
     setForm((current) => {
@@ -827,7 +878,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
             */}
           <IconPickerField
             value={form.icon || null}
-            onChange={(icon) => patch({ icon: icon ?? '' })}
+            onChange={setIcon}
             hint={t('iconHint')}
           />
 
@@ -961,9 +1012,9 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           {/* Below the date on purpose: every option here is phrased from it. */}
           {repeats(form) ? (
             <RecurrenceField
-              anchor={parseLocal(form.start)}
+              anchor={anchor}
               value={form.recurrence}
-              onChange={(recurrence) => patch({ recurrence })}
+              onChange={setRecurrence}
               error={errors.recurrence ? t(errors.recurrence) : null}
             />
           ) : null}
@@ -976,8 +1027,8 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
             start={form.start}
             pinned={form.opensPinned || form.closesPinned}
             errors={errors}
-            onOpensChange={(value) => patch({ checkInOpens: value, opensPinned: true })}
-            onClosesChange={(value) => patch({ checkInCloses: value, closesPinned: true })}
+            onOpensChange={setOpens}
+            onClosesChange={setCloses}
           />
 
           {/*
@@ -1026,7 +1077,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           {form.mode === 'oneoff' && form.requiresRsvp ? null : (
             <GradeRangeField
               value={form.gradeRange}
-              onChange={(gradeRange) => patch({ gradeRange })}
+              onChange={setGradeRange}
             />
           )}
 
@@ -1050,7 +1101,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           {form.mode === 'recurring' ? (
             <LabelTemplateField
               value={form.labelTemplate}
-              onChange={(labelTemplate) => patch({ labelTemplate })}
+              onChange={setLabelTemplate}
             />
           ) : null}
 
@@ -1059,7 +1110,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
               template this one is offered on a one-off too. */}
           <KioskThemeField
             value={form.kioskTheme}
-            onChange={(kioskTheme) => patch({ kioskTheme })}
+            onChange={setKioskTheme}
           />
 
           {/* Beside the colours because they are one decision about one
@@ -1068,7 +1119,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           <KioskBackdropField
             value={form.kioskBackdrop}
             theme={form.kioskTheme}
-            onChange={(kioskBackdrop) => patch({ kioskBackdrop })}
+            onChange={setKioskBackdrop}
           />
 
           <TextField

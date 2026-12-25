@@ -5,7 +5,7 @@
  * Split out of `EventEditorModal` so the disclosure has somewhere to be tested
  * without dragging the whole editor (and Firebase with it) into jsdom.
  */
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { TextField } from '@/components/ui';
 import {
   fromDateTimeLocalValue,
@@ -53,7 +53,7 @@ function describeBound(
  * itself when a validation error lands inside, because an error behind a
  * disclosure is an error nobody can fix.
  */
-export function CheckInWindowField({
+export const CheckInWindowField = memo(function CheckInWindowField({
   opens,
   closes,
   start,
@@ -136,4 +136,4 @@ export function CheckInWindowField({
       ) : null}
     </div>
   );
-}
+});

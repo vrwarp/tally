@@ -17,7 +17,7 @@
  * from the same `kioskPalette()` the kiosk itself is sent, which is what stops
  * the two disagreeing.
  */
-import { useId, useMemo, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import {
   CONFIRM_HUES,
   DEFAULT_KIOSK_THEME,
@@ -87,7 +87,7 @@ function swatch(theme: KioskTheme, slot: Slot, hue: string): string {
   return painted({ ...theme, [slot]: hue })[`--color-${family}-${step}`];
 }
 
-export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
+export const KioskThemeField = memo(function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
   const t = useTranslations('KioskTheme');
   const tCommon = useTranslations('Common');
   const [open, setOpen] = useState(false);
@@ -286,4 +286,4 @@ export function KioskThemeField({ value, onChange }: KioskThemeFieldProps) {
       </p>
     </div>
   );
-}
+});

@@ -12,7 +12,7 @@
  * screens of thumb-sized tiles, and a picker that pushes the Save button off
  * the bottom of the form is a picker people close without choosing anything.
  */
-import { useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { EventIcon } from '@/components/ui/EventIcon';
 import { TextField } from '@/components/ui';
 import { findEventIcon, type EventIconDef } from '@/lib/eventIcons';
@@ -27,7 +27,7 @@ export interface IconPickerFieldProps {
   hint?: string;
 }
 
-export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps) {
+export const IconPickerField = memo(function IconPickerField({ value, onChange, hint }: IconPickerFieldProps) {
   const t = useTranslations('Events');
   /*
    * The catalogue's own namespace, keyed by the Material name. A dynamic
@@ -158,4 +158,4 @@ export function IconPickerField({ value, onChange, hint }: IconPickerFieldProps)
       {hint ? <p className="text-xs leading-snug text-ink-500">{hint}</p> : null}
     </div>
   );
-}
+});
