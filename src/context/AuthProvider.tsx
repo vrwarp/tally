@@ -207,6 +207,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfileResolved(true);
 
         /*
+         * Somebody whose access has been switched off never presses Sign out,
+         * so the names this device saved would sit on it for the rest of
+         * their thirty days. Only on the server's word: a cached profile may
+         * be the one from before they were let back in.
+         */
+        if (next?.active === false && !source.fromCache) forgetRoster();
+
+        /*
          * The deployment's grant, re-asserted on every fresh sign-in.
          *
          * `provisionAccess` is what makes the addresses pinned in

@@ -804,6 +804,17 @@ describe('signing out', () => {
     expect(forgetRoster).toHaveBeenCalled();
   });
 
+  it('forgets it when their access is switched off, once the server says so', async () => {
+    await signedIn();
+    forgetRoster.mockClear();
+
+    act(() => profileStream.deliver(makeProfile({ active: false }), { fromCache: true }));
+    expect(forgetRoster).not.toHaveBeenCalled();
+
+    act(() => profileStream.deliver(makeProfile({ active: false }), { fromCache: false }));
+    expect(forgetRoster).toHaveBeenCalled();
+  });
+
   it('forgets it even if ending the session fails', async () => {
     // Ordered before the sign-out on purpose: a `signOut` that throws must not
     // leave the names on a device whose session may or may not have ended.
