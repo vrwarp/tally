@@ -104,12 +104,17 @@ export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterMod
     }
   }, [open]);
 
-  const latestQuery = useRef(query);
-  latestQuery.current = query;
+  /*
+   * What is actually asked for, and what the effect turns on. Keyed on the raw
+   * box, the space between a first name and a last one was a second identical
+   * request to Planning Center — and it threw away the first one's answer.
+   */
+  const search = query.trim();
+  const latestSearch = useRef(search);
+  latestSearch.current = search;
 
   useEffect(() => {
     if (!open) return;
-    const search = query.trim();
     if (!search) {
       setResults(null);
       return;
@@ -122,7 +127,7 @@ export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterMod
         .then((response) => {
           // A slow answer to an old query must not overwrite a fast answer to
           // the current one.
-          if (!cancelled && latestQuery.current.trim() === search) {
+          if (!cancelled && latestSearch.current === search) {
             setResults(response.data.people);
             // A backend that could not be searched is a note over real
             // results, not a failure: the other backends answered.
@@ -145,7 +150,7 @@ export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterMod
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, query, t]);
+  }, [open, search, t]);
 
   const add = async (person: PcoPersonSearchResult) => {
     setAddingId(person.pcoPersonId);
