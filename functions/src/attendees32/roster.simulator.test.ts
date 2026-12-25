@@ -150,8 +150,8 @@ describe('fetchRoster', () => {
 
   it('shows the primary once when they were not in the sweep either', async () => {
     // Two records added after the sweep was cached and tidied into one before
-    // the next: both are looked up one at a time, in id order, so the keeper
-    // is reached through the buried id first and then in their own right.
+    // the next: both are looked up on their own and filed in id order, so the
+    // keeper is reached through the buried id first and then in their own right.
     // Being reached twice must not make them two rows.
     await fetchRoster({ client, config, cache, personIds: [idOf('Priya')] });
     const buried = store.createAttendee({ id: 'yy-added-after-the-sweep', firstName: 'Salote', lastName: 'Fifita' });
@@ -177,6 +177,34 @@ describe('fetchRoster', () => {
     expect(result.relinks).toEqual([]);
     expect(result.unresolved).toEqual([wei]);
     expect(result.missing).toEqual([wei]);
+  });
+
+  it('files individual lookups in roster order, whichever lands first', async () => {
+    await fetchRoster({ client, config, cache, personIds: [idOf('Priya')] });
+    const ids = ['s1', 's2', 's3', 's4', 's5', 's6'];
+    for (const id of ids) store.createAttendee({ id, firstName: 'Same', lastName: 'Name' });
+    store.attendees.get('s2')!.isRemoved = true;
+    store.attendees.get('s5')!.isRemoved = true;
+
+    // The earlier the id, the slower its answer.
+    let inFlight = 0;
+    let peak = 0;
+    const slow: A32Client = {
+      ...client,
+      get: async <T>(path: string) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        const index = ids.findIndex((id) => path.includes(id));
+        await new Promise((resolve) => setTimeout(resolve, (ids.length - index) * 2));
+        inFlight -= 1;
+        return client.get<T>(path);
+      },
+    };
+    const result = await fetchRoster({ client: slow, config, cache, personIds: ids });
+
+    expect(result.people.map((person) => person.pcoPersonId)).toEqual(['s1', 's3', 's4', 's6']);
+    expect(result.missing).toEqual(['s2', 's5']);
+    expect(peak).toBe(4);
   });
 
   it('holds the answer for the TTL', async () => {

@@ -19,7 +19,13 @@ import { loadGradeScale } from './grades.js';
 import { loadRelations } from './relations.js';
 import type { AdultContactStatus, PersonDetails, PersonSearchResult, RosterResult } from '../pco/roster.js';
 import { studentIdFor } from '../generated/backendIds.js';
-import { A32_FULL_WALK, isA32GoneError, type A32Client, getA32Attendee } from './client.js';
+import {
+  A32_FULL_WALK,
+  isA32GoneError,
+  mapA32Reads,
+  type A32Client,
+  getA32Attendee,
+} from './client.js';
 import {
   a32GradeIndex,
   gradeOf,
@@ -89,6 +95,13 @@ export function cachedSweep(options: A32FlowOptions): Promise<Map<string, A32Att
 /* The roster                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** What one straggler lookup learned — applied by `fetchRoster`, in roster order. */
+type StragglerOutcome =
+  | { kind: 'live'; attendee: A32Attendee }
+  | { kind: 'relink'; personId: string; toPersonId: string; attendee: A32Attendee }
+  | { kind: 'missing'; personId: string }
+  | { kind: 'unresolved'; personId: string };
+
 export async function fetchRoster(
   options: A32FlowOptions & { personIds: readonly string[] },
 ): Promise<RosterResult> {
@@ -121,10 +134,16 @@ export async function fetchRoster(
     else stragglers.push(personId);
   }
 
-  for (const personId of stragglers.slice(0, MAX_INDIVIDUAL_LOOKUPS)) {
+  /*
+   * A few at a time, because sixty in a queue is sixty round trips somebody at
+   * a door waits through. Each lookup only reports what it learned; the answers
+   * are filed afterwards in roster order, so which request lands first never
+   * decides what the roster looks like.
+   */
+  const lookUp = async (personId: string): Promise<StragglerOutcome> => {
     try {
       const attendee = await getA32Attendee(options.client, personId);
-      found.set(attendee.id, attendee);
+      return { kind: 'live', attendee };
     } catch (error) {
       /*
        * Soft-deleted upstream is the ordinary case — a thing to report, not a
@@ -135,18 +154,21 @@ export async function fetchRoster(
        * after the merge — is missing, because missing is what freezes
        * check-ins.
        */
-      if (!isA32GoneError(error)) {
-        unresolved.push(personId);
-        continue;
-      }
+      if (!isA32GoneError(error)) return { kind: 'unresolved', personId };
       const link = await followA32PersonLink(options.client, personId, error);
-      if (link.outcome !== 'live') {
-        unresolved.push(personId);
-        missing.push(personId);
-        continue;
-      }
-      found.set(link.personId, link.attendee);
-      relinks.push({ fromPersonId: personId, toPersonId: link.personId });
+      if (link.outcome !== 'live') return { kind: 'missing', personId };
+      return { kind: 'relink', personId, toPersonId: link.personId, attendee: link.attendee };
+    }
+  };
+  for (const outcome of await mapA32Reads(stragglers.slice(0, MAX_INDIVIDUAL_LOOKUPS), lookUp)) {
+    if (outcome.kind === 'live') {
+      found.set(outcome.attendee.id, outcome.attendee);
+    } else if (outcome.kind === 'relink') {
+      found.set(outcome.toPersonId, outcome.attendee);
+      relinks.push({ fromPersonId: outcome.personId, toPersonId: outcome.toPersonId });
+    } else {
+      unresolved.push(outcome.personId);
+      if (outcome.kind === 'missing') missing.push(outcome.personId);
     }
   }
   unresolved.push(...stragglers.slice(MAX_INDIVIDUAL_LOOKUPS));
