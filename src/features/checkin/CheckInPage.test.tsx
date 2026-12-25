@@ -823,6 +823,24 @@ describe('a past gathering', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
+  it('leaves the skipped-night entry alone when a quick-added visitor is refused', async () => {
+    const user = userEvent.setup();
+    services.quickAddAndCheckIn.mockImplementationOnce(async () => {
+      throw new Error('refused');
+    });
+    live.now = NEXT_FRIDAY;
+    open();
+
+    await user.click(screen.getByRole('button', { name: 'Quick add a visitor' }));
+    await user.type(screen.getByLabelText(/^first name/i), 'Robin');
+    await user.type(screen.getByLabelText(/^last name/i), 'Fields');
+    await user.click(screen.getByRole('button', { name: 'Save & check in' }));
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+
+    expect(services.quickAddAndCheckIn).toHaveBeenCalledTimes(1);
+    expect(services.clearSkippedNight).not.toHaveBeenCalled();
+  });
+
   /*
    * A finished night with nobody in it is written down as skipped, and every
    * profile reads it from that one entry. Back-filling the register has to
@@ -964,6 +982,19 @@ describe('what the page says without being asked', () => {
       // Somebody added them, and the next tap works.
       await tap(land);
       expect(bar().queryByRole('status')).toBeNull();
+    });
+
+    it('counts a visitor it refused to add', async () => {
+      const user = userEvent.setup();
+      open();
+      await tap(refuse);
+      await tap(refuse);
+      services.quickAddAndCheckIn.mockImplementationOnce(refuse as () => Promise<never>);
+      await user.click(screen.getByRole('button', { name: 'Quick add a visitor' }));
+      await user.type(screen.getByLabelText(/^first name/i), 'Robin');
+      await user.type(screen.getByLabelText(/^last name/i), 'Fields');
+      await user.click(screen.getByRole('button', { name: 'Save & check in' }));
+      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
     });
 
     it('does not add up refusals with check-ins landing between them', async () => {

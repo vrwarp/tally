@@ -915,6 +915,9 @@ export function CheckInPage() {
     [event],
   );
 
+  /** How many were here when the last quick add was pressed. */
+  const countBeforeAdd = useRef(0);
+
   const handleCheckIn = useCallback(
     async (entry: RosterEntry) => {
       if (!event || !user) return;
@@ -1865,7 +1868,17 @@ export function CheckInPage() {
             setAnnouncement(t("announceAdded", { name }));
             // The register as it stands before this visitor's own record
             // arrives, which is the count `forgetCachedHistory` asks about.
-            forgetCachedHistory(attendance.length);
+            countBeforeAdd.current = attendance.length;
+          }}
+          // As for a tap: a refused visitor proves nothing about the night, and
+          // counts towards saying the gathering isn't letting them check in.
+          onSettled={(failure) => {
+            if (failure) {
+              noteRefusal(failure.cause);
+              return;
+            }
+            forgetCachedHistory(countBeforeAdd.current);
+            noteLanded();
           }}
         />
       ) : null}

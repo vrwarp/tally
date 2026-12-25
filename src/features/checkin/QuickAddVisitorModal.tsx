@@ -96,6 +96,11 @@ export interface QuickAddVisitorModalProps {
   /** Lets the page announce the add in its aria-live region. */
   onAdded?: (name: string) => void;
   /**
+   * What became of the write `onAdded` ran ahead of: landed, or the cause it
+   * failed with. The page's own bookkeeping waits for this one.
+   */
+  onSettled?: (failure?: { cause: unknown }) => void;
+  /**
    * Asked before anything is closed or written, handed the save to run once
    * the answer is yes. The page passes its past-gathering question: every
    * write on a register from an earlier day stops there first, and a visitor
@@ -112,6 +117,7 @@ export function QuickAddVisitorModal({
   initialName,
   suggestedGrade = null,
   onAdded,
+  onSettled,
   confirm,
 }: QuickAddVisitorModalProps) {
   const grades = useGrades();
@@ -230,10 +236,12 @@ export function QuickAddVisitorModal({
           event,
           uid,
         });
-      } catch {
+      } catch (cause) {
         show(t('saveFailed', { name }), { tone: 'error' });
+        onSettled?.({ cause });
         return;
       }
+      onSettled?.();
 
       if (guardian === null) return;
 
