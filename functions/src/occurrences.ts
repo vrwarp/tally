@@ -509,7 +509,11 @@ export async function pruneMaterializedOccurrences(
       continue;
     }
 
-    const attendance = await firestore.collection(`${EVENTS}/${source.id}/attendance`).get();
+    // Ids only: whether anybody is on the register is the whole question.
+    const attendance = await firestore
+      .collection(`${EVENTS}/${source.id}/attendance`)
+      .select()
+      .get();
     if (attendance.docs.length > 0) {
       result.attended.push(source.id);
       continue;
