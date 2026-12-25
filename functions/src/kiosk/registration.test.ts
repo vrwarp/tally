@@ -481,7 +481,12 @@ describe('the pulse', () => {
     db.collection = (path) => {
       const ref = collection(path);
       if (path !== 'students') return ref;
-      return { ...ref, get: async () => scanning.then(() => ref.get()) };
+      return {
+        ...ref,
+        select: (...fields) => ({
+          get: async () => scanning.then(() => ref.select(...fields).get()),
+        }),
+      };
     };
 
     const registering = run(db);

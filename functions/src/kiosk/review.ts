@@ -587,7 +587,7 @@ export async function listPendingRegistrations(
 async function peopleOnRoster(db: FirestoreLike, logger: FunctionLogger): Promise<Set<string>> {
   const onRoster = new Set<string>();
   try {
-    const students = await db.collection(PATHS.students).get();
+    const students = await db.collection(PATHS.students).select('upstreamPersonId').get();
     for (const doc of students.docs) {
       const parsed = parseStudentId(doc.id);
       if (parsed) onRoster.add(parsed.personId);

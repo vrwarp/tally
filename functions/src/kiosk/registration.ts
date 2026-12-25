@@ -594,7 +594,10 @@ export async function findRosterDuplicates(
     else wanted.set(key, [index]);
   });
 
-  const snapshot = await db.collection(PATHS.students).get();
+  const snapshot = await db
+    .collection(PATHS.students)
+    .select('firstName', 'lastName', 'status')
+    .get();
   const hits: Record<string, string[]> = {};
   for (const doc of snapshot.docs) {
     const data = doc.data() ?? {};
