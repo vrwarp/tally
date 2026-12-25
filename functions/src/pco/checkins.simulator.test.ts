@@ -160,6 +160,35 @@ describe('listCheckInsEvents', () => {
     expect(events.map((event) => event.id)).not.toContain(CHECKINS_ARCHIVED_EVENT_ID);
   });
 
+  it('asks an event\'s three questions together, and never floods Planning Center', async () => {
+    const store = new SimulatorStore();
+    const simulator = createSimulatorFetch(store);
+    let inFlight = 0;
+    let peak = 0;
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: checkInsBaseUrl(SIMULATOR_ORIGIN)!,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        inFlight -= 1;
+        return simulator(...args);
+      },
+    });
+
+    const events = await listCheckInsEvents({ client, db: new FakeFirestore() });
+
+    expect(events.length).toBeGreaterThan(1);
+    expect(events.map((event) => event.name)).toEqual(
+      events.map((event) => event.name).sort((a, b) => a.localeCompare(b)),
+    );
+    // Two events of two requests each. Serially this was one.
+    expect(peak).toBe(4);
+  });
+
   it('reports a chain that already exists in Tally', async () => {
     const world = harness();
     await runImport(world, CHECKINS_WEEKLY_EVENT_ID);

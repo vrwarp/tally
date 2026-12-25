@@ -176,6 +176,14 @@ export interface CheckInsEventSummary {
 }
 
 /**
+ * Events being counted at once. Two requests to Planning Center each, so this
+ * is the four in flight the roster's `STRAGGLER_CONCURRENCY` settled on: wide
+ * enough that a picker opens in one wait or two, narrow enough not to turn the
+ * queue into 429s.
+ */
+const EVENTS_IN_FLIGHT = 2;
+
+/**
  * The Check-Ins events a leader can import — with enough on each row to
  * recognise the right one and to notice the wrong one, which is the entire
  * job of a picker (compare `fetchLists`). Archived events are left out: an
@@ -184,7 +192,8 @@ export interface CheckInsEventSummary {
  *
  * Cost: one request for the list, two per event for the counts, one Firestore
  * read per event for "already imported". A church has a handful of events, not
- * hundreds.
+ * hundreds. An event's three questions are independent, so they are asked
+ * together, and `EVENTS_IN_FLIGHT` events at a time.
  */
 export async function listCheckInsEvents(args: {
   client: PcoClient;
@@ -201,41 +210,42 @@ export async function listCheckInsEvents(args: {
   }
 
   const summaries: CheckInsEventSummary[] = [];
-  for (const event of events) {
-    /*
-     * `gte` the epoch is not decoration: Check-Ins holds the odd period with no
-     * date at all (a kiosk opened against nothing), and with `order=starts_at`
-     * those sort first. The range filter excludes them, so both the count and
-     * the "since" date describe gatherings that actually have a when.
-     */
-    const periods = await client.get<EventPeriod[]>(
-      `/events/${encodeURIComponent(event.id)}/event_periods`,
-      {
-        where: { starts_at: { gte: '1970-01-01T00:00:00Z' } },
-        order: 'starts_at',
-        per_page: 1,
-      },
-    );
-    const checkIns = await client.get<CheckIn[]>(
-      `/events/${encodeURIComponent(event.id)}/check_ins`,
-      { filter: ['attendee'], per_page: 1 },
-    );
-
-    const root = await db
-      .doc(`events/${checkInsRootEventId(event.id)}`)
-      .get();
-
-    const first = Array.isArray(periods.data) ? periods.data[0] : undefined;
-    summaries.push({
-      id: event.id,
-      name: event.attributes?.name ?? `Event ${event.id}`,
-      frequency: event.attributes?.frequency ?? null,
-      gatheringCount: periods.meta?.total_count ?? 0,
-      checkInCount: checkIns.meta?.total_count ?? 0,
-      firstGatheringAt: first?.attributes?.starts_at ?? null,
-      alreadyImported: root.exists,
-    });
-  }
+  await readInWaves(
+    events,
+    EVENTS_IN_FLIGHT,
+    (event) =>
+      Promise.all([
+        /*
+         * `gte` the epoch is not decoration: Check-Ins holds the odd period with
+         * no date at all (a kiosk opened against nothing), and with
+         * `order=starts_at` those sort first. The range filter excludes them, so
+         * both the count and the "since" date describe gatherings that actually
+         * have a when.
+         */
+        client.get<EventPeriod[]>(`/events/${encodeURIComponent(event.id)}/event_periods`, {
+          where: { starts_at: { gte: '1970-01-01T00:00:00Z' } },
+          order: 'starts_at',
+          per_page: 1,
+        }),
+        client.get<CheckIn[]>(`/events/${encodeURIComponent(event.id)}/check_ins`, {
+          filter: ['attendee'],
+          per_page: 1,
+        }),
+        db.doc(`events/${checkInsRootEventId(event.id)}`).get(),
+      ]),
+    (event, [periods, checkIns, root]) => {
+      const first = Array.isArray(periods.data) ? periods.data[0] : undefined;
+      summaries.push({
+        id: event.id,
+        name: event.attributes?.name ?? `Event ${event.id}`,
+        frequency: event.attributes?.frequency ?? null,
+        gatheringCount: periods.meta?.total_count ?? 0,
+        checkInCount: checkIns.meta?.total_count ?? 0,
+        firstGatheringAt: first?.attributes?.starts_at ?? null,
+        alreadyImported: root.exists,
+      });
+    },
+  );
 
   return summaries;
 }
