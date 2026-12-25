@@ -55,11 +55,12 @@ import {
   computeIncompleteProfiles,
   computeMiaByGathering,
   computeMissedLast,
-  computeNewVisitors,
   computeOneOffOnly,
   gatheringsOnCalendar,
   groupByGathering,
   isInertRelease,
+  nameArrivals,
+  recentArrivals,
   restingGatherings,
   selectInsightsWindow,
   splitUnseen,
@@ -68,7 +69,7 @@ import { chainKey } from '@/lib/materialize';
 import { presumedCancelled } from '@/lib/sessionHistory';
 import { sameItems } from '@/lib/utils';
 import { releaseStudent, undoRelease } from '@/services/transitions';
-import { studentFullName, type MiaStudent, type NewVisitor, type TallyEvent, type Transition, type TransitionReason } from '@/types';
+import { studentFullName, type MiaStudent, type NewVisitor, type Student, type TallyEvent, type Transition, type TransitionReason } from '@/types';
 
 /** The page of the people no gathering can claim. */
 const OTHERS_PATH = '/dashboard?show=others';
@@ -459,13 +460,26 @@ export function DashboardPage() {
    * is on the student document and streams live — but the history above is
    * finished nights only, on purpose, so nothing in it can name the night they
    * are standing in. The row said "Unknown event" for the whole of a visitor's
-   * first evening, which is exactly when a leader reads it. `computeNewVisitors`
+   * first evening, which is exactly when a leader reads it. `nameArrivals`
    * falls back to the gathering that began on that instant; passing the events
    * unfiltered is what lets it.
    */
+  /*
+   * The clock decides only who is still inside the eight weeks, and almost no
+   * minute moves anybody out of them. Held on to like `recentEvents` above, or
+   * every tick named every first-timer afresh and handed new rows to the cards,
+   * the names on them and the one-off list, on a tab somebody left open.
+   */
+  const lastArrivals = useRef<Student[]>([]);
+  const arrivals = useMemo(() => {
+    const recent = recentArrivals(students, now);
+
+    if (!sameItems(lastArrivals.current, recent)) lastArrivals.current = recent;
+    return lastArrivals.current;
+  }, [students, now]);
   const visitorRows = useMemo(
-    () => computeNewVisitors(students, snapshots, now, events),
-    [students, snapshots, now, events],
+    () => nameArrivals(arrivals, snapshots, events),
+    [arrivals, snapshots, events],
   );
   /**
    * One gathering's first-timers, or the ones no row on the list accounts for:

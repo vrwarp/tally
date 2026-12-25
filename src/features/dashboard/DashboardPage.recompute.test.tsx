@@ -1,0 +1,150 @@
+/**
+ * What Insights works out again, and what it leaves alone.
+ *
+ * The page listens to a clock that ticks once a minute and to a roster that
+ * moves with every check-in, and is left open on a desk for hours. These count
+ * the derivations and the rows each of those costs.
+ */
+import { act, render, screen } from '@/test/rtl';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import * as insights from '@/features/dashboard/insights';
+import { NOW, makeSettings, makeSnapshot, makeStudent, makeWeeklyEvents } from '../../../tests/factories';
+
+const clock = vi.hoisted(() => ({ tick: (_: Date) => {}, start: new Date(0) }));
+const data = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+const history = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+const contact = vi.hoisted(() => ({
+  reachable: new Map(),
+  loading: false,
+  loaded: true,
+  error: null,
+  refresh: () => {},
+}));
+const rowRendered = vi.hoisted(() => vi.fn());
+
+vi.mock('@/hooks/useNow', async () => {
+  const { useState } = await import('react');
+  return {
+    useNow: () => {
+      const [now, setNow] = useState(clock.start);
+      clock.tick = setNow;
+      return now;
+    },
+  };
+});
+vi.mock('@/context/dataContext', () => ({ useData: () => data.current }));
+vi.mock('@/hooks/useEventSnapshots', () => ({ useEventSnapshots: () => history.current }));
+vi.mock('@/hooks/useAdultContact', () => ({ useAdultContact: () => contact }));
+vi.mock('@/context/toastContext', () => {
+  const show = () => {};
+  return { useToast: () => ({ show }) };
+});
+vi.mock('@/context/authContext', () => ({
+  useAuth: () => ({ user: { uid: 'uid-core' }, profile: { displayName: 'Dana Ruiz' } }),
+  useReadOnly: () => false,
+}));
+vi.mock('@/services/transitions', () => ({
+  subscribeTransitions: (onChange: (transitions: never[]) => void) => {
+    onChange([]);
+    return () => {};
+  },
+  releaseStudent: vi.fn(),
+  undoRelease: vi.fn(),
+}));
+vi.mock('@/features/dashboard/FollowUpActions', () => ({
+  FollowUpActions: ({ student }: { student: { id: string } }) => {
+    rowRendered(student.id);
+    return null;
+  },
+  CopyContactsButton: () => null,
+}));
+vi.mock('@/features/dashboard/insights', async (importOriginal) => {
+  const real = await importOriginal<typeof insights>();
+  return {
+    ...real,
+    nameArrivals: vi.fn(real.nameArrivals),
+    computeMiaByGathering: vi.fn(real.computeMiaByGathering),
+    computeOneOffOnly: vi.fn(real.computeOneOffOnly),
+  };
+});
+
+const FRIDAYS = makeWeeklyEvents({ count: 4 });
+const SUNDAYS = makeWeeklyEvents({
+  count: 4,
+  seriesId: 'sunday-school',
+  title: 'Sunday School',
+  endingBefore: new Date(NOW.getTime() - 5 * 86_400_000),
+});
+const person = (id: string, firstName: string, firstAttendedAt: Date | null = null) =>
+  makeStudent({
+    id,
+    firstName,
+    lastName: 'Reed',
+    createdAt: new Date('2025-09-01T12:00:00'),
+    firstAttendedAt,
+  });
+/** Bo stopped coming after the first Friday; Cal came to the second and stayed. */
+const STUDENTS = [person('bo', 'Bo'), person('cal', 'Cal', FRIDAYS[1]!.startAt)];
+const START = new Date(NOW.getTime() + 3 * 60 * 60_000);
+const minutes = (count: number) => new Date(START.getTime() + count * 60_000);
+
+function mount(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <DashboardPage />
+    </MemoryRouter>,
+  );
+}
+
+describe('DashboardPage, left open', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clock.start = START;
+    data.current = {
+      students: STUDENTS,
+      events: [...FRIDAYS, ...SUNDAYS],
+      series: [],
+      settings: makeSettings({ miaConsecutiveMisses: 3 }),
+      loading: false,
+      rosterLoading: false,
+      rosterSettled: true,
+      rosterBackends: [],
+      canWork: () => true,
+    };
+    history.current = {
+      snapshots: [
+        makeSnapshot(FRIDAYS[0]!, ['bo']),
+        ...FRIDAYS.slice(1).map((event) => makeSnapshot(event, ['cal'])),
+        ...SUNDAYS.map((event) => makeSnapshot(event, ['cal'])),
+      ],
+      denied: new Set(),
+      loading: false,
+      error: null,
+    };
+  });
+
+  it('names its first-timers once, however long the clock runs', () => {
+    mount('/dashboard');
+    expect(screen.getByText('Cal Reed')).toBeInTheDocument();
+    const before = vi.mocked(insights.nameArrivals).mock.calls.length;
+
+    act(() => clock.tick(minutes(1)));
+    act(() => clock.tick(minutes(2)));
+
+    expect(insights.nameArrivals).toHaveBeenCalledTimes(before);
+  });
+
+  it('still lets a first-timer go when their eight weeks run out', () => {
+    mount('/dashboard');
+
+    const leaves = FRIDAYS[1]!.startAt.getTime() + 8 * 7 * 86_400_000;
+
+    act(() => clock.tick(new Date(leaves)));
+    expect(vi.mocked(insights.nameArrivals).mock.lastCall![0]).toHaveLength(1);
+
+    act(() => clock.tick(new Date(leaves + 1)));
+    expect(vi.mocked(insights.nameArrivals).mock.lastCall![0]).toHaveLength(0);
+  });
+});

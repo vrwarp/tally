@@ -1175,7 +1175,42 @@ export function computeNewVisitors(
   now: Date,
   calendar: readonly TallyEvent[] = [],
 ): NewVisitor[] {
+  return nameArrivals(recentArrivals(students, now), snapshots, calendar);
+}
+
+/**
+ * Who first came in the last `NEW_FACES_WEEKS`, in the order given.
+ *
+ * The only half of `computeNewVisitors` that asks what time it is, and it is one
+ * comparison per student. Apart from the other half so that a screen on a
+ * ticking clock can see that a minute moved nobody across the line, and keep the
+ * rows it has instead of working out the whole calendar's naming again.
+ */
+export function recentArrivals(students: readonly Student[], now: Date): Student[] {
   const windowStart = new Date(now.getTime() - NEW_FACES_WEEKS * 7 * 86_400_000);
+
+  return students.filter((student) => {
+    // Inactive rows have been dealt with, like everywhere else on the screen.
+    // The one this list kept producing was a quick-add merged into a roster
+    // row this week: the duplicate keeps its `firstAttendedAt` and stays in the
+    // roster read, and the row linked to a profile that no longer exists.
+    if (student.status !== 'active') return false;
+
+    const firstAttendedAt = student.firstAttendedAt;
+    // An unusable date fails *every* comparison, including `< windowStart`, so
+    // without this check a student with a corrupt timestamp would sit on the
+    // new-visitor list permanently — and nobody would think to question it.
+    if (!firstAttendedAt || !Number.isFinite(firstAttendedAt.getTime())) return false;
+    return firstAttendedAt >= windowStart;
+  });
+}
+
+/** Which night each of `recentArrivals` walked into. See `computeNewVisitors`. */
+export function nameArrivals(
+  arrivals: readonly Student[],
+  snapshots: readonly EventAttendanceSnapshot[],
+  calendar: readonly TallyEvent[] = [],
+): NewVisitor[] {
   const byStart = calendarByStart(calendar);
   const opening = openingNights(snapshots, calendar);
   const presentAt = new Map(
@@ -1184,20 +1219,9 @@ export function computeNewVisitors(
 
   const results: NewVisitor[] = [];
 
-  for (const student of students) {
-    // Inactive rows have been dealt with, like everywhere else on the screen.
-    // The one this list kept producing was a quick-add merged into a roster
-    // row this week: the duplicate keeps its `firstAttendedAt` and stays in the
-    // roster read, and the row linked to a profile that no longer exists.
-    if (student.status !== 'active') continue;
-
-    const firstAttendedAt = student.firstAttendedAt;
-    // An unusable date fails *every* comparison, including `< windowStart`, so
-    // without this check a student with a corrupt timestamp would sit on the
-    // new-visitor list permanently — and nobody would think to question it.
-    if (!firstAttendedAt || !Number.isFinite(firstAttendedAt.getTime())) continue;
-    if (firstAttendedAt < windowStart) continue;
-
+  for (const student of arrivals) {
+    // `recentArrivals` let nobody through without one.
+    const firstAttendedAt = student.firstAttendedAt!;
     const firstEvent =
       sightingAtStart(snapshots, student.id, firstAttendedAt)?.event ??
       byStart.get(firstAttendedAt.getTime()) ??
