@@ -315,6 +315,24 @@ describe('JoinPage — naming the account before anything is spent', () => {
   });
 });
 
+describe('JoinPage — a Join that did not get an answer', () => {
+  beforeEach(() => auth('pending', EMAIL));
+
+  it('says to check the wifi when the call never reached the server', async () => {
+    invitation();
+    redeemInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not finish joining you. Check the wifi and try again.',
+    );
+  });
+});
+
 describe('JoinPage — a link that opens nothing', () => {
   it('says a used link was used, and who to ask', async () => {
     invitation({ status: 'spent', gatherings: [] });
@@ -374,10 +392,16 @@ describe('JoinPage — a link that opens nothing', () => {
   });
 
   it('renders a read that failed and asks again on Try again', async () => {
-    readInvitation.mockRejectedValue(new Error('network'));
+    // What the SDK throws when the call never reached the server: its own word,
+    // which is not a sentence for anybody.
+    readInvitation.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    );
     renderJoin();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('network');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not open this invitation. Check the wifi and try again.',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(readInvitation).toHaveBeenCalledTimes(2);
   });

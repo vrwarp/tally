@@ -71,6 +71,19 @@ export function JoinPage() {
   const tAccount = useTranslations('Account');
   const locale = useLocale();
   const serverText = useServerText();
+  /*
+   * Our own sentence unless the server wrote one, which it marks with
+   * `details` — see `ServerText`. A call that never reached
+   * the server still carries a `message` — the SDK's own "internal" — and that
+   * is what the person at the door was shown instead of "Check the wifi".
+   */
+  const failureText = useCallback(
+    (cause: unknown, fallback: string) =>
+      typeof (cause as { details?: { code?: unknown } } | null)?.details?.code === 'string'
+        ? serverText(cause, fallback)
+        : fallback,
+    [serverText],
+  );
   const navigate = useNavigate();
   const { status, user, error: signInError, signInWithGoogle, signOut, refreshProfile } = useAuth();
 
@@ -112,9 +125,9 @@ export function JoinPage() {
       const response = await readInvitation({ token });
       setPhase({ kind: 'invitation', invitation: response.data });
     } catch (cause) {
-      setPhase({ kind: 'readFailed', message: serverText(cause, t('readFailed')) });
+      setPhase({ kind: 'readFailed', message: failureText(cause, t('readFailed')) });
     }
-  }, [token, serverText, t]);
+  }, [token, failureText, t]);
 
   useEffect(() => {
     if (asked.current === token) return;
@@ -191,7 +204,7 @@ export function JoinPage() {
        */
       if (result.status === 'granted') void refreshProfile();
     } catch (cause) {
-      setPhase({ kind: 'joinFailed', invitation, message: serverText(cause, t('joinFailed')) });
+      setPhase({ kind: 'joinFailed', invitation, message: failureText(cause, t('joinFailed')) });
     } finally {
       setJoining(false);
     }
