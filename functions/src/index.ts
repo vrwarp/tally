@@ -50,6 +50,7 @@ import {
   scanIdsFor,
   scanRoster,
   studentDocFor,
+  type StudentLinkage,
 } from './backends/scan.js';
 import {
   BackendPreconditionError,
@@ -236,12 +237,26 @@ async function backendForStudent(
   database: FirestoreLike,
   studentId: string,
 ): Promise<{ backend: PeopleBackend } | BackendProblem> {
-  let backendId = parseStudentId(studentId)?.backendId ?? null;
-  if (!backendId) {
-    const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
-    const linkage = snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
-    backendId = linkage?.backendId ?? null;
-  }
+  return backendHolding(registry, await claimOf(database, studentId));
+}
+
+/**
+ * The claim itself, apart from the registry that answers for it: neither needs
+ * the other to be read, so a handler that wants both asks for them together
+ * instead of making a visitor's document wait behind the configuration.
+ */
+async function claimOf(database: FirestoreLike, studentId: string): Promise<StudentLinkage | null> {
+  const parsed = parseStudentId(studentId);
+  if (parsed) return parsed;
+  const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
+  return snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
+}
+
+function backendHolding(
+  registry: BackendRegistry,
+  claim: StudentLinkage | null,
+): { backend: PeopleBackend } | BackendProblem {
+  const backendId = claim?.backendId ?? null;
   if (!backendId) return registry.defaultPush();
 
   const backend = registry.get(backendId);
@@ -278,18 +293,15 @@ function cacheTtlOf(registry: BackendRegistry, backendId: BackendId): number {
  * and must keep working.
  */
 async function resolveDetailsTarget(
-  registry: BackendRegistry,
+  building: Promise<BackendRegistry>,
   database: FirestoreLike,
   data: { pcoPersonId?: string; studentId?: string } | undefined,
 ): Promise<{ backend: PeopleBackend; personId: string }> {
   const studentId = typeof data?.studentId === 'string' ? data.studentId.trim() : '';
   if (studentId) {
-    const parsed = parseStudentId(studentId);
-    let linkage = parsed;
-    if (!linkage) {
-      const snapshot = await database.doc(`${PATHS.students}/${studentId}`).get();
-      linkage = snapshot.exists ? linkageOfData(snapshot.data() ?? {}) : null;
-    }
+    // The registry is taken as a promise so that a visitor's document is read
+    // beside the configuration rather than after it.
+    const [registry, linkage] = await Promise.all([building, claimOf(database, studentId)]);
     if (!linkage) {
       // An unlinked visitor has no upstream record to have details.
       throw refuse(
@@ -305,6 +317,7 @@ async function resolveDetailsTarget(
     return { backend, personId: linkage.personId };
   }
 
+  const registry = await building;
   const personId = data?.pcoPersonId;
   if (typeof personId !== 'string' || personId.length === 0) {
     throw new HttpsError('invalid-argument', 'pcoPersonId is required.');
@@ -937,7 +950,7 @@ interface PersonDetailsResponse extends PersonDetails {
  * sentence names whichever one failed and the debug payload rides along.
  */
 async function readPersonDetails(
-  registry: BackendRegistry,
+  registry: Promise<BackendRegistry>,
   database: FirestoreLike,
   data: { pcoPersonId?: string; studentId?: string; force?: boolean } | undefined,
 ): Promise<PersonDetailsResponse | null> {
@@ -1001,7 +1014,7 @@ export const getPersonDetails = onCall<
   { secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' },
   async (request): Promise<PersonDetailsResponse | null> => {
     await requireCoreTeam(request.auth?.uid);
-    return readPersonDetails(await createRegistry(db()), db(), request.data);
+    return readPersonDetails(createRegistry(db()), db(), request.data);
   },
 );
 
@@ -1085,7 +1098,7 @@ export const getPersonDetailsBatch = onCall<
     // all empty — and must not cost a registry.
     if (plan.wanted.size === 0) return { details: {}, errors: plan.errors };
 
-    const registry = await createRegistry(db());
+    const registry = createRegistry(db());
     const database = db();
 
     const { details, errors, failures } = await runDetailBatch(
@@ -2097,15 +2110,19 @@ export const pushStudentToPlanningCenter = onCall<
    * that says which — pushing a visitor to a named backend rather than the
    * default.
    */
-  const registry = await createRegistry(db());
+  const named = isBackendId(request.data?.backendId) ? request.data.backendId : null;
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    named ? null : claimOf(db(), studentId),
+  ]);
   let resolution: { backend: PeopleBackend } | { error: string };
-  if (isBackendId(request.data?.backendId)) {
-    const chosen = registry.get(request.data.backendId);
+  if (named) {
+    const chosen = registry.get(named);
     resolution = chosen
       ? { backend: chosen }
-      : { error: registry.configErrorOf(request.data.backendId) ?? 'Not configured.' };
+      : { error: registry.configErrorOf(named) ?? 'Not configured.' };
   } else {
-    resolution = await backendForStudent(registry, db(), studentId);
+    resolution = backendHolding(registry, claim);
   }
   if ('error' in resolution) {
     return { status: 'skipped', pcoPersonId: null, message: resolution.error };
@@ -2143,8 +2160,11 @@ export const setParentContact = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2212,8 +2232,11 @@ export const updateStudentProfile = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2287,8 +2310,11 @@ export const addParent = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)
@@ -2350,8 +2376,11 @@ export const recreatePlanningCenterPerson = onCall<
     throw new HttpsError('invalid-argument', 'studentId is required.');
   }
 
-  const registry = await createRegistry(db());
-  const resolution = await backendForStudent(registry, db(), studentId);
+  const [registry, claim] = await Promise.all([
+    createRegistry(db()),
+    claimOf(db(), studentId),
+  ]);
+  const resolution = backendHolding(registry, claim);
   if ('error' in resolution) {
     throw resolution.code
       ? refuse('failed-precondition', resolution.code, resolution.error, resolution.args)

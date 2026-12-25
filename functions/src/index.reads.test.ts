@@ -152,3 +152,59 @@ describe('importing a Planning Center list', () => {
     expect(firestore.writes).toEqual([]);
   });
 });
+
+describe('a visitor whose own document says who holds them', () => {
+  const linked = { status: 'active', upstreamBackend: 'pco', upstreamPersonId: '42' };
+
+  it.each([
+    ['pushStudentToPlanningCenter', 'pushStudent', 'skipped'],
+    ['setParentContact', 'setParentContact', 'unchanged'],
+    ['updateStudentProfile', 'updateStudentProfile', 'unchanged'],
+    ['addParent', 'addParent', 'unchanged'],
+    ['recreatePlanningCenterPerson', 'recreateStudent', 'unchanged'],
+  ] as const)('%s reads them beside the configuration', async (name, method, status) => {
+    firestore.seed('students/visitor', linked);
+    state.backend[method] = async () => ({ status });
+
+    expect(await call(name, { studentId: 'visitor' })).toEqual({ status });
+
+    expect(firestore.wavesAfterGate()).toHaveLength(1);
+    expect(firestore.wavesAfterGate()[0]).toContain('students/visitor');
+  });
+
+  it('leaves their document alone when the push names its backend', async () => {
+    state.backend.pushStudent = async () => ({ status: 'skipped' });
+    await call('pushStudentToPlanningCenter', { studentId: 'visitor', backendId: 'pco' });
+    expect(firestore.waves.flat()).not.toContain('students/visitor');
+  });
+
+  it('reads their details beside the configuration, alone and in a batch', async () => {
+    firestore.seed('students/visitor', linked);
+    state.backend.fetchPersonDetails = async ({ personId }: { personId: string }) => ({
+      personId,
+      householdAdult: true,
+    });
+
+    expect(await call('getPersonDetails', { studentId: 'visitor' })).toMatchObject({
+      personId: '42',
+      backendId: 'pco',
+    });
+    expect(firestore.wavesAfterGate()).toHaveLength(1);
+
+    expect(
+      await call('getPersonDetailsBatch', { students: [{ studentId: 'visitor' }] }),
+    ).toMatchObject({ details: { visitor: { personId: '42' } }, errors: {} });
+    expect(firestore.wavesAfterGate()).toHaveLength(2);
+  });
+
+  it('still refuses somebody no backend holds, and a backend that is not there', async () => {
+    firestore.seed('students/nobody', { status: 'active' });
+    await expect(call('getPersonDetails', { studentId: 'nobody' })).rejects.toMatchObject({
+      code: 'not-found',
+    });
+    await expect(call('getPersonDetails', { studentId: 'a32_x' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
+    await expect(call('getPersonDetails', {})).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
