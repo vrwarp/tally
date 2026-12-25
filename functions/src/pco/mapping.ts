@@ -236,6 +236,12 @@ export function phoneNumbersOf(person: PcoPerson, index: IncludedIndex): string[
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Built on first use and kept: a roster read asks for a school year once per
+ * person, and constructing the formatter costs far more than using it.
+ */
+let schoolYearFormat: Intl.DateTimeFormat | undefined;
+
+/**
  * The US school year that ends in the given calendar year. August or later
  * belongs to the year that ends next spring, which is what "graduation year"
  * counts down to.
@@ -245,11 +251,12 @@ export function phoneNumbersOf(person: PcoPerson, index: IncludedIndex): string[
  * where the church is, not five in the afternoon on 31 July.
  */
 function schoolYearEnding(now: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  schoolYearFormat ??= new Intl.DateTimeFormat('en-US', {
     timeZone: MINISTRY_TIME_ZONE,
     year: 'numeric',
     month: 'numeric',
-  }).formatToParts(now);
+  });
+  const parts = schoolYearFormat.formatToParts(now);
   const field = (type: string) => Number(parts.find((part) => part.type === type)?.value);
   const month = field('month');
   const year = field('year');
