@@ -22,6 +22,7 @@ import {
   KIOSK_ROSTER_VERSION,
   MAX_PINS,
   NO_PARTICIPATION,
+  claimNightlyReload,
   ensureDeviceId,
   participationScope,
   readCachedParticipation,
@@ -156,6 +157,40 @@ describe('readJson', () => {
     localStorage.setItem('tally:kiosk:test', '{not json');
 
     expect(readJson('tally:kiosk:test')).toBeNull();
+  });
+});
+
+describe('claimNightlyReload', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 8, 6, 4, 10));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('gives each night out once', () => {
+    const loadedAt = new Date(2026, 8, 1, 15);
+
+    expect(claimNightlyReload(loadedAt)).toBe(true);
+    expect(claimNightlyReload(loadedAt)).toBe(false);
+
+    vi.setSystemTime(new Date(2026, 8, 7, 4, 10));
+    expect(claimNightlyReload(loadedAt)).toBe(true);
+  });
+
+  it('goes by the age of the page when the disk is full', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+
+    // Up since before the hour, today or in last night's hour: worth shedding.
+    expect(claimNightlyReload(new Date(2026, 8, 6, 3, 59))).toBe(true);
+    expect(claimNightlyReload(new Date(2026, 8, 5, 4, 10))).toBe(true);
+    // Up since four: this is the page the reload brought.
+    expect(claimNightlyReload(new Date(2026, 8, 6, 4, 0))).toBe(false);
   });
 });
 

@@ -19,7 +19,7 @@
  *    forget the register while keeping the allergy notes and the list of who
  *    had a name tag printed — on a device that then sat in a lobby all week.
  */
-import { act, fireEvent, render, screen } from '@/test/rtl';
+import { act, cleanup, fireEvent, render, screen } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KioskApp, type KioskPrinting, type KioskServices } from '@/kiosk/KioskApp';
@@ -325,6 +325,75 @@ describe('the four o’clock reload', () => {
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: location });
     }
+  });
+
+  describe('happens once a night', () => {
+    const location = window.location;
+    const reload = vi.fn();
+
+    beforeEach(() => {
+      reload.mockClear();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...location, reload },
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Object.defineProperty(window, 'location', { configurable: true, value: location });
+    });
+
+    /** A page coming up on whatever the last one left on the disk. */
+    async function load(at?: Date): Promise<void> {
+      cleanup();
+      if (at) vi.setSystemTime(at);
+      render(<KioskApp />);
+      await settle();
+    }
+
+    it('does not reload again from the page the reload brought up', async () => {
+      await load(new Date(2026, 8, 6, 4, 0, 0));
+      await wait(ABANDONED_MS + ONE_TICK_MS);
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      await load();
+      await wait(40 * 60_000);
+      expect(new Date().getHours()).toBe(4);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads again the next night', async () => {
+      await load(new Date(2026, 8, 6, 4, 0, 0));
+      await wait(ABANDONED_MS + ONE_TICK_MS);
+      await load();
+
+      // The same page, left up all day.
+      vi.setSystemTime(new Date(2026, 8, 7, 4, 0, 0));
+      await wait(ONE_TICK_MS);
+
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['refuses writes', () => vi.spyOn(Storage.prototype, 'setItem')],
+      ['refuses reads', () => vi.spyOn(Storage.prototype, 'getItem')],
+      ['is missing', () => vi.spyOn(window, 'localStorage', 'get')],
+    ])('still reloads once, and only once, when storage %s', async (_, breakStorage) => {
+      (breakStorage() as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      });
+
+      // Up since the afternoon, so there is something to shed.
+      await load(new Date(2026, 8, 5, 15, 0, 0));
+      vi.setSystemTime(new Date(2026, 8, 6, 4, 0, 0));
+      await wait(ONE_TICK_MS);
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      await load();
+      await wait(40 * 60_000);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

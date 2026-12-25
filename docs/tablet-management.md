@@ -281,7 +281,7 @@ only door left. (The older policy-wide `appAutoUpdatePolicy` is superseded by th
 `autoUpdateMode` above and does not change this.)
 
 Tally already has this hour. `isQuietHour()` in `src/lib/kioskQuietHour.ts` is `hour === KIOSK_QUIET_HOUR` (4), and
-the nightly reload in `src/kiosk/KioskApp.tsx` fires there — idle, unbound, printer released on purpose — to shed
+the nightly reload in `src/kiosk/KioskApp.tsx` fires there, once a night — idle, unbound, printer released on purpose — to shed
 what Chromium accumulates over weeks and to pick up deploys. `240`–`330` above is that same hour and
 a half. **The maintenance window and the kiosk's quiet hour should be one decision**, and the church
 should never be asked to hold two numbers that must agree. That is the strongest argument for Tally
