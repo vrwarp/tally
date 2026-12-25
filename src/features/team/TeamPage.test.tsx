@@ -906,6 +906,44 @@ describe('TeamPage — finding somebody', () => {
     expect(screen.getByText('Nobody on the team matches “Marcus”.')).toBeInTheDocument();
   });
 
+  it('does not find everybody because the church is in their address', async () => {
+    const at = (id: string, email: string, displayName: string) =>
+      makeUser({ id, email, displayName });
+    const user = arrive([
+      ...crowd(),
+      at('g-1', 'gwong@gracechurch.org', 'Grace Wong'),
+      at('g-2', 'ben@gracechurch.org', 'Ben Ortiz'),
+      at('g-3', 'gail.price@example.org', 'Gail Price'),
+      at('g-4', 'tomas@gmail.com', 'Tomas Reyes'),
+    ]);
+    const field = screen.getByPlaceholderText('Find by name');
+
+    await user.type(field, 'Grace');
+    expect(screen.getByText('Grace Wong')).toBeInTheDocument();
+    expect(screen.queryByText('Ben Ortiz')).not.toBeInTheDocument();
+
+    // One slip from "gmail", which is not a reason to list everybody on it.
+    await user.clear(field);
+    await user.type(field, 'Gail');
+    expect(screen.getByText('Gail Price')).toBeInTheDocument();
+    expect(screen.queryByText('Tomas Reyes')).not.toBeInTheDocument();
+  });
+
+  it('still finds somebody by their mailbox, or by the whole address', async () => {
+    const user = arrive([
+      ...crowd(),
+      makeUser({ id: 'g-5', email: 'jo.smith@gmail.com', displayName: 'Joanna S' }),
+    ]);
+    const field = screen.getByPlaceholderText('Find by name');
+
+    for (const typed of ['jo.smith', 'smith@gmail', 'josmith@googlemail.com']) {
+      await user.clear(field);
+      await user.type(field, typed);
+      expect(screen.getByText('Joanna S')).toBeInTheDocument();
+      expect(screen.queryByText('Sam Counselor')).not.toBeInTheDocument();
+    }
+  });
+
   it('says so when the name is on neither list', async () => {
     const user = arrive();
 

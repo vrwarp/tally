@@ -472,11 +472,23 @@ export function TeamPage() {
    * The search runs over the name *and* the address, because the reader who
    * cannot remember how a name was spelled usually can remember the mailbox,
    * and `createSearchMatcher` forgives the four things anybody gets wrong
-   * typing a name in a hurry.
+   * typing a name in a hurry. Each is asked separately, and of the address only
+   * the part before the `@`: the domain is the same for half the team, so at
+   * gracechurch.org "Grace" found everybody, and "Gail" — one slip from "gmail"
+   * — found every volunteer on Gmail. A query that has an `@` in it is an
+   * address, and is looked for as one.
    */
   const matcher = createSearchMatcher(query);
-  const matches = (member: UserProfile) =>
-    matcher.matches(`${member.displayName ?? ''} ${member.email}`);
+  const typed = query.trim().toLowerCase();
+  const matches = (member: UserProfile) => {
+    if (typed.includes('@')) {
+      const email = member.email.toLowerCase();
+      return email.includes(typed) || canonicalEmail(email) === canonicalEmail(typed);
+    }
+    return (
+      matcher.matches(member.displayName ?? '') || matcher.matches(member.email.split('@')[0] ?? '')
+    );
+  };
   const working = ordered?.filter((member) => member.active && matches(member)) ?? null;
   const left = ordered?.filter((member) => !member.active && matches(member)) ?? [];
 
