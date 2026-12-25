@@ -55,6 +55,7 @@ import {
   type DocumentSnapshotLike,
   type FirestoreLike,
   type FunctionLogger,
+  type QuerySnapshotLike,
 } from '../firestore.js';
 import type { PcoClient } from './client.js';
 import type { JsonApiResource } from './types.js';
@@ -748,6 +749,9 @@ class BatchWriter {
  */
 const DOCUMENT_READ_WAVE = 50;
 
+/** The same, for whole registers: each is a night's every row, not a document. */
+const REGISTER_READ_WAVE = 10;
+
 /**
  * Reads something for every item, a wave at a time, and settles each answer in
  * item order.
@@ -951,8 +955,10 @@ export async function executeImport(args: {
 
   let written = 0;
   let kept = 0;
-  for (const [eventDocId, rows] of rowsByEvent) {
-    const existing = await db.collection(`events/${eventDocId}/attendance`).get();
+  const settleRegister = (
+    [eventDocId, rows]: [string, PlannedAttendance[]],
+    existing: QuerySnapshotLike,
+  ): void => {
     const byStudent = new Map(existing.docs.map((doc) => [doc.id, doc.data() ?? {}]));
 
     for (const row of rows) {
@@ -988,7 +994,13 @@ export async function executeImport(args: {
       });
       written += 1;
     }
-  }
+  };
+  await readInWaves(
+    [...rowsByEvent],
+    REGISTER_READ_WAVE,
+    ([eventDocId]) => db.collection(`events/${eventDocId}/attendance`).get(),
+    settleRegister,
+  );
 
   await writer.flush();
 

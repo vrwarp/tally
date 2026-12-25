@@ -69,6 +69,37 @@ async function runImport(world: ReturnType<typeof harness>, pcoEventId: string) 
   });
 }
 
+/**
+ * The same database with every read held open for a tick, counting how many
+ * waits a caller lined up end to end — which is what a round trip costs. Reads
+ * issued together share one wait.
+ */
+class SlowReads extends FakeFirestore {
+  waits = 0;
+  private tick: Promise<void> | null = null;
+
+  private roundTrip(): Promise<void> {
+    this.tick ??= new Promise((resolve) => {
+      this.waits += 1;
+      setTimeout(() => {
+        this.tick = null;
+        resolve();
+      }, 0);
+    });
+    return this.tick;
+  }
+
+  override doc(path: string) {
+    const ref = super.doc(path);
+    return { ...ref, get: () => this.roundTrip().then(() => ref.get()) };
+  }
+
+  override collection(path: string) {
+    const ref = super.collection(path);
+    return { ...ref, get: () => this.roundTrip().then(() => ref.get()) };
+  }
+}
+
 /** Ids the fixture's four Friday nights derive, in ministry-local days. */
 const ROOT = checkInsRootEventId(CHECKINS_WEEKLY_EVENT_ID);
 const JUNE_19 = `${ROOT}-2026-06-19`;
@@ -251,6 +282,18 @@ describe('importCheckInsEvent', () => {
       `events/${JUNE_26}/attendance/pco_${FIXTURE_IDS.sofiaWithAllergy}`,
     )!;
     expect(sofia.isFirstEver).toBe(true);
+  });
+
+  it('reads what already exists in waves, not one document at a time', async () => {
+    const world = harness();
+    const db = new SlowReads();
+    const summary = await runImport({ ...world, db }, CHECKINS_WEEKLY_EVENT_ID);
+
+    expect(summary.gatherings.created).toBe(3);
+    expect(summary.students.added).toBe(4);
+    // One wave each for the nights, the students and the registers — a serial
+    // walk waited ten times for the same three nights and four students.
+    expect(db.waits).toBe(3);
   });
 
   it('is idempotent: a re-run converges on the same documents', async () => {
