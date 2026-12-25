@@ -12,7 +12,7 @@
  * edit, and a blank field on save keeps the token already there, so changing
  * the address never demands the key be found again. docs/wifi-printing.md §2.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows, TextField } from '@/components/ui';
 import { useToast } from '@/context/toastContext';
@@ -33,7 +33,7 @@ import {
 
 type Probe = { kind: 'idle' } | { kind: 'asking' } | { kind: 'ok'; printers: ProbedPrinter[] } | { kind: 'failed' };
 
-export function PrintServerCard() {
+export const PrintServerCard = memo(function PrintServerCard() {
   const t = useTranslations('PrintServer');
   const tCommon = useTranslations('Common');
   const serverText = useServerText();
@@ -279,4 +279,4 @@ export function PrintServerCard() {
       </div>
     </Card>
   );
-}
+});

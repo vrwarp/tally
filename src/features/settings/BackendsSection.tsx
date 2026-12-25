@@ -9,7 +9,7 @@
  * behaviour; this section is everything that only exists because there can be
  * more than one backend.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
@@ -41,7 +41,7 @@ const WRITE_BACK_LABEL = {
   full: 'a32WriteFull',
 } as const satisfies Record<PcoWriteBackMode, string>;
 
-export function BackendsSection() {
+export const BackendsSection = memo(function BackendsSection() {
   const serverText = useServerText();
   const time = useTimeFormats();
   const t = useTranslations('Backends');
@@ -306,4 +306,4 @@ export function BackendsSection() {
       ) : null}
     </>
   );
-}
+});

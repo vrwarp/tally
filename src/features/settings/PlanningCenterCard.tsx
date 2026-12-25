@@ -16,7 +16,7 @@
  * than by a failure — and now it can also answer the follow-up, which is a
  * button rather than a deploy.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
@@ -39,7 +39,7 @@ const WRITE_BACK_LABEL = {
   full: 'pcoWriteFull',
 } as const satisfies Record<PcoWriteBackMode, string>;
 
-export function PlanningCenterCard() {
+export const PlanningCenterCard = memo(function PlanningCenterCard() {
   const serverText = useServerText();
   const time = useTimeFormats();
   const t = useTranslations('Backends');
@@ -281,4 +281,4 @@ export function PlanningCenterCard() {
       ) : null}
     </Card>
   );
-}
+});
