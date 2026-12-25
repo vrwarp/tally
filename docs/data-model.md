@@ -213,15 +213,20 @@ The authorisation table. Document id is the Firebase Auth uid.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `email` | string | The verified address the session signed in with. |
-| `displayName` | string \| null | From the auth token, else from the access roster. |
+| `displayName` | string \| null | From the auth token, else whatever the profile already held. |
 | `role` | `'viewer' \| 'counselor' \| 'core' \| 'admin'` | Ranked; see above. `viewer` is read-only. |
 | `active` | boolean | The switch. `false` means signed in but not admitted. |
 | `createdAt` | Timestamp | Preserved across re-provisioning, so "member since" does not reset on every sign-in. |
 | `lastSeenAt` | Timestamp \| null | Bumped by the app itself. |
-| `pcoPersonId` | string \| null | The Planning Center person this counselor was matched to, by email. |
+| `pcoPersonId` | string \| null | The Planning Center person this counselor was matched to, by email. A leftover of the Planning Center allowlist: nothing writes it any more. |
+| `invitedBy` | string, or absent | Who let them in: the inviter's uid, or `'deployment'` for an address in `TALLY_ADMIN_EMAILS`. Stamped once, on the sign-in that first admitted them. Absent on a profile older than the stamp whose invitation did not survive. |
+| `accessEndedAt`, `accessEndedBy` | Timestamp, string, or absent | When somebody was last suspended, and by whom. Kept when they are let back in. |
+| `accessRestoredAt` | Timestamp, or absent | When they were let back in. |
 
-**Who writes:** created only by the `provisionAccess` Cloud Function (Admin SDK). Admins may update
-and delete other people's documents. A user may update **only** `lastSeenAt` on their own.
+**Who writes:** created by the `provisionAccess` Cloud Function, or by `redeemInvitation` when
+somebody arrives on an invite link (both Admin SDK). An admin changes other people's `role` and
+`active` from the Team screen; the rules would also let one create or delete somebody else's
+document, and no screen does either — a leaver is suspended, never deleted. A user may update **only** `lastSeenAt` on their own.
 
 Nobody, not even an admin, may write `role` or `active` on their **own** document. Those two fields
 are all that stand between a signed-in stranger and the whole ministry's data, so granting a role is
@@ -1124,6 +1129,8 @@ Cross-backend choices — today, exactly one: `defaultPushBackend` (`'pco' | 'a3
 Tally creates gets pushed. Absent means Planning Center, which is what keeps every deployment from
 before this document existed behaving identically. Core-writable, closed shape, enum-checked. A
 student already linked ignores it — writes dispatch to the backend that holds them.
+
+### `invitations/{emailKey | link_hash}`
 
 The allowlist, in two kinds — an address, and a link.
 
