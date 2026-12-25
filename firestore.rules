@@ -807,10 +807,15 @@ service cloud.firestore {
        * register would be open. Editing `seriesId` to point at an open chain
        * does the same thing.
        *
-       * On create, `resource` is null and there is no old chain to leave.
+       * On create, `resource` is null and there is no old chain to leave — but
+       * the id may be one a repeat has already spoken for. A night is written at
+       * `{chain}-{date}`, and `materializeOccurrence` takes whatever stands there
+       * for the night itself, so a stranger's gathering put at next Friday's id
+       * would have the restricted team filing its register under it.
        */
       allow create: if isCore()
         && validEvent()
+        && onChain(chainOfNightId(eventId))
         && onChain(chainOfData(request.resource.data, eventId));
 
       allow update: if isCore()

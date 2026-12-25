@@ -2959,6 +2959,21 @@ describe('working a restricted gathering', () => {
         setDoc(doc(asUser(env, UID.outsiderCore), paths.event('event-new')), eventDoc()),
       );
     });
+
+    it('refuses an outsider’s gathering put at the id of the repeat’s next night', async () => {
+      // `materializeOccurrence` finds a document there and calls it the night, so
+      // the team would file its register under a gathering everybody can read.
+      const night = paths.event(`${ID.restrictedSeries}-2026-02-22`);
+      const oneOff = eventDoc({ mode: 'oneoff', seriesId: null, recurrence: null });
+      await assertFails(setDoc(doc(asUser(env, UID.outsiderCore), night), oneOff));
+      await assertFails(setDoc(doc(asUser(env, UID.outsiderCore), night), eventDoc()));
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.core), night),
+          eventDoc({ seriesId: ID.restrictedSeries }),
+        ),
+      );
+    });
   });
 
   describe('the lookup budget', () => {
