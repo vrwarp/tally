@@ -12,6 +12,7 @@
  * be a verdict on noise. The bars start at nought for the same reason: two
  * people fewer has to look like two people fewer.
  */
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui';
 import type { AttendancePoint } from '@/features/dashboard/insights';
@@ -47,7 +48,15 @@ function gatheringPath(key: string): string {
   return `/dashboard?gathering=${encodeURIComponent(key)}`;
 }
 
-export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
+/**
+ * Memoised: a night at the door moves the roster on every check-in, and none of
+ * those changes a card unless it is a new face.
+ */
+export const GatheringRows = memo(function GatheringRows({
+  rows,
+}: {
+  rows: readonly GatheringRow[];
+}) {
   const time = useTimeFormats();
   const t = useTranslations('Insights');
 
@@ -94,7 +103,7 @@ export function GatheringRows({ rows }: { rows: readonly GatheringRow[] }) {
       })}
     </ul>
   );
-}
+});
 
 function Faces({ faces, opened }: { faces: readonly string[] | null; opened: boolean }) {
   const t = useTranslations('Insights');
