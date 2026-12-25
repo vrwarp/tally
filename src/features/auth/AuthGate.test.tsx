@@ -431,5 +431,23 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.getByText(/Your role changed and you no longer have access/)).toBeInTheDocument();
     expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
   });
-});
 
+  const settings = () => (
+    <MemoryRouter>
+      <RequireRole role="core">
+        <p>The settings</p>
+      </RequireRole>
+    </MemoryRouter>
+  );
+
+  it('keeps saying so when the profile is delivered again', () => {
+    allow(true);
+    const view = render(settings());
+    allow(false);
+    view.rerender(settings());
+    view.rerender(settings());
+
+    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
+  });
+});

@@ -169,11 +169,11 @@ export function RequireRole({
    * when what actually happened is that their access changed under them a
    * second ago. The app knows which, because it rendered the screen.
    */
-  const wasAllowed = useRef(allowed);
-  const demoted = wasAllowed.current && !allowed;
-  useEffect(() => {
-    wasAllowed.current = allowed;
-  }, [allowed]);
+  const [wasAllowed, setWasAllowed] = useState(allowed);
+  // Only ever set, never cleared: the profile stream delivers again a moment
+  // after the change, and the explanation has to outlive that.
+  if (allowed && !wasAllowed) setWasAllowed(true);
+  const demoted = wasAllowed && !allowed;
 
   if (allowed) return children;
 
