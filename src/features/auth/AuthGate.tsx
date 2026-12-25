@@ -134,6 +134,8 @@ export function RequireRole({
   children: ReactNode;
 }): ReactNode {
   const t = useTranslations('Auth');
+  const tAccount = useTranslations('Account');
+  const tErrors = useTranslations('Errors');
   const { can } = useAuth();
   const canSee = useCanSee();
   // "Checking students in is all yours" is the one thing untrue of a viewer.
@@ -158,14 +160,30 @@ export function RequireRole({
 
   if (allowed) return children;
 
+  /*
+   * A screen open to every counselor refuses one kind of person, and "core
+   * team only" would send a viewer to ask for more than the screen needs.
+   */
+  const viewOnly = readOnly && role === 'counselor';
+
   return (
     <div className="px-4 py-10">
       <div className="mx-auto flex max-w-sm flex-col items-center gap-3 rounded-2xl bg-ink-900 px-6 py-8 text-center ring-1 ring-ink-800">
         <p className="text-base font-semibold text-ink-100">
-          {demoted ? t('roleChangedTitle') : t('coreOnlyTitle')}
+          {demoted
+            ? t('roleChangedTitle')
+            : viewOnly
+              ? tAccount('viewOnlyBadge')
+              : t('coreOnlyTitle')}
         </p>
         <p className="text-sm text-ink-500">
-          {demoted ? t('roleChangedBody') : readOnly ? t('coreOnlyBodyViewer') : t('coreOnlyBody')}
+          {viewOnly
+            ? tErrors('auth.readOnly')
+            : demoted
+              ? t('roleChangedBody')
+              : readOnly
+                ? t('coreOnlyBodyViewer')
+                : t('coreOnlyBody')}
         </p>
         <Link
           to="/"

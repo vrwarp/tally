@@ -320,6 +320,27 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.queryByText(/Checking students in is all yours/)).not.toBeInTheDocument();
   });
 
+  it('tells a viewer a counselor screen is closed because they only read', () => {
+    useAuth.mockReturnValue({
+      can: (required: string) => required === 'viewer',
+      profile: { role: 'viewer', active: true },
+    });
+    render(
+      <MemoryRouter>
+        <RequireRole role="counselor">
+          <p>The pairing form</p>
+        </RequireRole>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('The pairing form')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('This account can look but not change anything.'),
+    ).toBeInTheDocument();
+    // Not true of this screen: every counselor may open it.
+    expect(screen.queryByText(/core team/i)).not.toBeInTheDocument();
+  });
+
   it('says the role changed to somebody who had the screen open', () => {
     allow(true);
     const view = render(
