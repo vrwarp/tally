@@ -788,6 +788,14 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
         )
       : '';
   const summary = summariseErrors(t, errors, form);
+  // The section draws sentences, and is memoised: one object per change.
+  const windowErrors = useMemo(
+    () => ({
+      checkInOpens: errors.checkInOpens && t(errors.checkInOpens),
+      checkInCloses: errors.checkInCloses && t(errors.checkInCloses),
+    }),
+    [errors.checkInOpens, errors.checkInCloses, t],
+  );
 
   // A chain whose last night is older than the loaded window is not in this
   // list, and dropping it on open would quietly unset the field on the next
@@ -1042,7 +1050,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
             closes={form.checkInCloses}
             start={form.start}
             pinned={form.opensPinned || form.closesPinned}
-            errors={errors}
+            errors={windowErrors}
             onOpensChange={setOpens}
             onClosesChange={setCloses}
           />
