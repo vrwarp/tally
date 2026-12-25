@@ -21,7 +21,9 @@ export function loginPathFor(asked: { pathname: string; search: string }): strin
  * itself is refused too, since that would be a loop.
  */
 export function pathAfterLogin(search: URLSearchParams): string {
-  const next = search.get(NEXT_PARAM);
+  // A browser drops tabs and line breaks from an address before reading it, so
+  // they go first: `/<tab>/host` is `//host` by the time it is opened.
+  const next = search.get(NEXT_PARAM)?.replace(/[\t\n\r]/g, '');
   if (!next || !/^\/(?![/\\])/.test(next) || /^\/login(?:[/?#]|$)/.test(next)) return '/';
   return next;
 }

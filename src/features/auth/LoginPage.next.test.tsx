@@ -74,7 +74,7 @@ describe('a link opened before signing in', () => {
 
   it('goes nowhere outside the app, and never back to sign-in', () => {
     const after = (next: string) => pathAfterLogin(new URLSearchParams({ next }));
-    for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/login', '/login?next=/team']) {
+    for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/login', '/login?next=/team', '/\t/evil.example']) {
       expect(after(bad)).toBe('/');
     }
     expect(after('/students/pco_1')).toBe('/students/pco_1');
