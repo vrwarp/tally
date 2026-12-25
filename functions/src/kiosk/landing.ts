@@ -53,6 +53,7 @@ import {
   type LandingResult,
   type ParkReason,
 } from '../generated/kioskLanding.js';
+import { isAlreadyExists } from './registration.js';
 
 /** Where parked records wait for a person. Server-written, core-readable. */
 export const PARKED_COLLECTION = 'kioskParkedRecords';
@@ -528,14 +529,21 @@ export async function runLandKioskRecords(args: {
       continue;
     }
     if (!parsed.ok) {
-      await db.doc(`${PARKED_COLLECTION}/unreadable:${parsed.id}`).set({
+      const card = {
         ...parsed.partial,
         reason: 'unreadable',
         recordId: parsed.id,
         deviceId: caller.deviceId,
         parkedAt: Timestamp.fromDate(now),
         settledAt: null,
-      });
+      };
+      try {
+        // Only the first time, as `park` has it: sent again because the answer
+        // was lost, it must not reopen a card somebody has settled since.
+        await db.doc(`${PARKED_COLLECTION}/unreadable:${parsed.id}`).create(card);
+      } catch (error) {
+        if (!isAlreadyExists(error)) throw error;
+      }
       outcomes.push({ id: parsed.id, outcome: 'parked', reason: 'unreadable' });
       continue;
     }

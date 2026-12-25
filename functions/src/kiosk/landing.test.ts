@@ -380,6 +380,20 @@ describe('parking', () => {
     });
   });
 
+  it('does not reopen an unreadable card somebody settled before the tablet sent it again', async () => {
+    const db = dbWithSunday();
+    const weird = checkIn(START, { id: 'weird-000001', eventId: '..' });
+    const card = `${PARKED_COLLECTION}/unreadable:weird-000001`;
+    await land(db, [weird], START);
+    const settled = { settledAt: Timestamp.fromMillis(END), settledBy: 'uid-dana', decision: 'let-go' };
+    await db.doc(card).set(settled, { merge: true });
+
+    // Its first answer was lost, so the record is still on the tablet.
+    const again = await land(db, [weird], END + MINUTE);
+    expect(again.outcomes[0]).toMatchObject({ outcome: 'parked', reason: 'unreadable' });
+    expect(db.get(card)).toMatchObject(settled);
+  });
+
   it('marks every card unsettled, so Review can ask for exactly those', async () => {
     const db = dbWithSunday();
     db.seed(`students/${ADA}`, { firstName: 'Ada', upstreamRecordMissing: true });
