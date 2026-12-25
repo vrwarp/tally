@@ -38,6 +38,7 @@ import type { BackendRegistry } from '../backends/registry.js';
 import type {
   AdultCandidate,
   CreateFamilyResult,
+  PeopleBackend,
   StudentCandidate,
 } from '../backends/types.js';
 import {
@@ -344,6 +345,15 @@ async function rowsUnderDigits(
   }
 }
 
+/**
+ * Backend searches in flight at once, for each of the two passes that search.
+ *
+ * Four for the reason `STRAGGLER_CONCURRENCY` in `pco/roster.ts` gives: enough
+ * that a queue of families reads as one wait, few enough that it does not
+ * become a queue of 429s.
+ */
+const SEARCHES_AT_ONCE = 4;
+
 /** Reads one student document — see `studentsOnce`. */
 type ReadStudent = (studentId: string) => Promise<DocumentSnapshotLike>;
 
@@ -514,7 +524,7 @@ export async function listPendingRegistrations(
    * limit. Mutates the summaries in place because they are this call's own
    * objects and nothing else has seen them yet.
    */
-  await namesFromBackends(
+  const naming = namesFromBackends(
     options.registry,
     rows.flatMap((row) => [
       ...row.anchors,
@@ -546,10 +556,44 @@ export async function listPendingRegistrations(
   }
 
   linkSameFamily(rows);
-  await namesFromUpstream(options.registry, rows, upstreamByRegistration, logger);
-  await childrenFromUpstream(db, options.registry, rows, logger);
+  // Three passes that fill three different fields and never throw, so the page
+  // waits for the slowest rather than for the sum.
+  await Promise.all([
+    naming,
+    namesFromUpstream(options.registry, rows, upstreamByRegistration, logger),
+    childrenFromUpstream(db, options.registry, rows, logger),
+  ]);
 
   return rows.sort((a, b) => (b.registeredAt ?? 0) - (a.registeredAt ?? 0));
+}
+
+/**
+ * Every upstream person Tally's roster already accounts for.
+ *
+ * Both spellings, because a roster row carries its linkage two ways: a
+ * `pco_123` document *is* the person, and a Tally-born visitor points at one
+ * through `upstreamPersonId` once pushed. Anyone in here is already offered —
+ * or deliberately not offered — by `possibleDuplicates`, and showing them
+ * again under "in the church's database" would ask one question twice.
+ */
+async function peopleOnRoster(db: FirestoreLike, logger: FunctionLogger): Promise<Set<string>> {
+  const onRoster = new Set<string>();
+  try {
+    const students = await db.collection(PATHS.students).get();
+    for (const doc of students.docs) {
+      const parsed = parseStudentId(doc.id);
+      if (parsed) onRoster.add(parsed.personId);
+      const linked = (doc.data() ?? {}).upstreamPersonId;
+      if (typeof linked === 'string' && linked.length > 0) onRoster.add(linked);
+    }
+  } catch (error) {
+    // No suppression rather than no candidates: a reviewer shown one duplicate
+    // twice is a worse screen, not a wrong write.
+    logger.warn('Could not read the roster while listing upstream child candidates', {
+      error: String(error),
+    });
+  }
+  return onRoster;
 }
 
 /**
@@ -580,36 +624,19 @@ async function childrenFromUpstream(
   if ('error' in target) return;
   const backend = target.backend;
   if (backend.capabilities.writeBack === 'off') return;
-  const search = backend.findStudentCandidates;
 
-  /*
-   * Every upstream person Tally's roster already accounts for.
-   *
-   * Both spellings, because a roster row carries its linkage two ways: a
-   * `pco_123` document *is* the person, and a Tally-born visitor points at one
-   * through `upstreamPersonId` once pushed. Anyone in here is already offered —
-   * or deliberately not offered — by `possibleDuplicates`, and showing them
-   * again under "in the church's database" would ask one question twice.
-   */
-  const onRoster = new Set<string>();
-  try {
-    const students = await db.collection(PATHS.students).get();
-    for (const doc of students.docs) {
-      const parsed = parseStudentId(doc.id);
-      if (parsed) onRoster.add(parsed.personId);
-      const linked = (doc.data() ?? {}).upstreamPersonId;
-      if (typeof linked === 'string' && linked.length > 0) onRoster.add(linked);
-    }
-  } catch (error) {
-    // No suppression rather than no candidates: a reviewer shown one duplicate
-    // twice is a worse screen, not a wrong write.
-    logger.warn('Could not read the roster while listing upstream child candidates', {
-      error: String(error),
-    });
-  }
+  await Promise.all([
+    nameLinkedChildren(backend, rows, logger),
+    searchOpenChildren(db, backend, rows, logger),
+  ]);
+}
 
-  /* ---- Naming what already happened, for the counselor's card ------------- */
-
+/** Naming what already happened, for the counselor's card. */
+async function nameLinkedChildren(
+  backend: PeopleBackend,
+  rows: PendingRegistration[],
+  logger: FunctionLogger,
+): Promise<void> {
   const linked = rows.flatMap((row) =>
     row.children.filter((child) => child.upstreamPersonId !== null),
   );
@@ -631,9 +658,16 @@ async function childrenFromUpstream(
       logger.warn('Could not name who a child was already linked to', { error: String(error) });
     }
   }
+}
 
-  /* ---- Asking about the ones still open ----------------------------------- */
-
+/** Asking about the ones still open. */
+async function searchOpenChildren(
+  db: FirestoreLike,
+  backend: PeopleBackend,
+  rows: PendingRegistration[],
+  logger: FunctionLogger,
+): Promise<void> {
+  const search = backend.findStudentCandidates;
   if (search === undefined) return;
 
   const asked = new Map<string, PendingRegistrationChild[]>();
@@ -648,8 +682,12 @@ async function childrenFromUpstream(
       asked.set(key, [...(asked.get(key) ?? []), child]);
     }
   }
+  // The whole roster is only a filter on the answers below, so a queue with no
+  // question left in it does not read it.
+  if (asked.size === 0) return;
+  const roster = peopleOnRoster(db, logger);
 
-  for (const group of asked.values()) {
+  await mapBounded([...asked.values()], SEARCHES_AT_ONCE, async (group) => {
     const first = group[0]!;
     let candidates: StudentCandidate[] = [];
     try {
@@ -662,9 +700,10 @@ async function childrenFromUpstream(
     } catch (error) {
       logger.warn('Could not read upstream candidates for a child', { error: String(error) });
     }
+    const onRoster = await roster;
     const offered = candidates.filter((candidate) => !onRoster.has(candidate.personId));
     for (const child of group) child.upstreamCandidates = offered;
-  }
+  });
 }
 
 /**
@@ -771,7 +810,7 @@ async function namesFromUpstream(
     asked.set(key, [...(asked.get(key) ?? []), row]);
   }
 
-  for (const group of asked.values()) {
+  await mapBounded([...asked.values()], SEARCHES_AT_ONCE, async (group) => {
     const guardian = group[0]!.guardian!;
     /*
      * The exclusions are pooled across the group rather than taken per card.
@@ -801,7 +840,7 @@ async function namesFromUpstream(
       });
     }
     for (const row of group) row.guardianCandidates = candidates;
-  }
+  });
 }
 
 /* -------------------------------------------------------------------------- */
