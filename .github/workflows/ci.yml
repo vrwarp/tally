@@ -187,6 +187,18 @@ jobs:
         timeout-minutes: 5
         run: |
           echo "::warning::Browser install failed or timed out; trying once more"
+          # Timing a step out does not reach what it started through sudo: the
+          # stalled apt-get lives on, holding the lock everything below needs.
+          # Playwright goes first so that it starts nothing more. dpkg is left
+          # to finish what it is unpacking, and an apt-get that will not go
+          # when asked is killed after thirty seconds.
+          pkill -f 'playwright install' || true
+          sudo pkill -x apt-get || true
+          for second in $(seq 60); do
+            pgrep -x 'apt-get|dpkg' > /dev/null || break
+            if [ "$second" = 30 ]; then sudo pkill -KILL -x apt-get || true; fi
+            sleep 1
+          done
           # A first attempt killed mid-unpack leaves dpkg half-configured, and
           # apt refuses to install anything until that is put right.
           sudo dpkg --configure -a
