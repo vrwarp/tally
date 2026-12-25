@@ -39,7 +39,7 @@ import type { RecreateStudentResult } from '../pco/recreate.js';
 import { migrateStudentMemberships } from '../backends/studentMigration.js';
 import { HELD_FOR_REVIEW_MESSAGE, isHeldForReview } from '../backends/pendingReview.js';
 import type { PersonCheck } from '../backends/types.js';
-import { isA32GoneError, type A32Client, getA32Attendee } from './client.js';
+import { isA32GoneError, startEarly, type A32Client, getA32Attendee } from './client.js';
 import { followA32PersonLink } from './personLink.js';
 import {
   gradeOf,
@@ -218,13 +218,14 @@ export async function pushStudent(
     return { status: 'skipped', pcoPersonId: personId, message: 'Student is missing a name.' };
   }
 
-  const scale = await loadGradeScale(options);
-
   /* ---- Already linked ---------------------------------------------------- */
   if (personId) {
     if (config.writeBack !== 'full') {
       return { status: 'skipped', pcoPersonId: personId, message: 'Already linked to Attendees.' };
     }
+    // Before the person, not beside them: `infos` goes back whole below, so
+    // the read it is built from should be the last thing before the write.
+    const scale = await loadGradeScale(options);
 
     /*
      * The linked person may have been merged away since the push linked them —
@@ -292,6 +293,11 @@ export async function pushStudent(
   if (data.upstreamPushPending !== true) {
     return { status: 'skipped', pcoPersonId: null, message: 'Student is not queued for Attendees.' };
   }
+  // Both vocabularies in one wait. A create always needs the relations, and
+  // creating is what most queued visitors come to. Loaded no earlier than this,
+  // so that a push with nothing to do asks Attendees nothing.
+  const relationsRead = startEarly(loadRelations(options));
+  const scale = await loadGradeScale(options);
   /*
    * A grade-less student is matched on name, against children only.
    *
@@ -331,7 +337,7 @@ export async function pushStudent(
       firstName,
       lastName,
       grade,
-      grade === null ? await loadRelations(options) : new Map(),
+      grade === null ? await relationsRead : new Map(),
       scale,
       logger,
     );
@@ -357,7 +363,7 @@ export async function pushStudent(
     };
   }
 
-  const relationIds = await resolveRelationIds(options);
+  const relationIds = relationIdsOf(await relationsRead);
 
   const gradeIndex = scale.toIndex(grade);
   const created = await client.post<A32Attendee>(
@@ -611,6 +617,8 @@ export async function updateStudentProfile(
    */
   let personId = resolved.personId;
   let attendee: A32Attendee;
+  // Wanted once the person is in hand, whoever they turn out to be.
+  const scaleRead = startEarly(loadGradeScale(options));
   try {
     attendee = await getA32Attendee(client, personId);
   } catch (error) {
@@ -631,7 +639,7 @@ export async function updateStudentProfile(
 
   const patch: Record<string, unknown> = {};
   const wrote: string[] = [];
-  const scale = await loadGradeScale(options);
+  const scale = await scaleRead;
   let infos = attendee.infos ?? {};
   let infosChanged = false;
 
@@ -1734,6 +1742,7 @@ export async function recreateStudent(
     };
   }
 
+  const relationsRead = startEarly(loadRelations(options));
   const scale = await loadGradeScale(options);
 
   /*
@@ -1752,7 +1761,7 @@ export async function recreateStudent(
       firstName,
       lastName,
       grade,
-      grade === null ? await loadRelations(options) : new Map(),
+      grade === null ? await relationsRead : new Map(),
       scale,
     )
   )[0];
@@ -1774,7 +1783,7 @@ export async function recreateStudent(
     };
   }
 
-  const relationIds = await resolveRelationIds(options);
+  const relationIds = relationIdsOf(await relationsRead);
   const gradeIndex = scale.toIndex(grade);
   const created = await client.post<A32Attendee>(
     API.attendee,

@@ -87,6 +87,21 @@ describe('pushStudent', () => {
     expect(doc.pcoPersonId).toBeUndefined();
   });
 
+  it('asks Attendees nothing about a student it is only going to skip', async () => {
+    db.seed('students/not-queued', { firstName: 'Lani', lastName: 'Kahale', status: 'active' });
+    db.seed('students/linked', {
+      firstName: 'Lani', lastName: 'Kahale', status: 'active',
+      upstreamBackend: 'a32', upstreamPersonId: idOf('Priya'),
+    });
+    const createOnly = a32Config({ writeBack: 'create' });
+
+    for (const studentId of ['not-queued', 'linked']) {
+      const result = await pushStudent({ db, client, config: createOnly, cache, studentId });
+      expect(result.status).toBe('skipped');
+    }
+    expect(store.requests).toHaveLength(0);
+  });
+
   it('reads the student document once', async () => {
     db.seed('students/visitor-once', {
       firstName: 'Keanu', lastName: 'Kahale', grade: 8, status: 'active', upstreamPushPending: true,
