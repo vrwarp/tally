@@ -36,11 +36,11 @@ import { useAuth } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { useServerText } from '@/hooks/useServerText';
 import { ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
-import { MAX_GATHERINGS, useInvitableGatherings } from '@/features/team/gatherings';
+import { MAX_GATHERINGS, useChainTitles, useInvitableGatherings } from '@/features/team/gatherings';
 import type { MintedLink } from '@/features/team/InviteLinkPanel';
 import { inviteToTally } from '@/services/access';
 import { createInvitationLink } from '@/services/functions';
-import { canonicalEmail, type Role, type UserProfile } from '@/types';
+import { canonicalEmail, sameAccount, type Invitation, type Role, type UserProfile } from '@/types';
 import { useTranslations } from 'use-intl';
 
 /** As long as a label can be. Past this it stops naming and starts describing. */
@@ -50,10 +50,13 @@ type Door = 'link' | 'address';
 
 export function InviteForm({
   members,
+  invitations,
   onMinted,
 }: {
   /** The signed-in team, for "Sam already has access". Null while it loads. */
   members: UserProfile[] | null;
+  /** Every invitation, for "Jo is already invited". Null while it loads. */
+  invitations: Invitation[] | null;
   onMinted: (minted: MintedLink) => void;
 }) {
   const t = useTranslations('Team');
@@ -62,6 +65,7 @@ export function InviteForm({
   const { show } = useToast();
   const serverText = useServerText();
   const gatherings = useInvitableGatherings();
+  const chainTitles = useChainTitles();
   const isAdmin = can('admin');
 
   const [door, setDoor] = useState<Door>('link');
@@ -79,6 +83,15 @@ export function InviteForm({
    * on the card beside this one and the useful next act is looking at it.
    */
   const [already, setAlready] = useState<UserProfile | null>(null);
+  /** The unused invitation the address already has, held until they say. */
+  const [waiting, setWaiting] = useState<Invitation | null>(null);
+
+  /** Answers about the address that was typed, not the one being typed now. */
+  const clearAnswers = () => {
+    setRefusal(null);
+    setAlready(null);
+    setWaiting(null);
+  };
 
   const toggle = (key: string) => {
     setChosen((current) => {
@@ -91,8 +104,7 @@ export function InviteForm({
 
   const clear = () => {
     setChosen(new Set());
-    setRefusal(null);
-    setAlready(null);
+    clearAnswers();
   };
 
   const createLink = async () => {
@@ -130,7 +142,7 @@ export function InviteForm({
     }
   };
 
-  const inviteAddress = async () => {
+  const inviteAddress = async (replacing = false) => {
     const address = email.trim();
     if (!address || !profile) return;
 
@@ -148,6 +160,21 @@ export function InviteForm({
     );
     if (match) {
       setAlready(match);
+      return;
+    }
+
+    /*
+     * One address is one document, so inviting it again rewrites the role and
+     * the gatherings somebody chose the first time — and this form opens on
+     * Counselor with nothing ticked. That has to be a decision, not what
+     * happens to whoever did not know the invitation was there.
+     */
+    const held = invitations?.find(
+      (one) =>
+        one.kind !== 'link' && !one.resolvedAt && one.email && sameAccount(one.email, address),
+    );
+    if (held && !replacing) {
+      setWaiting(held);
       return;
     }
 
@@ -173,6 +200,10 @@ export function InviteForm({
     void (door === 'link' ? createLink() : inviteAddress());
   };
 
+  const waitingFor = (waiting?.gatherings ?? [])
+    .map((chain) => chainTitles.get(chain))
+    .filter((title): title is string => title !== undefined);
+
   const atCap = chosen.size >= MAX_GATHERINGS;
 
   return (
@@ -186,8 +217,7 @@ export function InviteForm({
         selected={door}
         onSelect={(next) => {
           setDoor(next as Door);
-          setRefusal(null);
-          setAlready(null);
+          clearAnswers();
         }}
       />
 
@@ -207,7 +237,10 @@ export function InviteForm({
             label={t('googleAddress')}
             type="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearAnswers();
+            }}
             placeholder="volunteer@example.org"
             autoComplete="off"
             autoCapitalize="none"
@@ -296,6 +329,32 @@ export function InviteForm({
             {t('showTheirRow')}
           </a>
         </p>
+      ) : null}
+
+      {waiting ? (
+        <div role="status" className="flex flex-col items-start gap-2 text-sm text-ink-300">
+          <p className="leading-snug">
+            {t('alreadyInvited', {
+              address: waiting.email ?? '',
+              role: t(ROLE_LABEL[waiting.role]),
+            })}
+            {waitingFor.length > 0
+              ? ` ${t('putsThemOn', { gatherings: waitingFor.join(', ') })}`
+              : null}
+          </p>
+          {/* The rules refuse a core member's write over anything but a
+              counselor invitation, so they are told who to ask instead. */}
+          {isAdmin || waiting.role === 'counselor' ? (
+            <>
+              <p className="text-xs leading-snug text-ink-400">{t('replaceInviteExplain')}</p>
+              <Button variant="secondary" loading={busy} onClick={() => void inviteAddress(true)}>
+                {t('replaceInvite')}
+              </Button>
+            </>
+          ) : (
+            <p className="text-xs leading-snug text-ink-400">{t('replaceInviteAdminOnly')}</p>
+          )}
+        </div>
       ) : null}
 
       <Button

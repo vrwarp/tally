@@ -5155,6 +5155,34 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.alreadyInvited": {
+    "source": "{address} is already invited as {role} and has not signed in yet.",
+    "context": "Under the invite form, when the address typed already has an invitation nobody has used. {address} is an email address, {role} a role name. May be followed by Team.putsThemOn.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInviteExplain": {
+    "source": "Replacing it gives them the role and gatherings chosen here instead.",
+    "context": "Follows Team.alreadyInvited, above the button Team.replaceInvite. \"Here\" is the invite form on the same card, with its role select and gathering tick-boxes.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInvite": {
+    "source": "Replace the invitation",
+    "context": "Button. Overwrites an unused invitation with the role and gatherings on the form.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.replaceInviteAdminOnly": {
+    "source": "Only an admin can change this invitation.",
+    "context": "Shown to a core member in place of Team.replaceInvite, when the existing invitation grants more than counselor and they may not change it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.putThemOn": {
     "source": "Put them on",
     "es-MX": "machine",

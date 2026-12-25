@@ -7,6 +7,7 @@
  * which draws this card inside the screen it lives on.
  */
 import { act, render, screen, within } from '@/test/rtl';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { InviteCard } from '@/features/team/InviteCard';
@@ -60,6 +61,17 @@ function link(overrides: Partial<Invitation> = {}): Invitation {
     gatherings: [],
     placed: [],
     skipped: [],
+    ...overrides,
+  };
+}
+
+function address(overrides: Partial<Invitation> = {}): Invitation {
+  const { kind: _kind, label: _label, ...rest } = link();
+  return {
+    ...rest,
+    id: 'jo@example,org',
+    email: 'jo@example.org',
+    tokenExpiresAt: null,
     ...overrides,
   };
 }
@@ -119,5 +131,48 @@ describe('who may extend a link', () => {
     draw([link({ invitedBy: CORE.id })]);
 
     expect(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' })).toBeInTheDocument();
+  });
+});
+
+describe('inviting an address that is already invited', () => {
+  const type = async (value: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'By email address' }));
+    await user.type(screen.getByLabelText(/Google address/), value);
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    return user;
+  };
+
+  it('says what they were invited as before writing over it', async () => {
+    data.series = [{ id: 'nursery', title: 'Nursery' }];
+    draw([address({ role: 'core', gatherings: ['nursery'] })]);
+    const user = await type('Jo@Example.org');
+
+    expect(inviteToTally).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/already invited as Core team.*Puts them on Nursery/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Replace the invitation' }));
+    expect(inviteToTally).toHaveBeenCalledWith('Jo@Example.org', 'counselor', ADMIN.id, undefined, []);
+  });
+
+  it('sends a core member to an admin when it is above counselor', async () => {
+    signInAs(CORE);
+    draw([address({ role: 'core' })]);
+    await type('jo@example.org');
+
+    expect(inviteToTally).not.toHaveBeenCalled();
+    expect(screen.getByText(/Only an admin can change/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace the invitation' })).not.toBeInTheDocument();
+  });
+
+  it('forgets the answer once the address is edited', async () => {
+    draw([address()]);
+    const user = await type('jo@example.org');
+    expect(screen.getByText(/already invited as/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Google address/), 'x');
+    expect(screen.queryByText(/already invited as/)).not.toBeInTheDocument();
   });
 });

@@ -427,7 +427,11 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
         {minted ? (
           <InviteLinkPanel minted={minted} onDismiss={() => setMinted(null)} />
         ) : (
-          <InviteForm members={members} onMinted={setMinted} />
+          <InviteForm
+            members={members}
+            invitations={invitations}
+            onMinted={setMinted}
+          />
         )}
 
         {invitationsError ? (
