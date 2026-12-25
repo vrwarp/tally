@@ -574,7 +574,7 @@ until that job has had its night to run, because the asker's own screen does too
 
 **Who writes:** the asker, as themselves, and only about a gathering they cannot already work — a
 row from somebody who can work it is noise on somebody else's screen. Clearing is anybody on the
-gathering (admins included, as everywhere) or the asker taking it back, and may touch only the two
+gathering who could add them (admins included, as everywhere; a viewer not) or the asker taking it back, and may touch only the two
 clearing fields, so a clear can never quietly rewrite who asked. **Who reads:** any active member.
 That is wider than who may act on one, on purpose: the asker has to be able to read their own row
 back to learn it was answered.

@@ -3961,6 +3961,29 @@ describe('the viewer role', () => {
     await assertFails(updateDoc(doc(db, paths.user(UID.viewer)), { role: 'counselor' }));
   });
 
+  it('clears nobody else’s ask, and may take back its own', async () => {
+    const ask = (chainKey: string, uid: string) => ({
+      chainKey,
+      uid,
+      name: 'Sam Whitfield',
+      askedAt: Timestamp.fromDate(new Date('2026-02-13T19:00:00Z')),
+    });
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as Firestore;
+      // On a gathering that has since been opened, so the fence admits anybody.
+      await setDoc(doc(db, paths.accessRequest(ID.series, UID.outsider)), ask(ID.series, UID.outsider));
+      await setDoc(
+        doc(db, paths.accessRequest(ID.restrictedSeries, UID.viewer)),
+        ask(ID.restrictedSeries, UID.viewer),
+      );
+    });
+    const clear = { clearedBy: UID.viewer, clearedAt: serverTimestamp() };
+    await assertFails(updateDoc(doc(viewer(), paths.accessRequest(ID.series, UID.outsider)), clear));
+    await assertSucceeds(
+      updateDoc(doc(viewer(), paths.accessRequest(ID.restrictedSeries, UID.viewer)), clear),
+    );
+  });
+
   it('may ask to be added to a gathering it is not on', async () => {
     await assertSucceeds(
       setDoc(doc(viewer(), paths.accessRequest(ID.restrictedSeries, UID.viewer)), {

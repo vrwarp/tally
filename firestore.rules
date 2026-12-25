@@ -1342,13 +1342,14 @@ service cloud.firestore {
 
       /*
        * Clearing is for somebody who could actually do something about it —
-       * anybody on the gathering — or for the asker taking it back. Marking
+       * anybody on the gathering who may add to it, so not a viewer — or for
+       * the asker taking it back. Marking
        * rather than deleting is the whole point, so an update may touch only
        * the two clearing fields.
        */
       allow update: if isActive()
                     && validClear()
-                    && (onChain(resource.data.chainKey)
+                    && ((isCounselor() && onChain(resource.data.chainKey))
                         || resource.data.uid == request.auth.uid);
 
       /* Nobody deletes one from a client. Rows live seven days and the sweep is
