@@ -76,6 +76,16 @@ describe('RegistrationFlow, one letter at a time', () => {
     expect(screen.getByTestId('readout')).toHaveTextContent('Robin');
   });
 
+  it('redraws only the two rows a step moves between', () => {
+    open();
+    type('ROBIN');
+    const asked = renders.QuestionRow!;
+    press('Next');
+
+    expect(screen.getByTestId('question-child-0-child-first')).toHaveTextContent('Robin');
+    expect(renders.QuestionRow! - asked).toBe(2);
+  });
+
   it('closes from the first question', () => {
     let closed = 0;
     open(() => {

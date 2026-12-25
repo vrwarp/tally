@@ -1158,7 +1158,7 @@ const QuestionStack = memo(function QuestionStack({
             {section.title}
           </div>
           {section.rows.map((row) => (
-            <QuestionRowView key={row.id} row={row} onReopen={onReopen} />
+            <QuestionRowView key={row.id} {...row} onReopen={onReopen} />
           ))}
         </div>
       ))}
@@ -1173,14 +1173,19 @@ const QuestionStack = memo(function QuestionStack({
  * holds something; the one being answered wears the accent, because it is where
  * the parent is; and one still to come is an outline, because an empty filled
  * row reads as an answer somebody failed to give.
+ *
+ * Memoized, and handed the row's fields rather than the row: `questionList`
+ * writes the whole run out afresh at every step, so an object prop is new every
+ * time and a step that changes two rows redrew all of them — twenty-seven, for
+ * the family this screen is slowest for.
  */
-function QuestionRowView({
-  row,
+const QuestionRowView = memo(function QuestionRowView({
   onReopen,
-}: {
-  row: QuestionRow;
+  ...row
+}: QuestionRow & {
   onReopen: (step: StepKind, child: number | null) => void;
 }) {
+  tallyRender('QuestionRow');
   const t = useTranslations('Register');
   const tap = useTap();
   /*
@@ -1251,7 +1256,7 @@ function QuestionRowView({
       {body}
     </button>
   );
-}
+});
 
 /**
  * The grade grid, standing where the keyboard stands.
