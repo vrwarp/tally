@@ -61,6 +61,17 @@ const COPY_FEEDBACK_MS = 2000;
 /** The length of a pairing code, and the only thing that enables the button. */
 const CODE_LENGTH = 6;
 
+/**
+ * The code out of whatever was typed or pasted: no spaces, in capitals.
+ *
+ * Trimmed here rather than by `maxLength`, which counts the spaces: a code
+ * texted as "K7M Q2X" was cut to "K7M Q2", enabled the button, and was refused
+ * as a code no kiosk is showing.
+ */
+function typedCode(raw: string): string {
+  return raw.replace(/[\s-]+/g, '').toUpperCase().slice(0, CODE_LENGTH);
+}
+
 type CopyState = 'idle' | 'copied' | 'failed';
 
 type Outcome = 'approved' | 'not-found' | 'expired' | 'failed' | null;
@@ -327,12 +338,11 @@ function PairForm({ blocked }: { blocked: boolean }) {
               id={id}
               aria-describedby={`${id}-hint`}
               value={code}
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              onChange={(event) => setCode(typedCode(event.target.value))}
               autoCapitalize="characters"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              maxLength={CODE_LENGTH}
               placeholder={'•'.repeat(CODE_LENGTH)}
               className="w-full rounded-xl bg-ink-800 px-4 py-3 text-center font-mono text-3xl tracking-[0.2em] indent-[0.2em] text-ink-50 ring-1 ring-ink-600 placeholder:text-ink-400 focus:ring-2 focus:ring-brand-400 focus:outline-none disabled:opacity-50 lg:max-w-[7em]"
             />

@@ -156,6 +156,19 @@ describe('the way out to the staging page', () => {
   });
 });
 
+describe('the code, as people send it', () => {
+  it.each(['k7m q2x', ' K7MQ2X ', 'K7M-Q2X'])('reads %j as the six characters on the kiosk', async (sent) => {
+    approveKioskPairing.mockResolvedValue({ data: { status: 'approved' } });
+    renderAs('counselor', OK);
+    const field = screen.getByLabelText('Pairing code');
+    await userEvent.click(field);
+    await userEvent.paste(sent);
+    expect(field).toHaveValue('K7MQ2X');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve this kiosk' }));
+    await waitFor(() => expect(approveKioskPairing).toHaveBeenLastCalledWith({ code: 'K7MQ2X' }));
+  });
+});
+
 describe('a staging link, for a tablet nobody will be standing at', () => {
   const LINK = { status: 'created', code: 'K7MQ2X', secret: 'a'.repeat(32), expiresInSeconds: 3600 };
 
