@@ -30,6 +30,8 @@ const getDoc = vi.hoisted(() =>
   })),
 );
 const transaction = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn() }));
+/** Mocked so that a delete made outside the transaction shows, rather than throwing. */
+const deleteDoc = vi.hoisted(() => vi.fn(async () => {}));
 /** The whole collection, read only for a mailbox that can be spelled two ways. */
 const getDocs = vi.hoisted(() =>
   vi.fn(
@@ -63,6 +65,7 @@ vi.mock('firebase/firestore', () => ({
   getDoc,
   getDocs,
   setDoc,
+  deleteDoc,
   runTransaction: async (_db: unknown, run: (held: typeof transaction) => Promise<void>) =>
     run(transaction),
   writeBatch: () => batch,
@@ -99,6 +102,7 @@ beforeEach(() => {
   setDoc.mockClear();
   transaction.get.mockReset().mockResolvedValue({ exists: () => true, data: () => ({}) });
   transaction.delete.mockClear();
+  deleteDoc.mockClear();
   onSnapshot.mockClear();
   orderBy.mockClear();
   getDocs.mockReset().mockResolvedValue({ docs: [] });
@@ -250,12 +254,14 @@ describe('withdrawing', () => {
 
     await expect(withdrawInvitation('miriam@example,org')).rejects.toThrow();
     expect(transaction.delete).not.toHaveBeenCalled();
+    expect(deleteDoc).not.toHaveBeenCalled();
   });
 
   it('refuses a link that was re-minted under another id, which still opens', async () => {
     transaction.get.mockResolvedValueOnce({ exists: () => false, data: () => undefined });
 
     await expect(withdrawInvitation('link_old')).rejects.toThrow();
+    expect(deleteDoc).not.toHaveBeenCalled();
   });
 });
 
@@ -274,8 +280,8 @@ describe('a mailbox invited under an old spelling', () => {
 
     await withdrawInvitation('josmith@gmail,com');
 
-    // One transaction, so a refusal on either leaves both. Another person's address
-    // and the record of somebody who arrived are not touched.
+    // One transaction, so a refusal on either leaves both. Another person's
+    // address and the record of somebody who arrived are not touched.
     expect(transaction.delete.mock.calls).toEqual([
       [{ path: 'invitations/josmith@gmail,com' }],
       [{ path: 'invitations/jo,smith@gmail,com' }],
