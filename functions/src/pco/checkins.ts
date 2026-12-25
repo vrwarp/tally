@@ -287,34 +287,42 @@ export async function fetchCheckInsHistory(
 
   const periods: EventPeriod[] = [];
   const eventTimesByPeriod = new Map<string, JsonApiResource<PcoEventTimeAttributes>[]>();
-  for await (const page of client.paginate<EventPeriod>(
-    `/events/${encodeURIComponent(pcoEventId)}/event_periods`,
-    { include: ['event_times'], order: 'starts_at' },
-  )) {
-    periods.push(...page.data);
-    for (const included of page.included) {
-      if (included.type !== 'EventTime') continue;
-      const periodId = relationshipId(included, 'event_period');
-      if (!periodId) continue;
-      const list = eventTimesByPeriod.get(periodId) ?? [];
-      list.push(included as JsonApiResource<PcoEventTimeAttributes>);
-      eventTimesByPeriod.set(periodId, list);
+  const sweepPeriods = async (): Promise<void> => {
+    for await (const page of client.paginate<EventPeriod>(
+      `/events/${encodeURIComponent(pcoEventId)}/event_periods`,
+      { include: ['event_times'], order: 'starts_at' },
+    )) {
+      periods.push(...page.data);
+      for (const included of page.included) {
+        if (included.type !== 'EventTime') continue;
+        const periodId = relationshipId(included, 'event_period');
+        if (!periodId) continue;
+        const list = eventTimesByPeriod.get(periodId) ?? [];
+        list.push(included as JsonApiResource<PcoEventTimeAttributes>);
+        eventTimesByPeriod.set(periodId, list);
+      }
     }
-  }
+  };
 
   const checkIns: CheckIn[] = [];
   const persons = new Map<string, JsonApiResource<PcoCheckInsPersonAttributes>>();
-  for await (const page of client.paginate<CheckIn>(
-    `/events/${encodeURIComponent(pcoEventId)}/check_ins`,
-    { include: ['person'], order: 'created_at' },
-  )) {
-    checkIns.push(...page.data);
-    for (const included of page.included) {
-      if (included.type === 'Person') {
-        persons.set(included.id, included as JsonApiResource<PcoCheckInsPersonAttributes>);
+  const sweepCheckIns = async (): Promise<void> => {
+    for await (const page of client.paginate<CheckIn>(
+      `/events/${encodeURIComponent(pcoEventId)}/check_ins`,
+      { include: ['person'], order: 'created_at' },
+    )) {
+      checkIns.push(...page.data);
+      for (const included of page.included) {
+        if (included.type === 'Person') {
+          persons.set(included.id, included as JsonApiResource<PcoCheckInsPersonAttributes>);
+        }
       }
     }
-  }
+  };
+
+  // Side by side: neither sweep needs the other's answer, so the periods' pages
+  // are walked inside the time the check-ins' far longer sweep takes anyway.
+  await Promise.all([sweepPeriods(), sweepCheckIns()]);
 
   return {
     eventId: pcoEventId,

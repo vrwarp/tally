@@ -461,6 +461,31 @@ describe('importCheckInsEvent', () => {
     expect(root.mode).toBe('recurring');
   });
 
+  it('walks the periods while it walks the check-ins, not before', async () => {
+    const store = new SimulatorStore({ pageSize: 2 });
+    const simulator = createSimulatorFetch(store);
+    const order: string[] = [];
+    const client = createPcoClient({
+      appId: DEFAULT_APP_ID,
+      secret: DEFAULT_SECRET,
+      baseUrl: checkInsBaseUrl(SIMULATOR_ORIGIN)!,
+      sleep: async () => {},
+      fetchImpl: async (...args: Parameters<typeof fetch>) => {
+        order.push(/event_periods|check_ins/.exec(String(args[0]))?.[0] ?? 'event');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return simulator(...args);
+      },
+    });
+
+    await runImport({ store, client, db: new FakeFirestore() }, CHECKINS_WEEKLY_EVENT_ID);
+
+    // The event itself still goes first and alone: one that is not there must
+    // answer for the whole import before either sweep starts.
+    expect(order[0]).toBe('event');
+    expect(order.filter((name) => name === 'event_periods').length).toBeGreaterThan(1);
+    expect(order.indexOf('check_ins')).toBeLessThan(order.lastIndexOf('event_periods'));
+  });
+
   it('walks pagination rather than trusting one page', async () => {
     // Page size 2 forces every sweep — events, periods, check-ins — to walk.
     const world = harness({ pageSize: 2 });
