@@ -575,8 +575,12 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
   async function answerAsk(request: AccessRequest, alsoAdd: boolean) {
     setBusy(true);
     try {
-      if (alsoAdd) await addChainMembers(chain, [request.uid], uid);
-      await clearAccessRequest(chain, request.uid, uid);
+      if (alsoAdd) {
+        await addChainMembers(chain, [request.uid], uid);
+        await settleAsk(request.uid);
+      } else {
+        await clearAccessRequest(chain, request.uid, uid);
+      }
       show(
         alsoAdd
           ? t('addedFromAsk', { name: request.name })
@@ -590,6 +594,18 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
     }
   }
 
+  /**
+   * Marks an ask answered once its asker is on the gathering.
+   *
+   * Its own failure is swallowed: the person *is* on, and "could not save
+   * that" would send somebody to do again what has already been done. The row
+   * stays, and its Clear still works.
+   */
+  async function settleAsk(memberUid: string) {
+    if (!asks.outstanding.some((request) => request.uid === memberUid)) return;
+    await clearAccessRequest(chain, memberUid, uid).catch(() => {});
+  }
+
   async function add(member: UserProfile) {
     setBusy(true);
     try {
@@ -598,6 +614,8 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
       /* The row that was pressed has just gone, and focus with it. Back to the
          field, because a team is added one after another. */
       searchField.current?.focus();
+      // Found by name rather than from their ask, which is answered all the same.
+      await settleAsk(member.id);
       show(t('memberAdded', { name: fullName(member) }), { tone: 'success' });
     } catch (cause) {
       failed(cause);

@@ -652,6 +652,34 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
   });
 
+  it('is answered by adding the asker from the search, too', async () => {
+    const user = userEvent.setup();
+    asking(waiting);
+    show(restricted());
+
+    await user.type(await screen.findByLabelText('Add somebody'), 'Jo');
+    await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
+
+    await waitFor(() =>
+      expect(clearAccessRequest).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam'),
+    );
+  });
+
+  it('says the person is on it when only marking the ask failed', async () => {
+    const user = userEvent.setup();
+    asking(waiting);
+    clearAccessRequest.mockRejectedValueOnce(new Error('offline'));
+    const { toast } = show(restricted());
+
+    await user.click(await screen.findByRole('button', { name: 'Add' }));
+
+    await waitFor(() =>
+      expect(toast.show).toHaveBeenCalledWith('Jo Adeyemi is on this gathering.', {
+        tone: 'success',
+      }),
+    );
+  });
+
   it('says nothing at all when nobody is asking', async () => {
     asking([]);
     show(restricted());
