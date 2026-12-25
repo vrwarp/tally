@@ -98,17 +98,21 @@ async function resolveA32Person(
   const snapshot = await db.doc(`${PATHS.students}/${studentId}`).get();
   if (!snapshot.exists) return { personId: null, exists: false, active: false, data: {} };
   const data = snapshot.data() ?? {};
-  const parsed = parseStudentId(studentId);
-  const linked =
-    data.upstreamBackend === 'a32' && typeof data.upstreamPersonId === 'string'
-      ? data.upstreamPersonId
-      : null;
   return {
-    personId: parsed?.backendId === 'a32' ? parsed.personId : linked,
+    personId: linkedPersonId(studentId, data),
     exists: true,
     active: data.status !== 'inactive',
     data,
   };
+}
+
+/** The Attendees person a student document is linked to, from the document in hand. */
+function linkedPersonId(studentId: string, data: Record<string, unknown>): string | null {
+  const parsed = parseStudentId(studentId);
+  if (parsed?.backendId === 'a32') return parsed.personId;
+  return data.upstreamBackend === 'a32' && typeof data.upstreamPersonId === 'string'
+    ? data.upstreamPersonId
+    : null;
 }
 
 /** The `child`/`parent` relation ids, from the cached vocabulary. */
@@ -183,8 +187,7 @@ export async function pushStudent(
     return { status: 'skipped', pcoPersonId: null, message: 'Student not found.' };
   }
   const data = snapshot.data() ?? {};
-  const resolved = await resolveA32Person(db, studentId);
-  const personId = resolved.personId;
+  const personId = linkedPersonId(studentId, data);
 
   // See backends/pendingReview.ts.
   if (isHeldForReview(data)) {

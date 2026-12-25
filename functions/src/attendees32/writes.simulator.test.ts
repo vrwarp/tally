@@ -87,6 +87,27 @@ describe('pushStudent', () => {
     expect(doc.pcoPersonId).toBeUndefined();
   });
 
+  it('reads the student document once', async () => {
+    db.seed('students/visitor-once', {
+      firstName: 'Keanu', lastName: 'Kahale', grade: 8, status: 'active', upstreamPushPending: true,
+    });
+    let reads = 0;
+    const doc = db.doc.bind(db);
+    db.doc = (path) => {
+      const ref = doc(path);
+      const get = ref.get.bind(ref);
+      ref.get = () => {
+        reads += 1;
+        return get();
+      };
+      return ref;
+    };
+
+    const result = await pushStudent({ db, client, config, cache, studentId: 'visitor-once' });
+    expect(result.status).toBe('created');
+    expect(reads).toBe(1);
+  });
+
   it('creates the person with the gender a leader set, and UNSPECIFIED otherwise', async () => {
     db.seed('students/visitor-g', {
       firstName: 'Lani', lastName: 'Kahale', grade: 6, gender: 'female', status: 'active', upstreamPushPending: true,
