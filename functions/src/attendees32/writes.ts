@@ -1266,23 +1266,32 @@ export async function findAdultCandidates(
 
   const phone = normalizePhone(options.phone);
   const excluded = new Set(options.excludePersonIds ?? []);
+  // The search needs no vocabulary, only the filter below does: asked for
+  // together, a cold cache costs the review screen one wait rather than two.
+  const searchRead = startEarly(
+    (async () => {
+      const found: A32Attendee[] = [];
+      for await (const page of client.paginate<A32Attendee>(
+        API.attendee,
+        { searchValue: `${firstName} ${lastName}` },
+        { pageSize: 25, maxPages: 1 },
+      )) {
+        found.push(...page.data);
+      }
+      return found;
+    })(),
+  );
   const relations = await loadRelations(options);
   const wantedName = buildSearchName(firstName, lastName);
 
   const adults: A32Attendee[] = [];
-  for await (const page of client.paginate<A32Attendee>(
-    API.attendee,
-    { searchValue: `${firstName} ${lastName}` },
-    { pageSize: 25, maxPages: 1 },
-  )) {
-    for (const attendee of page.data) {
-      if (excluded.has(attendee.id)) continue;
-      if (isChildAttendee(attendee, relations)) continue;
-      if (buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '') !== wantedName) {
-        continue;
-      }
-      adults.push(attendee);
+  for (const attendee of await searchRead) {
+    if (excluded.has(attendee.id)) continue;
+    if (isChildAttendee(attendee, relations)) continue;
+    if (buildSearchName(displayFirstNameOf(attendee), attendee.last_name ?? '') !== wantedName) {
+      continue;
     }
+    adults.push(attendee);
   }
 
   // Two at a time: each may be a family read and several names deep.
