@@ -1156,8 +1156,10 @@ export async function approveRegistration(options: {
         if (!allergies || !named) continue;
         // Onto the row that survived a merge, for the same reason the push goes
         // there: a peanut allergy on a document nobody reads is not recorded.
-        const studentId = standsFor.get(named) ?? null;
-        if (studentId === null) continue;
+        // Asked again rather than remembered from above: the pushes in between
+        // take a while, and somebody may have merged this child during them.
+        const studentId = await followMerges(db, named);
+        if (studentId === null || !live.includes(studentId)) continue;
         try {
           await backend.updateStudentProfile({ studentId, allergies, logger });
         } catch (error) {
