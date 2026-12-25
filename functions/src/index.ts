@@ -791,23 +791,32 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
        * re-creates the record. Only `missing` (confirmed gone) freezes:
        * `unresolved` also holds students a busy pass could not look at, and
        * being unlucky must not read as being deleted. Written only on change,
-       * so a settled roster costs no writes.
+       * so a settled roster costs no writes — and in one commit when it is not,
+       * because whoever is waiting on this read is waiting on these as well.
        */
+      const flags = new Map<string, boolean>();
       for (const personId of result.missing) {
         const studentDoc = studentDocFor(scan, result.backendId, personId);
-        if (studentDoc && !scan.recordMissing[studentDoc]) {
-          await database.doc(`${PATHS.students}/${studentDoc}`).set(
-            { upstreamRecordMissing: true }, { merge: true });
-        }
+        if (studentDoc && !scan.recordMissing[studentDoc]) flags.set(studentDoc, true);
       }
       const resolved = new Set(result.people.map((person) => person.pcoPersonId));
       for (const [studentDoc, flagged] of Object.entries(scan.recordMissing)) {
         if (!flagged) continue;
         const linkage = linkageOfStudentDoc(scan, studentDoc);
         if (linkage?.backendId === result.backendId && resolved.has(linkage.personId)) {
-          await database.doc(`${PATHS.students}/${studentDoc}`).set(
-            { upstreamRecordMissing: false }, { merge: true });
+          flags.set(studentDoc, false);
         }
+      }
+      if (flags.size > 0) {
+        const batch = database.batch();
+        for (const [studentDoc, upstreamRecordMissing] of flags) {
+          batch.set(
+            database.doc(`${PATHS.students}/${studentDoc}`),
+            { upstreamRecordMissing },
+            { merge: true },
+          );
+        }
+        await batch.commit();
       }
     }
 

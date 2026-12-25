@@ -61,6 +61,19 @@ class CountingFirestore extends FakeFirestore {
     return Promise.all(refs.map((ref) => super.doc(ref.path).get()));
   }
 
+  commits = 0;
+
+  override batch() {
+    const batch = super.batch();
+    return {
+      ...batch,
+      commit: () => {
+        this.commits += 1;
+        return batch.commit();
+      },
+    };
+  }
+
   /** The waves after the caller's own standing was established. */
   wavesAfterGate(): string[][] {
     return this.waves.filter((wave) => !wave.some((label) => label.startsWith('users/')));
@@ -252,5 +265,44 @@ describe('adding somebody who is also an Attendees person', () => {
     firestore.seed('students/other', { ...linked, upstreamBackend: 'pco' });
     await add();
     expect(firestore.writtenPaths('students/')).toEqual(['students/pco_42']);
+  });
+});
+
+describe('loading the roster', () => {
+  const answering = (answer: Record<string, unknown>) => {
+    const settled = { people: [], unresolved: [], relinks: [], missing: [], cached: false };
+    state.backend.fetchRoster = async () => ({
+      ...settled,
+      fetchedAt: '2026-01-01T00:00:00.000Z',
+      ...answer,
+    });
+  };
+
+  it('freezes and thaws everybody who changed in one commit', async () => {
+    for (const id of ['1', '2', '3']) firestore.seed(`students/pco_${id}`, { status: 'active' });
+    for (const id of ['4', '5']) {
+      firestore.seed(`students/pco_${id}`, { status: 'active', upstreamRecordMissing: true });
+    }
+    answering({
+      missing: ['1', '2', '5'],
+      people: [{ pcoPersonId: '3' }, { pcoPersonId: '4' }],
+    });
+
+    await call('getRoster', undefined);
+
+    expect(firestore.writes).toEqual([
+      { path: 'students/pco_1', data: { upstreamRecordMissing: true } },
+      { path: 'students/pco_2', data: { upstreamRecordMissing: true } },
+      { path: 'students/pco_4', data: { upstreamRecordMissing: false } },
+    ]);
+    expect(firestore.commits).toBe(1);
+  });
+
+  it('writes nothing when nothing changed', async () => {
+    firestore.seed('students/pco_1', { status: 'active' });
+    answering({ people: [{ pcoPersonId: '1' }] });
+    await call('getRoster', undefined);
+    expect(firestore.commits).toBe(0);
+    expect(firestore.writes).toEqual([]);
   });
 });
