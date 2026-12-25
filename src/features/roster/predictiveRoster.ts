@@ -430,6 +430,73 @@ export function buildChainHistory(
     .sort((a, b) => b.event.startAt.getTime() - a.event.startAt.getTime());
 }
 
+/** Everything `buildRoster` asks of the past, answered for everybody at once. */
+interface PastEvidence {
+  /** What it was worked out for, beside the snapshots themselves. */
+  askedFor: string;
+  /** `buildChainHistory`'s length: how many nights `beenHere` was drawn from. */
+  chainWindow: number;
+  /** Everybody at any of them. */
+  beenHere: ReadonlySet<string>;
+  /** The prediction's few, and how many of those each student was at. */
+  historyWindow: number;
+  recentHits: ReadonlyMap<string, number>;
+}
+
+/**
+ * The last answer, held against the snapshots it was read from.
+ *
+ * Nothing a counselor types or taps changes the past, but the roster is rebuilt
+ * for both, and asking a year of Fridays about five hundred students one at a
+ * time was two thirds of every rebuild. Snapshots are replaced rather than
+ * edited, so the array *is* the version, and the rest of the question is the key.
+ */
+const evidenceFrom = new WeakMap<readonly EventAttendanceSnapshot[], PastEvidence>();
+
+function pastEvidence(
+  event: TallyEvent,
+  snapshots: readonly EventAttendanceSnapshot[],
+  ofLastN: number,
+): PastEvidence {
+  const askedFor = JSON.stringify([
+    event.id,
+    event.mode,
+    event.seriesId,
+    event.recurrenceRootId,
+    event.predictFromChain,
+    event.startAt.getTime(),
+    ofLastN,
+  ]);
+  const last = evidenceFrom.get(snapshots);
+  if (last?.askedFor === askedFor) return last;
+
+  // One selection, two windows. The prediction reads the most recent few of
+  // these; "has been here before" reads all of them.
+  const chainHistory = buildChainHistory(event, snapshots);
+  const history = chainHistory.slice(0, ofLastN);
+
+  const beenHere = new Set<string>();
+  for (const instance of chainHistory) {
+    for (const studentId of instance.presentStudentIds) beenHere.add(studentId);
+  }
+  const recentHits = new Map<string, number>();
+  for (const instance of history) {
+    for (const studentId of instance.presentStudentIds) {
+      recentHits.set(studentId, (recentHits.get(studentId) ?? 0) + 1);
+    }
+  }
+
+  const evidence: PastEvidence = {
+    askedFor,
+    chainWindow: chainHistory.length,
+    beenHere,
+    historyWindow: history.length,
+    recentHits,
+  };
+  evidenceFrom.set(snapshots, evidence);
+  return evidence;
+}
+
 /**
  * What this event can honestly measure participation against.
  *
@@ -739,15 +806,12 @@ export function buildRoster(input: BuildRosterInput): RosterView {
   const attendanceByStudent = new Map(attendance.map((record) => [record.studentId, record]));
   const rsvpByStudent = new Map(rsvps.map((record) => [record.studentId, record]));
 
-  // One selection, two windows. The prediction reads the most recent few of
-  // these; "has been here before" reads all of them.
-  const chainHistory = buildChainHistory(event, input.history);
-  const history = chainHistory.slice(0, settings.predictiveOfLastN);
-  const historyWindow = history.length;
+  const past = pastEvidence(event, input.history, settings.predictiveOfLastN);
+  const { historyWindow } = past;
   const threshold = effectiveThreshold(settings, historyWindow);
 
-  const source = participationSource(event, chainHistory.length);
-  const participationWindow = source === 'gathering' ? chainHistory.length : 0;
+  const source = participationSource(event, past.chainWindow);
+  const participationWindow = source === 'gathering' ? past.chainWindow : 0;
   const participationSince = participationCutoff(event);
 
   // Built once for the whole pass: the matcher does the query-side work up
@@ -808,12 +872,11 @@ export function buildRoster(input: BuildRosterInput): RosterView {
     // Asked before the grade filter, because the breakdown below needs it for
     // every grade — whether somebody is a regular is a fact about the past and
     // does not depend on which slice is on screen.
-    const recentHits = countRecentHits(student.id, history);
+    const recentHits = past.recentHits.get(student.id) ?? 0;
     const isRecent = recentHits >= threshold;
     if (isRecent) anyRecent += 1;
 
-    const participationHits =
-      source === 'gathering' ? countRecentHits(student.id, chainHistory) : 0;
+    const beenHere = source === 'gathering' && past.beenHere.has(student.id);
 
     /*
      * Whether this gathering's own list has them on it.
@@ -830,7 +893,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
       record !== null ||
       isPinned ||
       isForGrade(range, student.grade) ||
-      participationHits > 0;
+      beenHere;
 
     // The breakdown, on the same terms and before the same filter.
     if (belongs) tally(byGrade, student, record, isRecent);
@@ -849,7 +912,7 @@ export function buildRoster(input: BuildRosterInput): RosterView {
         ? false
         : record !== null ||
           (source === 'gathering'
-            ? participationHits > 0
+            ? beenHere
             : student.lastAttendedAt !== null && student.lastAttendedAt >= participationSince);
     const isRegular = isRecent || record !== null || isPinned;
 
