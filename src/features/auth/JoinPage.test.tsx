@@ -331,6 +331,27 @@ describe('JoinPage — a Join that did not get an answer', () => {
       'Could not finish joining you. Check the wifi and try again.',
     );
   });
+
+  it('looks for the profile before calling the link spent, because this phone may have spent it', async () => {
+    invitation();
+    // The first Join reached the server and its answer did not come back.
+    redeemInvitation
+      .mockRejectedValueOnce(Object.assign(new Error('internal'), { code: 'functions/internal' }))
+      .mockResolvedValue({
+        data: { status: 'not-on-roster', role: null, message: 'Used.', linkStatus: 'spent' },
+      });
+    refreshProfile.mockImplementation(async () => {
+      auth('ready', EMAIL);
+      return undefined;
+    });
+    renderJoin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Open Tally' })).toBeInTheDocument();
+    expect(screen.queryByText('Ask Miriam Achebe for a new link.')).not.toBeInTheDocument();
+  });
 });
 
 describe('JoinPage — a link that opens nothing', () => {

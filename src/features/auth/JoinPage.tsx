@@ -186,7 +186,14 @@ export function JoinPage() {
          * the screen sat open, or it was redeemed on another phone. Told as the
          * same three screens a dead link gets on arrival, keeping the inviter's
          * name this screen already knows.
+         *
+         * Or it was redeemed on *this* phone, by a Join whose answer never
+         * arrived: the wifi dropped after the server had written the profile,
+         * and "Try again" finds the link spent. So the profile is looked for
+         * before anybody is told to go and ask for another link — the listener
+         * may have given up while there was nothing to see.
          */
+        if (result.linkStatus === 'spent') await refreshProfile();
         setPhase({
           kind: 'invitation',
           invitation: { ...invitation, status: result.linkStatus, gatherings: [] },
