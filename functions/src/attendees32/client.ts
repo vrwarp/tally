@@ -156,13 +156,32 @@ export interface A32Client {
   patch<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T>;
   put<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T>;
   delete(path: string, headers?: Record<string, string>): Promise<void>;
-  /** Walks `take`/`skip` pages of a list endpoint. */
-  paginate<T>(
-    path: string,
-    query?: A32Query,
-    options?: { pageSize?: number; maxPages?: number; headers?: Record<string, string> },
-  ): AsyncGenerator<A32Page<T>>;
+  /** Walks `take`/`skip` pages of a list endpoint, always yielded in order. */
+  paginate<T>(path: string, query?: A32Query, options?: A32PaginateOptions): AsyncGenerator<A32Page<T>>;
 }
+
+export interface A32PaginateOptions {
+  pageSize?: number;
+  maxPages?: number;
+  headers?: Record<string, string>;
+  /**
+   * Pages to have in flight beyond the one being waited on. For a caller that
+   * will read the list to its end; one that may stop early leaves it off, or
+   * it pays for pages nobody looks at.
+   */
+  readAhead?: number;
+}
+
+/**
+ * Reads in flight at once against one Attendees server. The same number, and
+ * the same reasoning, as `STRAGGLER_CONCURRENCY` in ../pco/roster.ts: enough to
+ * turn a queue of round trips into one wait, few enough not to swamp what is
+ * usually a single church's own server.
+ */
+export const A32_READ_CONCURRENCY = 4;
+
+/** `readAhead` for a walk that is certain to want every page. */
+export const A32_FULL_WALK = { readAhead: A32_READ_CONCURRENCY - 1 } as const;
 
 const DEFAULT_MAX_RETRIES = 4;
 const DEFAULT_MAX_PAGES = 200;
@@ -346,29 +365,50 @@ export function createA32Client(options: A32ClientOptions): A32Client {
   async function* paginate<T>(
     path: string,
     query?: A32Query,
-    paginateOptions?: { pageSize?: number; maxPages?: number; headers?: Record<string, string> },
+    paginateOptions?: A32PaginateOptions,
   ): AsyncGenerator<A32Page<T>> {
     const pageSize = Math.max(1, paginateOptions?.pageSize ?? DEFAULT_PAGE_SIZE);
     const maxPages = paginateOptions?.maxPages ?? defaultMaxPages;
+    const readAhead = paginateOptions?.readAhead ?? 0;
+
+    const read = (pageIndex: number): Promise<A32Envelope<T>> =>
+      requestUrl<A32Envelope<T>>(
+        'GET',
+        toUrl(path, { ...query, take: pageSize, skip: pageIndex * pageSize }),
+        undefined,
+        paginateOptions?.headers,
+      );
+    const ahead = new Map<number, Promise<A32Envelope<T>>>();
 
     for (let pageIndex = 0; ; pageIndex += 1) {
       if (pageIndex >= maxPages) {
         throw new Error(`Attendees pagination for ${path} exceeded ${maxPages} pages; refusing to continue.`);
       }
       const skip = pageIndex * pageSize;
-      const body = await requestUrl<A32Envelope<T>>(
-        'GET',
-        toUrl(path, { ...query, take: pageSize, skip }),
-        undefined,
-        paginateOptions?.headers,
-      );
+      const body = await (ahead.get(pageIndex) ?? read(pageIndex));
+      ahead.delete(pageIndex);
       const data = Array.isArray(body?.data) ? body.data : [];
       const totalCount = typeof body?.totalCount === 'number' ? body.totalCount : data.length;
-      yield { data, totalCount, pageIndex };
-
       // `totalCount` is authoritative and a short page is unambiguous; either
       // way there is a definite end, unlike the cursor dialect next door.
-      if (skip + data.length >= totalCount || data.length === 0) return;
+      const isLast = skip + data.length >= totalCount || data.length === 0;
+
+      if (!isLast && readAhead > 0) {
+        // That definite end is also what makes reading ahead safe: every page
+        // asked for here is one the serial walk was going to ask for anyway.
+        const end = Math.min(pageIndex + 2 + readAhead, Math.ceil(totalCount / pageSize), maxPages);
+        for (let next = pageIndex + 1; next < end; next += 1) {
+          if (ahead.has(next)) continue;
+          const pending = read(next);
+          // Reported when its turn comes; a walk abandoned before then must not
+          // leave an unhandled rejection behind.
+          pending.catch(() => {});
+          ahead.set(next, pending);
+        }
+      }
+
+      yield { data, totalCount, pageIndex };
+      if (isLast) return;
     }
   }
 

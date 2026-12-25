@@ -19,7 +19,7 @@ import { loadGradeScale } from './grades.js';
 import { loadRelations } from './relations.js';
 import type { AdultContactStatus, PersonDetails, PersonSearchResult, RosterResult } from '../pco/roster.js';
 import { studentIdFor } from '../generated/backendIds.js';
-import { isA32GoneError, type A32Client, getA32Attendee } from './client.js';
+import { A32_FULL_WALK, isA32GoneError, type A32Client, getA32Attendee } from './client.js';
 import {
   a32GradeIndex,
   gradeOf,
@@ -65,10 +65,13 @@ export function personDetailsCacheKey(baseUrl: string, personId: string): string
   return cacheKey({ kind: 'a32-person', base: baseUrl, id: personId });
 }
 
-/** The whole organization, one paginated sweep, indexed by attendee id. */
+/**
+ * The whole organization, one paginated sweep, indexed by attendee id. Every
+ * cold roster read waits on this, so its pages overlap rather than queue.
+ */
 async function sweepOrganization(client: A32Client): Promise<Map<string, A32Attendee>> {
   const byId = new Map<string, A32Attendee>();
-  for await (const page of client.paginate<A32Attendee>(API.attendee)) {
+  for await (const page of client.paginate<A32Attendee>(API.attendee, undefined, A32_FULL_WALK)) {
     for (const attendee of page.data) byId.set(attendee.id, attendee);
   }
   return byId;
