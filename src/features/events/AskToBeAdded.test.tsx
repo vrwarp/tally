@@ -9,7 +9,7 @@
  * cannot tell "nobody looked" from "somebody said no", and presses again next
  * week instead of walking across the lobby.
  */
-import { render, screen, waitFor } from '@/test/rtl';
+import { act, render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
@@ -19,16 +19,19 @@ import { makeUser } from '../../../tests/factories';
 import type { AccessRequest, UserProfile } from '@/types';
 
 const askToBeAdded = vi.hoisted(() => vi.fn(async () => {}));
+const askAgain = vi.hoisted(() => vi.fn(async () => {}));
 const subscribeChainRequests = vi.hoisted(() =>
   vi.fn((_chain: string, _onChange: (next: AccessRequest[]) => void) => () => {}),
 );
 
 vi.mock('@/services/accessRequests', () => ({
   askToBeAdded,
+  askAgain,
   subscribeChainRequests,
   clearAccessRequest: vi.fn(async () => {}),
   isOutstanding: () => true,
   ACCESS_REQUEST_LIFE_MS: 7 * 86_400_000,
+  ASK_AGAIN_AFTER_MS: 8 * 3_600_000,
 }));
 
 let roster: UserProfile[] = [];
@@ -216,6 +219,46 @@ describe('once it is on the list', () => {
     expect(
       await screen.findByText('Miriam Achebe cleared this 2 days ago — ask them in person.'),
     ).toBeInTheDocument();
+  });
+
+  function clearedAgo(ms: number) {
+    publish([
+      {
+        id: 'sunday-school__sam',
+        chainKey: 'sunday-school',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(Date.now() - ms - 60_000),
+        clearedBy: 'miriam',
+        clearedAt: new Date(Date.now() - ms),
+      },
+    ]);
+  }
+
+  it('lets somebody ask again the next morning, under the answer they were given', async () => {
+    clearedAgo(11 * 3_600_000);
+    show();
+
+    expect(await screen.findByText(/Miriam Achebe cleared this/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask to be added' }));
+
+    // Not a first ask over the top of it, which would lose the answer.
+    expect(askAgain).toHaveBeenCalledWith('sunday-school', 'sam', 'Sam Whitfield');
+  });
+
+  it('brings the button back on a phone left on the gathering, without a reload', () => {
+    vi.useFakeTimers();
+    try {
+      clearedAgo(8 * 3_600_000 - 60_000);
+      show();
+      expect(screen.queryByRole('button', { name: 'Ask to be added' })).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(90_000));
+
+      expect(screen.getByRole('button', { name: 'Ask to be added' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('still says it was answered when the directory cannot name who did it', async () => {

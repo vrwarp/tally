@@ -345,7 +345,7 @@ service cloud.firestore {
       }
 
       function serverKeys() {
-        return ['kind', 'label', 'tokenExpiresAt', 'resolvedAt', 'placed', 'skipped',
+        return ['kind', 'label', 'mintedBy', 'tokenExpiresAt', 'resolvedAt', 'placed', 'skipped',
                 'redeemedBy', 'redeemedEmail', 'redeemedName'];
       }
 
@@ -1309,6 +1309,10 @@ service cloud.firestore {
      * Otherwise the asker cannot tell "nobody looked" from "somebody said no",
      * and presses again. The asker's own page reads the mark back as "Miriam
      * cleared this at 7:01 — ask her in person".
+     *
+     * An answer holds for eight hours, which is the evening it was given on,
+     * and then the same person may ask again. Both moments are the server's to
+     * say: a clear could otherwise be dated yesterday by the person it answers.
      */
     match /accessRequests/{requestId} {
       function validRequest() {
@@ -1318,7 +1322,7 @@ service cloud.firestore {
           && d.chainKey is string && d.chainKey.size() > 0 && d.chainKey.size() <= 200
           && d.uid == request.auth.uid
           && d.name is string && d.name.size() <= 120
-          && d.askedAt is timestamp
+          && d.askedAt == request.time
           && d.get('clearedBy', null) == null
           && d.get('clearedAt', null) == null;
       }
@@ -1326,8 +1330,23 @@ service cloud.firestore {
       function validClear() {
         let d = request.resource.data;
         return d.clearedBy == request.auth.uid
-          && d.clearedAt is timestamp
+          && d.clearedAt == request.time
           && touchesOnly(['clearedBy', 'clearedAt']);
+      }
+
+      /**
+       * Whether the ask on this row has had its answer. An answer older than
+       * the ask is to the one before it.
+       */
+      function answered() {
+        return resource.data.get('clearedAt', null) is timestamp
+          && resource.data.clearedAt >= resource.data.askedAt;
+      }
+
+      /** Mirrors `ASK_AGAIN_AFTER_MS` in src/services/accessRequests.ts. */
+      function answerHasStood() {
+        return answered()
+          && request.time >= resource.data.clearedAt + duration.value(8, 'h');
       }
 
       /*
@@ -1348,14 +1367,30 @@ service cloud.firestore {
       /*
        * Clearing is for somebody who could actually do something about it —
        * anybody on the gathering who may add to it, so not a viewer — or for
-       * the asker taking it back. Marking
+       * the asker taking it back, though not over somebody else's answer, which
+       * would put their own name where the no was. Marking
        * rather than deleting is the whole point, so an update may touch only
        * the two clearing fields.
        */
       allow update: if isActive()
                     && validClear()
                     && ((isCounselor() && onChain(resource.data.chainKey))
-                        || resource.data.uid == request.auth.uid);
+                        || (resource.data.uid == request.auth.uid && !answered()));
+
+      /*
+       * Asking again moves the moment of asking past the answer, and leaves the
+       * answer where it is: whoever sees the new ask can then see that somebody
+       * said no to the last one, and who. While nobody has answered there is
+       * nothing to repeat, and the name is already on the list.
+       */
+      allow update: if isActive()
+                    && resource.data.uid == request.auth.uid
+                    && answerHasStood()
+                    && touchesOnly(['askedAt', 'name'])
+                    && request.resource.data.askedAt == request.time
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() <= 120
+                    && !onChain(resource.data.chainKey);
 
       /* Nobody deletes one from a client. Rows live seven days and the sweep is
          the server's; a delete here would be a clear that leaves no trace,

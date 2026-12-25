@@ -15,7 +15,9 @@
  * answers says who cleared it and when, because without that they cannot tell
  * "nobody has looked" from "somebody has said no" — and the second one, read
  * as the first, is how a person ends up pressing again next week instead of
- * walking across the lobby.
+ * walking across the lobby. An answer lasts the evening, not the week: after
+ * `ASK_AGAIN_AFTER_MS` the button is back under it, because the next gathering
+ * is a new question and a clear can be a slip of the thumb.
  */
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
@@ -24,7 +26,8 @@ import { useToast } from '@/context/toastContext';
 import { fullName, useTeam } from '@/features/events/useTeam';
 import { useChainRequests } from '@/features/events/useAccessRequests';
 import { startOfDay } from '@/lib/time';
-import { askToBeAdded } from '@/services/accessRequests';
+import { ASK_AGAIN_AFTER_MS, askAgain, askToBeAdded } from '@/services/accessRequests';
+import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
 import type { UserProfile } from '@/types';
@@ -69,7 +72,7 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
   const press = async () => {
     setBusy(true);
     try {
-      await askToBeAdded(chain, profile.id, fullName(profile));
+      await (mine?.clearedAt ? askAgain : askToBeAdded)(chain, profile.id, fullName(profile));
       show(said, { tone: 'success' });
     } catch {
       show(t('askFailed'), { tone: 'error' });
@@ -79,9 +82,9 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
   };
 
   /*
-   * Answered. The button goes — pressing it again would write the same
-   * document and say the same thing, which is the app pretending the answer
-   * has not happened — and what stands in its place is who answered and when.
+   * Answered. The button goes for the evening — offering it at once would be
+   * the app pretending the answer has not happened — and what stands in its
+   * place is who answered and when. That sentence stays when it comes back.
    */
   if (mine?.clearedAt) {
     const who = mine.clearedBy ? byUid.get(mine.clearedBy) : undefined;
@@ -100,6 +103,13 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
             ? t(today ? 'askCleared' : 'askClearedEarlier', { name: fullName(who), when })
             : t(today ? 'askClearedNoName' : 'askClearedEarlierNoName', { when })}
         </p>
+        <OnceItHasStood since={mine.clearedAt}>
+          <div className="pt-3">
+            <Button variant="secondary" loading={busy} onClick={() => void press()}>
+              {t('askToBeAdded')}
+            </Button>
+          </div>
+        </OnceItHasStood>
       </Standing>
     );
   }
@@ -130,8 +140,8 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
 
   /*
    * Not pressable until the list has answered whether the reader is already
-   * on it. The row is write-once for its asker — the rules refuse a second
-   * write — so a press that lands before the first snapshot would be refused
+   * on it. The rules refuse its asker a second write while the row is
+   * unanswered or freshly answered, so a press that lands before the first snapshot would be refused
    * as a failure for an ask that already exists.
    */
   return (
@@ -146,6 +156,18 @@ export function AskToBeAdded({ chain, approvers, enabled = true }: AskToBeAddedP
       </Button>
     </div>
   );
+}
+
+/**
+ * What to show once an answer has stood its eight hours.
+ *
+ * A component so that only a cleared row runs a clock, and a clock rather than
+ * a look at the time, because the screen this is on is a phone left on a
+ * gathering overnight.
+ */
+function OnceItHasStood({ since, children }: { since: Date; children: ReactNode }) {
+  const now = useNow();
+  return now.getTime() - since.getTime() >= ASK_AGAIN_AFTER_MS ? children : null;
 }
 
 /**

@@ -2768,6 +2768,7 @@ describe('asking to be added', () => {
   async function seedAsk(
     chainKey: string = ID.restrictedSeries,
     uid: string = UID.outsider,
+    answer: { clearedBy?: string; clearedAt?: Timestamp } = {},
   ): Promise<void> {
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore() as unknown as Firestore;
@@ -2776,9 +2777,16 @@ describe('asking to be added', () => {
         uid,
         name: 'Sam Whitfield',
         askedAt: Timestamp.fromDate(new Date('2026-02-13T19:00:00Z')),
+        ...answer,
       });
     });
   }
+
+  const hoursAgo = (hours: number) => Timestamp.fromMillis(Date.now() - hours * 3_600_000);
+
+  /** Sam's ask, cleared by a leader on the gathering that many hours ago. */
+  const seedCleared = (hours: number, chainKey?: string, uid?: string) =>
+    seedAsk(chainKey, uid, { clearedBy: UID.counselor, clearedAt: hoursAgo(hours) });
 
   it('is written by the person asking, about a gathering they are not on', async () => {
     await assertSucceeds(setDoc(at(asUser(env, UID.outsider)), ask()));
@@ -2866,6 +2874,106 @@ describe('asking to be added', () => {
         name: 'Somebody else',
       }),
     );
+  });
+
+  /** Asking again: the moment moves, and the answer stays on the row. */
+  const again = (over: Record<string, unknown> = {}) => ({
+    name: 'Sam Whitfield',
+    askedAt: serverTimestamp(),
+    ...over,
+  });
+
+  it('can be made again once an answer has stood for eight hours, and not before', async () => {
+    const sam = asUser(env, UID.outsider);
+    await seedCleared(7.9);
+    await assertFails(updateDoc(at(sam), again()));
+
+    await seedCleared(8.1);
+    await assertSucceeds(updateDoc(at(sam), again()));
+    // Once, until somebody answers that one too.
+    await assertFails(updateDoc(at(sam), again()));
+  });
+
+  it('does not lose the answer to the last one', async () => {
+    // Priya, who sees the new ask, is the one who needs to know Miriam said no.
+    const sam = asUser(env, UID.outsider);
+    await seedCleared(24);
+    await assertFails(setDoc(at(sam), ask()));
+    await assertFails(updateDoc(at(sam), again({ clearedBy: null, clearedAt: null })));
+    await assertFails(
+      updateDoc(at(sam), { clearedBy: UID.outsider, clearedAt: serverTimestamp() }),
+    );
+  });
+
+  it('is answered again once it has been made again', async () => {
+    await seedCleared(24);
+    await assertSucceeds(updateDoc(at(asUser(env, UID.outsider)), again()));
+    await assertSucceeds(
+      updateDoc(at(asUser(env, UID.counselor)), {
+        clearedBy: UID.counselor,
+        clearedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(updateDoc(at(asUser(env, UID.outsider)), again()));
+  });
+
+  it('is not repeated while nobody has answered it, however old it is', async () => {
+    await seedAsk();
+    await assertFails(updateDoc(at(asUser(env, UID.outsider)), again()));
+    await assertFails(setDoc(at(asUser(env, UID.outsider)), ask()));
+  });
+
+  it('does not let the wait be skipped by saying it was cleared yesterday', async () => {
+    // The asker may take their own ask back, so the moment has to be the
+    // server's: otherwise a backdated clear is a button that is always there.
+    await seedAsk();
+    await assertFails(
+      updateDoc(at(asUser(env, UID.outsider)), {
+        clearedBy: UID.outsider,
+        clearedAt: hoursAgo(24),
+      }),
+    );
+  });
+
+  it('is stamped with the moment it was made, the first time and again', async () => {
+    const sam = asUser(env, UID.outsider);
+    await assertFails(setDoc(at(sam), { ...ask(), askedAt: hoursAgo(-24) }));
+
+    await seedCleared(24);
+    await assertFails(updateDoc(at(sam), again({ askedAt: hoursAgo(-24) })));
+    await assertFails(updateDoc(at(sam), again({ name: 'x'.repeat(121) })));
+  });
+
+  it('is asked again only by the person it is about', async () => {
+    await seedCleared(24);
+    for (const uid of [UID.admin, UID.counselor, UID.outsiderCore]) {
+      await assertFails(updateDoc(at(asUser(env, uid)), again()));
+    }
+    await assertFails(
+      updateDoc(at(asUser(env, UID.outsider)), again({ uid: UID.outsiderCore })),
+    );
+  });
+
+  it('is not asked again by somebody who has been put on the gathering since', async () => {
+    await seedCleared(24, ID.restrictedSeries, UID.counselor);
+    await assertFails(
+      updateDoc(at(asUser(env, UID.counselor), ID.restrictedSeries, UID.counselor), again()),
+    );
+  });
+
+  it('is not asked again by somebody whose access has ended', async () => {
+    await seedCleared(24, ID.restrictedSeries, UID.inactive);
+    await assertFails(
+      updateDoc(at(asUser(env, UID.inactive), ID.restrictedSeries, UID.inactive), again()),
+    );
+  });
+
+  it('is not edited after the fact, however long the answer has stood', async () => {
+    // Asking again is not a way to edit what was said the first time.
+    await seedCleared(24);
+    const sam = asUser(env, UID.outsider);
+    await assertFails(updateDoc(at(sam), { name: 'Somebody else' }));
+    await assertFails(setDoc(at(sam), { ...ask(), clearedBy: UID.core }));
   });
 
   it('is deleted by nobody: a clear that leaves no trace is what the mark prevents', async () => {

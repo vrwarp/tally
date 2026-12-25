@@ -51,9 +51,12 @@ import {
 } from '@/lib/time';
 import { GenderSummary } from '@/features/checkin/Breakdown';
 import type { GenderCounts } from '@/features/roster/predictiveRoster';
-import type { TallyEvent } from '@/types';
+import type { AccessRequest, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+
+/** One ask, as against one person: the row is reused when they ask again. */
+const askKey = (row: AccessRequest) => `${row.id}@${row.askedAt?.getTime() ?? ''}`;
 
 const MENU_ROW =
   'flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left text-base font-medium ' +
@@ -195,7 +198,8 @@ export const EventHeader = memo(function EventHeader({
    * An ordinary toast: evictable, timed out like every other, and carrying one
    * action. The fact it announces lives in the sheet, which is what makes that
    * acceptable — a place for things that have just happened is not a place for
-   * an outstanding item. Keyed on the row id so a re-render never re-announces,
+   * an outstanding item. Keyed on the row and when it was asked, so a re-render
+   * never re-announces and somebody asking again after a clear is news,
    * and only for rows that arrive *after* the screen settled, so opening a
    * roster does not greet somebody with a week of history. Kept per gathering,
    * because the header stays mounted when the night in it is changed. Asks
@@ -215,13 +219,14 @@ export const EventHeader = memo(function EventHeader({
     if (announced.current?.chain !== asksFor) {
       announced.current = {
         chain: asksFor,
-        ids: new Set(asks.outstanding.map((row) => row.id)),
+        ids: new Set(asks.outstanding.map(askKey)),
       };
       return;
     }
     for (const row of asks.outstanding) {
-      if (announced.current.ids.has(row.id)) continue;
-      announced.current.ids.add(row.id);
+      const key = askKey(row);
+      if (announced.current.ids.has(key)) continue;
+      announced.current.ids.add(key);
       show(t('somebodyAsking', { name: row.name }), {
         action: { label: t('see'), onPress: () => onAccessSheetChange(event) },
       });

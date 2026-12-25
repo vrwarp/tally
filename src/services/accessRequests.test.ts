@@ -17,6 +17,7 @@ import { Timestamp } from 'firebase/firestore';
 import {
   ACCESS_REQUEST_LIFE_MS,
   ACCESS_REQUEST_SWEEP_LAG_MS,
+  askAgain,
   askToBeAdded,
   clearAccessRequest,
   isOutstanding,
@@ -97,6 +98,17 @@ describe('askToBeAdded', () => {
   it('bounds the name, which is denormalised onto somebody else’s roster', async () => {
     await askToBeAdded('sunday-school', 'uid-sam', 'x'.repeat(400));
     expect((written(setDoc).data?.name as string).length).toBe(120);
+  });
+});
+
+describe('askAgain', () => {
+  it('moves the moment and leaves the last answer on the row', async () => {
+    await askAgain('sunday-school', 'uid-sam', 'Sam Whitfield');
+
+    expect(written(updateDoc)).toEqual({
+      path: 'accessRequests/sunday-school__uid-sam',
+      data: { name: 'Sam Whitfield', askedAt: 'server-timestamp' },
+    });
   });
 });
 
@@ -200,6 +212,40 @@ describe('subscribeChainRequests', () => {
       clearedBy: 'uid-miriam',
       clearedAt: new Date(1_767_610_800_000),
     });
+  });
+
+  it('reads an ask made since the last answer as unanswered, and keeps that answer', () => {
+    let held: AccessRequest[] = [];
+    subscribeChainRequests('sunday-school', (next) => {
+      held = next;
+    });
+    const [, onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snapshot: { docs: { id: string; data: () => Record<string, unknown> }[] }) => void,
+    ];
+
+    onNext({
+      docs: [
+        {
+          id: 'sunday-school__uid-sam',
+          data: () => ({
+            chainKey: 'sunday-school',
+            uid: 'uid-sam',
+            name: 'Sam Whitfield',
+            askedAt: new Timestamp(1_767_650_000, 0),
+            clearedBy: 'uid-miriam',
+            clearedAt: new Timestamp(1_767_610_800, 0),
+          }),
+        },
+      ],
+    });
+
+    expect(held[0]).toMatchObject({
+      clearedBy: null,
+      clearedAt: null,
+      earlier: { clearedBy: 'uid-miriam', clearedAt: new Date(1_767_610_800_000) },
+    });
+    expect(isOutstanding(held[0], 1_767_650_000_000)).toBe(true);
   });
 
   it('answers the defaults for a field stored as the wrong type', () => {

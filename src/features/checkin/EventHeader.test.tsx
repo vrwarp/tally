@@ -332,6 +332,34 @@ describe('who is on the gathering', () => {
     );
   });
 
+  it('announces somebody asking again after a clear, on a roster open since', async () => {
+    toastShown.mockClear();
+    let deliver: ((rows: unknown[]) => void) | null = null;
+    subscribeChainRequests.mockImplementation((_chain: string, onChange: (next: unknown[]) => void) => {
+      deliver = onChange;
+      onChange([]);
+      return () => {};
+    });
+    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+    const asked = (at: string) => ({
+      id: 'friday-fellowship__sam',
+      chainKey: 'friday-fellowship',
+      uid: 'sam',
+      name: 'Sam Whitfield',
+      askedAt: new Date(at),
+      clearedAt: null,
+      clearedBy: null,
+    });
+
+    await act(async () => deliver?.([asked('2026-02-13T08:00:00')]));
+    // The same ask drawn again is not news; one made since is.
+    await act(async () => deliver?.([asked('2026-02-13T08:00:00')]));
+    expect(toastShown).toHaveBeenCalledTimes(1);
+    await act(async () => deliver?.([asked('2026-02-13T18:40:00')]));
+
+    expect(toastShown).toHaveBeenCalledTimes(2);
+  });
+
   it('does not announce what was already waiting on the next gathering opened', () => {
     // The header stays mounted while the night in it changes, and an ask from
     // Tuesday on the second gathering is history there as much as on the first.

@@ -691,6 +691,14 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
 
   /** Who could add a reader the gathering refuses, and the admin fallback. */
   const asks = useChainRequests(restricted ? chain : null, open, list?.members);
+  const earlierAnswer = ({ clearedBy, clearedAt }: NonNullable<AccessRequest['earlier']>) => {
+    const who = clearedBy ? byUid.get(clearedBy) : undefined;
+    const when = time.relative(clearedAt);
+    return who
+      ? t('askEarlier', { name: fullName(who), when })
+      : t('askEarlierNoName', { when });
+  };
+
   const canAdd = !onIt ? rankApprovers(list?.members ?? [], byUid, now) : [];
   const fallback = !onIt ? approversFallback(tEvents, team) : null;
 
@@ -752,6 +760,14 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                   {request.askedAt ? (
                     <p className="text-xs text-ink-500">
                       {t('askRowWhen', { when: time.relative(request.askedAt) })}
+                    </p>
+                  ) : null}
+                  {/* A no does not travel with the person asking again: whoever
+                      is holding the roster this time may not be who gave it.
+                      One they took back themselves is not a no. */}
+                  {request.earlier && request.earlier.clearedBy !== request.uid ? (
+                    <p className="text-xs text-warn-400">
+                      {earlierAnswer(request.earlier)}
                     </p>
                   ) : null}
                   {clearing === request.id ? (

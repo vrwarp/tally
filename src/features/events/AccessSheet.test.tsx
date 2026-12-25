@@ -656,6 +656,27 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     },
   ];
 
+  it('says that somebody cleared the last ask, when it is being made again', async () => {
+    // Whoever holds the roster tonight may not be who said no this morning.
+    asking([
+      {
+        ...waiting[0],
+        earlier: { clearedBy: 'miriam', clearedAt: new Date(Date.now() - 9 * 3_600_000) },
+      },
+    ]);
+    show(restricted());
+
+    expect(await screen.findByText(/cleared an earlier ask 9 hours ago/)).toBeInTheDocument();
+  });
+
+  it('does not call it a no when they took the last one back themselves', async () => {
+    asking([{ ...waiting[0], earlier: { clearedBy: 'jo', clearedAt: new Date() } }]);
+    show(restricted());
+
+    expect(await screen.findByText('Jo Adeyemi')).toBeInTheDocument();
+    expect(screen.queryByText(/earlier ask/)).not.toBeInTheDocument();
+  });
+
   it('names who is asking, and adds them in one press', async () => {
     const user = userEvent.setup();
     asking(waiting);
