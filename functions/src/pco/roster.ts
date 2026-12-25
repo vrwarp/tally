@@ -783,11 +783,18 @@ export async function searchPeople(options: {
       })
     : null;
 
-  for await (const page of options.client.paginate<PcoPerson>('/people', {
-    where: { search_name_or_email: query },
-    order: 'last_name',
-    ...(a32FieldId ? { include: ['field_data'] } : {}),
-  })) {
+  const pages = options.client.paginate<PcoPerson>(
+    '/people',
+    {
+      where: { search_name_or_email: query },
+      order: 'last_name',
+      ...(a32FieldId ? { include: ['field_data'] } : {}),
+    },
+    // Every hit is a row, so one page of `limit` is the whole answer. The
+    // default of a hundred sent four people for each one a "Lee" search shows.
+    { perPage: limit },
+  );
+  for await (const page of pages) {
     const aliases = a32FieldId ? a32AliasesFromIncluded(page.included, a32FieldId) : {};
     for (const person of page.data) {
       const mapped = mapPersonToStudent(person, {

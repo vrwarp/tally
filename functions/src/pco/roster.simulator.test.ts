@@ -626,6 +626,23 @@ describe('searchPeople', () => {
     expect(found?.firstName).toBe('Benson “蔡秉洲”');
   });
 
+  it('asks for the page it can show and not for four times that', async () => {
+    const world = harness();
+    for (let i = 0; i < 40; i += 1) {
+      world.store.createPerson({ first_name: `Many-${i}`, last_name: 'Zephyrson' });
+    }
+    // No cache rides along, so the search is the only request there is.
+    const results = await searchPeople({
+      client: world.client,
+      config: baseConfig(),
+      query: 'Zephyrson',
+    });
+
+    expect(results).toHaveLength(25);
+    expect(world.requests).toHaveLength(1);
+    expect(world.requests[0]).toContain('per_page=25');
+  });
+
   it('answers an empty query without asking', async () => {
     const world = harness();
     const results = await searchPeople({ ...world, config: baseConfig(), query: '   ' });
