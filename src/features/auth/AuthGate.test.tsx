@@ -184,6 +184,19 @@ describe('AuthGate — switched off', () => {
   });
 });
 
+describe('AuthGate — switched off, on the wrong account', () => {
+  it('says which account it is about, and offers another', async () => {
+    // Jo's church moved to new addresses; this is the old one, switched off.
+    renderPending(INACTIVE);
+
+    expect(await screen.findByText('jo.smith@gmail.com')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a different Google account' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login?switch=1', { replace: true }));
+    expect(signOut).toHaveBeenCalled();
+  });
+});
+
 describe('AuthGate — let in', () => {
   it('names the role and nothing about where the team is kept', async () => {
     renderPending({ status: 'granted', role: 'counselor', message: 'Welcome to Tally.' });

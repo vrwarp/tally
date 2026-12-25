@@ -270,7 +270,8 @@ written in `Login.footer`.
   access. Any admin can switch it back on from Team, and this screen lets you straight back in when
   they do." The fact and the recovery, which is already live, and no position on why: the first
   draft said "often by mistake", and the person most likely to read that slowly is the one whose
-  access was ended deliberately.
+  access was ended deliberately. The address and **Use a different Google account** are here too:
+  somebody whose church moved to new addresses (C13) signs in with the old one out of habit.
 - The server's own `message` line is dropped wherever the client has words for the outcome, so
   the big text and the small print can never disagree. The sentence about the deployment's pinned
   addresses moves from the Team screen's empty state — which cannot render, because reading Team

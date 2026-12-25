@@ -416,6 +416,27 @@ function PendingScreen({
     navigate('/login?switch=1', { replace: true });
   };
 
+  /* Which account this is about. A phone holds more than one, and a church that
+     moved everybody to new addresses switches the old ones off. */
+  const addressCard = email ? (
+    <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
+      <p className="min-w-0 flex-1">
+        <span className="block text-xs uppercase tracking-wide text-ink-500">
+          {t('signedInAs')}
+        </span>
+        {/* `select-text` opts back out of the app-wide selection lock
+            in src/index.css: this is the one string on the screen that
+            exists to be carried somewhere else. */}
+        <span className="mt-0.5 block select-text break-all font-medium text-ink-100">
+          {email}
+        </span>
+      </p>
+      <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
+        {copied ? t('copied') : t('copy')}
+      </Button>
+    </div>
+  ) : null;
+
   let title = t('checkingTitle');
   let body: ReactNode = (
     <div className="flex items-center gap-3 text-sm text-ink-400">
@@ -488,24 +509,7 @@ function PendingScreen({
       body = (
         <>
           <p className="text-sm text-ink-300">{t('notFoundBody')}</p>
-          {email ? (
-            <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
-              <p className="min-w-0 flex-1">
-                <span className="block text-xs uppercase tracking-wide text-ink-500">
-                  {t('signedInAs')}
-                </span>
-                {/* `select-text` opts back out of the app-wide selection lock
-                    in src/index.css: this is the one string on the screen that
-                    exists to be carried somewhere else. */}
-                <span className="mt-0.5 block select-text break-all font-medium text-ink-100">
-                  {email}
-                </span>
-              </p>
-              <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
-                {copied ? t('copied') : t('copy')}
-              </Button>
-            </div>
-          ) : null}
+          {addressCard}
           <p className="text-sm text-ink-500">{t('notFoundHelp')}</p>
           <p className="text-xs text-ink-500">{t('notFoundLinkHint')}</p>
           {/* The wrong-account fix is the primary act; "Try again" is for the
@@ -527,7 +531,11 @@ function PendingScreen({
       body = (
         <>
           <p className="text-sm text-ink-300">{t('inactiveBody')}</p>
+          {addressCard}
           <p className="text-sm text-ink-500">{t('inactiveHelp')}</p>
+          <Button variant="secondary" fullWidth onClick={() => void switchAccount()}>
+            {t('useDifferentAccount')}
+          </Button>
           {signOutButton}
         </>
       );
