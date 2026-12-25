@@ -1,4 +1,19 @@
-@import 'tailwindcss';
+/*
+ * Where class names are looked for, spelled out.
+ *
+ * Left to itself Tailwind scans the whole repository, and any word in it that
+ * parses as a utility becomes a rule: the walkthrough pages under `docs/`, the
+ * end-to-end selectors and the build scripts between them put about 140 rules
+ * nothing draws with into the one stylesheet both apps block their first paint
+ * on. The three pages at the root carry classes of their own. `uxr/` is here
+ * for the critique harnesses, which import this file and mount real screens.
+ */
+@import 'tailwindcss' source('.');
+@source not './**/*.test.{ts,tsx}';
+@source '../index.html';
+@source '../kiosk.html';
+@source '../setup.html';
+@source '../uxr/**/*.{ts,tsx,html}';
 
 /*
  * `tall:` — a tablet stood on end, which is the only way the kiosk stands.
