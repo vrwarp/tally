@@ -296,11 +296,14 @@ function PendingScreen({
   const tErrors = useTranslations('Errors');
   const tAccount = useTranslations('Account');
   const tJoin = useTranslations('Join');
+  const tPco = useTranslations('Pco');
   const { user, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const [phase, setPhase] = useState<ProvisionPhase>({ kind: 'checking' });
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyBlocked, setCopyBlocked] = useState(false);
+  const addressRef = useRef<HTMLSpanElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Provisioning is a server-side write, so it must not fire twice on the
   // double mount React StrictMode performs in development.
@@ -385,19 +388,20 @@ function PendingScreen({
    * The only useful next act on the refusal screen is telling somebody the
    * exact address, and until now it was read off the glass into a text message
    * — where `jo.smith` becomes `josmith` and the leader adds the wrong one. A
-   * clipboard that refuses (http origins, some in-app browsers) changes
-   * nothing visible: the address is on screen and selectable, which is the
-   * fallback there always was.
+   * clipboard that refuses (http origins, some in-app browsers) says so and
+   * selects the address, so the next press is the phone's own Copy.
    */
   const copyAddress = async () => {
     if (!email) return;
     try {
       await navigator.clipboard.writeText(email);
       setCopied(true);
+      setCopyBlocked(false);
       if (copyTimer.current) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
     } catch {
-      /* No clipboard here. The address stays where it is, selectable. */
+      setCopyBlocked(true);
+      if (addressRef.current) window.getSelection()?.selectAllChildren(addressRef.current);
     }
   };
 
@@ -419,22 +423,25 @@ function PendingScreen({
   /* Which account this is about. A phone holds more than one, and a church that
      moved everybody to new addresses switches the old ones off. */
   const addressCard = email ? (
-    <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
-      <p className="min-w-0 flex-1">
-        <span className="block text-xs uppercase tracking-wide text-ink-500">
-          {t('signedInAs')}
-        </span>
-        {/* `select-text` opts back out of the app-wide selection lock
-            in src/index.css: this is the one string on the screen that
-            exists to be carried somewhere else. */}
-        <span className="mt-0.5 block select-text break-all font-medium text-ink-100">
-          {email}
-        </span>
-      </p>
-      <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
-        {copied ? t('copied') : t('copy')}
-      </Button>
-    </div>
+    <>
+      <div className="flex items-center gap-3 rounded-xl bg-ink-900 px-4 py-3 text-sm ring-1 ring-ink-800">
+        <p className="min-w-0 flex-1">
+          <span className="block text-xs uppercase tracking-wide text-ink-500">
+            {t('signedInAs')}
+          </span>
+          {/* `select-text` opts back out of the app-wide selection lock
+              in src/index.css: this is the one string on the screen that
+              exists to be carried somewhere else. */}
+          <span ref={addressRef} className="mt-0.5 block select-text break-all font-medium text-ink-100">
+            {email}
+          </span>
+        </p>
+        <Button variant="secondary" size="sm" onClick={() => void copyAddress()}>
+          {copied ? t('copied') : t('copy')}
+        </Button>
+      </div>
+      {copyBlocked ? <p className="text-sm text-warn-400">{tPco('copyBlocked')}</p> : null}
+    </>
   ) : null;
 
   let title = t('checkingTitle');

@@ -138,6 +138,20 @@ describe('AuthGate — not on the team', () => {
     expect(screen.queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
   });
 
+  it('says the clipboard refused, with the address selected for them', async () => {
+    renderPending(NOT_ON_ROSTER);
+    const copy = await screen.findByRole('button', { name: 'Copy' });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+
+    await userEvent.click(copy);
+
+    expect(await screen.findByText(/Copying is blocked on this device/)).toBeInTheDocument();
+    expect(window.getSelection()?.toString()).toBe('jo.smith@gmail.com');
+  });
+
   it('makes switching Google account the primary act', async () => {
     renderPending(NOT_ON_ROSTER);
 
