@@ -36,6 +36,15 @@ vi.mock('@/services/rsvps', () => ({
   setRsvpStatus: (...args: unknown[]) => setRsvpStatus(...args),
 }));
 
+/** Every row prints one grade, so counting these counts the rows drawn. */
+const gradeLabel = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/grades', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/grades')>();
+  gradeLabel.mockImplementation(actual.gradeLabel);
+  return { ...actual, gradeLabel };
+});
+
 /** The live list the component would otherwise open a listener for. */
 let rsvps: Rsvp[] = [];
 
@@ -51,8 +60,13 @@ function show(
   /** Students on the roster but not on this event's list — i.e. candidates. */
   others: Student[] = [],
   locale?: 'zh-Hant',
+  /** Of those, the ones who are on the list after all. */
+  answered: Student[] = [],
 ) {
-  rsvps = [makeRsvp({ studentId: ada.id, eventId: event.id, status })];
+  rsvps = [
+    makeRsvp({ studentId: ada.id, eventId: event.id, status }),
+    ...answered.map(({ id }) => makeRsvp({ studentId: id, eventId: event.id, status })),
+  ];
 
   // Only the three fields this card reads; the context itself is broader and
   // still growing, and a full literal here would be a test that breaks on
@@ -82,6 +96,37 @@ function show(
 
   return { toasts, event, ...render(tree, locale ? { locale } : undefined) };
 }
+
+describe('a long list', () => {
+  const crowd = ['Ben', 'Cleo', 'Dan'].map((firstName) =>
+    makeStudent({ id: `student-${firstName}`, firstName, lastName: 'Okafor' }),
+  );
+
+  it('redraws one row for one answer, not the whole list', async () => {
+    const user = userEvent.setup();
+    const event = makeEvent({ mode: 'oneoff' });
+    show('maybe', event, crowd, undefined, crowd);
+    gradeLabel.mockClear();
+
+    await user.click(screen.getByRole('button', { name: 'Going — Ada Lovelace' }));
+    await waitFor(() => expect(setRsvpStatus).toHaveBeenCalledWith(event.id, ada.id, 'yes', 'core-1'));
+
+    expect(gradeLabel).toHaveBeenCalled();
+    expect(new Set(gradeLabel.mock.calls.map(([, student]) => student))).toEqual(new Set([ada]));
+  });
+
+  it('redraws one candidate for one tick', async () => {
+    const user = userEvent.setup();
+    show('maybe', makeEvent({ mode: 'oneoff' }), crowd);
+    await user.click(screen.getByRole('button', { name: 'Add students' }));
+    gradeLabel.mockClear();
+
+    await user.click(screen.getByRole('checkbox', { name: /Cleo/ }));
+
+    expect(screen.getByRole('checkbox', { name: /Cleo/ })).toBeChecked();
+    expect(gradeLabel.mock.calls.map(([, student]) => student)).toEqual([crowd[1]]);
+  });
+});
 
 describe('removing a student from the RSVP list', () => {
   it('offers an undo, because the row that would have said so is gone', async () => {
