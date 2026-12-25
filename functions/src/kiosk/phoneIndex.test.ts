@@ -112,6 +112,31 @@ describe('buildPhoneIndex', () => {
     ).toEqual(['pco_p-77', 'tally-visitor-7']);
   });
 
+  it('asks every backend at once, and still reports the first one’s failure', async () => {
+    const db = new FakeFirestore();
+    db.seed('students/pco_1', { status: 'active' });
+    db.seed('students/a32_9', { status: 'active' });
+    const asked: string[] = [];
+    const failing = (id: 'pco' | 'a32', ms: number): PeopleBackend =>
+      ({
+        id,
+        collectPhoneLast4: async () => {
+          asked.push(id);
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          throw new Error(`${id} is down`);
+        },
+      }) as unknown as PeopleBackend;
+
+    await expect(
+      buildPhoneIndex(db, registryOf([failing('pco', 5), failing('a32', 0)]), {
+        builtBy: 'test',
+        now: NOW,
+      }),
+    ).rejects.toThrow('pco is down');
+    expect(asked).toEqual(['pco', 'a32']);
+    expect(db.get(PHONE_INDEX_DOC)).toBeUndefined();
+  });
+
   it('skips inactive students and backends without a collector', async () => {
     const db = new FakeFirestore();
     db.seed('students/pco_1', { status: 'active' });

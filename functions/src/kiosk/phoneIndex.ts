@@ -297,16 +297,29 @@ export async function buildPhoneIndex(
   // Student document id -> that student's family last-4s.
   const byStudent = new Map<string, Set<string>>();
 
-  for (const backendId of registry.ids()) {
+  /*
+   * Asked together: these are two different services, each a few hundred people
+   * paged through, and neither has anything to wait for from the other. Folded
+   * in below in the registry's order, so the first of them to have failed is
+   * still the failure reported.
+   */
+  const asked = registry.ids().flatMap((backendId) => {
     const backend = registry.get(backendId);
-    if (!backend?.collectPhoneLast4) continue;
+    if (!backend?.collectPhoneLast4) return [];
 
     const direct = scan.personIds[backendId];
     const linked = scan.linkedPersonIds[backendId];
     const personIds = [...direct, ...linked];
-    if (personIds.length === 0) continue;
+    if (personIds.length === 0) return [];
 
-    const collected = await backend.collectPhoneLast4({ personIds, force: options.force });
+    const collecting = backend.collectPhoneLast4({ personIds, force: options.force });
+    // Observed here and awaited below, so a second failure is not left loose.
+    collecting.catch(() => {});
+    return [{ backendId, collecting }];
+  });
+
+  for (const { backendId, collecting } of asked) {
+    const collected = await collecting;
 
     for (const [personId, last4s] of Object.entries(collected)) {
       /*
