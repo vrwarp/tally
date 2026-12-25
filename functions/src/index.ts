@@ -51,6 +51,7 @@ import {
   scanIdsFor,
   scanRoster,
   studentDocFor,
+  type RosterScan,
   type StudentLinkage,
 } from './backends/scan.js';
 import {
@@ -275,6 +276,35 @@ function backendHolding(
       : { error: problem };
   }
   return { backend };
+}
+
+/** Whether the last roster read on this instance found a backend connected. */
+let backendsExpected = false;
+
+/**
+ * The registry and the roster scan, for the reads that need both.
+ *
+ * The scan used to wait for the registry, because a deployment with nothing
+ * connected is refused and should not pay for a collection on the way. That is
+ * a wait at every door for an answer that is nearly always yes, so an instance
+ * that found a backend last time starts the scan alongside. The memory only
+ * decides *when* the read starts: what is refused, and what is returned, comes
+ * from the registry and the scan this request made.
+ */
+async function connectedRoster(
+  database: FirestoreLike,
+  building: Promise<BackendRegistry>,
+): Promise<{ registry: BackendRegistry; enabled: BackendId[]; scan: RosterScan }> {
+  const early = backendsExpected ? scanRoster(database) : null;
+  // Being refused outranks a scan that failed, and nobody else is listening.
+  early?.catch(() => {});
+
+  const registry = await building;
+  const enabled = registry.ids();
+  backendsExpected = enabled.length > 0;
+  if (!backendsExpected) throw notConfigured(registry.configErrorOf('pco'));
+
+  return { registry, enabled, scan: await (early ?? scanRoster(database)) };
 }
 
 /** The read-reuse window a backend's answers live under. */
@@ -717,13 +747,7 @@ export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterR
     await requireMemberOrKiosk(request.auth);
 
     const database = db();
-    const registry = await createRegistry(database);
-    const enabled = registry.ids();
-    if (enabled.length === 0) {
-      throw notConfigured(registry.configErrorOf('pco'));
-    }
-
-    const scan = await scanRoster(database);
+    const { registry, enabled, scan } = await connectedRoster(database, createRegistry(database));
     const force = request.data?.force === true;
 
     /*
@@ -1295,13 +1319,7 @@ export const getParentContactStatus = onCall<
   async (request): Promise<AdultContactStatus> => {
     await requireCoreTeam(request.auth?.uid);
 
-    const registry = await createRegistry(db());
-    const enabled = registry.ids();
-    if (enabled.length === 0) {
-      throw notConfigured(registry.configErrorOf('pco'));
-    }
-
-    const scan = await scanRoster(db());
+    const { registry, enabled, scan } = await connectedRoster(db(), createRegistry(db()));
     const force = request.data?.force === true;
 
     /*

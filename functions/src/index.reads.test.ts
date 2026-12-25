@@ -7,6 +7,7 @@
  * been, so a read that waits for another it does not need shows up as a wave.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as AdminFirestore from 'firebase-admin/firestore';
 import type { DocumentRefLike } from './firestore.js';
 import { FakeFirestore } from './testing/fakeFirestore.js';
 
@@ -100,7 +101,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 vi.mock('firebase-admin/firestore', async (original) => ({
-  ...(await original<typeof import('firebase-admin/firestore')>()),
+  ...(await original<typeof AdminFirestore>()),
   getFirestore: () => state.firestore,
 }));
 vi.mock('./pco/backend.js', () => ({
@@ -290,6 +291,33 @@ describe('loading the roster', () => {
       ...answer,
     });
   };
+
+  it('scans beside the configuration, except where nothing is connected', async () => {
+    answering({});
+    state.backend.fetchAdultContactStatus = async () => ({
+      reachable: {},
+      unresolved: [],
+      cached: false,
+      fetchedAt: '',
+    });
+    const scans = () => firestore.waves.flat().filter((label) => label === 'students').length;
+
+    await call('getRoster', undefined);
+    for (const name of ['getRoster', 'getParentContactStatus'] as const) {
+      firestore.waves.length = 0;
+      await call(name, undefined);
+      expect(firestore.wavesAfterGate()).toHaveLength(1);
+      expect(scans()).toBe(1);
+    }
+
+    // Disconnected since: refused as ever, and from the second time on without
+    // reading a roster nobody will be shown.
+    vi.stubEnv('PCO_SECRET', '');
+    await expect(call('getRoster', undefined)).rejects.toThrow('PCO_SECRET is not set');
+    firestore.waves.length = 0;
+    await expect(call('getRoster', undefined)).rejects.toThrow('PCO_SECRET is not set');
+    expect(scans()).toBe(0);
+  });
 
   it('freezes and thaws everybody who changed in one commit', async () => {
     for (const id of ['1', '2', '3']) firestore.seed(`students/pco_${id}`, { status: 'active' });
