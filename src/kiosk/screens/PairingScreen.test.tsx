@@ -108,7 +108,7 @@ describe('PairingScreen', () => {
     await tick();
     await polls(TROUBLE_AFTER_FAILURES);
 
-    expect(screen.getByText(STUCK).textContent).toContain('Check-in kiosk');
+    expect(screen.getByText(STUCK).textContent).toContain('choose Kiosk,');
     // The code stays up: it is still the right code, and a leader may be
     // mid-approval.
     expect(screen.getByText('HJ4K2P')).toBeInTheDocument();

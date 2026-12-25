@@ -16056,7 +16056,7 @@
     "zh-Hant": "machine"
   },
   "Pairing.stuck": {
-    "source": "This kiosk has its code, but the pairing isn’t completing. If a leader has already approved it, they should open Tally, tap their name and choose Check-in kiosk, which will say whether anything needs fixing.",
+    "source": "This kiosk has its code, but the pairing isn’t completing. If a leader has already approved it, they should open Tally, tap their name and choose Kiosk, which will say whether anything needs fixing.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"

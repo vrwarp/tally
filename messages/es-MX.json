@@ -2735,7 +2735,7 @@
     "howTo": "En Tally, toca tu nombre y elige <kiosk>Kiosco</kiosk>, y luego escribe este código.",
     "gettingCode": "Obteniendo un código…",
     "noCode": "No se puede conectar con Tally ahora mismo. Se intentará de nuevo en un momento…",
-    "stuck": "Este kiosco ya tiene su código, pero la vinculación no se completa. Si un líder ya lo aprobó, que abra Tally, toque su nombre y elija Kiosco de registro; ahí verá si hay algo que arreglar.",
+    "stuck": "Este kiosco ya tiene su código, pero la vinculación no se completa. Si un líder ya lo aprobó, que abra Tally, toque su nombre y elija Kiosco; ahí verá si hay algo que arreglar.",
     "updated": "Tally se actualizó, así que este kiosco necesita vincularse una vez más. Cualquier líder puede hacerlo.",
     "retired": "Este kiosco se dio de baja en Tally a las {time} y desde entonces no ha registrado nada. Registra a los niños desde el teléfono de un líder hasta que se vuelva a vincular.",
     "pinLanguages": "Idiomas de las familias",
