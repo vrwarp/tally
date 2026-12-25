@@ -675,17 +675,21 @@ export function computeUnseen(
   const meeting = gatherings.filter((gathering) => !resting.has(gathering.key));
   const stopped = gatherings.filter((gathering) => resting.has(gathering.key));
   /*
-   * Which students the release record says anything at all about, built once
-   * for the whole call rather than rediscovered per student.
+   * What the release record says about each id it names, built once for the
+   * whole call rather than rediscovered per student.
    *
-   * The block below is the expensive one — a filter over every transition, an
-   * `isInertRelease` scan of a chain's nights for each primary, and a sort —
-   * and on a 500-name directory it ran for all 500 to find the handful who
-   * have ever been released. Ids only, so the membership test mirrors
-   * `transitionsFor`'s own `new Set([student.id, ...mergedFromStudentIds])`
-   * exactly, merged-id asymmetry included.
+   * The block below is the expensive one — an `isInertRelease` scan of a
+   * chain's nights for each release, and a sort — and on a 500-name directory
+   * it ran for all 500 to find the handful who have ever been released. Then it
+   * ran for those alone, reading every release on record for each of them,
+   * which after a few Septembers is a season's leavers squared.
    */
-  const releasedIds = new Set(transitions.map((transition) => transition.studentId));
+  const releasesById = new Map<string, Transition[]>();
+  for (const transition of transitions) {
+    const existing = releasesById.get(transition.studentId);
+    if (existing) existing.push(transition);
+    else releasesById.set(transition.studentId, [transition]);
+  }
   // Both asked of every student below, and the ones this list is about are the
   // ones a search night by night reads to the end for.
   const seenAtRecurring = seenIds(history);
@@ -696,19 +700,28 @@ export function computeUnseen(
   for (const student of students) {
     if (student.status !== 'active') continue;
 
-    const hasRelease =
-      releasedIds.has(student.id) ||
-      (student.mergedFromStudentIds ?? []).some((id) => releasedIds.has(id));
+    // The same ids `transitionsFor` asks about, merged-id asymmetry included. It
+    // still answers for a merge that left releases under two of them, because
+    // what it keeps is the record's own order between two of the same instant.
+    const releasedAs = [student.id, ...(student.mergedFromStudentIds ?? [])].filter((id) =>
+      releasesById.has(id),
+    );
     /*
      * Null in exactly the cases the filter would have produced an empty array
      * from — a student no transition names has nothing to be governed by — so
      * skipping the work is not a shortcut through a different answer.
      */
-    const governing = hasRelease
-      ? (transitionsFor(student, transitions)
-          .filter((release) => !isInertRelease(release, byChain.get(release.chainKey), student.id))
-          .sort((a, b) => b.releasedAt.getTime() - a.releasedAt.getTime())[0] ?? null)
-      : null;
+    const governing =
+      releasedAs.length > 0
+        ? ((releasedAs.length === 1
+            ? releasesById.get(releasedAs[0]!)!
+            : transitionsFor(student, transitions)
+          )
+            .filter(
+              (release) => !isInertRelease(release, byChain.get(release.chainKey), student.id),
+            )
+            .sort((a, b) => b.releasedAt.getTime() - a.releasedAt.getTime())[0] ?? null)
+        : null;
 
     // Resolved. Somebody said this family is no longer with us, and a resolved
     // family must not reappear on a call list next September because their old
