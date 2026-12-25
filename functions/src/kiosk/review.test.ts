@@ -200,6 +200,26 @@ describe('what a reviewer is shown', () => {
     expect(stranger!.sharesFamilyDigits).toBe(false);
   });
 
+  it('reads each roster row once, however many cards mention it', async () => {
+    const db = dbWithRegistration({
+      possibleDuplicateOf: { '0': ['pco_7'], '1': ['pco_7'] },
+      anchorStudentIds: ['pco_7'],
+    });
+    db.seed(`${REGISTRATIONS_COLLECTION}/${'b'.repeat(36)}`, {
+      ...db.get(`${REGISTRATIONS_COLLECTION}/${ID}`),
+    });
+    db.seed('students/pco_7', { status: 'active', firstName: 'Robin', lastName: 'Fields' });
+    const doc = vi.spyOn(db, 'doc');
+
+    const rows = await listPendingRegistrations(db, NOW);
+
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.anchors[0]!.firstName === 'Robin')).toBe(true);
+    // Ten before: two held children and three mentions of the row, on each card.
+    const students = doc.mock.calls.map(([path]) => path).filter((path) => path.startsWith('students/'));
+    expect(students.sort()).toEqual(['students/held-1', 'students/held-2', 'students/pco_7']);
+  });
+
   it('treats a missing phone index as no signal rather than as no match', async () => {
     const db = dbWithRegistration({ possibleDuplicateOf: { '0': ['roster-1'] } });
     db.seed('students/roster-1', { firstName: 'Robin', lastName: 'Fields', status: 'active' });

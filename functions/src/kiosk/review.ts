@@ -40,8 +40,15 @@ import type {
   CreateFamilyResult,
   StudentCandidate,
 } from '../backends/types.js';
-import { PATHS, SILENT_LOGGER, type FirestoreLike, type FunctionLogger } from '../firestore.js';
+import {
+  PATHS,
+  SILENT_LOGGER,
+  type DocumentSnapshotLike,
+  type FirestoreLike,
+  type FunctionLogger,
+} from '../firestore.js';
 import { parseStudentId, type BackendId } from '../generated/backendIds.js';
+import { mapBounded } from './mapBounded.js';
 import { PHONE_INDEX_DOC } from './phoneIndex.js';
 import { bumpPulse } from './pulse.js';
 import {
@@ -319,17 +326,16 @@ async function namesFromBackends(
  * every candidate reports `sharesFamilyDigits: false` and the screen is exactly
  * what it was before this existed.
  */
-async function rowsUnderDigits(db: FirestoreLike, logger: FunctionLogger): Promise<Record<string, Set<string>>> {
+async function rowsUnderDigits(
+  db: FirestoreLike,
+  logger: FunctionLogger,
+): Promise<Record<string, unknown>> {
   try {
     const snapshot = await db.doc(PHONE_INDEX_DOC).get();
     const last4 = (snapshot.exists ? (snapshot.data() ?? {}) : {}).last4;
-    if (typeof last4 !== 'object' || last4 === null) return {};
-    return Object.fromEntries(
-      Object.entries(last4 as Record<string, unknown>).map(([digits, ids]) => [
-        digits,
-        new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []),
-      ]),
-    );
+    // Handed back as stored: a page looks up a dozen buckets of the hundreds
+    // here, and turning every one into a set was work for families not on it.
+    return typeof last4 === 'object' && last4 !== null ? (last4 as Record<string, unknown>) : {};
   } catch (error) {
     logger.warn('Could not read the phone index while listing registrations', {
       error: String(error),
@@ -338,8 +344,27 @@ async function rowsUnderDigits(db: FirestoreLike, logger: FunctionLogger): Promi
   }
 }
 
-async function summarise(db: FirestoreLike, studentId: string): Promise<ReviewStudentSummary> {
-  const snapshot = await db.doc(`${PATHS.students}/${studentId}`).get();
+/** Reads one student document — see `studentsOnce`. */
+type ReadStudent = (studentId: string) => Promise<DocumentSnapshotLike>;
+
+/**
+ * One read per student for the length of one listing.
+ *
+ * The same roster row turns up all over the page — a hint on every card of a
+ * family who registered twice, an anchor, a merge — and each mention was its
+ * own read. Lives and dies with the call, so nothing here outlasts a refresh.
+ */
+function studentsOnce(db: FirestoreLike): ReadStudent {
+  const reads = new Map<string, Promise<DocumentSnapshotLike>>();
+  return (studentId) => {
+    let read = reads.get(studentId);
+    if (!read) reads.set(studentId, (read = db.doc(`${PATHS.students}/${studentId}`).get()));
+    return read;
+  };
+}
+
+async function summarise(read: ReadStudent, studentId: string): Promise<ReviewStudentSummary> {
+  const snapshot = await read(studentId);
   const data = snapshot.exists ? (snapshot.data() ?? {}) : {};
   const firstName = typeof data.firstName === 'string' ? data.firstName : '';
   const lastName = typeof data.lastName === 'string' ? data.lastName : '';
@@ -377,18 +402,20 @@ export async function listPendingRegistrations(
   options: { registry?: BackendRegistry; logger?: FunctionLogger } = {},
 ): Promise<PendingRegistration[]> {
   const logger = options.logger ?? SILENT_LOGGER;
-  const underDigits = await rowsUnderDigits(db, logger);
-  const snapshot = await db.collection(REGISTRATIONS_COLLECTION).get();
-  const rows: PendingRegistration[] = [];
+  const [underDigits, snapshot] = await Promise.all([
+    rowsUnderDigits(db, logger),
+    db.collection(REGISTRATIONS_COLLECTION).get(),
+  ]);
+  const readStudent = studentsOnce(db);
   /** Children who already reached the backend, so nobody is offered as their own parent. */
   const upstreamByRegistration = new Map<string, string[]>();
 
-  for (const doc of snapshot.docs) {
+  const readCard = async (doc: DocumentSnapshotLike): Promise<PendingRegistration> => {
     const record = readRegistration(doc.data() ?? {});
 
     const students = await Promise.all(
       record.studentIds.map(async (studentId) => {
-        const held = await db.doc(`${PATHS.students}/${studentId}`).get();
+        const held = await readStudent(studentId);
         return { studentId, exists: held.exists, data: held.data() ?? {} };
       }),
     );
@@ -432,11 +459,11 @@ export async function listPendingRegistrations(
               : null,
           mergedInto:
             typeof student?.data.mergedIntoStudentId === 'string'
-              ? await summarise(db, student.data.mergedIntoStudentId)
+              ? await summarise(readStudent, student.data.mergedIntoStudentId)
               : null,
           allergies: record.allergies[index] ?? null,
           possibleDuplicates: await Promise.all(
-            (record.possibleDuplicateOf[String(index)] ?? []).map((id) => summarise(db, id)),
+            (record.possibleDuplicateOf[String(index)] ?? []).map((id) => summarise(readStudent, id)),
           ),
           // Filled in by the passes below, which hold the backend and the
           // roster's own set of upstream ids.
@@ -447,7 +474,7 @@ export async function listPendingRegistrations(
     );
 
     const createdAt = record.createdAt;
-    rows.push({
+    return {
       registrationId: doc.id,
       source: record.source,
       eventId: record.eventId,
@@ -467,14 +494,16 @@ export async function listPendingRegistrations(
       phoneCorrected: record.phoneCorrected,
       last4: record.last4,
       children,
-      anchors: await Promise.all(record.anchorStudentIds.map((id) => summarise(db, id))),
+      anchors: await Promise.all(record.anchorStudentIds.map((id) => summarise(readStudent, id))),
       guardianCandidates: [],
       sameFamily: [],
       settled: children.length > 0 && children.every((child) => !child.pendingReview),
       lastError: record.lastError,
       lastErrorKind: record.lastErrorKind,
-    });
-  }
+    };
+  };
+  // Every card at once: one after another was up to three round trips a family.
+  const rows = await Promise.all(snapshot.docs.map(readCard));
 
   /*
    * One pass over every summary on the page, after they are all built.
@@ -506,8 +535,9 @@ export async function listPendingRegistrations(
    * duplicate, and marking them would put a hint on a row nobody is judging.
    */
   for (const row of rows) {
-    const family = underDigits[row.last4];
-    if (!family) continue;
+    const bucket = underDigits[row.last4];
+    if (!Array.isArray(bucket)) continue;
+    const family = new Set<unknown>(bucket);
     for (const child of row.children) {
       for (const candidate of child.possibleDuplicates) {
         candidate.sharesFamilyDigits = family.has(candidate.studentId);
