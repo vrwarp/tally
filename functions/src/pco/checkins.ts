@@ -735,6 +735,37 @@ class BatchWriter {
   }
 }
 
+/**
+ * Point reads in flight at once while an import looks at what already exists.
+ *
+ * Comfortably inside the hundred streams one Firestore channel carries, and
+ * bounded so a two-year chain is not one burst of several hundred reads.
+ */
+const DOCUMENT_READ_WAVE = 50;
+
+/**
+ * Reads something for every item, a wave at a time, and settles each answer in
+ * item order.
+ *
+ * An import reads a document per night and per student, and one after another
+ * each of those is a round trip the leader watching the button waits out. The
+ * decisions stay strictly in plan order whichever read lands first, so batches
+ * and counts come out exactly as a serial walk would leave them, and only one
+ * wave of answers is held at once.
+ */
+async function readInWaves<Item, Answer>(
+  items: readonly Item[],
+  wave: number,
+  read: (item: Item) => Promise<Answer>,
+  settle: (item: Item, answer: Answer) => void,
+): Promise<void> {
+  for (let from = 0; from < items.length; from += wave) {
+    const slice = items.slice(from, from + wave);
+    const answers = await Promise.all(slice.map(read));
+    slice.forEach((item, position) => settle(item, answers[position]!));
+  }
+}
+
 function eventPayload(
   plan: ImportPlan,
   event: PlannedEvent,
@@ -790,17 +821,21 @@ export async function executeImport(args: {
 
   let eventsCreated = 0;
   let eventsExisting = 0;
-  for (const event of plan.events) {
-    const snapshot = await db.doc(`events/${event.id}`).get();
-    if (snapshot.exists) {
-      // A leader may have renamed, moved or cancelled this night since the
-      // last import. Their edit outranks a re-derivation of the same facts.
-      eventsExisting += 1;
-      continue;
-    }
-    writer.set(`events/${event.id}`, eventPayload(plan, event, provenance, now));
-    eventsCreated += 1;
-  }
+  await readInWaves(
+    plan.events,
+    DOCUMENT_READ_WAVE,
+    (event) => db.doc(`events/${event.id}`).get(),
+    (event, snapshot) => {
+      if (snapshot.exists) {
+        // A leader may have renamed, moved or cancelled this night since the
+        // last import. Their edit outranks a re-derivation of the same facts.
+        eventsExisting += 1;
+        return;
+      }
+      writer.set(`events/${event.id}`, eventPayload(plan, event, provenance, now));
+      eventsCreated += 1;
+    },
+  );
 
   /* ---- students ---------------------------------------------------------- */
 
