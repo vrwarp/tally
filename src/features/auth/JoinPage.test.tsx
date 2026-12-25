@@ -201,6 +201,19 @@ describe('JoinPage — naming the account before anything is spent', () => {
     expect(redeemInvitation).not.toHaveBeenCalled();
   });
 
+  it('moves a screen reader to the account it is about to use', async () => {
+    auth('signedOut');
+    invitation();
+    const view = renderJoin();
+    await screen.findByRole('button', { name: 'Continue with Google' });
+
+    // Back from Google: the button that had the focus is gone.
+    auth('pending', EMAIL);
+    view.rerender(tree());
+
+    expect(await screen.findByRole('heading', { name: `Join as ${EMAIL}?` })).toHaveFocus();
+  });
+
   it('spends the token once, and names the gatherings it was put on', async () => {
     invitation();
     redeemInvitation.mockResolvedValue({

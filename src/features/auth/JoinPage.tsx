@@ -312,6 +312,27 @@ export function JoinPage() {
     </>
   );
 
+  /*
+   * The question, moved to where a screen reader is.
+   *
+   * The heading sits outside the live region, and on the confirm step it is the
+   * one place the account is named: "Tally identifies you by this address" was
+   * announced without the address. The button that was just pressed has also
+   * gone, taking the focus with it.
+   */
+  const heading = useRef<HTMLHeadingElement>(null);
+  const step =
+    phase.kind === 'invitation' && phase.invitation.status === 'ok'
+      ? status === 'loading'
+        ? 'waiting'
+        : status === 'signedOut'
+          ? 'signIn'
+          : `confirm:${user?.uid ?? ''}`
+      : phase.kind;
+  useEffect(() => {
+    if (step !== 'reading' && step !== 'waiting') heading.current?.focus();
+  }, [step]);
+
   if (phase.kind === 'reading') return <LoadingScreen message={t('reading')} />;
 
   let eyebrow: ReactNode = null;
@@ -488,7 +509,13 @@ export function JoinPage() {
       <div className="w-full max-w-sm">
         <p className="text-sm font-bold uppercase tracking-widest text-brand-400">Tally</p>
         {eyebrow}
-        <h1 className="mt-2 text-xl font-semibold text-ink-50">{title}</h1>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-2 text-xl font-semibold text-ink-50 outline-none"
+        >
+          {title}
+        </h1>
         {/* One node across every phase, so the outcome is announced rather than
             silently swapped underneath somebody. */}
         <div className="mt-5 flex flex-col gap-3" aria-live="polite">
