@@ -75,6 +75,7 @@ import { isGoogleSignIn, redeemLinkForCaller } from './access.js';
 import {
   asToken,
   countLiveLinks,
+  extendingExceedsCap,
   createLink,
   isLinkId,
   linkRole,
@@ -3527,10 +3528,19 @@ export const refreshInvitationLink = onCall<
     );
   }
 
+  const now = new Date();
+  if (held.resolvedAt == null && (await extendingExceedsCap(database, held, now))) {
+    throw refuse(
+      'resource-exhausted',
+      'invite.tooManyLive',
+      'There are already twenty invitations waiting to be used. Withdraw one before creating another.',
+    );
+  }
+
   const minted = await refreshLink(database, {
     id,
     life: inviteLife(request.data?.life),
-    now: new Date(),
+    now,
   });
   if (!minted) throw refuse('not-found', 'invite.gone', 'That invitation no longer exists.');
   return { id: minted.id, token: minted.token, expiresAt: minted.expiresAt.getTime() };

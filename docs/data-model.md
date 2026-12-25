@@ -1136,7 +1136,8 @@ as a QR, whose whole safety property is that both people are in the room), and g
 whoever minted it: a core-team link that leaked in a screenshot would open Insights, Students and
 Settings. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
 dead, the row moved to the new id with `label`, `gatherings`, `invitedBy` and `invitedAt` carried
-across. At most twenty unredeemed links exist at once.
+across. At most twenty links that still open exist at once; extending one that has expired takes a
+place like minting does.
 
 | Field | Meaning |
 | --- | --- |

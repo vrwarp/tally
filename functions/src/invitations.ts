@@ -198,6 +198,24 @@ export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<numb
   }).length;
 }
 
+/**
+ * Whether extending this link would put one more live credential out than the
+ * cap allows.
+ *
+ * A link that still opens already holds its place, so re-minting it is always
+ * free. One that has run out gave its place up, and bringing it back takes
+ * another.
+ */
+export async function extendingExceedsCap(
+  db: FirestoreLike,
+  held: InvitationRecord,
+  now: Date,
+): Promise<boolean> {
+  const expiresAt = held.tokenExpiresAt;
+  if (!(expiresAt instanceof Timestamp) || expiresAt.toMillis() > now.getTime()) return false;
+  return (await countLiveLinks(db, now)) >= MAX_LIVE_LINKS;
+}
+
 /** The role a link document grants, read defensively: anything unknown is counselor. */
 export function linkRole(value: unknown): Role {
   return value === 'viewer' || value === 'core' || value === 'admin' ? value : 'counselor';

@@ -16,10 +16,12 @@ import {
   backfillInvitedBy,
   countLiveLinks,
   createLink,
+  extendingExceedsCap,
   hashToken,
   isChainKey,
   linkId,
   MAX_GATHERINGS,
+  MAX_LIVE_LINKS,
   mintToken,
   placeOnGatherings,
   QR_LIFE_MS,
@@ -272,6 +274,25 @@ describe('the live-link cap', () => {
     const april = new Date(NOW.getTime() + 40 * 86_400_000);
     expect(await countLiveLinks(db, NOW)).toBe(1);
     expect(await countLiveLinks(db, april)).toBe(0);
+  });
+});
+
+describe('extending against the cap', () => {
+  it('takes a place for a link that had run out, and none for one still open', async () => {
+    const db = new FakeFirestore();
+    const mint = (label: string, now: Date) =>
+      createLink(db, { invitedBy: MIRIAM, label, gatherings: [], life: 'link', now });
+    const held = (id: string) => db.get(`invitations/${id}`)!;
+
+    const dead = await mint('March, never sent', new Date(NOW.getTime() - 40 * 86_400_000));
+    const live = await mint('One', NOW);
+    for (let i = 1; i < MAX_LIVE_LINKS - 1; i += 1) await mint(`More ${i}`, NOW);
+    expect(await extendingExceedsCap(db, held(dead.id), NOW)).toBe(false);
+
+    await mint('The twentieth', NOW);
+    expect(await extendingExceedsCap(db, held(dead.id), NOW)).toBe(true);
+    // Extending or showing a QR for a link that still works replaces it.
+    expect(await extendingExceedsCap(db, held(live.id), NOW)).toBe(false);
   });
 });
 
