@@ -154,6 +154,44 @@ describe('tokenValuesFor', () => {
       expect(date).toBe(arrived.toLocaleDateString('en', { month: 'short', day: 'numeric' }));
     });
 
+    it('builds its formatters once for a family, not once per child', () => {
+      const Real = Intl.DateTimeFormat;
+      let built = 0;
+      class Counting extends Real {
+        constructor(...args: ConstructorParameters<typeof Real>) {
+          super(...args);
+          built += 1;
+        }
+      }
+      Intl.DateTimeFormat = Counting as unknown as typeof Real;
+      try {
+        const at = Date.UTC(2026, 1, 15, 15, 32);
+        // A locale no other case here asks for, so the pair is built in sight.
+        for (let child = 0; child < 8; child += 1) {
+          const { date, time } = tokenValuesFor(grades, 'fr', student(), BINDING, at);
+          expect(date).toBe(new Date(at).toLocaleDateString('fr', { month: 'short', day: 'numeric' }));
+          expect(time).toBe(new Date(at).toLocaleTimeString('fr', { hour: 'numeric', minute: '2-digit' }));
+        }
+        expect(built).toBe(2);
+      } finally {
+        Intl.DateTimeFormat = Real;
+      }
+    });
+
+    it('follows a tablet whose time zone is put right while the kiosk is open', () => {
+      const zone = process.env.TZ;
+      const at = Date.UTC(2026, 1, 15, 15, 32);
+      try {
+        process.env.TZ = 'America/New_York';
+        expect(tokenValuesFor(grades, 'en', student(), BINDING, at).time).toMatch(/^10:32/);
+        process.env.TZ = 'America/Los_Angeles';
+        expect(tokenValuesFor(grades, 'en', student(), BINDING, at).time).toMatch(/^7:32/);
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    });
+
     it('says today, and this hour', () => {
       const { date = '', time = '' } = tokenValuesFor(grades, 'en', student(), BINDING);
       const now = new Date();
