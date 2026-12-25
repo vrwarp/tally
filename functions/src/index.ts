@@ -1183,6 +1183,10 @@ export const getPersonDetailsBatch = onCall<
       },
     );
 
+    // A registry that could not be built is the whole call's failure, as when
+    // it was awaited first — not twenty rows each saying "internal".
+    await registry;
+
     /*
      * Every single one failed, which is a backend having a minute rather than
      * twenty separate problems. Rethrown as the failure it is — with the code
