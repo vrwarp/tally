@@ -210,6 +210,11 @@ export type ApprovePairingStatus = 'approved' | 'not-found' | 'expired';
  * outcomes are the two refusals, which the screen shows as sentences. A name
  * given with the approval goes to the kiosk's row when it claims; a second
  * approval without one leaves the first approver's.
+ *
+ * All of that ends at the claim. From then on no kiosk is showing the code, so
+ * somebody else typing it is told so, rather than that they let a kiosk in —
+ * and the pairing goes on saying who really did. The approver's own second tap
+ * is still a yes.
  */
 export async function approvePairing(
   db: FirestoreLike,
@@ -222,23 +227,27 @@ export async function approvePairing(
   if (code.length !== CODE_LENGTH) return 'not-found';
 
   const ref = db.doc(`${PAIRING_COLLECTION}/${code}`);
-  const snapshot = await ref.get();
-  if (!snapshot.exists) return 'not-found';
-
-  const pairing = readPairing(snapshot.data() ?? {});
-  if (isExpired(pairing, now)) return 'expired';
-
   const name = kioskName(deviceName);
-  await ref.set(
-    {
-      status: 'approved',
-      approvedBy: uid,
-      approvedAt: Timestamp.fromDate(now),
-      ...(name === null ? {} : { deviceName: name }),
-    },
-    { merge: true },
-  );
-  return 'approved';
+  return db.runTransaction(async (tx): Promise<ApprovePairingStatus> => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) return 'not-found';
+
+    const pairing = readPairing(snapshot.data() ?? {});
+    if (isExpired(pairing, now)) return 'expired';
+    if (pairing.claimedAt !== null) return pairing.approvedBy === uid ? 'approved' : 'not-found';
+
+    tx.set(
+      ref,
+      {
+        status: 'approved',
+        approvedBy: uid,
+        approvedAt: Timestamp.fromDate(now),
+        ...(name === null ? {} : { deviceName: name }),
+      },
+      { merge: true },
+    );
+    return 'approved';
+  });
 }
 
 export type ClaimPairingResult =

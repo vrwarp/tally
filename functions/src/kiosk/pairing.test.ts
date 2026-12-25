@@ -248,6 +248,23 @@ describe('approvePairing', () => {
   });
 });
 
+describe('approvePairing, once a kiosk has collected the code', () => {
+  it('tells somebody else no kiosk is showing it, and keeps who really approved', async () => {
+    const db = team();
+    const { code, secret } = await started(db);
+    await approvePairing(db, code, 'staff-1', NOW, 'Lobby');
+    await claimPairing(db, code, secret, TABLET, NOW);
+
+    expect(await approvePairing(db, code, 'staff-2', NOW, 'Nursery door')).toBe('not-found');
+    expect(db.get(`kioskPairings/${code}`)).toMatchObject({
+      approvedBy: 'staff-1',
+      deviceName: 'Lobby',
+    });
+    // A double tap that lost the race with the kiosk's own poll.
+    expect(await approvePairing(db, code, 'staff-1', NOW)).toBe('approved');
+  });
+});
+
 describe('claimPairing', () => {
   it('is pending before approval, ready after, and repeatable — the lost-response retry', async () => {
     const db = team();
