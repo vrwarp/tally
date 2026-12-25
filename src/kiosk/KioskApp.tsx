@@ -3127,6 +3127,7 @@ export function KioskApp() {
           setRoom(emptyRoom(bound.eventId));
           setPhase('ready');
         }}
+        onRefused={() => standingRef.current()}
         unsent={
           journal.length > 0
             ? {

@@ -40,7 +40,7 @@
  * refusal in `KioskApp.onConfirm` is what covers everything this cannot — a
  * binding made yesterday, a tablet left on overnight, a clock that drifted.
  */
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { EventName } from "../components/EventName";
 import { HoldButton } from "../components/HoldButton";
 import { InstallPrompt } from "../components/InstallPrompt";
@@ -48,6 +48,7 @@ import { useTap } from "../components/tapGuard";
 import type { KioskEventEntry, KioskServices } from "../KioskApp";
 import type { KioskBinding } from "../binding";
 import type { PrinterState } from "../printing";
+import { isRefusal } from "../session";
 import { usePrinterNote } from "../printerNote";
 import { useLocale, useTranslations } from "use-intl";
 
@@ -113,6 +114,7 @@ export function EventChooser({
   selectedKey = null,
   onSelect,
   onBound,
+  onRefused,
   unsent = null,
 }: {
   services: KioskServices;
@@ -174,6 +176,14 @@ export function EventChooser({
   selectedKey?: string | null;
   onSelect: (key: string | null) => void;
   onBound: (binding: KioskBinding) => void;
+  /**
+   * Tally refused this kiosk outright, on the list or on setting a gathering.
+   *
+   * The only word an idle kiosk ever gets that it was retired: nothing reports
+   * its standing between gatherings, so without this a tablet retired midweek
+   * sat here blaming the network, with no code on it to pair it again.
+   */
+  onRefused?: () => void;
   /**
    * Check-ins still on this tablet, while there are any — see `journal.ts`.
    *
@@ -271,6 +281,9 @@ export function EventChooser({
   const selectedEntry =
     selected === null ? null : (entries?.[selected] ?? null);
 
+  const refusedRef = useRef(onRefused);
+  refusedRef.current = onRefused;
+
   useEffect(() => {
     let cancelled = false;
     const load = () =>
@@ -279,8 +292,10 @@ export function EventChooser({
         .then((events) => {
           if (!cancelled) setReceived(events);
         })
-        .catch(() => {
-          if (!cancelled) setFailed(true);
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setFailed(true);
+          if (isRefusal(error)) refusedRef.current?.();
         });
     void load();
     return () => {
@@ -334,9 +349,10 @@ export function EventChooser({
     try {
       const bound = await services.bindEntry(entry);
       onBound(bound);
-    } catch {
+    } catch (error) {
       setBinding(false);
       setBindFailed(entry.title);
+      if (isRefusal(error)) onRefused?.();
     }
   };
 

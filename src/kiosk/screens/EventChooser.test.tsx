@@ -12,7 +12,7 @@
  * contact like the rest of the kiosk (see `components/tapGuard.ts`): a list
  * that scrolls cannot also re-point the kiosk from the touch that scrolled it.
  */
-import { act, fireEvent, render, screen } from '@/test/rtl';
+import { act, cleanup, fireEvent, render, screen } from '@/test/rtl';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventChooser } from '@/kiosk/screens/EventChooser';
@@ -752,6 +752,29 @@ describe('check-ins still on the tablet', () => {
     });
     expect(screen.getByText(/Couldn’t load the calendar/)).toBeInTheDocument();
     expect(screen.getByText(/3 check-ins from Sunday Kids not sent yet/)).toBeInTheDocument();
+  });
+
+  it('asks whether the kiosk still stands when Tally refuses it, and not when the network fails', async () => {
+    const listing = (error: Error) =>
+      ({
+        listEvents: vi.fn(async () => {
+          throw error;
+        }),
+        bindEntry: vi.fn(),
+      }) as unknown as KioskServices;
+
+    const offline = vi.fn();
+    await renderChooser(listing(new Error('offline')), vi.fn(), { onRefused: offline });
+    expect(offline).not.toHaveBeenCalled();
+    cleanup();
+
+    const refused = vi.fn();
+    await renderChooser(
+      listing(Object.assign(new Error('retired'), { code: 'functions/permission-denied' })),
+      vi.fn(),
+      { onRefused: refused },
+    );
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 
   it('says nothing when nothing waits', async () => {
