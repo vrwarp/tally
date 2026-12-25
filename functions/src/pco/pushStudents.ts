@@ -25,6 +25,7 @@ import {
   splitFirstName,
   UNKNOWN_BIRTH_YEAR,
 } from '../pco/mapping.js';
+import { nameKey } from '../backends/mappingShared.js';
 import { DROP_STAGED_BIRTHDAY, stagedBirthday, stagedGender } from '../backends/stagedFields.js';
 import type { PcoPerson } from '../pco/types.js';
 import { HELD_FOR_REVIEW_MESSAGE, isHeldForReview } from '../backends/pendingReview.js';
@@ -644,6 +645,12 @@ async function repairThinnedCreate(
 /* Reconcile sweep                                                             */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Students being pushed at once. The number the roster's straggler lookups
+ * settled on, for the same rate limit: a wider sweep would only wait on 429s.
+ */
+const PUSHES_IN_FLIGHT = 4;
+
 export interface PushPendingResult {
   pushed: number;
   skipped: number;
@@ -691,13 +698,13 @@ export async function pushPendingStudents(options: {
     })
     .slice(0, options.limit ?? 100);
 
-  for (const doc of pending) {
+  const push = async (studentId: string): Promise<void> => {
     try {
       const outcome = await pushStudent({
         db: options.db,
         client: options.client,
         config: options.config,
-        studentId: doc.id,
+        studentId,
         now: options.now,
         logger,
       });
@@ -707,9 +714,37 @@ export async function pushPendingStudents(options: {
       result.errors += 1;
       const detail = error instanceof PcoApiError ? error.message : String(error);
       // One rejected person must not abandon the rest of the queue.
-      logger.warn('Failed to push a student to Planning Center', { studentId: doc.id, detail });
+      logger.warn('Failed to push a student to Planning Center', { studentId, detail });
     }
+  };
+
+  /*
+   * A few students at a time, but never two who could be the same child.
+   *
+   * A push is a search, a create and two trips to Firestore, and one after
+   * another a queue left by a Sunday without wifi is minutes of a leader
+   * watching a button. What the serial walk did protect is the duplicate
+   * check: a child added twice at the door is created by the first push and
+   * *found* by the second, which only works if the first has finished. That
+   * match requires the last names to fold alike, so everybody who shares one
+   * stays in line behind the others, in the order they were queued.
+   */
+  const lines = new Map<string, string[]>();
+  for (const doc of pending) {
+    const key = nameKey('', readString(doc.data() ?? {}, 'lastName') ?? '');
+    const line = lines.get(key);
+    if (line) line.push(doc.id);
+    else lines.set(key, [doc.id]);
   }
+  const waiting = [...lines.values()];
+  const worker = async (): Promise<void> => {
+    for (let line = waiting.shift(); line; line = waiting.shift()) {
+      for (const studentId of line) await push(studentId);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(PUSHES_IN_FLIGHT, waiting.length) }, worker),
+  );
 
   return result;
 }
