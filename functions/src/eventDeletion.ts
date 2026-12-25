@@ -110,9 +110,11 @@ interface Plan {
 }
 
 async function childrenOf(firestore: FirestoreLike, eventId: string): Promise<Pick<Plan, 'checkIns' | 'rsvps'>> {
+  // Ids only: a delete needs a path and a preview needs a count, and two years
+  // of registers is thousands of records nothing here would read a field of.
   const [attendance, rsvps] = await Promise.all([
-    firestore.collection(`${EVENTS}/${eventId}/attendance`).get(),
-    firestore.collection(`${EVENTS}/${eventId}/rsvps`).get(),
+    firestore.collection(`${EVENTS}/${eventId}/attendance`).select().get(),
+    firestore.collection(`${EVENTS}/${eventId}/rsvps`).select().get(),
   ]);
 
   return {

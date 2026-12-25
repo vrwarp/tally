@@ -44,6 +44,11 @@ export interface QuerySnapshotLike {
 export interface CollectionRefLike {
   doc(id?: string): DocumentRefLike;
   get(): Promise<QuerySnapshotLike>;
+  /**
+   * The same documents carrying only the named fields, or — with none named —
+   * nothing but their ids. A narrower read, never a different set of rows.
+   */
+  select(...fields: string[]): { get(): Promise<QuerySnapshotLike> };
 }
 
 export interface WriteBatchLike {

@@ -312,18 +312,25 @@ describe('the cost of a chain', () => {
       });
     }
 
+    const whole: string[] = [];
     let inFlight = 0;
     let peak = 0;
     const counting = {
       doc: (path: string) => db.doc(path),
       collection: (path: string) => ({
-        get: async () => {
-          inFlight += 1;
-          peak = Math.max(peak, inFlight);
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          inFlight -= 1;
+        get: () => {
+          whole.push(path);
           return db.collection(path).get();
         },
+        select: (...fields: string[]) => ({
+          get: async () => {
+            inFlight += 1;
+            peak = Math.max(peak, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            inFlight -= 1;
+            return db.collection(path).select(...fields).get();
+          },
+        }),
       }),
     };
 
@@ -336,5 +343,7 @@ describe('the cost of a chain', () => {
     expect(summary).toMatchObject({ events: 25, checkIns: 25, rsvps: 25 });
     // Two subcollections each, ten gatherings at a time.
     expect(peak).toBe(20);
+    // And only the calendar itself is read with its fields on.
+    expect(whole).toEqual([EVENTS]);
   });
 });
