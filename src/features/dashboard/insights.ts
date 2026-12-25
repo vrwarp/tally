@@ -390,6 +390,15 @@ export function standingReleaseIn(
   return candidates[0] ?? null;
 }
 
+/** Everybody checked in to any of these nights. */
+function seenIds(snapshots: readonly EventAttendanceSnapshot[]): Set<string> {
+  const seen = new Set<string>();
+  for (const snapshot of snapshots) {
+    for (const id of snapshot.presentStudentIds) seen.add(id);
+  }
+  return seen;
+}
+
 export interface GatheringStanding {
   /** Nights of this gathering missed in a row, newest first. */
   consecutiveMisses: number;
@@ -547,11 +556,14 @@ export function computeMiaFor(
   transitions: readonly Transition[] = [],
 ): MiaStudent[] {
   if (gathering.snapshots.length === 0) return [];
+  // Most of a ministry has never been to any one of its gatherings, and nobody
+  // without a visit can be on this list, so their standing is not worked out.
+  const seenHere = seenIds(gathering.snapshots);
 
   const results: MiaStudent[] = [];
 
   for (const student of students) {
-    if (student.status !== 'active') continue;
+    if (student.status !== 'active' || !seenHere.has(student.id)) continue;
 
     const { consecutiveMisses, lastAttended, eligible, wasRegular } = standingIn(
       gathering,
@@ -674,6 +686,10 @@ export function computeUnseen(
    * exactly, merged-id asymmetry included.
    */
   const releasedIds = new Set(transitions.map((transition) => transition.studentId));
+  // Both asked of every student below, and the ones this list is about are the
+  // ones a search night by night reads to the end for.
+  const seenAtRecurring = seenIds(history);
+  const seenAtOneOff = seenIds(oneOffs);
 
   const results: MiaStudent[] = [];
 
@@ -713,12 +729,7 @@ export function computeUnseen(
       // the rule the ordinary path has: `computeOneOffOnly` tells their story,
       // and two lists asking for the same phone call is how a call list stops
       // being worked.
-      if (
-        !history.some((snapshot) => snapshot.presentStudentIds.has(student.id)) &&
-        oneOffs.some((snapshot) => snapshot.presentStudentIds.has(student.id))
-      ) {
-        continue;
-      }
+      if (!seenAtRecurring.has(student.id) && seenAtOneOff.has(student.id)) continue;
 
       const lastAttendedAt = student.lastAttendedAt;
       if (!lastAttendedAt || !Number.isFinite(lastAttendedAt.getTime())) continue;
@@ -759,12 +770,12 @@ export function computeUnseen(
       continue;
     }
 
-    if (history.some((snapshot) => snapshot.presentStudentIds.has(student.id))) {
+    if (seenAtRecurring.has(student.id)) {
       const left = leftBehind(student, meeting, stopped, oneOffs, settings, resting);
       if (left) results.push(left);
       continue;
     }
-    if (oneOffs.some((snapshot) => snapshot.presentStudentIds.has(student.id))) continue;
+    if (seenAtOneOff.has(student.id)) continue;
 
     /*
      * They have to have been here at some point. `lastAttendedAt` is written on
@@ -793,16 +804,21 @@ export function computeUnseen(
      * inside a single week, and scheduling a fourth would make it fire sooner
      * still. Somebody has to have gone missing from *something* for three of
      * its nights before this list says so.
+     *
+     * Counted here rather than read off `standingIn`, which works out a streak
+     * and a Recent window as well, and nobody on this list has either.
      */
-    const missedOf = gatherings.map(
-      (gathering) => standingIn(gathering, student, settings).eligible,
-    );
-    if (!missedOf.some((nights) => nights >= settings.miaConsecutiveMisses)) continue;
+    const joinedAt = student.createdAt.getTime();
+    const eligibleFor = (gathering: Gathering) =>
+      gathering.snapshots.filter(
+        ({ event }) => !event.extra && event.startAt.getTime() >= joinedAt,
+      ).length;
+    if (!gatherings.some((g) => eligibleFor(g) >= settings.miaConsecutiveMisses)) continue;
 
     // Every night they could have been at, anywhere — which is the number the
     // row shows, because "not seen at any of the last N" is what it says.
     const eligible = history.filter(
-      (snapshot) => snapshot.event.startAt.getTime() >= student.createdAt.getTime(),
+      (snapshot) => snapshot.event.startAt.getTime() >= joinedAt,
     );
 
     results.push({
@@ -1381,11 +1397,7 @@ export function computeIncompleteProfiles(
  * the MIA list leaves the students no gathering can claim.
  */
 export function seenAt(gathering: Gathering, students: readonly Student[]): Student[] {
-  const seen = new Set<string>();
-  for (const snapshot of gathering.snapshots) {
-    for (const id of snapshot.presentStudentIds) seen.add(id);
-  }
-
+  const seen = seenIds(gathering.snapshots);
   return students.filter((student) => seen.has(student.id));
 }
 
@@ -1419,10 +1431,12 @@ export function computeMissedLast(
   transitions: readonly Transition[] = [],
 ): MissedLast[] {
   const nights = gathering.snapshots.filter((snapshot) => !snapshot.event.extra);
+  // As in `computeMiaFor`: no visit, no row.
+  const seenHere = seenIds(gathering.snapshots);
   const results: MissedLast[] = [];
 
   for (const student of students) {
-    if (student.status !== 'active') continue;
+    if (student.status !== 'active' || !seenHere.has(student.id)) continue;
 
     const { consecutiveMisses, lastAttended, wasRegular } = standingIn(
       gathering,
@@ -1572,6 +1586,7 @@ export function computeOneOffOnly(
   const oneOffs = oneOffSnapshots(snapshots);
   if (oneOffs.length === 0) return [];
   const recurring = recurringSnapshots(snapshots);
+  const seenAtRecurring = seenIds(recurring);
 
   const results: OneOffOnlyStudent[] = [];
 
@@ -1579,7 +1594,7 @@ export function computeOneOffOnly(
     if (student.status !== 'active') continue;
     // Seen at any recurring night in the window: they belong to a gathering, so
     // the MIA list speaks for them and this one must not.
-    if (recurring.some((snapshot) => snapshot.presentStudentIds.has(student.id))) continue;
+    if (seenAtRecurring.has(student.id)) continue;
 
     const attended = oneOffs.filter((snapshot) => snapshot.presentStudentIds.has(student.id));
     if (attended.length === 0) continue;

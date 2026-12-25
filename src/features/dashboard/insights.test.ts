@@ -5,10 +5,11 @@
  * exclusions: a student who joined last week must not be accused of going
  * missing, and a retreat must not be counted as a missed Friday.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   computeAttendanceTrend,
   computeIncompleteProfiles,
+  computeMiaFor,
   computeMia,
   computeMiaByGathering,
   computeNewVisitors,
@@ -2578,5 +2579,27 @@ describe('splitUnseen', () => {
     expect(
       studentIds(computeUnseen(students, history, makeSettings({ miaConsecutiveMisses: 3 }))),
     ).toEqual(['d20', 'd90', 'd300']);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* What a roster costs                                                         */
+/* -------------------------------------------------------------------------- */
+
+describe('people a gathering has never seen', () => {
+  it('are not looked for night by night', () => {
+    const nights = makeWeeklyEvents({ count: 8 }).map((event) => makeSnapshot(event, ['regular']));
+    const lookups = nights.map((night) => vi.spyOn(night.presentStudentIds, 'has'));
+    const [gathering] = groupByGathering(nights);
+    const strangers = Array.from({ length: 50 }, (_, index) =>
+      makeStudent({ id: `stranger-${index}`, lastAttendedAt: null }),
+    );
+
+    expect(computeMiaFor(gathering!, strangers, makeSettings())).toEqual([]);
+    expect(computeMissedLast(gathering!, strangers, makeSettings())).toEqual([]);
+    expect(computeUnseen(strangers, nights, makeSettings())).toEqual([]);
+
+    // Three derivations, fifty people and eight nights was 1,200 of these.
+    expect(lookups.flatMap((lookup) => lookup.mock.calls)).toHaveLength(0);
   });
 });
