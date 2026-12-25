@@ -52,13 +52,13 @@ import { TransitionLedger, type LedgerRow } from '@/features/dashboard/Transitio
 import { UnseenList } from '@/features/dashboard/UnseenList';
 import {
   computeAttendanceTrend,
-  computeIncompleteProfiles,
   computeMiaByGathering,
   computeMissedLast,
   computeOneOffOnly,
   gatheringsOnCalendar,
   groupByGathering,
   isInertRelease,
+  isUnreachable,
   nameArrivals,
   recentArrivals,
   restingGatherings,
@@ -528,9 +528,14 @@ export function DashboardPage() {
    * Asked here, by the one screen that lists the students nobody can reach.
    */
   const adultContact = useAdultContact();
+  // Counted, not listed: `computeIncompleteProfiles` puts them in order by name,
+  // and the link this feeds says only how many, where the unclaimed are shown.
   const incomplete = useMemo(
-    () => computeIncompleteProfiles(students, adultContact.reachable).length,
-    [students, adultContact.reachable],
+    () =>
+      showsUnclaimed
+        ? students.filter((student) => isUnreachable(student, adultContact.reachable)).length
+        : 0,
+    [showsUnclaimed, students, adultContact.reachable],
   );
 
   /*
@@ -809,7 +814,7 @@ export function DashboardPage() {
       {/* A count and a way to the list, not a second copy of it. Held until
           both reads are in: a number that says 5 and becomes 12 a second later
           has already been read and believed. */}
-      {(showOthers || offered.length === 1) && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
+      {showsUnclaimed && !awaitingRoster && adultContact.loaded && incomplete > 0 ? (
         <Link
           to="/students"
           state={{ quick: 'incomplete' }}
