@@ -24,6 +24,7 @@
  * `LockedGathering` names the people who can add them to it — so the wall is a
  * destination they chose rather than a trap.
  */
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -44,7 +45,15 @@ export interface LockedEventRowProps {
   detail?: string | null;
 }
 
-export function LockedEventRow({ event, sharedWeekday = false, detail = null }: LockedEventRowProps) {
+/*
+ * Memoised: the calendar regroups its locked chains on every minute tick and
+ * every dialog, and each pass redrew every night in every one, shut or open.
+ */
+export const LockedEventRow = memo(function LockedEventRow({
+  event,
+  sharedWeekday = false,
+  detail = null,
+}: LockedEventRowProps) {
   const t = useTranslations('Events');
   const time = useTimeFormats();
   return (
@@ -93,4 +102,4 @@ export function LockedEventRow({ event, sharedWeekday = false, detail = null }: 
       </Link>
     </li>
   );
-}
+});
