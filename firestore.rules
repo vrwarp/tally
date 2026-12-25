@@ -851,7 +851,23 @@ service cloud.firestore {
           return d.studentId == studentId
             && d.eventId == eventId
             && d.checkedInBy == request.auth.uid
-            && validArrival(d);
+            && validArrival(d)
+            && pickupIsOwn(d);
+        }
+
+        /**
+         * A pickup names whoever recorded it, on this path as on
+         * `validCheckOut`'s. Without it, whoever made the check-in could write
+         * the pickup in another volunteer's name, simply by failing the narrow
+         * rule and passing this one. One that already stands may be carried
+         * through unchanged.
+         */
+        function pickupIsOwn(d) {
+          return d.get('checkedOutAt', null) == null
+            || d.get('checkedOutBy', null) == request.auth.uid
+            || (resource != null
+                && d.checkedOutAt == resource.data.get('checkedOutAt', null)
+                && d.get('checkedOutBy', null) == resource.data.get('checkedOutBy', null));
         }
 
         /**

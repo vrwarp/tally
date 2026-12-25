@@ -1244,6 +1244,34 @@ describe('check-out', () => {
     );
   });
 
+  it('refuses the same from whoever made the check-in, and on a new record', async () => {
+    // The seeded arrival is this counselor's own, which is what used to let the
+    // pickup through as an ordinary update of the record.
+    const db = asUser(env, UID.counselor);
+    const forged = { checkedOutAt: serverTimestamp(), checkedOutBy: UID.core };
+    await assertFails(updateDoc(doc(db, paths.attendance(ID.event, ID.student)), forged));
+    await assertFails(
+      setDoc(doc(db, paths.attendance(ID.event, ID.otherStudent)), {
+        ...attendanceDoc({ studentId: ID.otherStudent }),
+        ...forged,
+      }),
+    );
+  });
+
+  it('lets a check-in be rewritten around a pickup somebody else recorded', async () => {
+    await assertSucceeds(
+      updateDoc(doc(asUser(env, UID.core), paths.attendance(ID.event, ID.student)), {
+        checkedOutAt: serverTimestamp(),
+        checkedOutBy: UID.core,
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(asUser(env, UID.counselor), paths.attendance(ID.event, ID.student)), {
+        method: 'manual',
+      }),
+    );
+  });
+
   it('refuses a check-out that also rewrites the check-in', async () => {
     // The whole point of the narrow key set: the rest of the record is a fact
     // about the arrival and has to survive being handed to a second volunteer.
