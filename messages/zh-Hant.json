@@ -1305,6 +1305,8 @@
     "searchTeam": "搜尋團隊…",
     "onThisGathering": "在這場聚會上",
     "loadingTeam": "正在載入團隊…",
+    "teamUnread": "無法讀取團隊名單。請關閉後重新開啟。",
+    "teamUnreadKept": "無法讀取團隊名單，因此無法顯示哪些同工會保留。請關閉後重新開啟。",
     "appliesToThis": "這只適用於這一場聚會。",
     "appliesToSeries": "改動這一項會影響每一場 {title}，包括過去和將來的。",
     "alreadyOn": "{count, plural, other {{names} 已經在這場聚會上了。}}",

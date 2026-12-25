@@ -697,6 +697,23 @@ describe('searching the team for somebody to add', () => {
   });
 
   it.each([
+    ['pending', /Loading the team/],
+    ['failed', /Couldn't read the team\. Close this/],
+  ] as const)('does not say nobody matches while the team is %s', async (state, sentence) => {
+    const user = userEvent.setup();
+    delivery = state;
+    show(restricted());
+
+    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+
+    expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
+    // Under the search, and again where the list would be.
+    expect(screen.getAllByText(sentence)).toHaveLength(2);
+    // And the count is the document's, not nought.
+    expect(option('Only people I add')).toHaveTextContent('2 people — everybody else');
+  });
+
+  it.each([
     ['an accent left off', 'jose garcia', 'José García'],
     ['the gap in a Chinese name', '王 小明', '王小明'],
     ['the address they sign in with', 'wxm88@gm', '王小明'],

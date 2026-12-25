@@ -111,14 +111,6 @@ import { useTranslations } from 'use-intl';
  */
 const PREFILL_NIGHTS = 3;
 
-/**
- * What the preview says when the directory could not be read. Not "would keep
- * nobody": the ticks are resolved through the directory, so without it the
- * sheet does not know who it would keep. English, awaiting its key in the
- * catalogue.
- */
-const TEAM_UNREAD = "Couldn't read the team — can't show who would be kept.";
-
 const ROLE_LABEL = {
   viewer: 'roleViewer',
   counselor: 'roleCounselor',
@@ -434,8 +426,8 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
     willKeep.takers.filter((member) => member.active).length + (youOnDocument ? 0 : youCounts);
   const written = keptCount + takersCount;
 
-  /** Active people on the list, once the directory can say who is active. */
-  const onList = teamLoading && current.length === 0
+  /** Active people on the list, or everybody on it while the directory cannot say who is active. */
+  const onList = (teamLoading || teamFailed) && current.length === 0
     ? (list?.members.size ?? 0)
     : current.filter((member) => member.active).length;
 
@@ -463,7 +455,7 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
   const restrictedDetail = (() => {
     if (restricted) return t('restrictedDetail', { count: onList });
     if (workingOut) return t('workingOut');
-    if (teamUnread) return TEAM_UNREAD;
+    if (teamUnread) return t('teamUnreadKept');
     if (prefill.status === 'failed') {
       return keptCount > 0
         ? t('couldNotReadRegistersKept', { kept: keptCount })
@@ -838,7 +830,7 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
             {workingOut ? (
               <p className="pt-2 text-sm text-ink-500">{t('workingOut')}</p>
             ) : teamUnread ? (
-              <p className="pt-2 text-sm text-ink-500">{TEAM_UNREAD}</p>
+              <p className="pt-2 text-sm text-ink-500">{t('teamUnreadKept')}</p>
             ) : (
               <ul className="flex flex-col pt-1">
                 {you ? (
@@ -925,6 +917,13 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
                       </li>
                     ))}
                   </ul>
+                ) : team.length === 0 && (teamLoading || teamFailed) ? (
+                  /* No answer is not the answer "nobody": told that nobody
+                     matches, a person goes off to invite somebody who already
+                     has an account. */
+                  <p className="px-2 pt-2 text-sm text-ink-400">
+                    {teamLoading ? t('loadingTeam') : t('teamUnread')}
+                  </p>
                 ) : alreadyOn.length > 0 ? (
                   <p className="px-2 pt-2 text-sm text-ink-400">
                     {t('alreadyOn', {
@@ -946,6 +945,8 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
               </h3>
               {teamLoading && current.length === 0 ? (
                 <p className="pt-2 text-sm text-ink-500">{t('loadingTeam')}</p>
+              ) : teamFailed && current.length === 0 ? (
+                <p className="pt-2 text-sm text-ink-500">{t('teamUnread')}</p>
               ) : (
                 <ul className="flex flex-col pt-1">
                   {current.map((member) => (

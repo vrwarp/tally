@@ -1305,6 +1305,8 @@
     "searchTeam": "Buscar en el equipo…",
     "onThisGathering": "En esta reunión",
     "loadingTeam": "Cargando equipo…",
+    "teamUnread": "No se pudo leer el equipo. Cierra esto y vuelve a abrirlo.",
+    "teamUnreadKept": "No se pudo leer el equipo, así que no se sabe quién se quedaría. Cierra esto y vuelve a abrirlo.",
     "appliesToThis": "Esto aplica solo a esta reunión.",
     "appliesToSeries": "Cambiar esto afecta a todas las {title}, pasadas y futuras.",
     "alreadyOn": "{count, plural, one {{names} ya está en esta reunión.} other {{names} ya están en esta reunión.}}",

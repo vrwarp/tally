@@ -1305,6 +1305,8 @@
     "searchTeam": "Search the team…",
     "onThisGathering": "On this gathering",
     "loadingTeam": "Loading the team…",
+    "teamUnread": "Couldn't read the team. Close this and open it again.",
+    "teamUnreadKept": "Couldn't read the team, so there is no saying who would be kept. Close this and open it again.",
     "appliesToThis": "This applies to this gathering only.",
     "appliesToSeries": "Changing this affects every {title}, past and future.",
     "alreadyOn": "{count, plural, one {{names} is already on this gathering.} other {{names} are already on this gathering.}}",

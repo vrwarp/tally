@@ -7448,6 +7448,20 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Access.teamUnread": {
+    "source": "Couldn't read the team. Close this and open it again.",
+    "context": "Shown where a list of team members, or a search of them, would be, when the list could not be read at all. 'This' is the sheet the reader has open.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.teamUnreadKept": {
+    "source": "Couldn't read the team, so there is no saying who would be kept. Close this and open it again.",
+    "context": "Under the option that limits a gathering, when the team list could not be read, so the app cannot say who would keep access.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.appliesToThis": {
     "source": "This applies to this gathering only.",
     "es-MX": "machine",

@@ -1305,6 +1305,8 @@
     "searchTeam": "搜索团队…",
     "onThisGathering": "在这场聚会上",
     "loadingTeam": "正在加载团队…",
+    "teamUnread": "无法读取团队名单。请关闭后重新打开。",
+    "teamUnreadKept": "无法读取团队名单，因此无法显示哪些同工会保留。请关闭后重新打开。",
     "appliesToThis": "这只适用于这一场聚会。",
     "appliesToSeries": "改动这一项会影响每一场 {title}，包括过去和将来的。",
     "alreadyOn": "{count, plural, other {{names} 已经在这场聚会上了。}}",
