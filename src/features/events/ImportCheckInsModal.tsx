@@ -41,6 +41,12 @@ export interface ImportCheckInsModalProps {
 /** One importable event, remembering which backend offered it. */
 type SourcedEvent = CheckInsEventSummary & { backendId: BackendId };
 
+/**
+ * One formatter per language rather than one per row: building it costs far
+ * more than using it, and a long Check-Ins history is a long list.
+ */
+const SINCE = new Map<string, Intl.DateTimeFormat>();
+
 /** "Jan 2024" — the era a leader recognises an event's history by. */
 function formatSince(locale: string, iso: string | null): string | null {
   if (!iso) return null;
@@ -48,7 +54,12 @@ function formatSince(locale: string, iso: string | null): string | null {
   if (!Number.isFinite(date.getTime())) return null;
   // The reader's language, not the browser's — `Intl`'s default is the device's
   // and this app's is a setting.
-  return date.toLocaleDateString(locale, { month: 'short', year: 'numeric' });
+  let format = SINCE.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
+    SINCE.set(locale, format);
+  }
+  return format.format(date);
 }
 
 function EventRow({
@@ -280,57 +291,61 @@ export function ImportCheckInsModal({ open, onClose }: ImportCheckInsModalProps)
         </Button>
       }
     >
-      <div className="flex flex-col gap-4">
-        {error ? (
-          <ErrorBanner
-            message={error.message}
-            details={<PlanningCenterErrorDetails report={error} />}
-          />
-        ) : null}
+      {/* Only while it is up. The list survives a close, and the calendar behind
+          kept redrawing every row of it into the shut dialog. */}
+      {open ? (
+        <div className="flex flex-col gap-4">
+          {error ? (
+            <ErrorBanner
+              message={error.message}
+              details={<PlanningCenterErrorDetails report={error} />}
+            />
+          ) : null}
 
-        {listDown.length > 0 ? (
-          <p className="rounded-xl bg-warn-500/10 px-3 py-2 text-sm text-warn-400 ring-1 ring-warn-500/25">
-            {t('listDown', {
-              backends: new Intl.ListFormat(locale, { type: 'conjunction' }).format(listDown),
-            })}
-          </p>
-        ) : null}
+          {listDown.length > 0 ? (
+            <p className="rounded-xl bg-warn-500/10 px-3 py-2 text-sm text-warn-400 ring-1 ring-warn-500/25">
+              {t('listDown', {
+                backends: new Intl.ListFormat(locale, { type: 'conjunction' }).format(listDown),
+              })}
+            </p>
+          ) : null}
 
-        {summary ? <Summary summary={summary} /> : null}
+          {summary ? <Summary summary={summary} /> : null}
 
-        {events === null ? (
-          <SkeletonRows count={3} />
-        ) : events.length === 0 && !error ? (
-          <p className="px-1 text-sm text-ink-400">
-            {multiSource
-              ? t('emptyMulti')
-              : t('emptyPco')}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {events.map((event) => (
-              <EventRow
-                key={`${event.backendId}:${event.id}`}
-                event={event}
-                importing={importingId === `${event.backendId}:${event.id}`}
-                disabled={importingId !== null}
-                showSource={multiSource}
-                onImport={(target) => void runImport(target)}
-              />
-            ))}
-          </ul>
-        )}
+          {events === null ? (
+            <SkeletonRows count={3} />
+          ) : events.length === 0 && !error ? (
+            <p className="px-1 text-sm text-ink-400">
+              {multiSource
+                ? t('emptyMulti')
+                : t('emptyPco')}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {events.map((event) => (
+                <EventRow
+                  key={`${event.backendId}:${event.id}`}
+                  event={event}
+                  importing={importingId === `${event.backendId}:${event.id}`}
+                  disabled={importingId !== null}
+                  showSource={multiSource}
+                  onImport={(target) => void runImport(target)}
+                />
+              ))}
+            </ul>
+          )}
 
-        {importingId !== null ? (
-          <p className="px-1 text-xs text-ink-500">
-            {t('working')}
-          </p>
-        ) : (
-          <p className="px-1 text-xs text-ink-500">
-            {t('safeToRepeat')}
-          </p>
-        )}
-      </div>
+          {importingId !== null ? (
+            <p className="px-1 text-xs text-ink-500">
+              {t('working')}
+            </p>
+          ) : (
+            <p className="px-1 text-xs text-ink-500">
+              {t('safeToRepeat')}
+            </p>
+          )}
+        </div>
+      ) : null}
     </Modal>
   );
 }
