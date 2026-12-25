@@ -353,6 +353,31 @@ describe('the sweep', () => {
     expect(db.data.has(`${UPSTREAM_EDITS}/stale`)).toBe(false);
   });
 
+  it('clears a morning of landed jobs in one commit', async () => {
+    const db = new FakeFirestore();
+    const old = new Date(nowMs - LANDED_TTL_MS - 1);
+    for (let index = 0; index < 12; index += 1) {
+      db.seed(`${UPSTREAM_EDITS}/${index}`, {
+        studentId: `pco_${index}`,
+        state: index % 2 === 0 ? 'landed' : 'cancelled',
+        createdAt: old,
+        settledAt: old,
+      });
+    }
+    let commits = 0;
+    const batch = db.batch.bind(db);
+    db.batch = () => {
+      commits += 1;
+      return batch();
+    };
+
+    const result = await sweepEdits(deps(db, async () => ({ kind: 'landed' })));
+
+    expect(result).toEqual({ ran: 0, swept: 12 });
+    expect(db.data.size).toBe(0);
+    expect(commits).toBe(1);
+  });
+
   it('does not pick up a job that is settled or still backing off', async () => {
     const db = new FakeFirestore();
     db.seed(`${UPSTREAM_EDITS}/done`, { studentId: 'a', state: 'landed' });

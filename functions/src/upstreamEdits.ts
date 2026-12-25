@@ -81,6 +81,9 @@ export const MAX_ATTEMPTS = BACKOFF_MS.length;
 /** Settled jobs nobody has to act on are swept once they have been seen. */
 export const LANDED_TTL_MS = 3 * 60_000;
 
+/** Firestore's write batch tops out at 500. Same headroom as `eventDeletion`. */
+const BATCH_LIMIT = 400;
+
 export type EditState =
   | 'queued'
   | 'sending'
@@ -580,20 +583,23 @@ export async function sweepEdits(deps: DrainDeps, limit = 5): Promise<SweepResul
   const snapshot = await deps.db.collection(UPSTREAM_EDITS).get();
   const edits = snapshot.docs.map((row) => toEditRecord(row.id, row.data() ?? {}));
 
-  let swept = 0;
-  for (const edit of edits) {
+  const spent = edits.filter((edit) => {
     const settled = edit.state === 'landed' || edit.state === 'cancelled';
     // Aged from when it settled, not from when it was asked for: the green
     // mark is for the minute or two after a job lands, and a retry that
     // landed a day after it was queued has only just earned one. A row from
     // before the field was written ages from its creation, as it always did.
-    if (settled && nowMs - (edit.settledAtMs ?? edit.createdAtMs) > LANDED_TTL_MS) {
-      // The instruction had a lifetime and it is over. This is what keeps the
-      // queue from becoming the copy of a managed field that the whole
-      // no-mirror rule exists to forbid.
-      await deps.db.doc(`${UPSTREAM_EDITS}/${edit.id}`).delete();
-      swept += 1;
+    return settled && nowMs - (edit.settledAtMs ?? edit.createdAtMs) > LANDED_TTL_MS;
+  });
+  // The instruction had a lifetime and it is over. This is what keeps the
+  // queue from becoming the copy of a managed field that the whole no-mirror
+  // rule exists to forbid. Batched, because the retries below wait for it.
+  for (let index = 0; index < spent.length; index += BATCH_LIMIT) {
+    const batch = deps.db.batch();
+    for (const edit of spent.slice(index, index + BATCH_LIMIT)) {
+      batch.delete(deps.db.doc(`${UPSTREAM_EDITS}/${edit.id}`));
     }
+    await batch.commit();
   }
 
   /*
@@ -617,5 +623,5 @@ export async function sweepEdits(deps: DrainDeps, limit = 5): Promise<SweepResul
     ran += states.length;
   }
 
-  return { ran, swept };
+  return { ran, swept: spent.length };
 }
