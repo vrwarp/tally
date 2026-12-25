@@ -122,4 +122,16 @@ describe('EventEditorModal, being typed into', () => {
     expect(screen.getByLabelText(/^Title/)).toHaveValue('Friday Fellowship Winter');
     expect(previews).not.toHaveBeenCalled();
   });
+
+  it('lists the gatherings to borrow from once, and only for a one-off', async () => {
+    const user = userEvent.setup();
+    render(editor(true));
+    expect(listed).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText('Type'), 'oneoff');
+    await user.type(screen.getByLabelText(/^Title/), ' Retreat');
+
+    expect(screen.getByRole('option', { name: 'Friday Fellowship' })).toBeInTheDocument();
+    expect(listed).toHaveBeenCalledTimes(1);
+  });
 });

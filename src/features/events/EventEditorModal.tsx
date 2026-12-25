@@ -55,7 +55,7 @@ import {
 } from '@/features/events/KioskBackdropField';
 import { KioskThemeField } from '@/features/events/KioskThemeField';
 import { LabelTemplateField } from '@/features/events/LabelTemplateField';
-import { gatheringOptions } from '@/lib/gatherings';
+import { gatheringOptions, type GatheringOption } from '@/lib/gatherings';
 import { chainTemplate, extraDateDefaults, suggestedExtraChain } from '@/features/events/extraDates';
 import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
@@ -74,6 +74,9 @@ import type { EventMode, RecurrenceRule, TallyEvent } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { chainKey } from '@/lib/materialize';
+
+/** Shared, so a form that offers no gatherings hands down the same nothing. */
+const NO_CHAINS: GatheringOption[] = [];
 
 /** House defaults for the check-in window, in minutes around the event. */
 const OPENS_BEFORE_MIN = 60;
@@ -717,11 +720,20 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
 
   const formId = `event-editor-${event?.id ?? 'new'}`;
 
+  // The gatherings a trip can borrow its regulars from. Only offered on a
+  // one-off, so only worked out for one — and once per calendar, not once per
+  // letter: it walks every event loaded.
+  const offersChains = open && form.mode === 'oneoff';
+  const chains = useMemo(
+    () => (offersChains ? gatheringOptions(events, series) : NO_CHAINS),
+    [offersChains, events, series],
+  );
+
   // Only while writing a new one-off: an existing trip has its own history and
   // turning it into a night of something else is a different act.
   const extraSuggestion =
     !isEditing && form.mode === 'oneoff'
-      ? suggestedExtraChain(form, gatheringOptions(events, series))
+      ? suggestedExtraChain(form, chains)
       : null;
 
   /*
@@ -767,12 +779,16 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
         )
         .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())
     : [];
-  const listFormat = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' });
+  // Built only for a gathering that has some, which most never do: a list
+  // formatter costs far more to construct than to use, and this is per letter.
+  const extraDates =
+    upcomingExtras.length > 0
+      ? new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' }).format(
+          upcomingExtras.map((extra) => time.shortDate(extra.startAt)),
+        )
+      : '';
   const summary = summariseErrors(t, errors, form);
 
-  // The gatherings a trip can borrow its regulars from. Only offered on a
-  // one-off, so it costs nothing to compute for the other half of the form.
-  const chains = gatheringOptions(events, series);
   // A chain whose last night is older than the loaded window is not in this
   // list, and dropping it on open would quietly unset the field on the next
   // save — so what was already chosen stays choosable.
@@ -1003,7 +1019,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
               <p className="text-xs leading-snug text-ink-500 @min-[26rem]:col-span-2">
                 {t('extrasUnchanged', {
                   count: upcomingExtras.length,
-                  dates: listFormat.format(upcomingExtras.map((extra) => time.shortDate(extra.startAt))),
+                  dates: extraDates,
                 })}
               </p>
             ) : null}
