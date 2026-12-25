@@ -39,6 +39,7 @@ const removeChainMember = vi.hoisted(() => vi.fn());
 const subscribeKioskDevices = vi.hoisted(() => vi.fn());
 const retireKioskDevice = vi.hoisted(() => vi.fn());
 const subscribeChainRequests = vi.hoisted(() => vi.fn());
+const clearAccessRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/authContext', () => ({
   useAuth,
@@ -61,7 +62,7 @@ vi.mock('@/services/kioskDevices', async () => {
 });
 vi.mock('@/services/accessRequests', async () => {
   const real = (await vi.importActual('@/services/accessRequests')) as Record<string, unknown>;
-  return { ...real, subscribeChainRequests };
+  return { ...real, subscribeChainRequests, clearAccessRequest };
 });
 
 const calendar = vi.hoisted(
@@ -126,6 +127,7 @@ beforeEach(() => {
 
   addChainMembers.mockResolvedValue(undefined);
   removeChainMember.mockResolvedValue(undefined);
+  clearAccessRequest.mockResolvedValue(undefined);
   retireKioskDevice.mockResolvedValue(undefined);
   subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
     next([]);
@@ -544,12 +546,60 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     expect(screen.queryByText('Asked to be added this week')).not.toBeInTheDocument();
   });
 
-  it('asks only about the gatherings this person is on', () => {
+  /** Hands each chain its own rows, the way one listener per chain would. */
+  const asksOn = (rows: AccessRequest[]) =>
+    subscribeChainRequests.mockImplementation(
+      (chain: string, next: (requests: AccessRequest[]) => void) => {
+        next(rows.filter((row) => row.chainKey === chain));
+        return () => {};
+      },
+    );
+  const samsAsk = { ...ask, id: 'nursery__uid-sam', uid: SAM.id, name: 'Sam Whitfield' };
+
+  it('leaves out somebody else’s ask on a gathering this person is not on', () => {
     narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    asksOn([ask]);
     show(SAM);
 
-    expect(subscribeChainRequests).toHaveBeenCalledTimes(1);
-    expect(subscribeChainRequests.mock.calls[0]?.[0]).toBe('sunday-school');
+    expect(screen.queryByText(/Jo Smith/)).not.toBeInTheDocument();
+  });
+
+  it('shows what they asked for themselves, which is a gathering they are not on', () => {
+    narrow({ nursery: [MIRIAM.id] });
+    asksOn([samsAsk]);
+    show(SAM);
+
+    expect(screen.getByText(/Sam Whitfield · Nursery/)).toBeInTheDocument();
+  });
+
+  it('answers their ask when it adds them, so the roster stops saying they are asking', async () => {
+    narrow({ nursery: [MIRIAM.id] });
+    asksOn([samsAsk]);
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    await waitFor(() =>
+      expect(clearAccessRequest).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
+    );
+  });
+
+  it('clears nothing when they had not asked', async () => {
+    narrow({ nursery: [MIRIAM.id] });
+    const user = show(SAM);
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(await screen.findByText('Sam Whitfield is on Nursery.')).toBeInTheDocument();
+    expect(clearAccessRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not go on listing the ask of somebody who is on it now', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id] });
+    asksOn([samsAsk]);
+    show(SAM);
+
+    expect(screen.queryByText(/Sam Whitfield · Nursery/)).not.toBeInTheDocument();
   });
 });
 

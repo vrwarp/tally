@@ -30,8 +30,8 @@
  *   stopped: retiring either takes something away, and an installed tablet
  *   that has been re-paired leaves duplicate rows, which is exactly the shape
  *   of list a mis-tap happens in.
- * - **The week's unanswered asks** on the gatherings this person could act on
- *   (P7). Stated, not actioned: the place to answer an ask is the roster's own
+ * - **The week's unanswered asks** (P7): their own, and everybody's on the
+ *   gatherings this person could act on. Stated, not actioned: the place to answer an ask is the roster's own
  *   "Who's on" sheet, where the name is above the finger and the decision is
  *   being made. Here it is a fact an admin meets on a Tuesday — nobody
  *   answered Sam.
@@ -54,7 +54,7 @@ import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { useChainTitles } from '@/features/team/gatherings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
-import { isOutstanding, subscribeChainRequests } from '@/services/accessRequests';
+import { clearAccessRequest, isOutstanding, subscribeChainRequests } from '@/services/accessRequests';
 import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
@@ -143,7 +143,7 @@ function PanelHeading({ children }: { children: ReactNode }) {
 }
 
 /**
- * Every unanswered ask, this week, on the gatherings this person is on.
+ * Every unanswered ask, this week, on the gatherings named.
  *
  * One listener per chain, opened only while the panel is open — which is what
  * makes a per-person read of a collection nobody can query by person
@@ -263,9 +263,22 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     () => narrowed.filter((row) => row.onIt).map((row) => row.chain),
     [narrowed],
   );
-  /* Somebody added by name keeps an unmarked ask until the sweep; it is over. */
-  const asks = useAsksOnChains(memberChains, nowMs).filter(
-    (ask) => !access.get(ask.chainKey)?.members.has(ask.uid),
+  /*
+   * Their own asks as well as the ones they could answer. The journey here is
+   * "Sam says he can't see Nursery", and Sam has usually pressed Ask: watching
+   * only the gatherings he is *on* left out the one row that says which he
+   * wants — and is what lets Add below answer it.
+   */
+  const watched = useMemo(() => narrowed.map((row) => row.chain), [narrowed]);
+  const everyAsk = useAsksOnChains(watched, nowMs);
+  const asks = useMemo(
+    () =>
+      everyAsk.filter((ask) => {
+        // Already on the list is already answered, whoever put them there.
+        if (access.get(ask.chainKey)?.members.has(ask.uid)) return false;
+        return ask.uid === member.id || memberChains.includes(ask.chainKey);
+      }),
+    [everyAsk, access, member.id, memberChains],
   );
 
   const theirKiosks = useMemo(
@@ -277,6 +290,15 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     setBusy(chain);
     try {
       await addChainMembers(chain, [member.id], uid);
+      /*
+       * The add is the answer to their ask, as it is in the "Who's on" sheet.
+       * Left open, Nursery's roster would go on saying Sam is asking after he
+       * is on it. Its own failure is swallowed: they are on the gathering, and
+       * a red line about a mark would say otherwise.
+       */
+      if (everyAsk.some((ask) => ask.chainKey === chain && ask.uid === member.id)) {
+        void clearAccessRequest(chain, member.id, uid).catch(() => {});
+      }
       show(t('addedToGathering', { name, gathering: title }), { tone: 'success' });
     } catch {
       show(t('addToGatheringFailed'), { tone: 'error' });
