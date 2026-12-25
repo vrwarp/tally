@@ -45,6 +45,7 @@ import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { Identity, RoleTag } from '@/features/team/Identity';
 import { useChainTitles } from '@/features/team/gatherings';
+import { linkMaker } from '@/features/team/linkMaker';
 import { InviteForm } from '@/features/team/InviteForm';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
 import {
@@ -53,7 +54,7 @@ import {
   writeDismissedSkips,
 } from '@/features/team/dismissedSkips';
 import { cn } from '@/lib/cn';
-import { inviteToTally, subscribeInvitations, withdrawInvitation } from '@/services/access';
+import { inviteToTally, withdrawInvitation } from '@/services/access';
 import { addChainMembers } from '@/services/eventAccess';
 import { refreshInvitationLink, type InviteLife } from '@/services/functions';
 import { canonicalEmail, type Invitation, type UserProfile } from '@/types';
@@ -67,6 +68,9 @@ export interface InviteCardProps {
   members: UserProfile[] | null;
   /** Set when that read failed — see the sorting note below. */
   membersError: string | null;
+  /** Everybody invited, or null while that read is in flight. */
+  invitations: Invitation[] | null;
+  invitationsError: string | null;
 }
 
 /** One gathering one redemption could not carry out. */
@@ -79,10 +83,15 @@ interface OutstandingSkip {
 /*
  * Memoised because the screen it sits on holds the roster's find field: every
  * letter typed there re-rendered this card, its form and every invitation in
- * it, and none of them read the query. Both props keep their identity between
+ * it, and none of them read the query. Every prop keeps its identity between
  * roster snapshots.
  */
-export const InviteCard = memo(function InviteCard({ members, membersError }: InviteCardProps) {
+export const InviteCard = memo(function InviteCard({
+  members,
+  membersError,
+  invitations,
+  invitationsError,
+}: InviteCardProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
@@ -92,8 +101,6 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
   const serverText = useServerText();
   const chainTitles = useChainTitles();
 
-  const [invitations, setInvitations] = useState<Invitation[] | null>(null);
-  const [invitationsError, setInvitationsError] = useState<string | null>(null);
   /**
    * Which invitation, if any, is one tap from being deleted.
    *
@@ -134,23 +141,6 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
   // Read once at mount rather than on every render: it is the reader's own
   // note to themselves, and nothing else in the app writes the key.
   useEffect(() => setDismissed(readDismissedSkips()), []);
-
-  /*
-   * Core and up, which is the whole of this screen — the rules widened with
-   * P4 so that Miriam can recruit her own nursery team without being made an
-   * admin over everybody's access to a roster of minors.
-   *
-   * Three states, the same three the roster beside it has: `null` while the
-   * first snapshot is in flight, a string when the read failed, and `[]` only
-   * ever from a snapshot that actually arrived. The error callback used to
-   * answer `[]`, which is not a record of a failure but a claim — a count
-   * badge reading `0` and an empty state saying everybody invited had signed
-   * in, on a dropped connection, about access to a roster of minors.
-   */
-  useEffect(
-    () => subscribeInvitations(setInvitations, (cause) => setInvitationsError(cause.message)),
-    [],
-  );
 
   const uid = profile?.id ?? '';
   const isAdmin = can('admin');
@@ -213,11 +203,22 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
     };
   }, [invitations, members, membersError, access, dismissed]);
 
+  const nameOf = (id: string | null): string => {
+    const member = id ? byUid.get(id) : undefined;
+    return member ? member.displayName || member.email : t('someoneNoLongerHere');
+  };
+
   /** Who sent it, by name, for the "invited by" every row now carries. */
-  const inviterName = (invitation: Invitation): string => {
-    const inviter = invitation.invitedBy ? byUid.get(invitation.invitedBy) : undefined;
-    if (inviter) return inviter.displayName || inviter.email;
-    return t('someoneNoLongerHere');
+  const inviterName = (invitation: Invitation): string => nameOf(invitation.invitedBy);
+
+  /**
+   * A link the server no longer opens, because whoever made it is off the team
+   * — see `linkMaker`. Never guessed at from a roster that has not arrived.
+   */
+  const hasStopped = (invitation: Invitation): boolean => {
+    if (invitation.kind !== 'link' || !members) return false;
+    const maker = linkMaker(invitation);
+    return !maker || byUid.get(maker)?.active !== true;
   };
 
   const gatheringNames = (invitation: Invitation): string | null => {
@@ -302,6 +303,7 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
         ...data,
         label: invitation.label ?? '',
         life,
+        role: invitation.role,
         replaces: true,
         // A re-mint keeps the row's placement; the server carries it across.
         gatherings: (invitation.gatherings ?? []).map(
@@ -557,6 +559,8 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                   const expired =
                     invitation.tokenExpiresAt !== null &&
                     invitation.tokenExpiresAt.getTime() < Date.now();
+                  const stopped = hasStopped(invitation);
+                  const maker = linkMaker(invitation);
                   const gatherings = gatheringNames(invitation);
 
                   return (
@@ -581,8 +585,17 @@ export const InviteCard = memo(function InviteCard({ members, membersError }: In
                               {invitation.invitedAt ? (
                                 <span>· {time.relative(invitation.invitedAt)}</span>
                               ) : null}
+                              {link && maker !== invitation.invitedBy ? (
+                                <span>· {t('extendedBy', { name: nameOf(maker) })}</span>
+                              ) : null}
                             </p>
-                            {link && invitation.tokenExpiresAt ? (
+                            {stopped && !expired ? (
+                              <p className="text-warn-400">
+                                {t(mayRemint(invitation) ? 'linkStopped' : 'linkStoppedNotYours', {
+                                  name: nameOf(maker),
+                                })}
+                              </p>
+                            ) : link && invitation.tokenExpiresAt ? (
                               <p className={expired ? 'text-warn-400' : undefined}>
                                 {expired
                                   ? t(mayRemint(invitation) ? 'linkExpired' : 'linkExpiredNotYours', {

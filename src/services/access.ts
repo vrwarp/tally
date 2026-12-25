@@ -100,6 +100,7 @@ function toInvitation(snapshot: {
     invitedBy: typeof data.invitedBy === 'string' ? data.invitedBy : null,
     ...(typeof data.note === 'string' && data.note ? { note: data.note } : {}),
     ...(typeof data.label === 'string' && data.label ? { label: data.label } : {}),
+    ...(typeof data.mintedBy === 'string' ? { mintedBy: data.mintedBy } : {}),
     tokenExpiresAt: toDateOrNull(data.tokenExpiresAt),
     gatherings: strings(data.gatherings),
     resolvedAt: toDateOrNull(data.resolvedAt),

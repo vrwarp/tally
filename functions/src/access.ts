@@ -49,6 +49,7 @@ import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import {
   asToken,
   isChainKey,
+  linkMaker,
   linkRole,
   placeOnGatherings,
   readLink,
@@ -56,6 +57,7 @@ import {
   resolveChainNames,
   type GatheringName,
   type InvitationRecord,
+  type LinkStatus,
   type Placement,
 } from './invitations.js';
 import type { ServerCode } from './generated/serverCodes.js';
@@ -80,7 +82,12 @@ export interface ProvisionAccessResult {
   skipped?: GatheringName[];
 }
 
-/** What an invitation asked for, carried out at the one moment it can be. */
+/**
+ * What an invitation asked for, carried out at the one moment it can be.
+ *
+ * On the standing of whoever it stands on now. For an address that is the
+ * inviter, and for a link whoever made the token that opened it.
+ */
 async function carryOutInvitation(
   db: FirestoreLike,
   invitation: { id: string; data: InvitationRecord },
@@ -97,7 +104,7 @@ async function carryOutInvitation(
     earlierUid && invitation.data.resolvedAt != null
       ? await stillOn(db, earlierUid, asked)
       : asked;
-  const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : '';
+  const invitedBy = linkMaker(invitation.data);
 
   // Started here and collected at the end: what a gathering is called does not
   // depend on whether it was placed, and nobody should wait for it afterwards.
@@ -353,7 +360,7 @@ export async function redeemLinkForCaller(
   rawToken: unknown,
   now: Date,
   seededAdmins: readonly string[],
-): Promise<ProvisionAccessResult & { linkStatus: 'ok' | 'expired' | 'spent' | 'not-found' }> {
+): Promise<ProvisionAccessResult & { linkStatus: LinkStatus }> {
   const token = asToken(rawToken);
   if (!token) {
     return { status: 'not-on-roster', role: null, message: 'That link is not valid.', linkStatus: 'not-found' };
@@ -367,7 +374,9 @@ export async function redeemLinkForCaller(
       message:
         lookup.status === 'spent'
           ? 'That invitation has already been used.'
-          : 'That invitation link has expired.',
+          : lookup.status === 'withdrawn'
+            ? 'That invitation link has stopped working.'
+            : 'That invitation link has expired.',
       linkStatus: lookup.status,
     };
   }
@@ -401,9 +410,11 @@ export async function redeemLinkForCaller(
   // A member who follows a link was let in by somebody else, before it existed:
   // where that was never recorded, the link's maker is not the answer.
   const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
+  const maker = linkMaker(lookup.record);
+  const extendedBy = seeded || letInBy === null || maker === letInBy ? null : maker;
   const granted: Role = seeded
     ? 'admin'
-    : (existingRole ?? (await grantedByLink(db, lookup.record)));
+    : (existingRole ?? grantedByLink(lookup.record, lookup.maker));
   const role = ceiling ? lowerRole(granted, ceiling) : granted;
   await writeProfile(
     userRef,
@@ -413,6 +424,7 @@ export async function redeemLinkForCaller(
     existing,
     now,
     seeded ? 'deployment' : letInBy,
+    extendedBy,
   );
   const outcome = await carryOutInvitation(
     db,
@@ -435,21 +447,18 @@ export async function redeemLinkForCaller(
  * The role a link grants a newcomer, re-checked rather than trusted from Tuesday.
  *
  * Only an admin may mint a link for anything other than counselor, so an
- * elevated link whose maker is no longer an active admin grants counselor:
- * the same rule `placeOnGatherings` applies to gatherings — handing out
- * access you no longer hold is the one way a link becomes an escalation.
+ * elevated link whose maker is no longer an admin grants counselor: the same
+ * rule `placeOnGatherings` applies to gatherings — handing out access you no
+ * longer hold is the one way a link becomes an escalation. One whose maker has
+ * been suspended does not get this far; see `checkMaker`.
  *
  * A viewer link is not elevated: falling back to counselor would hand somebody
  * who may only look the right to check children in.
  */
-async function grantedByLink(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
+function grantedByLink(record: InvitationRecord, maker: Record<string, unknown> | null): Role {
   const role = linkRole(record.role);
   if (role === 'counselor' || role === 'viewer') return role;
-  const invitedBy = typeof record.invitedBy === 'string' ? record.invitedBy : '';
-  if (!invitedBy) return 'counselor';
-  const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
-  const data = inviter.exists ? (inviter.data() ?? {}) : {};
-  return data.active === true && data.role === 'admin' ? role : 'counselor';
+  return maker?.role === 'admin' ? role : 'counselor';
 }
 
 /**
@@ -549,6 +558,8 @@ async function writeProfile(
    * says "Not recorded" rather than guessing.
    */
   invitedBy?: string | null,
+  /** Who made the link they came in on, when that was not the inviter. */
+  extendedBy?: string | null,
 ): Promise<void> {
   await userRef.set(
     {
@@ -559,6 +570,7 @@ async function writeProfile(
       createdAt: existing.createdAt ?? Timestamp.fromDate(now),
       lastSeenAt: Timestamp.fromDate(now),
       ...(existing.invitedBy == null && invitedBy != null ? { invitedBy } : {}),
+      ...(existing.invitedBy == null && extendedBy ? { extendedBy } : {}),
     },
     { merge: true },
   );

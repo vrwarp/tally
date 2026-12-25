@@ -169,6 +169,7 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
           const held = () => (options?.merge ? store.documents.get(ref.path) : undefined);
           writes.push(() => store.documents.set(ref.path, { ...held(), ...value }));
         },
+        delete: (ref: FakeRef) => writes.push(() => store.documents.delete(ref.path)),
       });
       if (writes.length > 0) {
         await answered();
@@ -188,6 +189,7 @@ const {
   getStudentAttendance,
   listPendingRegistrations,
   readInvitation,
+  refreshInvitationLink,
 } = await import('./index.js');
 const { startPairing } = await import('./kiosk/pairing.js');
 const { linkId, MAX_LIVE_LINKS, mintToken } = await import('./invitations.js');
@@ -400,7 +402,7 @@ describe('readInvitation', () => {
       tokenExpiresAt: Timestamp.fromMillis(Date.now() + 60_000),
       ...extra,
     });
-    store.documents.set('users/inviter', { displayName: 'Ruth' });
+    store.documents.set('users/inviter', { displayName: 'Ruth', active: true });
     store.documents.set('eventSeries/nursery', { title: 'Nursery' });
     return token;
   }
@@ -424,6 +426,55 @@ describe('readInvitation', () => {
 
     expect(await open(token)).toEqual({ status: 'expired', invitedByName: 'Ruth', gatherings: [] });
     expect(tripsTo('eventSeries/')).toEqual([]);
+  });
+
+  it('says only that it stopped, for a link whose maker has been suspended', async () => {
+    const live = seedLink({});
+    const used = seedLink({ resolvedAt: Timestamp.now() });
+    store.documents.set('users/inviter', { displayName: 'Ruth', active: false });
+    store.waits = 0;
+
+    // Neither who sent it, nor what it was for, nor that anybody was suspended.
+    expect(await open(live)).toEqual({ status: 'withdrawn', invitedByName: null, gatherings: [] });
+    expect(store.waits).toBe(2);
+    // A used one still says so, without sending its holder to somebody who
+    // cannot make another.
+    expect(await open(used)).toEqual({ status: 'spent', invitedByName: null, gatherings: [] });
+  });
+
+  it('names whoever sent the link they are holding', async () => {
+    const token = seedLink({ mintedBy: 'extender' });
+    store.documents.set('users/extender', { displayName: 'Dana', active: true });
+
+    expect(await open(token)).toMatchObject({ status: 'ok', invitedByName: 'Dana' });
+  });
+});
+
+describe('refreshInvitationLink', () => {
+  it('puts the link in the name of whoever pressed Extend', async () => {
+    const id = linkId(mintToken());
+    store.documents.set(`invitations/${id}`, {
+      kind: 'link',
+      label: 'Jo, nursery',
+      invitedBy: 'leaver',
+      mintedBy: 'leaver',
+      tokenExpiresAt: Timestamp.fromMillis(Date.now() + 60_000),
+    });
+    store.documents.set('users/leaver', { active: false, role: 'core' });
+    store.documents.set('users/admin', { active: true, role: 'admin' });
+    const extend = (uid: string) =>
+      refreshInvitationLink.run({ auth: { uid, token: {} }, data: { id, life: 'link' } } as never);
+
+    // Not by the person whose access ended: that would be Extend undoing it.
+    await expect(extend('leaver')).rejects.toMatchObject({ code: 'permission-denied' });
+
+    const extended = await extend('admin');
+    expect(store.documents.has(`invitations/${id}`)).toBe(false);
+    expect(store.documents.get(`invitations/${extended.id}`)).toMatchObject({
+      label: 'Jo, nursery',
+      invitedBy: 'leaver',
+      mintedBy: 'admin',
+    });
   });
 });
 
@@ -515,7 +566,10 @@ describe('createInvitationLink', () => {
     store.documents.set('users/outsider', { active: true, role: 'core' });
     store.documents.set('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
     for (let index = 0; index < MAX_LIVE_LINKS; index += 1) {
-      store.documents.set(`invitations/${linkId(mintToken())}`, { kind: 'link' });
+      store.documents.set(`invitations/${linkId(mintToken())}`, {
+        kind: 'link',
+        invitedBy: 'outsider',
+      });
     }
 
     await expect(invite('outsider')).rejects.toMatchObject({ code: 'permission-denied' });

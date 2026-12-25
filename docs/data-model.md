@@ -562,8 +562,8 @@ the design does not make.
 | --- | --- |
 | `chainKey`, `uid` | The pair. The document id is `{chainKey}__{uid}`, so pressing twice addresses the row that already exists rather than stacking a second claim on somebody else's screen. |
 | `name` | Denormalised, so a roster can name the asker without reading `users`. |
-| `askedAt` | Written once: the rules refuse the asker a second write of their own row, and the button is not offered while a row exists or before the listener has said whether one does. |
-| `clearedBy`, `clearedAt` | Set when somebody answers it. |
+| `askedAt` | When they asked, by the server's clock. The rules refuse the asker a second write of their own row while it is unanswered or freshly answered, and the button is not offered then, or before the listener has said whether a row exists. |
+| `clearedBy`, `clearedAt` | Set when somebody answers it, by the server's clock. An answer older than `askedAt` is to the ask before this one. |
 
 **Clearing marks; it does not delete.** Without the mark the asker cannot tell "nobody has looked"
 from "somebody has said no", and presses again next week — so their own screen reads it back as
@@ -571,6 +571,13 @@ from "somebody has said no", and presses again next week — so their own screen
 and the ageing-out is a nightly job (`sweepOldAccessRequests`, 03:10) that removes anything older
 than seven days, cleared or not: an ask is about tonight. The Add list shows an unanswered row
 until that job has had its night to run, because the asker's own screen does too.
+
+**An answer stands for eight hours.** After that the asker's screen offers the button again under
+the same sentence, and pressing it moves `askedAt` past the answer. The answer stays on the row, so
+whoever sees the new ask reads "Miriam Achebe cleared an earlier ask 13 hours ago": the person
+holding the roster this time may not be the one who said no. Eight, because a no then lasts the
+evening it was given on, and a clear on Saturday night has let go by Sunday morning. An unanswered
+ask cannot be repeated; the name is already on the list.
 
 **Who writes:** the asker, as themselves, and only about a gathering they cannot already work — a
 row from somebody who can work it is noise on somebody else's screen. Clearing is anybody on the
@@ -1149,10 +1156,11 @@ than a scan an unauthenticated caller could provoke — and hands over `/join/<t
 send or a QR to hold up. A link is **single-use**, lives fourteen days (ten minutes when re-minted
 as a QR, whose whole safety property is that both people are in the room), and grants **counselor**
 unless an admin picked another role when minting it: a core-team link that leaked in a screenshot
-would open Insights, Students and Settings. Redeeming checks that whoever minted an elevated link is
-still an active admin, and grants counselor if not. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
+would open Insights, Students and Settings. Redeeming checks that whoever made the token is still on
+the team, and refuses if not; and, for an elevated link, that they are still an admin, and grants
+counselor if not. Minting is core and up. **Extend** and **QR** are the same act — a new token, the old one
 dead, the row moved to the new id with `label`, `gatherings`, `invitedBy` and `invitedAt` carried
-across. At most twenty links that still open exist at once; extending one that has expired takes a
+across. At most twenty links that still open exist at once; extending one that has expired or stopped takes a
 place like minting does.
 
 | Field | Meaning |
@@ -1163,6 +1171,7 @@ place like minting does.
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |
+| `mintedBy` | Who made the token now in circulation: the inviter, or whoever last pressed Extend or QR. The link opens only while they are on the team. Absent on links older than the field, which stand on `invitedBy`. |
 | `tokenExpiresAt` | When the token stops opening it. |
 | `gatherings` | Chain keys to put them on at first sign-in, at most twenty. On a row somebody else wrote, a core member may add only gatherings they can work themselves, five at a time. |
 | `claimedBy`, `claimedAt` | Whoever is joining on a link at this moment, for a minute at most, so that two phones pressing **Join** together admit one person. Written only by `redeemInvitation`. |
@@ -1203,7 +1212,7 @@ has no business holding staff addresses; `users` is already listable by every ac
 was only ever true of *pending* invitations, and core-yes-counselor-no is where it belongs.
 
 The shape is closed (`hasOnly`), so nothing unvalidated can be smuggled into an access decision —
-and it is closed twice. Every field a link or a redemption owns (`kind`, `label`, `tokenExpiresAt`,
+and it is closed twice. Every field a link or a redemption owns (`kind`, `label`, `mintedBy`, `tokenExpiresAt`,
 `resolvedAt`, `placed`, `skipped`, `redeemed*`) is refused on a client create and unchangeable on a
 client update: a browser that could write `resolvedAt` could quietly cancel an invitation, and one
 that could write `tokenExpiresAt` could extend somebody else's link. A link's own document is refused

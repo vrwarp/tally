@@ -168,6 +168,16 @@ describe('PersonPanel — how access began and ended', () => {
     expect(screen.getByText('Miriam Achebe')).toBeInTheDocument();
   });
 
+  it('names whoever extended the link beside whoever sent it', () => {
+    // Asked months later who let Sam in, the page must not answer only with
+    // somebody whose own access had ended by then.
+    show({ ...SAM, invitedBy: MIRIAM.id, extendedBy: 'somebody-gone' });
+
+    expect(
+      screen.getByText(/^Miriam .* · extended by somebody no longer on the team$/),
+    ).toBeInTheDocument();
+  });
+
   it('says "Not recorded" for a profile older than the stamp, with the boundary', () => {
     // Not a blank and not a guess: a record that fills its own gaps is worse
     // than one whose holes are visible.

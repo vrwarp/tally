@@ -12,7 +12,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 import { isGoogleSignIn, provisionAccessForCaller, redeemLinkForCaller } from './access.js';
 import { ChainAccessReader, partitionStudentHistory } from './eventAccess.js';
-import { createLink, mintToken } from './invitations.js';
+import { createLink, mintToken, refreshLink } from './invitations.js';
 import { PATHS } from './firestore.js';
 import { emailKey } from './pco/mapping.js';
 import { FakeFirestore } from './testing/fakeFirestore.js';
@@ -846,6 +846,94 @@ describe('redeemLinkForCaller', () => {
     expect(db.get(`invitations/${id}`)!.resolvedAt).toBeUndefined();
   });
 
+  it('lets nobody in on a link whose maker has been suspended, and does not spend it', async () => {
+    const db = ministry();
+    const { token, id } = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+
+    expect(await redeemLinkForCaller(db, JO, token, NOW, [])).toMatchObject({
+      status: 'not-on-roster',
+      role: null,
+      linkStatus: 'withdrawn',
+    });
+    expect(db.get(userPath('uid-jo'))).toBeUndefined();
+    expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-miriam']);
+    expect(db.get(`invitations/${id}`)!.resolvedAt).toBeUndefined();
+
+    // Undone, or given back later: the text Jo was sent works again.
+    await db.doc(userPath('uid-miriam')).update({ active: true });
+    expect((await redeemLinkForCaller(db, JO, token, NOW, [])).status).toBe('granted');
+  });
+
+  it('is no way back in for the person who made it, on another of their accounts', async () => {
+    const db = ministry();
+    const { token } = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+
+    const another = { uid: 'uid-m2', email: 'miriam.at.home@gmail.com', displayName: 'Miriam' };
+    expect((await redeemLinkForCaller(db, another, token, NOW, [])).status).toBe('not-on-roster');
+    expect(db.get(userPath('uid-m2'))).toBeUndefined();
+  });
+
+  it('goes by the admin who extended a link, not by whoever first made it', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    const first = await linkFor(db);
+    await db.doc(userPath('uid-miriam')).update({ active: false });
+    const extended = await refreshLink(db, {
+      id: first.id,
+      mintedBy: 'uid-ruth',
+      life: 'link',
+      now: NOW,
+    });
+
+    const result = await redeemLinkForCaller(db, JO, extended!.token, NOW, []);
+
+    // Miriam can put nobody on Sunday School now. Ruth can, and Ruth pressed
+    // Extend, so the list says Ruth added them.
+    expect(result.placed).toEqual([{ title: 'Sunday School', oneOffAt: null }]);
+    expect(db.get('eventAccess/sunday-school')).toMatchObject({
+      members: ['uid-miriam', 'uid-jo'],
+      updatedBy: 'uid-ruth',
+    });
+    // And Jo's own record names both: Miriam's access had ended by then.
+    expect(db.get(userPath('uid-jo'))).toMatchObject({
+      invitedBy: 'uid-miriam',
+      extendedBy: 'uid-ruth',
+    });
+  });
+
+  it('grants the role an admin has vouched for since, where its first maker no longer could', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });
+    db.seed(userPath('uid-ruth'), { email: 'ruth@example.org', role: 'admin', active: true });
+    const adas = await createLink(db, {
+      invitedBy: 'uid-ada',
+      label: 'Jo, new coordinator',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+      role: 'core',
+    });
+    await db.doc(userPath('uid-ada')).update({ role: 'core' });
+    const extend = (id: string, mintedBy: string) =>
+      refreshLink(db, { id, mintedBy, life: 'link', now: NOW });
+
+    // Extended by Ada again, it grants what Ada may grant now, and no more.
+    const again = await extend(adas.id, 'uid-ada');
+    expect(await grants(db, again!.token)).toBe('counselor');
+
+    const ruths = await extend(again!.id, 'uid-ruth');
+    expect(await grants(db, ruths!.token)).toBe('core');
+  });
+
+  /** What a link would make somebody new, asked without spending it for real. */
+  async function grants(db: FakeFirestore, token: string) {
+    const copy = new FakeFirestore();
+    for (const [path, data] of db.data) copy.seed(path, data);
+    return (await redeemLinkForCaller(copy, JO, token, NOW, [])).role;
+  }
+
   it('still provisions a seeded admin as an admin', async () => {
     const db = ministry();
     const { token } = await linkFor(db, []);
@@ -899,6 +987,7 @@ describe('who let somebody in, stamped once', () => {
     await redeemLinkForCaller(db, JO, token, NOW, []);
 
     expect(db.get(userPath('uid-jo'))).toMatchObject({ invitedBy: 'uid-dana' });
+    expect(db.get(userPath('uid-jo'))).not.toHaveProperty('extendedBy');
   });
 
   it('does not name the maker of a link a long-standing member followed', async () => {

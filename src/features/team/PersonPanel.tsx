@@ -349,8 +349,15 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   const invitedByLine = (): string => {
     if (member.invitedBy === DEPLOYMENT) return t('invitedByDeployment');
     if (!member.invitedBy) return notRecorded;
-    const inviter = byUid.get(member.invitedBy);
-    return inviter ? inviter.displayName || inviter.email : t('someoneNoLongerHere');
+    const nameOf = (uid: string) => {
+      const one = byUid.get(uid);
+      return one ? one.displayName || one.email : t('someoneNoLongerHere');
+    };
+    const inviter = nameOf(member.invitedBy);
+    // Both, because the inviter's own access may have ended before this began.
+    return member.extendedBy
+      ? `${inviter} · ${t('extendedBy', { name: nameOf(member.extendedBy) })}`
+      : inviter;
   };
 
   /**

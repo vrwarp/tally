@@ -29,6 +29,21 @@
  * the act — the old token stops working the moment a new one exists — and the
  * row a person is looking at is identified by who it is for, not by its id.
  *
+ * ## Whose link it is
+ *
+ * A link stands on whoever made the token now in circulation: `mintedBy`. That
+ * is the inviter until an admin extends the link or shows its QR, and the admin
+ * from then on, because theirs is the token that was sent. It opens only while
+ * that person is on the team, it grants what they may grant, and it names them
+ * to the newcomer. `invitedBy` never moves: it says whose idea the invitation
+ * was, and who besides an admin may extend it or withdraw it.
+ *
+ * Suspending somebody therefore stops the links they sent, and stops nothing
+ * else. It is checked each time a link is opened rather than written onto their
+ * links at the moment of the suspension, so it holds however the access ended,
+ * and restoring them brings back whatever has not run out. The same way round
+ * as their gatherings, which survive a suspension too.
+ *
  * ## What a link grants
  *
  * Counselor, unless an admin chose otherwise when minting it. A core member's
@@ -90,6 +105,8 @@ export interface InvitationRecord {
   gatherings?: string[];
   invitedBy?: string;
   invitedAt?: Timestamp;
+  /** Whoever made the token now in circulation. Read through `linkMaker`. */
+  mintedBy?: string;
   tokenExpiresAt?: Timestamp;
   /** Whoever is joining on a link at this moment. See `redeemOnce`. */
   claimedBy?: string | null;
@@ -183,26 +200,56 @@ export function sanitizeGatherings(value: unknown): string[] {
 }
 
 /**
+ * The uid a link stands on: whoever made the token now in circulation.
+ *
+ * Links minted before `mintedBy` was kept name only the inviter, and stand on
+ * them.
+ */
+export function linkMaker(record: InvitationRecord): string {
+  const uid = record.mintedBy ?? record.invitedBy;
+  return typeof uid === 'string' ? uid : '';
+}
+
+/** Somebody's profile while they are on the team, and null once they are not. */
+async function onTheTeam(db: FirestoreLike, uid: string): Promise<Record<string, unknown> | null> {
+  if (!uid) return null;
+  const snapshot = await db.doc(`${PATHS.users}/${uid}`).get();
+  const profile = snapshot.exists ? (snapshot.data() ?? {}) : {};
+  return profile.active === true ? profile : null;
+}
+
+/** Whether a link's fourteen days, or its ten minutes, are up. */
+function hasRunOut(record: InvitationRecord, now: Date): boolean {
+  const expiresAt = record.tokenExpiresAt;
+  return expiresAt instanceof Timestamp && expiresAt.toMillis() <= now.getTime();
+}
+
+/**
  * How many links could still be redeemed right now.
  *
  * Expired ones are not counted, and that is the difference between a cap and a
  * trap: a season roll that mints twenty links in March and sends none of them
  * would otherwise block every invitation in April behind a message reading
  * "withdraw one", with twenty dead rows to withdraw. A link that can no longer
- * open anything is not holding a place.
+ * open anything is not holding a place, and neither is one whose maker has been
+ * suspended since.
  */
 export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<number> {
   const snapshot = await db
     .collection(PATHS.invitations)
-    .select('resolvedAt', 'tokenExpiresAt')
+    .select('resolvedAt', 'tokenExpiresAt', 'mintedBy', 'invitedBy')
     .get();
-  return snapshot.docs.filter((entry) => {
-    if (!isLinkId(entry.id)) return false;
-    const record = (entry.data() ?? {}) as InvitationRecord;
-    if (record.resolvedAt != null) return false;
-    const expiresAt = record.tokenExpiresAt;
-    return !(expiresAt instanceof Timestamp) || expiresAt.toMillis() > now.getTime();
-  }).length;
+  const makers = snapshot.docs
+    .filter((entry) => isLinkId(entry.id))
+    .map((entry) => (entry.data() ?? {}) as InvitationRecord)
+    .filter((record) => record.resolvedAt == null && !hasRunOut(record, now))
+    .map(linkMaker);
+
+  // One read for each person who sent any, not for each link.
+  const people = [...new Set(makers)];
+  const profiles = await Promise.all(people.map((uid) => onTheTeam(db, uid)));
+  const here = new Set(people.filter((_, index) => profiles[index]));
+  return makers.filter((uid) => here.has(uid)).length;
 }
 
 /**
@@ -210,16 +257,15 @@ export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<numb
  * cap allows.
  *
  * A link that still opens already holds its place, so re-minting it is always
- * free. One that has run out gave its place up, and bringing it back takes
- * another.
+ * free. One that has run out, or whose maker has been suspended, gave its place
+ * up, and bringing it back takes another.
  */
 export async function extendingExceedsCap(
   db: FirestoreLike,
   held: InvitationRecord,
   now: Date,
 ): Promise<boolean> {
-  const expiresAt = held.tokenExpiresAt;
-  if (!(expiresAt instanceof Timestamp) || expiresAt.toMillis() > now.getTime()) return false;
+  if (!hasRunOut(held, now) && (await onTheTeam(db, linkMaker(held)))) return false;
   return (await countLiveLinks(db, now)) >= MAX_LIVE_LINKS;
 }
 
@@ -263,6 +309,7 @@ export async function createLink(
     gatherings: input.gatherings,
     invitedBy: input.invitedBy,
     invitedAt: Timestamp.fromDate(input.now),
+    mintedBy: input.invitedBy,
     tokenExpiresAt: Timestamp.fromDate(expiresAt),
   });
 
@@ -281,7 +328,13 @@ export async function createLink(
  */
 export async function refreshLink(
   db: FirestoreLike,
-  input: { id: string; life: InviteLife; now: Date },
+  input: {
+    id: string;
+    /** Whoever pressed Extend or QR. The link stands on them from here on. */
+    mintedBy: string;
+    life: InviteLife;
+    now: Date;
+  },
 ): Promise<{ id: string; token: string; expiresAt: Date } | null> {
   if (!isLinkId(input.id)) return null;
   const ref = db.doc(`${PATHS.invitations}/${input.id}`);
@@ -311,6 +364,7 @@ export async function refreshLink(
       // Carried, not restamped: the row says when this person was invited, and
       // extending a link is not inviting them again.
       invitedAt: held.invitedAt ?? Timestamp.fromDate(input.now),
+      mintedBy: input.mintedBy,
       tokenExpiresAt: Timestamp.fromDate(expiresAt),
     });
     tx.delete(ref);
@@ -324,12 +378,58 @@ export async function refreshLink(
 /* Reading one                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export type LinkStatus = 'ok' | 'expired' | 'spent' | 'not-found';
+/**
+ * What a token is worth. `withdrawn` is a link whose maker is no longer on the
+ * team; one somebody pressed Withdraw on is gone, and answers `not-found`.
+ */
+export type LinkStatus = 'ok' | 'expired' | 'spent' | 'withdrawn' | 'not-found';
+
+/**
+ * What a link's own document says.
+ *
+ * Not yet whether it opens, which is why nothing here says `ok`: that takes the
+ * profile of whoever it stands on as well. See `checkMaker`.
+ */
+export interface FoundLink {
+  state: 'unused' | 'expired' | 'spent' | 'not-found';
+  id: string;
+  record: InvitationRecord | null;
+}
 
 export interface LinkLookup {
   status: LinkStatus;
   id: string;
   record: InvitationRecord | null;
+  /** The profile of whoever the link stands on, while they are on the team. */
+  maker: Record<string, unknown> | null;
+}
+
+/** The invitation a token names. One read, at a path the token itself gives. */
+export async function findLink(db: FirestoreLike, token: string, now: Date): Promise<FoundLink> {
+  const id = linkId(token);
+  const snapshot = await db.doc(`${PATHS.invitations}/${id}`).get();
+  if (!snapshot.exists) return { state: 'not-found', id, record: null };
+
+  const record = (snapshot.data() ?? {}) as InvitationRecord;
+  if (record.resolvedAt != null) return { state: 'spent', id, record };
+  return { state: hasRunOut(record, now) ? 'expired' : 'unused', id, record };
+}
+
+/**
+ * Whether a link opens, now that it has been found.
+ *
+ * A suspension outranks an expiry: both mean "ask for another", and only one of
+ * them means "not from the person who sent you this". It does not outrank
+ * `spent`, which is said to somebody who is already in.
+ */
+export async function checkMaker(db: FirestoreLike, found: FoundLink): Promise<LinkLookup> {
+  const { id, record, state } = found;
+  if (!record) return { status: 'not-found', id, record, maker: null };
+
+  const maker = await onTheTeam(db, linkMaker(record));
+  if (state === 'spent') return { status: 'spent', id, record, maker };
+  if (!maker) return { status: 'withdrawn', id, record, maker };
+  return { status: state === 'unused' ? 'ok' : state, id, record, maker };
 }
 
 /**
@@ -344,18 +444,7 @@ export async function readLink(
   token: string,
   now: Date,
 ): Promise<LinkLookup> {
-  const id = linkId(token);
-  const snapshot = await db.doc(`${PATHS.invitations}/${id}`).get();
-  if (!snapshot.exists) return { status: 'not-found', id, record: null };
-
-  const record = (snapshot.data() ?? {}) as InvitationRecord;
-  if (record.resolvedAt != null) return { status: 'spent', id, record };
-
-  const expiresAt = record.tokenExpiresAt;
-  if (expiresAt instanceof Timestamp && expiresAt.toMillis() <= now.getTime()) {
-    return { status: 'expired', id, record };
-  }
-  return { status: 'ok', id, record };
+  return checkMaker(db, await findLink(db, token, now));
 }
 
 /* -------------------------------------------------------------------------- */

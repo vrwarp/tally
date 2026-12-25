@@ -135,6 +135,7 @@ export function InviteForm({
         ...data,
         label: named,
         life: 'link',
+        role: isAdmin ? role : 'counselor',
         // Titles rather than keys: the panel says this back to the person who
         // ticked them, and a chain key is not a gathering anybody recognises.
         gatherings: ticked.map((one) => one.title),

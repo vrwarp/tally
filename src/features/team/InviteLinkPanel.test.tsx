@@ -34,6 +34,7 @@ function minted(overrides: Partial<MintedLink> = {}): MintedLink {
     expiresAt: Date.now() + 14 * 86_400_000,
     label: 'Jo, nursery, Marie’s daughter',
     life: 'link',
+    role: 'counselor',
     gatherings: ['Sunday School'],
     ...overrides,
   };
@@ -78,6 +79,16 @@ describe('what the link grants', () => {
   it('says plainly when it puts them on nothing in particular', () => {
     render(<InviteLinkPanel minted={minted({ gatherings: [] })} onDismiss={() => {}} />);
     expect(screen.getByText(/every gathering nobody has limited/)).toBeInTheDocument();
+  });
+
+  it('says what it lets somebody in as, when that is more than counselor', () => {
+    // An admin extending a link somebody else wrote may never have read the
+    // badge on its row, and it is their word the link now goes on.
+    const { rerender } = render(<InviteLinkPanel minted={minted()} onDismiss={() => {}} />);
+    expect(screen.queryByText(/lets them in as/)).not.toBeInTheDocument();
+
+    rerender(<InviteLinkPanel minted={minted({ role: 'core' })} onDismiss={() => {}} />);
+    expect(screen.getByText('It lets them in as Core team.')).toBeInTheDocument();
   });
 });
 

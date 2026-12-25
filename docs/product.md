@@ -484,7 +484,9 @@ mints a single-use link, good for a fortnight, that the inviter sends — or hol
 for ten minutes, for the person standing beside them. A link grants counselor unless an
 admin picks another role when minting it, and the screen it opens names the account before it spends anything: a phone's
 default Google account is not always the one its owner meant, and a link that granted silently would
-turn a refusal fixed in ten seconds into a wrong identity only an admin can undo.
+turn a refusal fixed in ten seconds into a wrong identity only an admin can undo. A link opens only
+while whoever made it is on the team, so suspending somebody stops the ones they sent; restoring them
+brings those back, and an admin who extends one takes it over.
 
 Either door can say what the invitation is *for* — the gatherings to put somebody on when they
 arrive — so the Tuesday decision finishes on Tuesday rather than at 9:05 on Sunday with a volunteer

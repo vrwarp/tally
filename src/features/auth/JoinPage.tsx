@@ -34,6 +34,7 @@ import {
   readInvitation,
   redeemInvitation,
   type InvitationPreview,
+  type LinkStatus,
   type ProvisionAccessResult,
 } from '@/services/functions';
 import { useServerText } from '@/hooks/useServerText';
@@ -46,7 +47,6 @@ import { PlacementNotes } from '@/features/auth/placement';
 import { forgetJoinToken, rememberJoinToken, rememberedJoinToken } from '@/features/auth/joinToken';
 
 /** What a token is worth right now. The server's word, either call. */
-type LinkStatus = 'ok' | 'expired' | 'spent' | 'not-found';
 
 /**
  * What the server said the link opens. The callable's own shape, so the two
@@ -490,7 +490,11 @@ export function JoinPage() {
       ) : (
         <>
           <p className="text-sm text-ink-300">{t('spentBody')}</p>
-          <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {/* No name means whoever sent it has left the team, and "the leader
+              who invited you" would send this person to them all the same. */}
+          <p className="text-sm text-ink-500">
+            {invitation.invitedByName ? askLine(invitation) : t('withdrawnBody')}
+          </p>
           {/* The commonest holder of a used link is the person who used it: the
               text message is where they look for Tally next Sunday. */}
           {status === 'signedOut' ? (
@@ -512,6 +516,19 @@ export function JoinPage() {
         <>
           <p className="text-sm text-ink-300">{t('expiredBody')}</p>
           <p className="text-sm text-ink-500">{askLine(invitation)}</p>
+          {openTally}
+        </>
+      );
+    } else if (invitation.status === 'withdrawn') {
+      /*
+       * Whoever made it is no longer on the team. It names nobody: they cannot
+       * send another, and why is not this person's news. The same is true when
+       * it stopped between the read and the press, with a name in hand.
+       */
+      title = t('withdrawnTitle');
+      body = (
+        <>
+          <p className="text-sm text-ink-300">{t('withdrawnBody')}</p>
           {openTally}
         </>
       );

@@ -22,7 +22,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
+import { ROLE_LABEL } from '@/features/team/Identity';
 import type { InviteLife } from '@/services/functions';
+import type { Role } from '@/types';
 import { useNow } from '@/hooks/useNow';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useLocale, useTranslations } from 'use-intl';
@@ -40,6 +42,8 @@ export interface MintedLink {
   label: string;
   /** `qr` is the ten-minute token, minted because both people are in the room. */
   life: InviteLife;
+  /** What it lets them in as. Said only when that is more than counselor. */
+  role: Role;
   /** The gatherings the link will place them on, by title. Often empty. */
   gatherings: readonly string[];
   /** Extend or QR: making this one ended the link that may already be sent. */
@@ -270,6 +274,13 @@ export function InviteLinkPanel({
             ? t('linkPutsOn', { gatherings: names.format([...minted.gatherings]) })
             : t('linkPutsOnNothing')}
         </p>
+        {/* Extending makes this the reader's word for it, on a row whose role
+            somebody else may have picked. */}
+        {minted.role === 'core' || minted.role === 'admin' ? (
+          <p className="mt-0.5 text-xs text-ink-400">
+            {t('linkRole', { role: t(ROLE_LABEL[minted.role]) })}
+          </p>
+        ) : null}
         {minted.replaces ? (
           <p className="mt-0.5 text-xs text-warn-400">{t('linkReplacesOld')}</p>
         ) : null}

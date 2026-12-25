@@ -6,6 +6,7 @@
  * The withdrawal and the failed reads are asserted on in `TeamPage.test.tsx`,
  * which draws this card inside the screen it lives on.
  */
+import { useState } from 'react';
 import { act, render, screen, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,6 @@ import { makeUser } from '../../../tests/factories';
 import type { Invitation, Role, UserProfile } from '@/types';
 
 const useAuth = vi.hoisted(() => vi.fn());
-const subscribeInvitations = vi.hoisted(() => vi.fn());
 const inviteToTally = vi.hoisted(() => vi.fn());
 const withdrawInvitation = vi.hoisted(() => vi.fn());
 const createInvitationLink = vi.hoisted(() => vi.fn());
@@ -31,7 +31,7 @@ const data = vi.hoisted(
 
 vi.mock('@/context/authContext', () => ({ useAuth }));
 vi.mock('@/context/dataContext', () => ({ useData: () => data }));
-vi.mock('@/services/access', () => ({ subscribeInvitations, inviteToTally, withdrawInvitation }));
+vi.mock('@/services/access', () => ({ inviteToTally, withdrawInvitation }));
 vi.mock('@/services/functions', () => ({ createInvitationLink, refreshInvitationLink }));
 vi.mock('@/services/eventAccess', () => ({ addChainMembers }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
@@ -77,12 +77,21 @@ function address(overrides: Partial<Invitation> = {}): Invitation {
 }
 
 function draw(invitations: Invitation[], members: UserProfile[] = [ADMIN, CORE]) {
-  render(
-    <ToastProvider>
-      <InviteCard members={members} membersError={null} />
-    </ToastProvider>,
-  );
-  act(() => deliver(invitations));
+  function Screen() {
+    const [held, setHeld] = useState(invitations);
+    deliver = setHeld;
+    return (
+      <ToastProvider>
+        <InviteCard
+          members={members}
+          membersError={null}
+          invitations={held}
+          invitationsError={null}
+        />
+      </ToastProvider>
+    );
+  }
+  render(<Screen />);
 }
 
 const row = (text: string) => screen.getByText(text).closest('li')!;
@@ -99,14 +108,65 @@ beforeEach(() => {
   data.series = [];
   data.access = new Map();
   signInAs(ADMIN);
-  subscribeInvitations.mockImplementation((next: typeof deliver) => {
-    deliver = next;
-    return () => {};
-  });
   inviteToTally.mockResolvedValue(undefined);
   withdrawInvitation.mockResolvedValue(undefined);
   refreshInvitationLink.mockResolvedValue({
     data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
+  });
+});
+
+describe('a link whose maker is no longer on the team', () => {
+  const GONE = makeUser({
+    id: 'marcus',
+    email: 'marcus@example.org',
+    displayName: 'Marcus Webb',
+    role: 'core',
+    active: false,
+  });
+
+  it('says it stopped rather than when it expires, and that extending brings it back', () => {
+    draw([link({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
+
+    const jo = within(row('Jo, nursery'));
+    expect(
+      jo.getByText(
+        'Stopped working when Marcus Webb’s access ended — extend it to make it work again',
+      ),
+    ).toBeInTheDocument();
+    expect(jo.queryByText(/Not used yet/)).not.toBeInTheDocument();
+    expect(jo.getByRole('button', { name: 'Extend' })).toBeInTheDocument();
+  });
+
+  it('sends a core member to an admin for it', () => {
+    signInAs(CORE);
+    draw([link({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
+
+    expect(screen.getByText(/make a new link above, or ask an admin to extend this one/)).toBeInTheDocument();
+  });
+
+  it('stands on whoever extended it, and names them beside whoever invited', () => {
+    draw([link({ invitedBy: GONE.id, mintedBy: CORE.id })], [ADMIN, CORE, GONE]);
+
+    const jo = within(row('Jo, nursery'));
+    expect(jo.getByText(/Not used yet/)).toBeInTheDocument();
+    expect(jo.getByText('Invited by Marcus Webb')).toBeInTheDocument();
+    expect(jo.getByText('· extended by Cal')).toBeInTheDocument();
+  });
+
+  it('goes on saying expired of one that had run out anyway', () => {
+    draw(
+      [link({ invitedBy: GONE.id, tokenExpiresAt: new Date(Date.now() - 86_400_000) })],
+      [ADMIN, CORE, GONE],
+    );
+
+    expect(screen.getByText(/^Expired /)).toBeInTheDocument();
+    expect(screen.queryByText(/Stopped working/)).not.toBeInTheDocument();
+  });
+
+  it('does not say it of an address, which still lets somebody in', () => {
+    draw([address({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
+
+    expect(screen.queryByText(/Stopped working/)).not.toBeInTheDocument();
   });
 });
 

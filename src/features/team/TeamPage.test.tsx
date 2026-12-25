@@ -1104,6 +1104,55 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the invitation links that stop with them, and only those that still open', async () => {
+    const user = arrive();
+    const made = (id: string, overrides: Partial<Invitation> = {}) =>
+      makeInvitation({
+        id,
+        kind: 'link',
+        email: undefined,
+        label: id,
+        invitedBy: MARCUS.id,
+        tokenExpiresAt: new Date(Date.now() + 86_400_000),
+        ...overrides,
+      });
+    deliverInvitations([
+      made('one'),
+      made('two', { invitedBy: ADMIN.id, mintedBy: MARCUS.id }),
+      made('taken-over', { mintedBy: ADMIN.id }),
+      made('expired', { tokenExpiresAt: new Date(Date.now() - 86_400_000) }),
+      made('used', { resolvedAt: new Date() }),
+      makeInvitation({ invitedBy: MARCUS.id }),
+    ]);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    // Named, because the next thing to do is send those people another.
+    expect(
+      screen.getByText(/The invitation links they sent for “one” and “two” stop working\./),
+    ).toBeInTheDocument();
+    // And the one that does not stop, or the sentence would read as all of it.
+    expect(
+      screen.getByText(/One person they invited by email can still sign in\./),
+    ).toBeInTheDocument();
+  });
+
+  it('says a restored person’s link opens again', async () => {
+    const user = arrive({ ...MARCUS, active: false });
+    deliverInvitations([
+      makeInvitation({
+        id: 'link_one',
+        kind: 'link',
+        label: 'Jo',
+        invitedBy: MARCUS.id,
+        tokenExpiresAt: new Date(Date.now() + 86_400_000),
+      }),
+    ]);
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(screen.getByText(/The invitation link they sent for “Jo” works again\./)).toBeInTheDocument();
+  });
+
   it('never reads out a document id for a gathering that has left the calendar', async () => {
     narrowTwo();
     for (const id of ['8f2c1ade', '03bb77e1']) {

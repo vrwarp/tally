@@ -82,13 +82,14 @@ import { BACKEND_SECRETS, resolveConfig, seededAdminEmails, type PcoConfig } fro
 import { isGoogleSignIn, redeemLinkForCaller } from './access.js';
 import {
   asToken,
+  checkMaker,
   countLiveLinks,
   extendingExceedsCap,
   createLink,
+  findLink,
   isLinkId,
   linkRole,
   MAX_LIVE_LINKS,
-  readLink,
   redeemOnce,
   refreshLink,
   resolveChainNames,
@@ -97,6 +98,7 @@ import {
   sweepAccessRequests,
   type GatheringName,
   type InviteLife,
+  type LinkStatus,
 } from './invitations.js';
 import { isDeviceId, kioskUid, readLiveDevice, recordPairedDevice } from './kiosk/devices.js';
 import { kioskName } from './generated/kioskName.js';
@@ -3763,6 +3765,7 @@ export const refreshInvitationLink = onCall<
 
   const minted = await refreshLink(database, {
     id,
+    mintedBy: uid,
     life: inviteLife(request.data?.life),
     now,
   });
@@ -3782,7 +3785,7 @@ export const refreshInvitationLink = onCall<
 export const readInvitation = onCall<
   { token?: unknown },
   Promise<{
-    status: 'ok' | 'expired' | 'spent' | 'not-found';
+    status: LinkStatus;
     invitedByName: string | null;
     gatherings: GatheringName[];
   }>
@@ -3796,12 +3799,11 @@ export const readInvitation = onCall<
   if (!token) return gone;
 
   const database = db();
-  const lookup = await readLink(database, token, new Date());
-  if (!lookup.record) return gone;
+  const found = await findLink(database, token, new Date());
+  if (!found.record) return gone;
 
-  const invitedBy = typeof lookup.record.invitedBy === 'string' ? lookup.record.invitedBy : '';
-  const keys = Array.isArray(lookup.record.gatherings)
-    ? lookup.record.gatherings.filter((key): key is string => typeof key === 'string')
+  const keys = Array.isArray(found.record.gatherings)
+    ? found.record.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
   /*
    * Titles only for a link that still opens. A spent or expired one is a
@@ -3809,18 +3811,23 @@ export const readInvitation = onCall<
    * describes a ministry's calendar to whoever is holding a dead token.
    *
    * Who and what are asked together: neither needs the other, and this is the
-   * first thing the app ever says to somebody.
+   * first thing the app ever says to somebody. A link whose maker turns out to
+   * have been suspended is answered without the titles.
    */
-  const [inviter, names] = await Promise.all([
-    invitedBy ? database.doc(`${PATHS.users}/${invitedBy}`).get() : null,
-    lookup.status === 'ok'
+  const [lookup, names] = await Promise.all([
+    checkMaker(database, found),
+    found.state === 'unused'
       ? resolveChainNames(database, keys)
       : ({} as Record<string, GatheringName>),
   ]);
-  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
+  /*
+   * Named only while they are on the team. The name is there so that whoever
+   * holds a dead link knows who to ask for another, and somebody who has been
+   * suspended cannot send one.
+   */
   const invitedByName =
-    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
-      ? inviterData.displayName.trim()
+    typeof lookup.maker?.displayName === 'string' && lookup.maker.displayName.trim()
+      ? lookup.maker.displayName.trim()
       : null;
 
   return {

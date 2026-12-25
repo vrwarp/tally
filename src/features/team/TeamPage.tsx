@@ -105,6 +105,7 @@ import {
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
 import { Identity, ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
+import { openLinksBy } from '@/features/team/linkMaker';
 import { InviteCard } from '@/features/team/InviteCard';
 import { PersonPanel } from '@/features/team/PersonPanel';
 import { useChainTitles } from '@/features/team/gatherings';
@@ -114,8 +115,9 @@ import { useToast } from '@/context/toastContext';
 import { createSearchMatcher } from '@/lib/utils';
 import { cn } from '@/lib/cn';
 import { listPinnedAdmins } from '@/services/functions';
+import { subscribeInvitations } from '@/services/access';
 import { setAccessActive, setRole, subscribeUsers } from '@/services/users';
-import { canonicalEmail, type Role, type UserProfile } from '@/types';
+import { canonicalEmail, type Invitation, type Role, type UserProfile } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 
@@ -208,7 +210,7 @@ function AccessToggle({
  * The sentence is the whole of the arm step. A confirmation that says "are you
  * sure?" asks the reader to remember which gatherings Marcus works and whether
  * anybody else on Nursery can add a volunteer; this says it. Two facts earn
- * their place, and nothing else does:
+ * their place:
  *
  * - **Which gatherings they are on**, because membership survives suspension by
  *   design and comes back untouched — which is exactly why un-suspending is
@@ -217,6 +219,10 @@ function AccessToggle({
  * - **Where they are the last person on a narrowed list**, because that is the
  *   consequence nobody holds in their head: after this, only an admin can put
  *   anybody on that gathering.
+ *
+ * And, where there are any, the unused invitation links they made, which
+ * stop with them and come back with them: the people holding those links are
+ * not on this screen, and nothing else would say why they were turned away.
  *
  * There is deliberately no kiosk clause. A kiosk holds its own identity now
  * (`kioskDevices`), so suspending whoever paired the lobby tablet stops
@@ -233,7 +239,11 @@ function AccessToggle({
  * Written without "he" or "she": a display name has no gender, and guessing one
  * from it is wrong often enough to be worth never doing.
  */
-function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
+function useConsequence(
+  byUid: ReadonlyMap<string, UserProfile>,
+  /** Null until they have arrived, and the sentence is then silent on them. */
+  invitations: readonly Invitation[] | null,
+) {
   const t = useTranslations('Team');
   const locale = useLocale();
   const { access } = useData();
@@ -276,10 +286,24 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
       new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(named(list));
     const role = t(ROLE_LABEL[member.role]);
 
+    const links = openLinksBy(invitations ?? [], member.id, Date.now());
+    /*
+     * By name, because the next thing to do is send those people another. Three
+     * of them: after that the sentence is a list, and the card has one.
+     */
+    const labels = links.slice(0, 3).map((one) => t('linkLabel', { label: one.label ?? '' }));
+    if (links.length > 3) labels.push(t('moreLinks', { count: links.length - 3 }));
+    const linksSaid = {
+      count: links.length,
+      links: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(labels),
+    };
+
     if (active) {
-      return on.length > 0
-        ? t('armRestoreOn', { name, role, gatherings: names(on) })
-        : t('armRestore', { name, role });
+      const restored =
+        on.length > 0
+          ? t('armRestoreOn', { name, role, gatherings: names(on) })
+          : t('armRestore', { name, role });
+      return links.length > 0 ? `${restored} ${t('armRestoreLinks', linksSaid)}` : restored;
     }
 
     const parts = [t('armSuspend', { name })];
@@ -289,6 +313,21 @@ function useConsequence(byUid: ReadonlyMap<string, UserProfile>) {
       // and the sentence cannot then go on to call it "them".
       parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
     }
+    if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
+    /*
+     * And the invitations that do not stop. Once this sentence speaks of links,
+     * its silence about the addresses they typed would read as there being none.
+     */
+    const signedIn = new Set([...byUid.values()].map((one) => canonicalEmail(one.email)));
+    const byAddress = (invitations ?? []).filter(
+      (one) =>
+        one.email &&
+        one.kind !== 'link' &&
+        one.resolvedAt === null &&
+        one.invitedBy === member.id &&
+        !signedIn.has(canonicalEmail(one.email)),
+    ).length;
+    if (byAddress > 0) parts.push(t('armSuspendByAddress', { count: byAddress }));
     return parts.join(' ');
   };
 }
@@ -343,7 +382,6 @@ export function TeamPage() {
     () => new Map((users ?? []).map((member) => [member.id, member])),
     [users],
   );
-  const consequence = useConsequence(byUid);
 
   const isAdmin = can('admin');
   /*
@@ -363,6 +401,26 @@ export function TeamPage() {
    * rank whose screen has a second column to put it in.
    */
   const canInvite = can('core');
+
+  /*
+   * Read here rather than in the card that lists them, because ending
+   * somebody's access stops the links they made and the sentence that asks
+   * says which. Core and up only, which is who the rules answer.
+   *
+   * Three states, the same three the roster has: `null` while the first
+   * snapshot is in flight, a string when the read failed, and `[]` only ever
+   * from a snapshot that actually arrived. A failure that answered `[]` would
+   * be a claim — a count badge reading `0` and an empty state saying everybody
+   * invited had signed in, on a dropped connection, about access to a roster
+   * of minors.
+   */
+  const [invitations, setInvitations] = useState<Invitation[] | null>(null);
+  const [invitationsError, setInvitationsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canInvite) return;
+    return subscribeInvitations(setInvitations, (cause) => setInvitationsError(cause.message));
+  }, [canInvite]);
+  const consequence = useConsequence(byUid, invitations);
 
   const [pinned, setPinned] = useState<PinnedAdmins>({ status: 'loading', emails: NO_PINNED });
   /** Bumped by Retry, so a failed answer can be asked for again. */
@@ -1038,7 +1096,14 @@ export function TeamPage() {
           * own nursery team used to need an admin over everyone's access to a
           * roster of minors, because she had one nineteen-year-old to add.
           */}
-        {canInvite ? <InviteCard members={users} membersError={usersError} /> : null}
+        {canInvite ? (
+          <InviteCard
+            members={users}
+            membersError={usersError}
+            invitations={invitations}
+            invitationsError={invitationsError}
+          />
+        ) : null}
       </div>
     </PageFrame>
   );

@@ -551,7 +551,7 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(screen.getByText('Ask Miriam Achebe for a new link.')).toBeInTheDocument();
   });
 
-  it.each(['expired', 'not-found'])(
+  it.each(['expired', 'withdrawn', 'not-found'])(
     'gives somebody on the team the way into the app from a link that is %s',
     async (status) => {
       auth('ready', EMAIL);
@@ -562,6 +562,32 @@ describe('JoinPage — a link that opens nothing', () => {
       expect(navigate).toHaveBeenCalledWith('/', { replace: true });
     },
   );
+
+  it('sends the holder of a link that was stopped to a leader, and names nobody', async () => {
+    // Stopped between the read and the press, so the name is in hand: it is of
+    // somebody who can no longer send another.
+    auth('pending', EMAIL);
+    invitation();
+    redeemInvitation.mockResolvedValue({
+      data: { status: 'not-on-roster', role: null, message: 'Stopped.', linkStatus: 'withdrawn' },
+    });
+    renderJoin();
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'That invitation link has stopped working' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Ask a leader for a new one.')).toBeInTheDocument();
+    expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
+  });
+
+  it('does not send the holder of a used link back to somebody who has left the team', async () => {
+    invitation({ status: 'spent', invitedByName: null, gatherings: [] });
+    renderJoin();
+
+    expect(await screen.findByText('Ask a leader for a new one.')).toBeInTheDocument();
+    expect(screen.queryByText(/who invited you/)).not.toBeInTheDocument();
+  });
 
   it('says a link it cannot find is not a link, and asks nobody by name', async () => {
     invitation({ status: 'not-found', invitedByName: null, gatherings: [] });

@@ -471,6 +471,7 @@ export function toUserProfile(snapshot: DocumentSnapshot<DocumentData>): UserPro
      */
     invitedBy: strOrNull(data.invitedBy),
     accessEndedAt: toDateOrNull(data.accessEndedAt),
+    extendedBy: strOrNull(data.extendedBy),
     accessEndedBy: strOrNull(data.accessEndedBy),
     accessRestoredAt: toDateOrNull(data.accessRestoredAt),
   };

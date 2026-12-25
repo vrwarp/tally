@@ -1966,6 +1966,18 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Join.withdrawnTitle": {
+    "source": "That invitation link has stopped working",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Join.withdrawnBody": {
+    "source": "Ask a leader for a new one.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Join.notFoundTitle": {
     "source": "This invitation link doesn't work",
     "es-MX": "machine",
@@ -5087,7 +5099,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkForHint": {
-    "source": "Only you see this. A link has no address on it, so this is the only thing naming the row afterwards.",
+    "source": "Other leaders see this too, so use a name they would know. A link has no address on it, so this is the only thing naming the row afterwards.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5121,6 +5133,12 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.linkRole": {
+    "source": "It lets them in as {role}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.linkReplacesOld": {
     "source": "Any link you sent them before has stopped working.",
@@ -5358,6 +5376,12 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.extendedBy": {
+    "source": "extended by {name}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.somebody": {
     "source": "somebody",
     "es-MX": "machine",
@@ -5385,6 +5409,18 @@
   "Team.linkExpiredNotYours": {
     "source": "Expired {when} — whoever created it, or an admin, can extend it",
     "context": "On an invite link's row, where the reader may not extend it: a core member looking at a link somebody else created. {when} is a day. Only the person who made the link, or an admin, can extend it. Counterpart of Team.linkExpired.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkStopped": {
+    "source": "Stopped working when {name}’s access ended — extend it to make it work again",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkStoppedNotYours": {
+    "source": "Stopped working when {name}’s access ended — make a new link above, or ask an admin to extend this one",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5540,6 +5576,30 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.armSuspendLinks": {
+    "source": "{count, plural, one {The invitation link they sent for {links} stops working.} other {The invitation links they sent for {links} stop working.}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.linkLabel": {
+    "source": "“{label}”",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreLinks": {
+    "source": "{count} more",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.armSuspendByAddress": {
+    "source": "{count, plural, one {One person they invited by email can still sign in.} other {# people they invited by email can still sign in.}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.armRestore": {
     "source": "Restores {name} as {role}.",
     "es-MX": "machine",
@@ -5551,6 +5611,12 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.armRestoreLinks": {
+    "source": "{count, plural, one {The invitation link they sent for {links} works again.} other {The invitation links they sent for {links} work again.}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.leaveItAsIs": {
     "source": "Leave it",
@@ -7619,6 +7685,18 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Access.askEarlier": {
+    "source": "{name} cleared an earlier ask {when}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.askEarlierNoName": {
+    "source": "An earlier ask was cleared {when}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Access.clear": {
     "source": "Clear",
     "es-MX": "machine",
@@ -7626,7 +7704,7 @@
     "zh-Hant": "reviewed"
   },
   "Access.clearAsk": {
-    "source": "Clear {name}’s ask? They will see it was answered, and that it was you.",
+    "source": "Clear {name}’s ask? They will see it was answered, and that it was you. They can ask again after eight hours.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
