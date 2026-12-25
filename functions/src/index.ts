@@ -1360,15 +1360,18 @@ export const getPlanningCenterStatus = onCall<
   async (request): Promise<PcoStatusResult> => {
     await requireCoreTeam(request.auth?.uid);
 
-    const { backend, config } = await pcoBackendFor(db());
-
     /*
-     * Read before the configuration is judged, because "how many students have
-     * not reached Planning Center" is most worth knowing in exactly the states
-     * that return early below — write-back off, or the connection broken. The
-     * roster ids from the same scan are only usable once there is a backend.
+     * The roster is read before the configuration is judged, because "how many
+     * students have not reached Planning Center" is most worth knowing in
+     * exactly the states that return early below — write-back off, or the
+     * connection broken. The roster ids from the same scan are only usable once
+     * there is a backend. Neither read waits for the other: both are always
+     * wanted.
      */
-    const scan = await scanRoster(db());
+    const [{ backend, config }, scan] = await Promise.all([
+      pcoBackendFor(db()),
+      scanRoster(db()),
+    ]);
 
     const base = {
       writeBack: config.writeBack,
@@ -1488,8 +1491,9 @@ export const getBackendStatuses = onCall<
     await requireCoreTeam(request.auth?.uid);
 
     const database = db();
-    const registry = await createRegistry(database);
-    const scan = await scanRoster(database);
+    // Side by side: the queue counts are reported whether or not anything is
+    // connected, so the scan never depended on what the registry says.
+    const [registry, scan] = await Promise.all([createRegistry(database), scanRoster(database)]);
     const force = request.data?.force === true;
 
     const backends = await Promise.all(
