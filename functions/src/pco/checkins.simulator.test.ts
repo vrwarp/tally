@@ -29,6 +29,7 @@ import { createPcoClient, type PcoClient } from './client.js';
 import {
   checkInsBaseUrl,
   checkInsRootEventId,
+  fetchCheckInsHistory,
   importCheckInsEvent,
   listCheckInsEvents,
 } from './checkins.js';
@@ -511,5 +512,27 @@ describe('importCheckInsEvent', () => {
 
     expect(summary.gatherings).toMatchObject({ created: 3 });
     expect(summary.checkIns).toMatchObject({ written: 7 });
+  });
+});
+
+describe('fetching a history that fails part way', () => {
+  it('stops the other sweep asking for pages once one has failed', async () => {
+    let pages = 0;
+    const client = {
+      get: async () => ({ data: { id: '1', attributes: {} } }),
+      paginate: (path: string) =>
+        (async function* () {
+          if (path.endsWith('/event_periods')) throw new Error('periods refused');
+          for (; pages < 50; ) {
+            pages += 1;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            yield { data: [], included: [] };
+          }
+        })(),
+    } as unknown as PcoClient;
+
+    await expect(fetchCheckInsHistory(client, '1')).rejects.toThrow('periods refused');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pages).toBe(1);
   });
 });

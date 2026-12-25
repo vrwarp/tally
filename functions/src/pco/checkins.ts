@@ -285,6 +285,10 @@ export async function fetchCheckInsHistory(
 ): Promise<CheckInsHistory> {
   const event = await client.get<CheckInsEvent>(`/events/${encodeURIComponent(pcoEventId)}`);
 
+  // Set by whichever sweep fails first, so the other stops asking for pages
+  // nobody will read: they would come out of the same rate limit.
+  let failed = false;
+
   const periods: EventPeriod[] = [];
   const eventTimesByPeriod = new Map<string, JsonApiResource<PcoEventTimeAttributes>[]>();
   const sweepPeriods = async (): Promise<void> => {
@@ -301,6 +305,7 @@ export async function fetchCheckInsHistory(
         list.push(included as JsonApiResource<PcoEventTimeAttributes>);
         eventTimesByPeriod.set(periodId, list);
       }
+      if (failed) break;
     }
   };
 
@@ -317,12 +322,20 @@ export async function fetchCheckInsHistory(
           persons.set(included.id, included as JsonApiResource<PcoCheckInsPersonAttributes>);
         }
       }
+      if (failed) break;
     }
   };
 
   // Side by side: neither sweep needs the other's answer, so the periods' pages
   // are walked inside the time the check-ins' far longer sweep takes anyway.
-  await Promise.all([sweepPeriods(), sweepCheckIns()]);
+  await Promise.all(
+    [sweepPeriods, sweepCheckIns].map((sweep) =>
+      sweep().catch((error: unknown) => {
+        failed = true;
+        throw error;
+      }),
+    ),
+  );
 
   return {
     eventId: pcoEventId,
