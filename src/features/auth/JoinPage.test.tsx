@@ -17,7 +17,7 @@
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JoinPage } from '@/features/auth/JoinPage';
 
 const useAuth = vi.hoisted(() => vi.fn());
@@ -26,6 +26,7 @@ const redeemInvitation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/authContext', () => ({ useAuth }));
+vi.mock('@/lib/firebase', () => ({ firebaseApp: { options: { authDomain: 'tally.example' } } }));
 vi.mock('@/services/functions', () => ({ readInvitation, redeemInvitation }));
 // The router is real — the route parameter is where the token comes from — and
 // only the hook the way-into-the-app buttons use is replaced.
@@ -157,6 +158,22 @@ describe('JoinPage — before signing in', () => {
     );
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('JoinPage — opened inside a messaging app', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says how to open it in a real browser before the button is pressed', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 MicroMessenger/8.0.50',
+    );
+    invitation();
+    renderJoin();
+
+    expect(await screen.findByText(/choose “Open in browser”, then try again/)).toBeInTheDocument();
+    // Still a working button: the detection is a guess, and Google is the only door.
+    expect(screen.getByRole('button', { name: 'Try Google sign-in anyway' })).toBeEnabled();
   });
 });
 

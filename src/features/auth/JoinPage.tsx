@@ -37,6 +37,8 @@ import {
   type ProvisionAccessResult,
 } from '@/services/functions';
 import { useServerText } from '@/hooks/useServerText';
+import { googleSignInStrategy, isEmbeddedBrowser } from '@/lib/embeddedBrowser';
+import { firebaseApp } from '@/lib/firebase';
 import { GoogleMark } from '@/components/GoogleMark';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
 import { PlacementNotes } from '@/features/auth/placement';
@@ -109,6 +111,15 @@ export function JoinPage() {
   const [signingIn, setSigningIn] = useState(false);
   /** Set by "Use a different account", so the screen says why it came back. */
   const [switching, setSwitching] = useState(false);
+  /*
+   * The sign-in screen's two warnings, which matter more here: an invitation is
+   * a link in a message, so the messaging app's own browser is where it opens.
+   * Neither changes while the page is open. See `LoginPage`.
+   */
+  const [inAppBrowser] = useState(() => isEmbeddedBrowser());
+  const [googleUnavailable] = useState(
+    () => googleSignInStrategy(firebaseApp.options.authDomain) === 'unavailable',
+  );
   /* Which token has been looked up, so a re-render does not ask twice.
      `undefined` rather than null to start, because null is a real answer here
      — "there is no token" — and a null sentinel would swallow it. */
@@ -281,12 +292,18 @@ export function JoinPage() {
       <Button
         size="lg"
         fullWidth
+        disabled={googleUnavailable}
         loading={signingIn}
         leading={<GoogleMark />}
         onClick={() => void startSignIn()}
       >
-        {t('continueWithGoogle')}
+        {inAppBrowser && !googleUnavailable ? tLogin('tryGoogleAnyway') : t('continueWithGoogle')}
       </Button>
+      {googleUnavailable || inAppBrowser ? (
+        <p className="text-center text-xs leading-relaxed text-warn-400">
+          {googleUnavailable ? tLogin('googleUnavailable') : tLogin('inAppBrowserWarning')}
+        </p>
+      ) : null}
       {switching ? (
         <p className="text-center text-xs leading-relaxed text-ink-300">
           {tLogin('pickOtherAccount')}
