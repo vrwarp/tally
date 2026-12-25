@@ -283,10 +283,15 @@ service cloud.firestore {
        * The one field a person maintains on themselves: the sign-in heartbeat.
        * Everything else on a profile is an authorisation decision, and those
        * are made on someone else.
+       *
+       * It is always now. The refusal screens and the person page read it as
+       * when this adult last opened Tally, which is not theirs to backdate,
+       * post-date or erase.
        */
       allow update: if (isAdmin() && validUser() && !(request.auth.uid == uid && touches(['role', 'active'])))
                     || (isSignedIn() && request.auth.uid == uid
-                        && touchesOnly(['lastSeenAt']));
+                        && touchesOnly(['lastSeenAt'])
+                        && request.resource.data.get('lastSeenAt', null) == request.time);
       /**
        * Never, by anybody. Ending access is `active: false`. An invitation is
        * not consumed when it is used, so a suspended person whose profile was

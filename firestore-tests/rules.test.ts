@@ -129,8 +129,16 @@ describe('users', () => {
   it('lets a user stamp their own lastSeenAt', async () => {
     const db = asUser(env, UID.counselor);
     await assertSucceeds(
-      updateDoc(doc(db, paths.user(UID.counselor)), { lastSeenAt: new Date() }),
+      updateDoc(doc(db, paths.user(UID.counselor)), { lastSeenAt: serverTimestamp() }),
     );
+  });
+
+  it('takes a heartbeat of now, and no other date', async () => {
+    const own = doc(asUser(env, UID.counselor), paths.user(UID.counselor));
+    await assertFails(updateDoc(own, { lastSeenAt: new Date('2025-01-05T09:00:00Z') }));
+    await assertFails(updateDoc(own, { lastSeenAt: new Date('2099-01-05T09:00:00Z') }));
+    await assertFails(updateDoc(own, { lastSeenAt: 'now' }));
+    await assertFails(updateDoc(own, { lastSeenAt: deleteField() }));
   });
 
   it('rejects a counselor touching a field outside the heartbeat', async () => {
@@ -3957,7 +3965,7 @@ describe('the viewer role', () => {
 
   it('stamps its own heartbeat, and cannot promote itself', async () => {
     const db = viewer();
-    await assertSucceeds(updateDoc(doc(db, paths.user(UID.viewer)), { lastSeenAt: new Date() }));
+    await assertSucceeds(updateDoc(doc(db, paths.user(UID.viewer)), { lastSeenAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db, paths.user(UID.viewer)), { role: 'counselor' }));
   });
 
