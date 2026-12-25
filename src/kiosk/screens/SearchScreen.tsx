@@ -509,8 +509,13 @@ function Door({
  * looking; the doors fall to the foot of the region, a hand's width above the
  * console — except on a screen stood on end, where the whole block travels
  * down together so a question and its answers stay one statement.
+ *
+ * Memoized, because a search that has come up empty is one a parent is still
+ * typing into: every further letter redrew the sentence, the four keys and both
+ * doors to say what they already said. Its handlers arrive through the same
+ * trampolines the console's do.
  */
-function NoMatchPanel({
+const NoMatchPanel = memo(function NoMatchPanel({
   mode,
   refresh,
   widening,
@@ -523,6 +528,7 @@ function NoMatchPanel({
   onWiden: () => void;
   onRegister: () => void;
 }) {
+  tallyRender('NoMatchPanel');
   const t = useTranslations('Search');
   return (
     <div className="mx-auto flex h-full w-full max-w-xs flex-col items-stretch gap-3 pt-6 text-center tall:max-w-xl tall:justify-end tall:gap-4">
@@ -571,7 +577,7 @@ function NoMatchPanel({
       )}
     </div>
   );
-}
+});
 
 /**
  * One result row, memoized on the child it names.
@@ -1172,8 +1178,8 @@ export function SearchScreen({
               mode={outcome.mode}
               refresh={refresh}
               widening={widening}
-              onWiden={onWiden}
-              onRegister={onRegister}
+              onWiden={steadyWiden}
+              onRegister={steadyRegister}
             />
           )}
           {outcome.results.slice(0, MAX_RESULTS).map((student) => (
