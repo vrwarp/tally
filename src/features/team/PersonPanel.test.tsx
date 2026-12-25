@@ -496,6 +496,19 @@ describe('PersonPanel — the week’s unanswered asks', () => {
     expect(screen.queryByText('Asked to be added this week')).not.toBeInTheDocument();
   });
 
+  it('leaves out one whose asker has been added by another route', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id, ask.uid] });
+    subscribeChainRequests.mockImplementation(
+      (_chain: string, next: (requests: AccessRequest[]) => void) => {
+        next([ask]);
+        return () => {};
+      },
+    );
+    show(SAM);
+
+    expect(screen.queryByText('Asked to be added this week')).not.toBeInTheDocument();
+  });
+
   it('asks only about the gatherings this person is on', () => {
     narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
     show(SAM);

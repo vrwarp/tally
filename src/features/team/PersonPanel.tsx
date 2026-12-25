@@ -257,7 +257,10 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     () => narrowed.filter((row) => row.onIt).map((row) => row.chain),
     [narrowed],
   );
-  const asks = useAsksOnChains(memberChains, nowMs);
+  /* Somebody added by name keeps an unmarked ask until the sweep; it is over. */
+  const asks = useAsksOnChains(memberChains, nowMs).filter(
+    (ask) => !access.get(ask.chainKey)?.members.has(ask.uid),
+  );
 
   const theirKiosks = useMemo(
     () => (devices ?? []).filter((device) => device.approvedBy === member.id),
