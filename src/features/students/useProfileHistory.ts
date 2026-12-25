@@ -200,7 +200,13 @@ async function resolve(
       ? unexamined
       : unexamined.filter((event) => !registers.denied.has(event.id));
 
-  await recordExaminations(examined, registers.byEvent, registries.byChain, windowStart);
+  /*
+   * Not awaited. A Firestore write settles when a server acknowledges it, so
+   * waiting here held a finished answer behind a skeleton for a round trip per
+   * chain — and on a phone with no signal, for as long as there was none. The
+   * writes are issued before this returns, and it reports nothing: see below.
+   */
+  void recordExaminations(examined, registers.byEvent, registries.byChain, windowStart);
 
   return {
     attended,

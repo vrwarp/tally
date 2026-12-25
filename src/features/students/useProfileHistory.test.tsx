@@ -213,6 +213,23 @@ describe('useProfileHistory, when the registry has not examined a night', () => 
     );
   });
 
+  it('shows the history without waiting for the write to be acknowledged', async () => {
+    // A Firestore write settles when a server says so, which on a phone with no
+    // signal is never. The answer is already known by the time it is issued.
+    fetchSkippedNights.mockResolvedValue(read());
+    fetchAttendanceByEvent.mockResolvedValue({
+      byEvent: new Map([['came', { present: new Set(['ada']), checkedOut: new Set() }]]),
+      denied: new Set(),
+    });
+    recordExamination.mockImplementationOnce(() => new Promise<void>(() => {}));
+
+    const { result } = renderHook(() => useProfileHistory(STUDENT, [CAME], WINDOW_START));
+
+    await waitFor(() => expect(result.current.snapshots).toHaveLength(1));
+    expect(result.current.loading).toBe(false);
+    expect(recordExamination).toHaveBeenCalledTimes(1);
+  });
+
   it('does not let a failed write break a page whose numbers are right', async () => {
     fetchSkippedNights.mockResolvedValue(read());
     fetchAttendanceByEvent.mockResolvedValue({
