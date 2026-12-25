@@ -29,7 +29,7 @@ const getDoc = vi.hoisted(() =>
     data: () => undefined,
   })),
 );
-const deleteDoc = vi.hoisted(() => vi.fn(async () => {}));
+const transaction = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn() }));
 /** The whole collection, read only for a mailbox that can be spelled two ways. */
 const getDocs = vi.hoisted(() =>
   vi.fn(
@@ -63,7 +63,8 @@ vi.mock('firebase/firestore', () => ({
   getDoc,
   getDocs,
   setDoc,
-  deleteDoc,
+  runTransaction: async (_db: unknown, run: (held: typeof transaction) => Promise<void>) =>
+    run(transaction),
   writeBatch: () => batch,
 }));
 
@@ -96,7 +97,8 @@ function published(docs: { id: string; data: Record<string, unknown> | undefined
 
 beforeEach(() => {
   setDoc.mockClear();
-  deleteDoc.mockClear();
+  transaction.get.mockReset().mockResolvedValue({ exists: () => true, data: () => ({}) });
+  transaction.delete.mockClear();
   onSnapshot.mockClear();
   orderBy.mockClear();
   getDocs.mockReset().mockResolvedValue({ docs: [] });
@@ -235,7 +237,25 @@ describe('withdrawing', () => {
   it('withdraws by deleting the document', async () => {
     await withdrawInvitation('miriam@example,org');
 
-    expect(deleteDoc).toHaveBeenCalledWith({ path: 'invitations/miriam@example,org' });
+    expect(transaction.delete.mock.calls).toEqual([[{ path: 'invitations/miriam@example,org' }]]);
+  });
+
+  it('refuses a row somebody arrived on after it was drawn, and keeps the record', async () => {
+    // The rules let an admin delete it, so the toast said the person was
+    // withdrawn while they were signed in and the record of it was gone.
+    transaction.get.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ resolvedAt: 'this morning' }),
+    });
+
+    await expect(withdrawInvitation('miriam@example,org')).rejects.toThrow();
+    expect(transaction.delete).not.toHaveBeenCalled();
+  });
+
+  it('refuses a link that was re-minted under another id, which still opens', async () => {
+    transaction.get.mockResolvedValueOnce({ exists: () => false, data: () => undefined });
+
+    await expect(withdrawInvitation('link_old')).rejects.toThrow();
   });
 });
 
@@ -254,14 +274,12 @@ describe('a mailbox invited under an old spelling', () => {
 
     await withdrawInvitation('josmith@gmail,com');
 
-    // One batch, so a refusal on either leaves both. Another person's address
+    // One transaction, so a refusal on either leaves both. Another person's address
     // and the record of somebody who arrived are not touched.
-    expect(batch.delete.mock.calls).toEqual([
+    expect(transaction.delete.mock.calls).toEqual([
       [{ path: 'invitations/josmith@gmail,com' }],
       [{ path: 'invitations/jo,smith@gmail,com' }],
     ]);
-    expect(batch.commit).toHaveBeenCalledTimes(1);
-    expect(deleteDoc).not.toHaveBeenCalled();
   });
 
   it('replaces an elevated one in the same write, so the rules can refuse it', async () => {

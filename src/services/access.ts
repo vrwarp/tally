@@ -33,12 +33,12 @@
  */
 import {
   collection,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
   getDocs,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   writeBatch,
@@ -222,7 +222,10 @@ export async function inviteToTally(
  * Withdraws an invitation — an address one or a link.
  *
  * Never offered on a redeemed row: withdrawing would evict nobody and would
- * delete the only record of who arrived on it. The rules say the same.
+ * delete the only record of who arrived on it. The rules say the same to core,
+ * but not to an admin, and a row can be redeemed or re-minted between being
+ * drawn and being pressed. So it is read again here, and a row that has moved
+ * on is refused rather than reported as withdrawn.
  */
 export async function withdrawInvitation(id: string): Promise<void> {
   const ref = doc(db, paths.invitation(id));
@@ -232,12 +235,12 @@ export async function withdrawInvitation(id: string): Promise<void> {
    * they can no longer arrive.
    */
   const others = await otherSpellings(id);
-  if (others.length === 0) {
-    await deleteDoc(ref);
-    return;
-  }
-  const batch = writeBatch(db);
-  batch.delete(ref);
-  for (const other of others) batch.delete(doc(db, paths.invitation(other.id)));
-  await batch.commit();
+  await runTransaction(db, async (transaction) => {
+    const held = await transaction.get(ref);
+    // No message, so the screen says its own translated sentence; the list
+    // beside it already shows what the row has become.
+    if (!held.exists() || held.data().resolvedAt) throw new Error();
+    transaction.delete(ref);
+    for (const other of others) transaction.delete(doc(db, paths.invitation(other.id)));
+  });
 }
