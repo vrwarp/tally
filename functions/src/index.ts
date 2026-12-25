@@ -173,10 +173,10 @@ import {
   type KioskPrintServer,
 } from './kiosk/printServer.js';
 import { materializeOccurrence as materializeOne, MINISTRY_TIME_ZONE } from './occurrences.js';
-// Imported for its registration side effect and nothing else: pulling the
-// adapter package in is what makes the Attendees backend available to the
+// Imported for its registration side effect as much as for the name: pulling
+// the adapter package in is what makes the Attendees backend available to the
 // registry, and the entry point is the one place that decides what ships.
-import './attendees32/backend.js';
+import { a32RootEventId } from './attendees32/backend.js';
 import { createPcoBackend } from './pco/backend.js';
 import { A32ApiError } from './attendees32/client.js';
 import { createPcoClient, PcoApiError } from './pco/client.js';
@@ -2012,12 +2012,21 @@ export const importCheckInsEvent = onCall<
    * re-importing the same event idempotent and what makes the chain knowable
    * here without running the import first.
    *
+   * Attendees meets land under `a32-meet-{slug}` instead, so the chain asked
+   * about has to follow the backend — the wrong prefix names a gathering that
+   * does not exist, and one that does not exist is open to everybody.
+   *
    * That determinism is also why this needs a gate: import the same Check-Ins
    * event twice with a restriction added in between and the second run would
    * write straight into a gathering the caller is no longer on, through the
    * Admin SDK, past every rule.
    */
-  await requireOnChain(request.auth!.uid, checkInsRootEventId(pcoEventId.trim()));
+  await requireOnChain(
+    request.auth!.uid,
+    backendId === 'a32'
+      ? a32RootEventId(pcoEventId.trim())
+      : checkInsRootEventId(pcoEventId.trim()),
+  );
 
   // Occurrence ids embed the ministry-local calendar day, and this container
   // runs in UTC — same reasoning, same fix as `materializeOccurrence`.
