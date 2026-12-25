@@ -191,6 +191,22 @@ describe('the add-students sheet', () => {
   });
 });
 
+describe('the add-students sheet, when the write fails', () => {
+  it('keeps the sheet and its ticks up, and says so in it', async () => {
+    const user = userEvent.setup();
+    const grace = makeStudent({ id: 'student-grace', firstName: 'Grace', lastName: 'Hopper' });
+    addRsvps.mockRejectedValueOnce(new Error('offline'));
+    show('maybe', makeEvent({ mode: 'oneoff' }), [grace]);
+
+    await user.click(screen.getByRole('button', { name: 'Add students' }));
+    await user.click(screen.getByRole('checkbox', { name: /Grace Hopper/ }));
+    await user.click(screen.getByRole('button', { name: 'Add 1 student' }));
+
+    expect(await screen.findByText('Could not add those students. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Grace Hopper/ })).toBeChecked();
+  });
+});
+
 describe('the add-students sheet, in another language', () => {
   it('counts the students it is about to add in the reader’s language', async () => {
     // The sheet's primary action was assembled from English fragments, and

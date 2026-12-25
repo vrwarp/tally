@@ -601,3 +601,18 @@ describe('EventEditorModal: an extra date', () => {
     expect(screen.queryByRole('button', { name: 'Make it an extra date' })).not.toBeInTheDocument();
   });
 });
+
+describe('EventEditorModal: a save that fails', () => {
+  it('says so inside the dialog, which covers any toast', async () => {
+    const user = userEvent.setup();
+    updateEvent.mockRejectedValueOnce(new Error('offline'));
+    show(calendar[1]!);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      await within(dialog).findByText('Could not save this event. Try again.'),
+    ).toBeInTheDocument();
+  });
+});

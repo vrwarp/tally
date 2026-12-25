@@ -420,6 +420,9 @@ export function EventEditorModal({
   const [form, setForm] = useState<EditorForm>(() => buildForm(event ?? null, defaults, new Date()));
   const [errors, setErrors] = useState<EditorErrors>({});
   const [saving, setSaving] = useState(false);
+  // Said in the footer, not a toast: a modal dialog is drawn over every toast,
+  // so a failed save used to look like a button that did nothing.
+  const [saveError, setSaveError] = useState<string | null>(null);
   /*
    * How many times the button has been pressed and refused.
    *
@@ -450,6 +453,7 @@ export function EventEditorModal({
     if (!open) return;
     setForm(buildForm(event ?? null, defaults, new Date()));
     setErrors({});
+    setSaveError(null);
     setRefusals(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, seedKey]);
@@ -604,6 +608,7 @@ export function EventEditorModal({
     };
 
     setSaving(true);
+    setSaveError(null);
     try {
       /*
        * The photograph first, so the event never points at pixels that are
@@ -647,7 +652,7 @@ export function EventEditorModal({
       onSaved?.(eventId);
       onClose();
     } catch {
-      show(t('saveFailed'), { tone: 'error' });
+      setSaveError(t('saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -725,7 +730,7 @@ export function EventEditorModal({
         .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())
     : [];
   const listFormat = new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' });
-  const summary = summariseErrors(t, errors, form);
+  const summary = summariseErrors(t, errors, form) ?? saveError;
 
   // The gatherings a trip can borrow its regulars from. Only offered on a
   // one-off, so it costs nothing to compute for the other half of the form.
