@@ -694,11 +694,18 @@ export async function fetchAdultContactStatus(
   // failure is still the one reported when both fail, which is what the handler
   // on the second is for: nobody is left to await it by then.
   const roster = hydratedRoster(options, now);
-  const sweep = cache.get(
-    reachableAdultsCacheKey(config.baseUrl),
-    () => sweepReachableAdults(client),
-    options.force,
-  );
+  //
+  // A roster of nobody (every student belongs to another backend) has no use
+  // for the adults, and reading all of them to fill in an empty record is the
+  // most expensive way to say so.
+  const sweep =
+    options.personIds.length === 0
+      ? Promise.resolve(new Map<string, string[]>())
+      : cache.get(
+          reachableAdultsCacheKey(config.baseUrl),
+          () => sweepReachableAdults(client),
+          options.force,
+        );
   sweep.catch(() => {});
   const hydrated = await roster;
   const adults = await sweep;

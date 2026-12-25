@@ -761,6 +761,14 @@ describe('fetchAdultContactStatus', () => {
     expect(world.flight.max).toBeGreaterThan(1);
   });
 
+  it('reads nobody at all for a roster of nobody', async () => {
+    const world = harness();
+    const status = await fetchAdultContactStatus({ ...world, config: baseConfig(), personIds: [] });
+
+    expect(status.reachable).toEqual({});
+    expect(world.requests).toHaveLength(0);
+  });
+
   it('reuses the roster read it shares with the check-in screen', async () => {
     const world = harness();
     const config = baseConfig();
