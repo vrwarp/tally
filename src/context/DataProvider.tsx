@@ -418,12 +418,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
        * nothing: `canWork` fails open when this collection cannot be read, so
        * every gathering draws as the reader's and the first sign is a refused
        * check-in. The sentence promises only what happens next — a leader can
-       * add them — and not an explanation nothing delivers.
+       * add them — and not an explanation nothing delivers. Not said to an
+       * admin, who passes every gathering and can be refused none.
        */
-      sentences[label] = label === 'access' ? `${said} ${tErrors('accessStreamHint')}` : said;
+      sentences[label] =
+        label === 'access' && !can('admin') ? `${said} ${tErrors('accessStreamHint')}` : said;
     }
     return sentences;
-  }, [streamFailures, tErrors]);
+  }, [streamFailures, tErrors, can]);
 
   /**
    * The aggregate sentence, for the banner that has always shown one.

@@ -369,6 +369,21 @@ describe('a stream that fails', () => {
     );
   });
 
+  it('does not tell an admin to ask somebody to add them', async () => {
+    const before = auth.can;
+    auth.can = (role: string) => role === 'admin';
+    try {
+      mount();
+      await waitFor(() => expect(latest).not.toBeNull());
+
+      act(() => streams.access.fail(new Error('refused')));
+
+      expect(latest?.streamErrors?.access).toBe('Could not load access: refused');
+    } finally {
+      auth.can = before;
+    }
+  });
+
   it('names each of the other three when they are the one refused', async () => {
     mount();
     await waitFor(() => expect(latest).not.toBeNull());
