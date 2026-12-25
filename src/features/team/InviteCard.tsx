@@ -299,7 +299,7 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
         replaces: true,
         // A re-mint keeps the row's placement; the server carries it across.
         gatherings: (invitation.gatherings ?? []).map(
-          (chain) => chainTitles.get(chain) ?? chain,
+          (chain) => chainTitles.get(chain) ?? t('unknownGathering'),
         ),
       });
     } catch (cause) {

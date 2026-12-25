@@ -280,4 +280,13 @@ describe('the token in hand', () => {
       await screen.findByText(/Any link you sent them before has stopped working/),
     ).toBeInTheDocument();
   });
+
+  it('never reads out a document id for a gathering the calendar has dropped', async () => {
+    const user = userEvent.setup();
+    draw([link({ gatherings: ['8f2c1ade'] })]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Extend' }));
+
+    expect(await screen.findByText('Puts them on a gathering.')).toBeInTheDocument();
+    expect(screen.queryByText(/8f2c1ade/)).not.toBeInTheDocument();
+  });
 });
