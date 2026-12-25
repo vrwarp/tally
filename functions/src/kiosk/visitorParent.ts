@@ -151,6 +151,15 @@ export async function recordVisitorParent(
   const now = options.now ?? new Date();
   const logger = options.logger ?? SILENT_LOGGER;
 
+  // Beside the child rather than after them. Only looked at once the child has
+  // passed every check below, so a refusal is the same refusal.
+  const readingRegister =
+    request.eventId === null
+      ? null
+      : (async () =>
+          db.doc(`events/${request.eventId}/attendance/${request.studentId}`).get())();
+  readingRegister?.catch(() => {});
+
   const snapshot = await db.doc(`${PATHS.students}/${request.studentId}`).get();
   if (!snapshot.exists) refuse('That student is no longer on the roster.');
   const student = snapshot.data() ?? {};
@@ -175,12 +184,9 @@ export async function recordVisitorParent(
    * misleads about the one fact a reviewer might use to place the family.
    */
   let checkedIn = false;
-  if (request.eventId !== null) {
+  if (readingRegister !== null) {
     try {
-      const attendance = await db
-        .doc(`events/${request.eventId}/attendance/${request.studentId}`)
-        .get();
-      checkedIn = attendance.exists;
+      checkedIn = (await readingRegister).exists;
     } catch (error) {
       logger.warn('Could not confirm the check-in behind a recorded contact', {
         studentId: request.studentId,
@@ -227,6 +233,14 @@ export async function recordVisitorParent(
     };
   }
 
+  /*
+   * The rest is three independent jobs, and the counselor's form waits for the
+   * last of them: they run together. The sweep is awaited at the end, where a
+   * failure has always been reported.
+   */
+  const sweeping = sweepRegistrations(db, now);
+  sweeping.catch(() => {});
+
   /* ---- What a reviewer will want to know ---------------------------------- */
 
   /*
@@ -236,19 +250,21 @@ export async function recordVisitorParent(
    * that is a spelling, which is exactly the case a reviewer should see before
    * they attach a household to the new row.
    */
-  try {
-    const possibleDuplicateOf = await findRosterDuplicates(db, [child], {
-      excludeStudentIds: [request.studentId],
-    });
-    if (Object.keys(possibleDuplicateOf).length > 0) {
-      await ref.set({ possibleDuplicateOf }, { merge: true });
+  const noteDuplicates = async (): Promise<void> => {
+    try {
+      const possibleDuplicateOf = await findRosterDuplicates(db, [child], {
+        excludeStudentIds: [request.studentId],
+      });
+      if (Object.keys(possibleDuplicateOf).length > 0) {
+        await ref.set({ possibleDuplicateOf }, { merge: true });
+      }
+    } catch (error) {
+      logger.warn('Could not scan for duplicates behind a recorded contact', {
+        registrationId: request.registrationId,
+        error: String(error),
+      });
     }
-  } catch (error) {
-    logger.warn('Could not scan for duplicates behind a recorded contact', {
-      registrationId: request.registrationId,
-      error: String(error),
-    });
-  }
+  };
 
   /* ---- Findable by phone, now --------------------------------------------- */
 
@@ -259,22 +275,25 @@ export async function recordVisitorParent(
    * read out. Best effort, like the wizard's — the nightly rebuild folds the
    * overlay in either way, and a missed patch costs nothing that was promised.
    */
-  try {
-    await recordPendingLast4(
-      db,
-      { registrationId: request.registrationId, last4, studentIds: [request.studentId] },
-      now,
-    );
-    await patchPhonesNow(db, [last4], [request.studentId]);
-    await bumpPulse(db, ['phones'], now, { logger });
-  } catch (error) {
-    logger.warn('Could not patch the kiosk phone index for a recorded contact', {
-      registrationId: request.registrationId,
-      error: String(error),
-    });
-  }
+  const makeFindable = async (): Promise<void> => {
+    try {
+      await recordPendingLast4(
+        db,
+        { registrationId: request.registrationId, last4, studentIds: [request.studentId] },
+        now,
+      );
+      await patchPhonesNow(db, [last4], [request.studentId]);
+      await bumpPulse(db, ['phones'], now, { logger });
+    } catch (error) {
+      logger.warn('Could not patch the kiosk phone index for a recorded contact', {
+        registrationId: request.registrationId,
+        error: String(error),
+      });
+    }
+  };
 
-  await sweepRegistrations(db, now);
+  await Promise.all([noteDuplicates(), makeFindable()]);
+  await sweeping;
 
   // The child and the counselor, by id. The parent's name and number are on the
   // document this line is about; they are not going into a log as well.
