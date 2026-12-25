@@ -35,6 +35,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, EventIcon, Modal } from '@/components/ui';
+import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
@@ -145,6 +146,7 @@ export const EventHeader = memo(function EventHeader({
   const t = useTranslations('EventHeader');
   const navigate = useNavigate();
   const { access, canWork } = useData();
+  const { can } = useAuth();
   const { show } = useToast();
   const open = isCheckInOpen(event, now);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -155,25 +157,36 @@ export const EventHeader = memo(function EventHeader({
    * The directory, only for a restricted gathering, and only to leave the
    * suspended out of the count: a chip reading "3" over two people who can
    * take attendance is a number the counselor will act on. Until the directory
-   * lands the raw size stands in, rather than a "0" that reads as nobody.
+   * lands, or when it cannot be read, the raw size stands in, rather than a
+   * "0" that reads as nobody.
    */
-  const { byUid, loading: teamLoading } = useTeam(restricted);
+  const { byUid } = useTeam(restricted);
   const onGathering = useMemo(() => {
     const members = [...(list?.members ?? [])];
-    if (teamLoading && byUid.size === 0) return members.length;
+    if (byUid.size === 0) return members.length;
     return members.filter((uid) => byUid.get(uid)?.active === true).length;
-  }, [list, byUid, teamLoading]);
+  }, [list, byUid]);
   /*
    * Whether anybody is asking to be put on this gathering.
    *
    * Subscribed on the roster rather than only in the sheet, because the dot is
    * the only signal there is — nothing is notified, so a leader who never opens
    * the sheet would never learn. Only for a restricted gathering: nobody asks
-   * to be added to one everybody can already work.
+   * to be added to one everybody can already work. And only for a reader who
+   * can add: the sheet shows a viewer no ask, so a dot would lead them nowhere.
    */
-  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted);
-  /* Somebody put on by another route leaves their ask unmarked; it draws no dot. */
-  const asking = asks.outstanding.some((row) => !list?.members.has(row.uid));
+  const hearsAsks = restricted && can('counselor');
+  const asks = useChainRequests(hearsAsks ? chainKey(event) : null, hearsAsks);
+  /*
+   * Somebody put on by another route leaves their ask unmarked; it draws no
+   * dot. Nor does one from an earlier day: whoever asked on Sunday is not at
+   * the door on Friday, and the sheet goes on listing them. A night still open
+   * past midnight counts from the day it began.
+   */
+  const since = startOfDay(open && event.startAt < now ? event.startAt : now).getTime();
+  const asking = asks.outstanding.some(
+    (row) => !list?.members.has(row.uid) && (row.askedAt?.getTime() ?? since) >= since,
+  );
 
   /*
    * The nudge, once, when an ask lands while somebody who can act on it has

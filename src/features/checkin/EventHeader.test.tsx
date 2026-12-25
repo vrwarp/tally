@@ -59,9 +59,12 @@ const team: UserProfile[] = [
   makeUser({ id: 'dana', displayName: 'Dana Brooks', active: false }),
 ];
 
+const directory = vi.hoisted(() => ({ unreadable: false }));
+
 vi.mock('@/services/users', () => ({
-  subscribeUsers: (onChange: (members: UserProfile[]) => void) => {
-    onChange(team);
+  subscribeUsers: (onChange: (members: UserProfile[]) => void, onError: () => void) => {
+    if (directory.unreadable) onError();
+    else onChange(team);
     return () => {};
   },
 }));
@@ -117,7 +120,9 @@ function show({
   locked = [] as string[],
   breakdown = {} as Partial<EventHeaderProps>,
   now = NOW,
+  viewer = false,
 }: {
+  viewer?: boolean;
   now?: Date;
   event?: TallyEvent;
   access?: Map<string, EventAccess>;
@@ -132,7 +137,7 @@ function show({
   const auth = {
     user: { uid: 'miriam' },
     profile: team[0],
-    can: (role: string) => role !== 'admin',
+    can: (role: string) => (viewer ? role === 'viewer' : role !== 'admin'),
   } as unknown as AuthContextValue;
   const toast: ToastContextValue = { toasts: [], show: toastShown, dismiss: vi.fn() };
 
@@ -341,7 +346,7 @@ describe('who is on the gathering', () => {
                   chainKey: 'sunday-school',
                   uid: 'sam',
                   name: 'Sam Whitfield',
-                  askedAt: new Date('2026-02-10T18:40:00'),
+                  askedAt: new Date('2026-02-13T18:00:00'),
                   clearedAt: null,
                   clearedBy: null,
                 },
@@ -373,7 +378,7 @@ describe('who is on the gathering', () => {
         chainKey: 'friday-fellowship',
         uid: 'sam',
         name: 'Sam Whitfield',
-        askedAt: new Date('2026-02-10T18:40:00'),
+        askedAt: new Date('2026-02-13T18:00:00'),
         clearedAt: null,
         clearedBy: null,
       },
@@ -387,6 +392,45 @@ describe('who is on the gathering', () => {
 
     expect(screen.getByTestId('ask-waiting')).toBeInTheDocument();
     expect(toastShown).not.toHaveBeenCalled();
+  });
+
+  /** One ask of Sam's to be on Friday Fellowship, waiting when the roster opens. */
+  const samAsked = (askedAt: string) =>
+    asking([
+      {
+        id: 'friday-fellowship__sam',
+        chainKey: 'friday-fellowship',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date(askedAt),
+        clearedAt: null,
+        clearedBy: null,
+      },
+    ]);
+
+  it('says nothing to a viewer, who cannot add anybody', () => {
+    samAsked('2026-02-13T18:00:00');
+    show({ viewer: true, access: new Map([list('friday-fellowship', ['miriam'])]) });
+
+    expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
+  });
+
+  it('draws the dot for an ask made today, not one from earlier in the week', () => {
+    samAsked('2026-02-10T18:40:00');
+    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+
+    expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
+  });
+
+  it('gives the size of the list when the team cannot be read, not nobody', () => {
+    directory.unreadable = true;
+    try {
+      show({ access: new Map([list('friday-fellowship', ['miriam', 'sam'])]) });
+      openMenu();
+      expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent("Who's on · 2");
+    } finally {
+      directory.unreadable = false;
+    }
   });
 
   it('draws no dot on an open gathering, where nobody would ask', () => {
