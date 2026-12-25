@@ -296,9 +296,12 @@ async function namesFromBackends(
     byBackend.set(parsed.backendId, forBackend);
   }
 
-  for (const [backendId, wantedFromIt] of byBackend) {
+  const nameFrom = async (
+    backendId: BackendId,
+    wantedFromIt: Map<string, ReviewStudentSummary[]>,
+  ): Promise<void> => {
     const backend = registry.get(backendId);
-    if (!backend) continue;
+    if (!backend) return;
     try {
       const result = await backend.fetchRoster({ personIds: [...wantedFromIt.keys()] });
       for (const person of result.people) {
@@ -315,7 +318,9 @@ async function namesFromBackends(
         error: String(error),
       });
     }
-  }
+  };
+  // Two services with nothing to wait for from each other.
+  await Promise.all([...byBackend].map(([id, people]) => nameFrom(id, people)));
 }
 
 /**
