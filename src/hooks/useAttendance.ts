@@ -3,6 +3,17 @@ import { subscribeAttendance } from '@/services/attendance';
 import { subscribeRsvps } from '@/services/rsvps';
 import type { AttendanceRecord, Rsvp } from '@/types';
 
+/*
+ * One empty register and one empty guest list, not a new array per clear.
+ *
+ * The effects below clear on mount, when there is nothing to clear, and a fresh
+ * `[]` there is a state change: the check-in screen rendered a second time and
+ * rebuilt its whole roster from an attendance list that said what the last one
+ * did. The same array is a no-op.
+ */
+const NO_ATTENDANCE: AttendanceRecord[] = [];
+const NO_RSVPS: Rsvp[] = [];
+
 /**
  * Live check-in state for one event (PRD 4.1).
  *
@@ -15,7 +26,7 @@ export function useAttendance(eventId: string | null): {
   loading: boolean;
   error: string | null;
 } {
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>(NO_ATTENDANCE);
   const [loading, setLoading] = useState(Boolean(eventId));
   const [error, setError] = useState<string | null>(null);
 
@@ -25,7 +36,7 @@ export function useAttendance(eventId: string | null): {
     // answered — or, with no gathering chosen, forever.
     setError(null);
     if (!eventId) {
-      setAttendance([]);
+      setAttendance(NO_ATTENDANCE);
       setLoading(false);
       return;
     }
@@ -33,7 +44,7 @@ export function useAttendance(eventId: string | null): {
     setLoading(true);
     // Clearing here prevents the previous event's check-ins from flashing on
     // screen while the new listener warms up.
-    setAttendance([]);
+    setAttendance(NO_ATTENDANCE);
 
     const unsubscribe = subscribeAttendance(
       eventId,
@@ -60,7 +71,7 @@ export function useRsvps(eventId: string | null, enabled = true): {
   loading: boolean;
   error: string | null;
 } {
-  const [rsvps, setRsvps] = useState<Rsvp[]>([]);
+  const [rsvps, setRsvps] = useState<Rsvp[]>(NO_RSVPS);
   const [loading, setLoading] = useState(Boolean(eventId) && enabled);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,13 +79,13 @@ export function useRsvps(eventId: string | null, enabled = true): {
     // As above: the failure goes with the list it was about.
     setError(null);
     if (!eventId || !enabled) {
-      setRsvps([]);
+      setRsvps(NO_RSVPS);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    setRsvps([]);
+    setRsvps(NO_RSVPS);
 
     const unsubscribe = subscribeRsvps(
       eventId,
