@@ -162,13 +162,14 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
 const { getFirestore, Timestamp } = await import('firebase-admin/firestore');
 const {
   claimKioskToken,
+  createInvitationLink,
   getKioskEvents,
   getStudentAttendance,
   listPendingRegistrations,
   readInvitation,
 } = await import('./index.js');
 const { startPairing } = await import('./kiosk/pairing.js');
-const { linkId, mintToken } = await import('./invitations.js');
+const { linkId, MAX_LIVE_LINKS, mintToken } = await import('./invitations.js');
 
 /** Every trip that touched a path under `prefix`. */
 const tripsTo = (prefix: string) =>
@@ -447,5 +448,37 @@ describe('listPendingRegistrations', () => {
     const listed = store.trips.findLastIndex(([path]) => path === 'kioskRegistrations');
     expect(resolved).toBeLessThan(swept);
     expect(listed).toBeGreaterThan(swept);
+  });
+});
+
+describe('createInvitationLink', () => {
+  const invite = (uid: string) =>
+    createInvitationLink.run({
+      auth: { uid, token: {} },
+      data: { label: 'Grace', gatherings: ['nursery'] },
+    } as never);
+
+  const links = () =>
+    [...store.documents.keys()].filter((path) => path.startsWith('invitations/'));
+
+  it('counts the live links while it checks the gatherings', async () => {
+    store.documents.set('users/leader', { active: true, role: 'core' });
+
+    const minted = await invite('leader');
+
+    expect(links()).toEqual([`invitations/${minted.id}`]);
+    // Who is asking, the two questions together, the link. Four before.
+    expect(store.waits).toBe(3);
+  });
+
+  it("refuses somebody else's gathering before it says there are too many links", async () => {
+    store.documents.set('users/outsider', { active: true, role: 'core' });
+    store.documents.set('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
+    for (let index = 0; index < MAX_LIVE_LINKS; index += 1) {
+      store.documents.set(`invitations/${linkId(mintToken())}`, { kind: 'link' });
+    }
+
+    await expect(invite('outsider')).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(links()).toHaveLength(MAX_LIVE_LINKS);
   });
 });

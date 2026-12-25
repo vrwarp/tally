@@ -3632,11 +3632,15 @@ export const createInvitationLink = onCall<
   }
 
   const gatherings = sanitizeGatherings(request.data?.gatherings);
-  await requireOwnGatherings(uid, gatherings);
-
   const now = new Date();
   const database = db();
-  if ((await countLiveLinks(database, now)) >= MAX_LIVE_LINKS) {
+  // Counted while the gatherings are checked, since neither read needs the
+  // other, and looked at only once they have passed: that refusal comes first.
+  const counting = countLiveLinks(database, now);
+  counting.catch(() => undefined);
+  await requireOwnGatherings(uid, gatherings);
+
+  if ((await counting) >= MAX_LIVE_LINKS) {
     throw refuse(
       'resource-exhausted',
       'invite.tooManyLive',
