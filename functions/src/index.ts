@@ -18,7 +18,12 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger, setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { withPinyin } from './names/pinyin.js';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import {
+  HttpsError,
+  onCall as onCallAsSent,
+  type CallableOptions,
+  type CallableRequest,
+} from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { backendFailureStatus, describeBackendFailure } from './backends/errors.js';
 import {
@@ -194,6 +199,32 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
 function db(): FirestoreLike {
   return asFirestoreLike(getFirestore());
+}
+
+/** A uid nobody has: no profile, and not the uid of any device. */
+const NOBODY = 'kiosk_';
+
+/**
+ * `onCall`, for every callable below, with a lobby session never taken for the
+ * person who paired it.
+ *
+ * A token minted before kiosks had identities is the approver's own uid with
+ * the `kiosk` claim, and it renews itself for as long as the tablet is on. The
+ * gates below look a uid up and never see the claim, so without this a tablet
+ * in the lobby could do through a callable whatever that leader can. The rules
+ * make the same refusal in `isActive()`. The uid is replaced rather than the
+ * call refused, so that each gate still answers in its own words and the
+ * pairing handshake, which asks for nobody, still lets the kiosk pair again.
+ */
+function onCall<T, Return>(
+  options: CallableOptions,
+  handler: (request: CallableRequest<T>) => Return,
+) {
+  return onCallAsSent<T, Return>(options, (request) => {
+    const auth = request.auth;
+    if (auth?.token.kiosk !== true || auth.uid.startsWith(NOBODY)) return handler(request);
+    return handler({ ...request, auth: { ...auth, uid: NOBODY } });
+  });
 }
 
 /**

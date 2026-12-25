@@ -733,7 +733,8 @@ pairing that sends them. The Team page counts a bound kiosk live for twelve minu
 report (`KIOSK_LIVE_WITHIN_MS`): two missed polls and some slack.
 
 **Migration.** A token minted before kiosks had identities is the approver's uid with no device
-claim. The kiosk compares its restored session's uid against `kiosk_<its own id>` at boot, signs a
+claim. Neither the rules nor the callables take it for that person: it reads as nobody until the
+tablet is paired again. The kiosk compares its restored session's uid against `kiosk_<its own id>` at boot, signs a
 mismatch out once, and pairs again with its own sentence ("Tally was updated…") — see
 [deployment-setup.md](./deployment-setup.md#after-the-kiosk-identity-update-every-kiosk-pairs-once).
 

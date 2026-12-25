@@ -189,3 +189,29 @@ describe('materializeOccurrence', () => {
     ).resolves.toMatchObject({ created: true });
   });
 });
+
+describe('a kiosk session from before kiosks had identities', () => {
+  it('is not the leader who paired it', async () => {
+    db.seed('events/friday', { title: 'Friday Fellowship' });
+    const uid = person('admin');
+
+    await expect(
+      call('deleteEvents', uid, { scope: 'event', eventId: 'friday' }, { kiosk: true }),
+    ).rejects.toEqual(refusedAs('auth.coreOnly'));
+    await expect(
+      call('getStudentAttendance', uid, { studentId: 'child' }, { kiosk: true }),
+    ).rejects.toEqual(refusedAs('auth.notActive'));
+    expect(db.get('events/friday')).toBeDefined();
+
+    // The same leader on their own phone is still themselves.
+    await expect(
+      call('deleteEvents', uid, { scope: 'event', eventId: 'friday' }),
+    ).resolves.toMatchObject({ events: 1 });
+  });
+
+  it('can still ask for a code to pair again', async () => {
+    await expect(
+      call('startKioskPairing', person('admin'), undefined, { kiosk: true }),
+    ).resolves.toMatchObject({ code: expect.any(String) });
+  });
+});
