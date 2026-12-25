@@ -1126,3 +1126,70 @@ describe('useEventSnapshots', () => {
     expect(second.result.current.denied.has('evt_1')).toBe(false);
   });
 });
+
+describe('a register that is already being read', () => {
+  /** Reads the test lands by hand, in the order they were asked for. */
+  const out: { ids: string[]; land: () => void }[] = [];
+
+  beforeEach(() => {
+    out.length = 0;
+    invalidateSnapshotCache();
+    fetchAttendanceByEvent.mockReset();
+    fetchAttendanceByEvent.mockImplementation(
+      (ids: string[]) =>
+        new Promise((resolve) => {
+          const byEvent = new Map(
+            ids.map((id) => [id, { present: new Set([`${id}#${out.length}`]), checkedOut: new Set() }]),
+          );
+          out.push({ ids, land: () => resolve({ byEvent, denied: new Set<string>() }) });
+        }),
+    );
+  });
+
+  it('is waited for by a longer list, not read a second time', async () => {
+    // Scrolling the past: page two lands while the registers of page one are
+    // still out, and every one of them is a whole collection.
+    const [first, second] = [makeEvent({ id: 'evt_1' }), makeEvent({ id: 'evt_2' })];
+    const { result, rerender } = renderHook(
+      ({ events }: { events: TallyEvent[] }) => useEventSnapshots(events),
+      { initialProps: { events: [first] } },
+    );
+
+    rerender({ events: [first, second] });
+    expect(out.map((read) => read.ids)).toEqual([['evt_1'], ['evt_2']]);
+
+    await act(async () => out.forEach((read) => read.land()));
+
+    expect(result.current.snapshots.map((s) => s.event.id)).toEqual(['evt_1', 'evt_2']);
+    expect(result.current.loading).toBe(false);
+    expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('is shared by two screens asking about the same night', async () => {
+    const night = makeEvent({ id: 'evt_1' });
+    const one = renderHook(() => useEventSnapshots([night]));
+    const other = renderHook(() => useEventSnapshots([night]));
+
+    await act(async () => out.forEach((read) => read.land()));
+
+    expect(one.result.current.snapshots).toHaveLength(1);
+    expect(other.result.current.snapshots).toHaveLength(1);
+    expect(fetchAttendanceByEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not joined by a question asked after the register was edited', async () => {
+    const night = makeEvent({ id: 'evt_1' });
+    renderHook(() => useEventSnapshots([night]));
+
+    // What is in the air is from before the edit, so it answers nobody new.
+    invalidateSnapshotCache('evt_1');
+    const later = renderHook(() => useEventSnapshots([night]));
+    expect(out).toHaveLength(2);
+
+    await act(async () => out[1]!.land());
+    expect([...later.result.current.snapshots[0]!.presentStudentIds]).toEqual(['evt_1#1']);
+
+    await act(async () => out[0]!.land());
+    expect([...later.result.current.snapshots[0]!.presentStudentIds]).toEqual(['evt_1#1']);
+  });
+});

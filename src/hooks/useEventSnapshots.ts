@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchAttendanceByEvent, type EventAttendanceIds } from '@/services/attendance';
+import {
+  fetchAttendanceByEvent,
+  type EventAttendanceIds,
+  type EventAttendanceRead,
+} from '@/services/attendance';
 import type { EventAttendanceSnapshot, TallyEvent } from '@/types';
 
 /**
@@ -40,8 +44,51 @@ const refused = new Set<string>();
  */
 let epoch = 0;
 
+/**
+ * Registers being read right now, by event.
+ *
+ * `cache` only knows a night once it has landed, and the question changes while
+ * one is out: a second page of past gatherings scrolls in, and the longer list
+ * still counted every night of the first page as missing. Each of those is a
+ * whole register read twice. So a night already on its way is waited for.
+ *
+ * Emptied by every invalidation, whichever night it was about, because the
+ * epoch is one number: a question asked after it must not take its answer from
+ * a read that set out before it.
+ */
+const reading = new Map<string, Promise<EventAttendanceRead>>();
+
+/** Reads these registers, joining whichever of them are already being read. */
+function readRegisters(eventIds: readonly string[]): Promise<EventAttendanceRead> {
+  const fresh = eventIds.filter((id) => !reading.has(id));
+  const reads = new Set(
+    eventIds.flatMap((id) => {
+      const out = reading.get(id);
+      return out ? [out] : [];
+    }),
+  );
+
+  if (fresh.length > 0) {
+    const read = fetchAttendanceByEvent(fresh);
+    for (const id of fresh) reading.set(id, read);
+    // Before anybody waiting on it hears, so a retry asks again rather than
+    // joining the read that just failed.
+    const done = () => {
+      for (const id of fresh) if (reading.get(id) === read) reading.delete(id);
+    };
+    read.then(done, done);
+    reads.add(read);
+  }
+
+  return Promise.all(reads).then((answers) => ({
+    byEvent: new Map(answers.flatMap((answer) => [...answer.byEvent])),
+    denied: new Set(answers.flatMap((answer) => [...answer.denied])),
+  }));
+}
+
 /** Drops cached history — call after editing attendance for a past event. */
 export function invalidateSnapshotCache(eventId?: string): void {
+  reading.clear();
   if (eventId) {
     cache.delete(eventId);
     refused.delete(eventId);
@@ -129,7 +176,7 @@ export function useEventSnapshots(events: readonly TallyEvent[]): EventSnapshots
     const startedAt = epoch;
     setLoading(true);
 
-    fetchAttendanceByEvent(missing)
+    readRegisters(missing)
       .then((result) => {
         /*
          * Written down even when nobody is waiting for it any more.
