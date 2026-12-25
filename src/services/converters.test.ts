@@ -845,6 +845,23 @@ describe('toUserProfile', () => {
   it('uses the document id as the auth uid', () => {
     expect(toUserProfile(fakeSnapshot({ id: 'uid-abc', data: {} })).id).toBe('uid-abc');
   });
+
+  it('dates a stamp the server has not acknowledged yet, because null means never', () => {
+    // Offline, the reader's own sign-in heartbeat stays pending, and null drew
+    // "Never signed in" on the row of the person holding the phone.
+    const at = new Date('2026-09-13T09:05:00Z');
+    const pending = {
+      id: 'uid-abc',
+      data: (options?: { serverTimestamps?: string }) => {
+        const stamp = options?.serverTimestamps === 'estimate' ? ts(at) : null;
+        return { active: false, lastSeenAt: stamp, accessEndedAt: stamp };
+      },
+      exists: () => true,
+      metadata: { hasPendingWrites: true, fromCache: true },
+    } as unknown as DocumentSnapshot<DocumentData>;
+
+    expect(toUserProfile(pending)).toMatchObject({ lastSeenAt: at, accessEndedAt: at });
+  });
 });
 
 

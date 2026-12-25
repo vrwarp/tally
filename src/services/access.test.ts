@@ -518,9 +518,35 @@ describe('subscribeInvitations', () => {
     expect(invitation?.invitedAt).toEqual(new Date(1_767_607_200_000));
   });
 
+  it('puts an invitation the server has not acknowledged yet first, not last', () => {
+    /*
+     * A pending `serverTimestamp()` reads as null unless an estimate is asked
+     * for, and no date sorts to the foot of the list: the row somebody has
+     * just made was the one they had to scroll to.
+     */
+    const pending = (options?: { serverTimestamps?: string }) => ({
+      email: 'zoe@x.org',
+      invitedAt: options?.serverTimestamps === 'estimate' ? new Timestamp(3_000, 0) : null,
+    });
+    let held: Invitation[] = [];
+    subscribeInvitations((next) => {
+      held = next;
+    });
+    const [, onNext] = onSnapshot.mock.calls.at(-1) as unknown as [
+      unknown,
+      (snapshot: unknown) => void,
+    ];
+    onNext({
+      docs: [
+        { id: 'a@x,org', data: () => ({ email: 'a@x.org', invitedAt: new Timestamp(1_000, 0) }) },
+        { id: 'zoe@x,org', data: pending },
+      ],
+    });
+
+    expect(held.map((row) => row.email)).toEqual(['zoe@x.org', 'a@x.org']);
+  });
+
   it('has no date when the field is missing or not a timestamp', () => {
-    // A locally-pending `serverTimestamp()` reads back as null until the
-    // server acknowledges, and the team screen has to render either way.
     const rows = published([
       { id: 'a@b,org', data: {} },
       { id: 'c@d,org', data: { invitedAt: 'yesterday' } },

@@ -42,6 +42,7 @@ import {
   serverTimestamp,
   setDoc,
   writeBatch,
+  type SnapshotOptions,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -77,9 +78,11 @@ function strings(value: unknown): string[] {
 
 function toInvitation(snapshot: {
   id: string;
-  data: () => Record<string, unknown> | undefined;
+  data: (options?: SnapshotOptions) => Record<string, unknown> | undefined;
 }): Invitation {
-  const data = snapshot.data() ?? {};
+  // Estimated, because an unacknowledged `invitedAt` otherwise reads as no date
+  // and sorts the invitation somebody just made to the foot of the list.
+  const data = snapshot.data({ serverTimestamps: 'estimate' }) ?? {};
   const link = data.kind === 'link';
   return {
     id: snapshot.id,
