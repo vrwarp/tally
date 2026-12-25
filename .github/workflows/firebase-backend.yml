@@ -33,6 +33,11 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A second push makes the first one's dry run irrelevant. On this job and
+    # not the workflow, so a deploy from `main` can never be cancelled by it.
+    concurrency:
+      group: backend-validate-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
