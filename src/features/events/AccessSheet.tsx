@@ -320,6 +320,18 @@ export function AccessSheet({ open, onClose, event, now }: AccessSheetProps) {
     setSeenAtOpen(new Set(source.current.access.get(chain)?.members ?? []));
   }, [open, chain]);
 
+  /*
+   * An armed press belongs to the sheet it was armed on. The sheet stays
+   * mounted while it is shut, and the header hands the same one to another
+   * gathering — so an arm left standing would come back as a confirm nobody
+   * asked for, under a different title. A change of state disarms it too:
+   * somebody else has already answered the question.
+   */
+  useEffect(() => {
+    setReopening(false);
+    setClearing(null);
+  }, [open, chain, restricted]);
+
   useEffect(() => {
     // Not for a counselor: they see the state as a sentence and have no switch
     // to press, and three register reads at a door is three reads for nothing.

@@ -112,7 +112,10 @@ const miriam: Reader = { profile: team[0]!, can: () => true };
 function show(access: Map<string, EventAccess> = new Map(), reader: Reader = miriam) {
   const toast: ToastContextValue = { toasts: [], show: vi.fn(), dismiss: vi.fn() };
 
-  const tree = (current: Map<string, EventAccess>): ReactElement => {
+  const tree = (
+    current: Map<string, EventAccess>,
+    { open = true, event = sunday }: { open?: boolean; event?: TallyEvent } = {},
+  ): ReactElement => {
     const data = { access: current, events: [sunday] } as unknown as DataContextValue;
     const auth = {
       user: { uid: reader.profile.id },
@@ -124,7 +127,7 @@ function show(access: Map<string, EventAccess> = new Map(), reader: Reader = mir
       <AuthContext.Provider value={auth}>
         <DataContext.Provider value={data}>
           <ToastContext.Provider value={toast}>
-            <AccessSheet open onClose={() => {}} event={sunday} now={NOW} />
+            <AccessSheet open={open} onClose={() => {}} event={event} now={NOW} />
           </ToastContext.Provider>
         </DataContext.Provider>
       </AuthContext.Provider>
@@ -137,6 +140,9 @@ function show(access: Map<string, EventAccess> = new Map(), reader: Reader = mir
     ...rendered,
     /** The live access map changing under an open sheet. */
     update: (next: Map<string, EventAccess>) => rendered.rerender(tree(next)),
+    /** The sheet shut, reopened or handed another gathering, still mounted. */
+    turn: (next: Map<string, EventAccess>, to: { open?: boolean; event?: TallyEvent }) =>
+      rendered.rerender(tree(next, to)),
   };
 }
 
@@ -236,6 +242,33 @@ describe('opening a narrowed gathering back up', () => {
 
     expect(reopenChain).not.toHaveBeenCalled();
     expect(option('Only people I add')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('an armed reopening, once the sheet has moved on', () => {
+  it('is disarmed by shutting the sheet', async () => {
+    const user = userEvent.setup();
+    const { turn } = show(restricted());
+    await user.click(option('Everyone on the team'));
+    expect(screen.getByRole('button', { name: 'Yes, open it to everyone' })).toBeInTheDocument();
+
+    turn(restricted(), { open: false });
+    turn(restricted(), { open: true });
+
+    expect(screen.queryByRole('button', { name: 'Yes, open it to everyone' })).toBeNull();
+  });
+
+  it('does not follow the sheet to another gathering', async () => {
+    const user = userEvent.setup();
+    const friday = makeEvent({ id: 'fri', title: 'Friday', seriesId: 'friday', mode: 'recurring' });
+    const both = new Map(restricted());
+    both.set('friday', { ...both.get('sunday-school')!, id: 'friday', chainKey: 'friday' });
+    const { turn } = show(both);
+    await user.click(option('Everyone on the team'));
+
+    turn(both, { event: friday });
+
+    expect(screen.queryByRole('button', { name: 'Yes, open it to everyone' })).toBeNull();
   });
 });
 
