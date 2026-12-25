@@ -689,7 +689,7 @@ chooser rather than a gathering that finished last week.
 **Who writes: nobody, from a client.** The rules deny every read and write; the three pairing
 callables and the Admin SDK are the only parties. Claiming is idempotent while the pairing lives —
 a kiosk whose claim response is lost to a wifi blip retries the same call, and only the device that
-claimed first may — and the guardrails on
+claimed first may; a retry never brings back a kiosk retired since its first claim — and the guardrails on
 the unauthenticated ends are a cap on live pairings, the expiry, and the fact that no token exists
 until an authenticated approval does.
 

@@ -78,6 +78,7 @@ describe('startPairing, pre-approved for a staging link', () => {
       status: 'ready',
       uid: 'leader-1',
       deviceName: null,
+      claimedAt: NOW,
     });
   });
 
@@ -194,6 +195,7 @@ describe('approvePairing', () => {
       status: 'ready',
       uid: 'staff-1',
       deviceName: 'Nursery door',
+      claimedAt: NOW,
     });
   });
 
@@ -207,6 +209,7 @@ describe('approvePairing', () => {
       status: 'ready',
       uid: 'staff-2',
       deviceName: 'Lobby',
+      claimedAt: NOW,
     });
   });
 });
@@ -219,10 +222,12 @@ describe('claimPairing', () => {
     expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual({ status: 'pending' });
 
     await approvePairing(db, code, 'staff-1', NOW);
-    const ready = { status: 'ready', uid: 'staff-1', deviceName: null };
+    const ready = { status: 'ready', uid: 'staff-1', deviceName: null, claimedAt: NOW };
     expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual(ready);
     // The kiosk's first claim response fell on the floor; the retry succeeds.
-    expect(await claimPairing(db, code, secret, TABLET, NOW)).toEqual(ready);
+    // It says when the first one was, which is how a retry is told from a pairing again.
+    const aMinuteOn = new Date(NOW.getTime() + 60_000);
+    expect(await claimPairing(db, code, secret, TABLET, aMinuteOn)).toEqual(ready);
   });
 
   it('treats a wrong secret exactly like an unknown code', async () => {

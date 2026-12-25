@@ -243,7 +243,7 @@ export async function approvePairing(
 
 export type ClaimPairingResult =
   | { status: 'pending' | 'not-found' | 'expired' }
-  | { status: 'ready'; uid: string; deviceName: string | null };
+  | { status: 'ready'; uid: string; deviceName: string | null; claimedAt: Date };
 
 /**
  * The kiosk collecting its identity. Returns the uid to mint a token for —
@@ -283,6 +283,11 @@ export async function claimPairing(
     if (pairing.claimedAt === null) {
       tx.set(ref, { claimedAt: Timestamp.fromDate(now), claimedBy: deviceId }, { merge: true });
     }
-    return { status: 'ready', uid: pairing.approvedBy, deviceName: pairing.deviceName };
+    return {
+      status: 'ready',
+      uid: pairing.approvedBy,
+      deviceName: pairing.deviceName,
+      claimedAt: pairing.claimedAt ?? now,
+    };
   });
 }

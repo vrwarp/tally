@@ -3414,13 +3414,17 @@ export const claimKioskToken = onCall<
     typeof approverData.displayName === 'string' && approverData.displayName.trim()
       ? approverData.displayName.trim()
       : null;
-  await recordPairedDevice(
+  const standing = await recordPairedDevice(
     db(),
     deviceId,
     { uid: result.uid, name: approverName },
     now,
     result.deviceName,
+    result.claimedAt,
   );
+  // Retired since this pairing was collected: it is spent, and coming back
+  // takes a new code somebody approves.
+  if (!standing) return { status: 'expired' };
 
   const token = await getAuth().createCustomToken(kioskUid(deviceId), { kiosk: true, deviceId });
   return { status: 'ready', token };

@@ -19,7 +19,7 @@
  * morning that kiosk recorded, which is why retiring one is a mark.
  */
 import { Timestamp } from 'firebase-admin/firestore';
-import type { FirestoreLike } from '../firestore.js';
+import { toDateOrNull, type FirestoreLike } from '../firestore.js';
 import { isDeviceId } from '../generated/kioskDevice.js';
 import { kioskName } from '../generated/kioskName.js';
 
@@ -68,6 +68,12 @@ export interface KioskDeviceRecord {
  * - **`firstLandingAt`** — that it sends records through `landKioskRecords`.
  *   The rules refuse a direct attendance write from a kiosk that has, and
  *   pairing again must not hand that back.
+ *
+ * A claim repeated is not a pairing again. `claimedAt` is when this pairing was
+ * first collected: a row stamped since then is this same pairing's, so if it is
+ * retired, somebody retired it *after* the approval and the retry must not undo
+ * that — a managed tablet keeps its link in its start URL and offers it on every
+ * boot for the hour it lives. Answers false, having written nothing.
  */
 export async function recordPairedDevice(
   db: FirestoreLike,
@@ -75,8 +81,9 @@ export async function recordPairedDevice(
   approver: { uid: string; name: string | null },
   now: Date,
   deviceName: string | null = null,
-): Promise<void> {
-  if (!isDeviceId(deviceId)) return;
+  claimedAt: Date = now,
+): Promise<boolean> {
+  if (!isDeviceId(deviceId)) return false;
   const record: KioskDeviceRecord = {
     approvedBy: approver.uid,
     approvedByName: approver.name,
@@ -88,16 +95,31 @@ export async function recordPairedDevice(
     retiredBy: null,
   };
   const name = kioskName(deviceName);
-  await db.doc(`${DEVICES_COLLECTION}/${deviceId}`).set(
-    {
-      ...record,
-      // The last session's reading, which the next report replaces.
-      batteryLevel: null,
-      charging: null,
-      ...(name === null ? {} : { name }),
-    },
-    { merge: true },
-  );
+  const ref = db.doc(`${DEVICES_COLLECTION}/${deviceId}`);
+  return db.runTransaction(async (tx) => {
+    const held = (await tx.get(ref)).data();
+    const heldPairedMs = toDateOrNull(held?.pairedAt)?.getTime() ?? null;
+    if (
+      held?.retiredAt != null &&
+      now.getTime() > claimedAt.getTime() &&
+      heldPairedMs !== null &&
+      heldPairedMs >= claimedAt.getTime()
+    ) {
+      return false;
+    }
+    tx.set(
+      ref,
+      {
+        ...record,
+        // The last session's reading, which the next report replaces.
+        batteryLevel: null,
+        charging: null,
+        ...(name === null ? {} : { name }),
+      },
+      { merge: true },
+    );
+    return true;
+  });
 }
 
 /** The row for a device, or null when there is none or it has been retired. */
