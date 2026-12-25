@@ -163,9 +163,10 @@ export function usePersonDetails(student: Student | null): PersonDetailsResult {
          * What makes it untrue is a write since, which is what the epoch says.
          * An answer the screen is still waiting for is written down whatever
          * the epoch, as it always was: only its own `refresh` supersedes it,
-         * and that makes it stale.
+         * and that makes it stale. A late one only fills a gap: the linkage can
+         * move with nothing written here, and the newer person's answer wins.
          */
-        if (!stale || epoch === startedAt) cache.set(key, response.data);
+        if (!stale || (epoch === startedAt && !cache.has(key))) cache.set(key, response.data);
         if (stale) return;
         /*
          * The memo was filled on the line above and both getters read it, so
