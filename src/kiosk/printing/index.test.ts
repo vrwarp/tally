@@ -1364,6 +1364,45 @@ describe('rastering', () => {
     ).rejects.toThrow('too wide for 62mm');
   });
 
+  it('keeps the worker free for the family at the glass while a batch is drawn', async () => {
+    /* One worker, answering in the order it is asked. Handed the whole batch at
+       once it would draw every tag of it before the label somebody is standing
+       there waiting for, whatever order the queue then sent them in. */
+    configured();
+    usb.paired = [makeDevice()];
+    const printing = await load();
+    await printing.ready();
+    const drawn: Promise<RasterResult>[] = [];
+    const ask = (studentId: string, lane: 'live' | 'owed') =>
+      drawn.push(queue.options.raster({ ...JOB, studentId, values: { firstName: studentId } }, lane));
+    const handed = () =>
+      worker.posted.map((request) => (request as { values: { firstName: string } }).values.firstName);
+    const answer = async (index: number) => {
+      const { id } = worker.posted[index] as { id: number };
+      worker.onmessage?.({ data: { id, ok: true, job: new Uint8Array(1), pageCount: 1 } });
+      await Promise.resolve();
+    };
+
+    for (const name of ['owed-a', 'owed-b', 'owed-c']) ask(name, 'owed');
+    await tick(0);
+    expect(handed()).toEqual(['owed-a']);
+
+    // Somebody taps while the first of the batch is on the canvas.
+    ask('live', 'live');
+    await tick(0);
+    expect(handed()).toEqual(['owed-a', 'live']);
+
+    // The batch goes on only once nobody at the glass is waiting, in order.
+    await answer(0);
+    expect(handed()).toEqual(['owed-a', 'live']);
+    await answer(1);
+    expect(handed()).toEqual(['owed-a', 'live', 'owed-b']);
+    await answer(2);
+    await answer(3);
+    expect(handed()).toEqual(['owed-a', 'live', 'owed-b', 'owed-c']);
+    await expect(Promise.all(drawn)).resolves.toHaveLength(4);
+  });
+
   it('ignores a reply for a request nobody is waiting on', async () => {
     configured();
     usb.paired = [makeDevice()];

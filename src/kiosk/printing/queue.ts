@@ -105,7 +105,16 @@ export interface RasterResult {
   pageCount: number;
 }
 
-export type RasterFn = (job: LabelJob) => Promise<RasterResult>;
+/**
+ * Whose label this is: somebody at the glass, or a tag owed from earlier.
+ *
+ * Told to the rasteriser as well as kept here, because there is one worker and
+ * it draws in the order it is asked — so the promise that a family never waits
+ * behind a batch has to hold there too. See `OwedLabel`. Unsaid reads as live.
+ */
+export type LabelLane = 'live' | 'owed';
+
+export type RasterFn = (job: LabelJob, lane?: LabelLane) => Promise<RasterResult>;
 export type SendFn = (result: RasterResult) => Promise<void>;
 
 /**
@@ -300,7 +309,7 @@ export function createLabelQueue(options: QueueOptions): LabelQueue {
     const existing = warm.get(job.studentId);
     if (existing) return existing;
 
-    const result = raster(job);
+    const result = raster(job, 'live');
     result.catch(() => {});
 
     if (warm.size >= MAX_WARM_LABELS) {
@@ -401,7 +410,7 @@ export function createLabelQueue(options: QueueOptions): LabelQueue {
          * warm raster for the same child would be either the one that already
          * failed or one built for a different moment.
          */
-        const result = raster(job);
+        const result = raster(job, 'owed');
         result.catch(() => {});
         owedPending.push({ job, result, queuedAtMs: now(), owed: true });
       }

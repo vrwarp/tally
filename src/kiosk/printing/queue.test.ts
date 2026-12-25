@@ -15,6 +15,7 @@ import {
   MAX_QUEUED_LABELS,
   createLabelQueue,
   type LabelJob,
+  type LabelLane,
   type RasterResult,
 } from './queue';
 
@@ -30,11 +31,13 @@ function job(studentId: string, firstName = studentId): LabelJob {
 /** A raster that records what it was asked for and answers with the id in byte 0. */
 function fakeRaster() {
   const seen: string[] = [];
-  const fn = vi.fn(async (item: LabelJob): Promise<RasterResult> => {
+  const lanes: (LabelLane | undefined)[] = [];
+  const fn = vi.fn(async (item: LabelJob, lane?: LabelLane): Promise<RasterResult> => {
     seen.push(item.studentId);
+    lanes.push(lane);
     return { job: Uint8Array.from([seen.length]), pageCount: item.template.copies };
   });
-  return { fn, seen };
+  return { fn, seen, lanes };
 }
 
 function fakeSend() {
@@ -468,6 +471,8 @@ describe('the label queue', () => {
       // The first of the batch was already in the air; everything after it
       // yields, which is the claim — the live label is not last.
       expect(raster.seen[0]).toBe('owed-a');
+      // And the rasteriser is told which is which, so it can yield as well.
+      expect(raster.lanes).toEqual(['owed', 'owed', 'owed', 'live']);
       expect(queue.printedTonight().map((entry) => entry.studentId)).toEqual([
         'owed-c',
         'owed-b',

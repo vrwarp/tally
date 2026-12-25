@@ -83,7 +83,13 @@ import {
   type PrinterConnection,
 } from './device';
 import { ensureDeviceId, readPrintServer } from '../storage';
-import { createLabelQueue, type LabelJob, type PrintedLabel, type RasterResult } from './queue';
+import {
+  createLabelQueue,
+  type LabelJob,
+  type LabelLane,
+  type PrintedLabel,
+  type RasterResult,
+} from './queue';
 import type { OwedTag } from '../owed';
 import { createPrinterLog, isNoise, type PrinterLogEntry } from './log';
 import type { GradeStrings } from '@/lib/grades';
@@ -593,6 +599,8 @@ function wasDiscarded(): boolean {
 let worker: Worker | null = null;
 let nextRequestId = 1;
 const waiting = new Map<number, (reply: RasterReply) => void>();
+/** Owed tags not yet handed to the worker, oldest first. See `rasterInWorker`. */
+const behind: (() => void)[] = [];
 
 /**
  * The worker, started on first use.
@@ -612,29 +620,47 @@ function rasterWorker(): Worker {
     // lobby screen's map does not grow by one per label for the evening.
     waiting.delete(event.data.id);
     resolve(event.data);
+    if (waiting.size === 0) behind.shift()?.();
   };
   worker = started;
   return started;
 }
 
-function rasterInWorker(config: PrinterConfig, job: LabelJob): Promise<RasterResult> {
+/**
+ * Have the worker draw one label.
+ *
+ * An owed tag is handed over only when the worker has nothing else to do. The
+ * worker answers in the order it is asked and cannot be interrupted, so a batch
+ * posted all at once put a dozen drawings in front of the label of whoever
+ * tapped next — the family `queue.ts` promises never waits behind a batch. Fed
+ * one at a time, the most a live label waits for is the one already started.
+ */
+function rasterInWorker(
+  config: PrinterConfig,
+  job: LabelJob,
+  lane: LabelLane,
+): Promise<RasterResult> {
   return new Promise<RasterResult>((resolve, reject) => {
-    // Stryker disable next-line UpdateOperator: all this has to be is a number
-    // no other in-flight request is using, and counting either way gives one.
-    const id = nextRequestId++;
-    waiting.set(id, (reply) => {
-      if (reply.ok) resolve({ job: reply.job, pageCount: reply.pageCount });
-      else reject(new Error(reply.message));
-    });
-    const request: RasterRequest = {
-      id,
-      model: config.model,
-      label: config.label,
-      compress: compressionOf(config) && compressFor(config.model),
-      template: job.template,
-      values: job.values,
+    const post = () => {
+      // Stryker disable next-line UpdateOperator: all this has to be is a number
+      // no other in-flight request is using, and counting either way gives one.
+      const id = nextRequestId++;
+      waiting.set(id, (reply) => {
+        if (reply.ok) resolve({ job: reply.job, pageCount: reply.pageCount });
+        else reject(new Error(reply.message));
+      });
+      const request: RasterRequest = {
+        id,
+        model: config.model,
+        label: config.label,
+        compress: compressionOf(config) && compressFor(config.model),
+        template: job.template,
+        values: job.values,
+      };
+      rasterWorker().postMessage(request);
     };
-    rasterWorker().postMessage(request);
+    if (lane === 'owed' && waiting.size > 0) behind.push(post);
+    else post();
   });
 }
 
@@ -1818,7 +1844,7 @@ function recorder(): { bytes: number; pageCount: number }[] | null {
 }
 
 const queue = createLabelQueue({
-  raster: async (job) => {
+  raster: async (job, lane = 'live') => {
     if (!config) throw Object.assign(new Error('No printer is configured.'), { code: 'no-config' });
     // Immediately before the read, and nothing in between: `printOwed`
     // rasterises each of the batch in turn, and a lookup started here is in
@@ -1829,6 +1855,7 @@ const queue = createLabelQueue({
     return rasterInWorker(
       config,
       allergy === undefined ? job : { ...job, values: { ...job.values, allergy } },
+      lane,
     );
   },
   send: async (result) => {
