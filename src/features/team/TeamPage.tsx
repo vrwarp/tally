@@ -92,7 +92,7 @@
  * journey it exists for is somebody standing in a nursery doorway holding a
  * list they still want when they are done.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -300,7 +300,20 @@ export function TeamPage() {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const { profile, can } = useAuth();
-  const { show } = useToast();
+  const { show, dismiss } = useToast();
+  /**
+   * The toast still offering to undo each person's last role or access change.
+   *
+   * One at a time. Two Undos about the same select each hold the value before
+   * their own change, so pressing both gave back the very role the second
+   * change had just corrected.
+   */
+  const undoToasts = useRef(new Map<string, string>());
+  const dropUndo = (key: string) => {
+    const id = undoToasts.current.get(key);
+    if (id) dismiss(id);
+    undoToasts.current.delete(key);
+  };
 
   const [users, setUsers] = useState<UserProfile[] | null>(null);
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -405,10 +418,11 @@ export function TeamPage() {
     if (!profile) return;
     setArmed(null);
     setBusyId(member.id);
+    dropUndo(`access:${member.id}`);
     const name = member.displayName || member.email;
     try {
       await setAccessActive(member.id, active, profile.id);
-      show(t(active ? 'accessRestored' : 'accessEnded', { name }), {
+      const toast = show(t(active ? 'accessRestored' : 'accessEnded', { name }), {
         tone: 'success',
         // One step back, not a chain of them: an Undo of an Undo is the press
         // the reader just made, and offering it again invites a loop.
@@ -421,6 +435,7 @@ export function TeamPage() {
               },
             }),
       });
+      undoToasts.current.set(`access:${member.id}`, toast);
     } catch {
       show(t('saveChangeFailed'), { tone: 'error' });
     } finally {
@@ -438,9 +453,10 @@ export function TeamPage() {
   const changeRole = async (member: UserProfile, role: Role, undoing = false) => {
     const previous = member.role;
     setBusyId(member.id);
+    dropUndo(`role:${member.id}`);
     try {
       await setRole(member.id, role);
-      show(
+      const toast = show(
         t('roleChanged', {
           name: member.displayName || member.email,
           role: t(ROLE_LABEL[role]),
@@ -457,6 +473,7 @@ export function TeamPage() {
               }),
         },
       );
+      undoToasts.current.set(`role:${member.id}`, toast);
     } catch {
       show(t('saveChangeFailed'), { tone: 'error' });
     } finally {

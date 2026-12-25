@@ -1229,6 +1229,22 @@ describe('TeamPage — changing a role', () => {
 
     await waitFor(() => expect(setRole).toHaveBeenLastCalledWith(MATE.id, 'counselor'));
   });
+
+  it('keeps one Undo per person, for the change just made', async () => {
+    const user = userEvent.setup();
+    renderTeam();
+    settleUsers();
+    const select = () => screen.getByRole('combobox', { name: 'Role for Sam Counselor' });
+
+    await user.selectOptions(select(), 'admin');
+    await screen.findByText('Sam Counselor is now Admin');
+    act(() => usersListener([ADMIN, { ...MATE, role: 'admin' }]));
+    await user.selectOptions(select(), 'core');
+    await screen.findByText('Sam Counselor is now Core team');
+
+    expect(screen.queryByText('Sam Counselor is now Admin')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+  });
 });
 
 /*
