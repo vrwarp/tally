@@ -675,7 +675,9 @@ export function TeamPage() {
               label={t('maySignIn', { name })}
               onChange={(active) =>
                 setArmed((current) =>
-                  current?.id === member.id ? null : { id: member.id, active },
+                  current?.id === member.id && current.active === active
+                    ? null
+                    : { id: member.id, active },
                 )
               }
             />
@@ -723,8 +725,14 @@ export function TeamPage() {
           * The consequence, then the two presses — a lane of its own at every
           * width, because the sentence is the control here and a sentence that
           * sets a column's width is one nobody finishes reading.
+          *
+          * Only while the row still has the toggle that asked, and the
+          * question is still open. The pinned lookup can answer after the
+          * press, and another admin can end the access first; a confirm left
+          * standing would write a change that reverts, or stamp a second
+          * ending over the first.
           */}
-        {armed?.id === member.id ? (
+        {editable && armed?.id === member.id && armed.active !== member.active ? (
           <div className="w-full basis-full @2xl:col-span-full">
             <p role="alert" className="text-xs leading-snug text-ink-300">
               {consequence(member, armed.active)}

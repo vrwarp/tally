@@ -1074,6 +1074,33 @@ describe('TeamPage — ending and restoring access', () => {
     await waitFor(() => expect(setAccessActive).toHaveBeenCalledWith(MARCUS.id, true, ADMIN.id));
   });
 
+  it('takes the question back when the row turns out to be pinned', async () => {
+    // The lookup is a callable and can be slower than a thumb.
+    let answer: (response: unknown) => void = () => {};
+    listPinnedAdmins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+    expect(screen.getByRole('button', { name: 'Yes, end access' })).toBeInTheDocument();
+
+    await act(async () => answer({ data: { emails: [MARCUS.email] } }));
+
+    expect(screen.getByText('Pinned by the deployment')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
+  });
+
+  it('takes the question back when another admin has already answered it', async () => {
+    const user = arrive();
+    const toggle = () => screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' });
+    await user.click(toggle());
+
+    act(() => usersListener([ADMIN, MATE, { ...MARCUS, active: false }]));
+    expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
+
+    // And the next press asks the question that now makes sense.
+    await user.click(toggle());
+    expect(screen.getByRole('button', { name: 'Yes, restore' })).toBeInTheDocument();
+  });
+
   it('says so when the write fails, rather than nothing', async () => {
     setAccessActive.mockRejectedValue(new Error('offline'));
     const user = arrive();
