@@ -159,6 +159,19 @@ afterEach(() => {
 });
 
 describe('the poll', () => {
+  it('reads the revisions it last acted on once, not on every keystroke', async () => {
+    const reads = vi.spyOn(Storage.prototype, 'getItem');
+    const pulseReads = () => reads.mock.calls.filter(([key]) => key === KIOSK_KEYS.pulse).length;
+    try {
+      await mount();
+      const atBoot = pulseReads();
+      await type('ada');
+      expect(pulseReads()).toBe(atBoot);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it('seeds on first sight and refetches nothing', async () => {
     pulse = revs();
     await mount();

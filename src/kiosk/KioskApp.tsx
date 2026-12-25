@@ -806,7 +806,13 @@ export function KioskApp() {
    * storage-cold boot, where the first sighting seeds without refetching
    * (hydrate has just loaded everything anyway).
    */
-  const pulseRef = useRef<CachedPulse | null>(readCachedPulse());
+  /*
+   * Through a lazy initialiser, because `useRef(read())` reads on every render
+   * and keeps only the first answer: a localStorage read and a parse per letter
+   * typed, for a value nothing looked at again.
+   */
+  const [bootPulse] = useState(readCachedPulse);
+  const pulseRef = useRef<CachedPulse | null>(bootPulse);
 
   /**
    * Settles when the reads that make this kiosk searchable have — see
