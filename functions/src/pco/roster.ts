@@ -198,6 +198,9 @@ const CONTACT_INCLUDES = ['emails', 'phone_numbers', 'households'] as const;
  */
 const MAX_HOUSEHOLD_FETCHES = 8;
 
+/** One person's household reads in flight at once. See `STRAGGLER_CONCURRENCY`. */
+const HOUSEHOLD_CONCURRENCY = 4;
+
 /**
  * People fetched one at a time before the roster gives up and says so.
  *
@@ -1094,27 +1097,30 @@ async function hydrateHouseholds(
   person: PcoPerson,
   memo?: HouseholdMemo,
 ): Promise<void> {
-  let fetched = 0;
-  for (const householdId of householdIdsOf(person)) {
-    if (fetched >= MAX_HOUSEHOLD_FETCHES) return;
-    fetched += 1;
+  const read = (householdId: string): Promise<JsonApiResource[]> => {
+    const held = memo?.get(householdId);
+    if (held) return held;
 
-    if (!memo) {
-      addToIncludedIndex(index, await householdResources(client, householdId));
-      continue;
-    }
+    const pending = householdResources(client, householdId);
+    memo?.set(householdId, pending);
+    // Never remember a failure — the next student in this household deserves
+    // a real attempt — and the handler here is also what keeps a rejection
+    // nobody else got round to awaiting from surfacing as an unhandled one.
+    pending.catch(() => {
+      if (memo?.get(householdId) === pending) memo.delete(householdId);
+    });
+    return pending;
+  };
 
-    let pending = memo.get(householdId);
-    if (!pending) {
-      pending = householdResources(client, householdId);
-      memo.set(householdId, pending);
-      // Never remember a failure — the next student in this household deserves
-      // a real attempt — and the handler here is also what keeps a rejection
-      // nobody else got round to awaiting from surfacing as an unhandled one.
-      pending.catch(() => {
-        if (memo.get(householdId) === pending) memo.delete(householdId);
-      });
-    }
-    addToIncludedIndex(index, await pending);
+  /*
+   * A few at a time, because a child of separated parents is in two households
+   * and neither read needs the other. Awaited and indexed in the person's own
+   * order all the same: the index keeps the first copy of a resource it sees,
+   * so who wins must not depend on which household answered first.
+   */
+  const householdIds = householdIdsOf(person).slice(0, MAX_HOUSEHOLD_FETCHES);
+  for (let start = 0; start < householdIds.length; start += HOUSEHOLD_CONCURRENCY) {
+    const batch = householdIds.slice(start, start + HOUSEHOLD_CONCURRENCY).map(read);
+    for (const pending of batch) addToIncludedIndex(index, await pending);
   }
 }

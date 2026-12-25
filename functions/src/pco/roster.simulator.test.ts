@@ -773,6 +773,28 @@ describe('fetchAdultContactStatus', () => {
 });
 
 describe('fetchPersonDetails', () => {
+  it('reads the two households of one child side by side', async () => {
+    const world = harness();
+    const child = world.store.createPerson({ first_name: 'Two', last_name: 'Homes', child: true });
+    for (const name of ['Mum', 'Dad']) {
+      const parent = world.store.createPerson({ first_name: name, last_name: 'Homes' });
+      world.store.createHousehold({
+        attributes: { primary_contact_id: parent.id },
+        memberIds: [parent.id, child.id],
+      });
+    }
+    const details = await fetchPersonDetails({
+      ...world,
+      config: baseConfig(),
+      personId: child.id,
+    });
+
+    // The first parent on file still wins, whichever household answers first.
+    expect(details?.contactName).toBe('Mum Homes');
+    expect(world.requests).toHaveLength(3);
+    expect(world.flight.max).toBe(2);
+  });
+
   it('returns the fields the roster deliberately withheld', async () => {
     const world = harness();
     const details = await fetchPersonDetails({
