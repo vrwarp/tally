@@ -36,6 +36,7 @@ import { useGrades } from '@/hooks/usePureStrings';
 import { GRADES, PRE_K, type Grade, type RegisterFamilyResult } from '@/types';
 import { Keyboard, type KioskKey } from '../components/Keyboard';
 import type { KioskBinding } from '../binding';
+import { tallyRender } from '../renderTally';
 import { PhonePad } from './PhonePad';
 import { useTap } from '../components/tapGuard';
 import {
@@ -293,6 +294,26 @@ export function RegistrationFlow({
     dispatch({ type: 'reopen', step, child });
   }, []);
 
+  /*
+   * Everything else on the glass a letter does not change, behind stable
+   * identities so the header and the two buttons over the keys can be memoized
+   * out of the keystroke with the list and the keyboard. Back's closure reads
+   * the whole state, so it crosses through a ref — the trick `SearchScreen`
+   * plays on its console.
+   */
+  const next = useCallback(() => dispatch({ type: 'next' }), []);
+  const sayNoAllergies = useCallback(() => dispatch({ type: 'no-allergies' }), []);
+  const backRef = useRef<() => void>(onClose);
+  backRef.current = () => {
+    haptic(8);
+    if (goBack(state) === null) onClose();
+    else dispatch({ type: 'back' });
+  };
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const steadyBack = useCallback(() => backRef.current(), []);
+  const steadyClose = useCallback(() => closeRef.current(), []);
+
   /* ---- Walked away ------------------------------------------------------- */
 
   useEffect(() => {
@@ -481,6 +502,8 @@ export function RegistrationFlow({
     list.querySelector('[data-state="now"]')?.scrollIntoView({ block: 'nearest' });
   }, [state.step, state.editing, state.children.length]);
 
+  const readout = readoutFor(questionStrings, state);
+
   return (
     /* The column is the glass, never its widest item. A name typed to
         NAME_MAX_LENGTH sits truncated in the readout, and truncation clips a
@@ -500,11 +523,7 @@ export function RegistrationFlow({
             : titleFor(t, state, childNumber)
         }
         subtitle={subtitleFor(t, state, binding)}
-        onBack={() => {
-          haptic(8);
-          if (goBack(state) === null) onClose();
-          else dispatch({ type: 'back' });
-        }}
+        onBack={steadyBack}
         /*
          * Both controls go while the call is in the air, and Back is the one
          * that mattered: `goBack` has no case for `submitting`, so it answered
@@ -517,7 +536,7 @@ export function RegistrationFlow({
          */
         canBack={state.step !== 'submitting'}
         canClose={state.step !== 'submitting'}
-        onClose={onClose}
+        onClose={steadyClose}
       />
 
       {/*
@@ -725,7 +744,7 @@ export function RegistrationFlow({
                   <Big
                     label={t('noAllergies')}
                     tone={state.buffer === '' ? 'brand' : undefined}
-                    onPick={() => dispatch({ type: 'no-allergies' })}
+                    onPick={sayNoAllergies}
                   />
                 </div>
               )}
@@ -734,7 +753,7 @@ export function RegistrationFlow({
                   label={t('next')}
                   tone="brand"
                   disabled={!canAdvance(state)}
-                  onPick={() => dispatch({ type: 'next' })}
+                  onPick={next}
                 />
               </div>
             </div>
@@ -770,12 +789,12 @@ export function RegistrationFlow({
                   above the keys is what *they* entered, and a placeholder
                   sitting in that slot read as something a previous family had
                   already put there. What the box is for is said above it. */}
-              {readoutFor(questionStrings, state) && (
+              {readout && (
                 <span
                   data-testid="readout"
                   className="truncate text-3xl font-semibold tracking-wide text-ink-50 tall:text-4xl"
                 >
-                  {readoutFor(questionStrings, state)}
+                  {readout}
                 </span>
               )}
               {/* Where the next letter lands, so the band reads as a live field
@@ -1019,7 +1038,7 @@ function ConfirmConsole({
 /* Pieces                                                                      */
 /* -------------------------------------------------------------------------- */
 
-function Header({
+const Header = memo(function Header({
   title,
   subtitle,
   onBack,
@@ -1034,6 +1053,7 @@ function Header({
   canClose: boolean;
   onClose: () => void;
 }) {
+  tallyRender('RegistrationHeader');
   const t = useTranslations('Register');
   const tCommon = useTranslations('Common');
   const tap = useTap();
@@ -1093,7 +1113,7 @@ function Header({
       </button>
     </div>
   );
-}
+});
 
 /**
  * The run, written out beside the question being answered.
@@ -1276,7 +1296,7 @@ function GradeChips({
   );
 }
 
-function Big({
+const Big = memo(function Big({
   label,
   onPick,
   tone,
@@ -1287,6 +1307,7 @@ function Big({
   tone?: 'brand';
   disabled?: boolean;
 }) {
+  tallyRender('RegistrationButton');
   const tap = useTap();
 
   return (
@@ -1313,7 +1334,7 @@ function Big({
       <span className="min-w-0 truncate px-4">{label}</span>
     </button>
   );
-}
+});
 
 function GradeChip({
   label,
