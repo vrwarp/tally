@@ -29,7 +29,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { PersonPanel } from '@/features/team/PersonPanel';
-import { makeUser } from '../../../tests/factories';
+import { makeEvent, makeUser } from '../../../tests/factories';
 
 import type { AccessRequest, Role, UserProfile, KioskDevice} from '@/types';
 
@@ -236,6 +236,25 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     expect(screen.getByText('Nursery')).toBeInTheDocument();
     expect(screen.getByText('On it')).toBeInTheDocument();
     expect(screen.getByText('Not on it')).toBeInTheDocument();
+  });
+
+  it('calls a repeat by its own name, not by the extra date added to it', () => {
+    narrow({ 'friday-root': [MIRIAM.id] });
+    calendar.series = [];
+    calendar.events = [
+      makeEvent({ id: 'friday-root', title: 'Friday Fellowship', seriesId: null }),
+      makeEvent({
+        id: 'party',
+        title: 'Christmas Party',
+        extra: true,
+        seriesId: null,
+        recurrenceRootId: 'friday-root',
+      }),
+    ];
+    show(SAM);
+
+    expect(screen.getByText('Friday Fellowship')).toBeInTheDocument();
+    expect(screen.queryByText('Christmas Party')).not.toBeInTheDocument();
   });
 
   it('says so rather than drawing an empty list when nothing is narrowed', () => {

@@ -46,10 +46,20 @@ export function useChainTitles(): ReadonlyMap<string, string> {
   const { events, series } = useData();
   return useMemo(() => {
     const titles = new Map<string, string>();
-    for (const event of events) titles.set(chainKey(event), event.title);
+    /*
+     * An extra date keeps its chain's key and wears its own name. Named after
+     * one, Friday Fellowship's list reads "Christmas Party" for as long as the
+     * party is the last night on the calendar, and the tick somebody makes for
+     * one evening opens every Friday.
+     */
+    for (const event of events) if (!event.extra) titles.set(chainKey(event), event.title);
     // A series document outlives the window the calendar holds open, so it is
     // the better answer for a chain whose gatherings have all scrolled past.
     for (const entry of series) if (!titles.has(entry.id)) titles.set(entry.id, entry.title);
+    // The party's name only when it is all the calendar has left of the chain.
+    for (const event of events) {
+      if (event.extra && !titles.has(chainKey(event))) titles.set(chainKey(event), event.title);
+    }
     return titles;
   }, [events, series]);
 }
