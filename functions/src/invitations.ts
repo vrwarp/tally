@@ -333,7 +333,8 @@ export async function readLink(
  * Puts a new member on the gatherings their invitation named.
  *
  * Re-checked at redemption rather than trusted from Tuesday: the inviter must
- * still be an admin, or still be on that chain themselves. Handing out access
+ * still be an admin, or still be on that chain themselves and still be allowed to
+ * add people to it, which a viewer is not. Handing out access
  * you no longer hold is the one way this could become an escalation — a core
  * member taken off Sunday School in January must not still be seeding people
  * onto it in March through a link minted before.
@@ -355,7 +356,10 @@ export async function placeOnGatherings(
   const inviterSnapshot = await db.doc(`${PATHS.users}/${input.invitedBy}`).get();
   const inviter = inviterSnapshot.exists ? (inviterSnapshot.data() ?? {}) : {};
   const inviterIsAdmin = inviter.active === true && inviter.role === 'admin';
-  const inviterIsActive = inviter.active === true;
+  // Counselor and up: the rules let nobody below that add a person to a
+  // gathering, so an inviter since made a viewer may not do it through a link.
+  const inviterMayAdd =
+    inviter.active === true && (inviter.role === 'counselor' || inviter.role === 'core');
 
   for (const chain of chains) {
     const ref = db.doc(`${PATHS.eventAccess}/${chain}`);
@@ -370,7 +374,7 @@ export async function placeOnGatherings(
         ? access.members.filter((uid: unknown): uid is string => typeof uid === 'string')
         : [];
 
-      if (!inviterIsAdmin && !(inviterIsActive && members.includes(input.invitedBy))) {
+      if (!inviterIsAdmin && !(inviterMayAdd && members.includes(input.invitedBy))) {
         return false;
       }
 

@@ -313,6 +313,27 @@ describe('placing somebody on the gatherings their invitation named', () => {
     expect(outcome.skipped).toEqual(['sunday-school']);
   });
 
+  it('skips it for an inviter since made a viewer, who may add nobody', async () => {
+    const seat = { chainKey: 'sunday-school', restricted: true, members: [MIRIAM] };
+    const place = (db: FakeFirestore) =>
+      placeOnGatherings(db, {
+        uid: 'uid-jo',
+        invitedBy: MIRIAM,
+        gatherings: ['sunday-school'],
+        now: NOW,
+      });
+
+    const viewer = withInviter('viewer');
+    viewer.seed('eventAccess/sunday-school', seat);
+    expect(await place(viewer)).toEqual({ placed: [], skipped: ['sunday-school'] });
+    expect(viewer.get('eventAccess/sunday-school')!.members).toEqual([MIRIAM]);
+
+    // A counselor on the gathering may add somebody by hand, so also this way.
+    const counselor = withInviter('counselor');
+    counselor.seed('eventAccess/sunday-school', seat);
+    expect((await place(counselor)).placed).toEqual(['sunday-school']);
+  });
+
   it('lets an admin place on a chain they are not on — the break-glass, as everywhere else', async () => {
     const db = withInviter('admin');
     db.seed('eventAccess/sunday-school', { restricted: true, members: ['uid-dana'] });
