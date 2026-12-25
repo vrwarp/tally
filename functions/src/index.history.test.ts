@@ -143,7 +143,8 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
 });
 
 const { Timestamp } = await import('firebase-admin/firestore');
-const { getKioskEvents, getStudentAttendance } = await import('./index.js');
+const { getKioskEvents, getStudentAttendance, readInvitation } = await import('./index.js');
+const { linkId, mintToken } = await import('./invitations.js');
 
 /** Every trip that touched a path under `prefix`. */
 const tripsTo = (prefix: string) =>
@@ -202,7 +203,7 @@ describe('getStudentAttendance', () => {
     expect(tripsTo('events/').flat()).toEqual(
       [...Array(open[19]! + 1).keys()].map((night) => `events/night-${night}`),
     );
-    // Twenty-nine trips before.
+    // Thirty trips before.
     expect(tripsTo('events/').length).toBeLessThanOrEqual(5);
   });
 
@@ -321,5 +322,42 @@ describe('getKioskEvents', () => {
 
     expect(answer.printServer).toBeNull();
     expect(tripsTo('private/')).toEqual([]);
+  });
+});
+
+describe('readInvitation', () => {
+  function seedLink(extra: Data): string {
+    const token = mintToken();
+    store.documents.set(`invitations/${linkId(token)}`, {
+      kind: 'link',
+      invitedBy: 'inviter',
+      gatherings: ['nursery'],
+      tokenExpiresAt: Timestamp.fromMillis(Date.now() + 60_000),
+      ...extra,
+    });
+    store.documents.set('users/inviter', { displayName: 'Ruth' });
+    store.documents.set('eventSeries/nursery', { title: 'Nursery' });
+    return token;
+  }
+
+  const open = (token: string) => readInvitation.run({ data: { token } } as never);
+
+  it('looks up who invited them and what for at the same time', async () => {
+    const token = seedLink({});
+
+    expect(await open(token)).toEqual({
+      status: 'ok',
+      invitedByName: 'Ruth',
+      gatherings: [{ title: 'Nursery', oneOffAt: null }],
+    });
+    // The link itself, then the two together. Three before.
+    expect(store.waits).toBe(2);
+  });
+
+  it('still reads no gathering for a link that no longer opens', async () => {
+    const token = seedLink({ tokenExpiresAt: Timestamp.fromMillis(Date.now() - 1) });
+
+    expect(await open(token)).toEqual({ status: 'expired', invitedByName: 'Ruth', gatherings: [] });
+    expect(tripsTo('eventSeries/')).toEqual([]);
   });
 });

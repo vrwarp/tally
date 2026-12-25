@@ -3721,13 +3721,6 @@ export const readInvitation = onCall<
   if (!lookup.record) return gone;
 
   const invitedBy = typeof lookup.record.invitedBy === 'string' ? lookup.record.invitedBy : '';
-  const inviter = invitedBy ? await database.doc(`${PATHS.users}/${invitedBy}`).get() : null;
-  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
-  const invitedByName =
-    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
-      ? inviterData.displayName.trim()
-      : null;
-
   const keys = Array.isArray(lookup.record.gatherings)
     ? lookup.record.gatherings.filter((key): key is string => typeof key === 'string')
     : [];
@@ -3735,8 +3728,21 @@ export const readInvitation = onCall<
    * Titles only for a link that still opens. A spent or expired one is a
    * sentence about the invitation, and listing what it *would* have been for
    * describes a ministry's calendar to whoever is holding a dead token.
+   *
+   * Who and what are asked together: neither needs the other, and this is the
+   * first thing the app ever says to somebody.
    */
-  const names = lookup.status === 'ok' ? await resolveChainNames(database, keys) : {};
+  const [inviter, names] = await Promise.all([
+    invitedBy ? database.doc(`${PATHS.users}/${invitedBy}`).get() : null,
+    lookup.status === 'ok'
+      ? resolveChainNames(database, keys)
+      : ({} as Record<string, GatheringName>),
+  ]);
+  const inviterData = inviter?.exists ? (inviter.data() ?? {}) : {};
+  const invitedByName =
+    typeof inviterData.displayName === 'string' && inviterData.displayName.trim()
+      ? inviterData.displayName.trim()
+      : null;
 
   return {
     status: lookup.status,
