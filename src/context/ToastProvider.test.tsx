@@ -85,13 +85,13 @@ describe('showing a toast', () => {
     mount();
     act(() => void latest?.show('Checked in'));
 
-    expect(latest?.toasts[0]?.tone).toBe('info');
+    expect(screen.getByText('Checked in').parentElement!.className).toContain('bg-ink-800');
   });
 
   it('takes the tone the caller chose', () => {
     mount();
     act(() => void latest?.show('Saved', { tone: 'success' }));
-    expect(latest?.toasts[0]?.tone).toBe('success');
+    expect(screen.getByText('Saved').parentElement!.className).toContain('bg-present-600');
   });
 
   it('draws each tone in its own colour', () => {
@@ -121,10 +121,38 @@ describe('showing a toast', () => {
   it('carries an action when there is one, and none when there is not', () => {
     mount();
     act(() => void latest?.show('Checked in', { action: { label: 'Undo', onPress: vi.fn() } }));
-    expect(latest?.toasts[0]?.action?.label).toBe('Undo');
+    const buttonsOn = (message: string) =>
+      [...screen.getByText(message).parentElement!.querySelectorAll('button')].map(
+        (button) => button.textContent,
+      );
+    expect(buttonsOn('Checked in')).toEqual(['Undo', '×']);
 
     act(() => void latest?.show('Saved'));
-    expect(latest?.toasts.at(-1)).not.toHaveProperty('action');
+    expect(buttonsOn('Saved')).toEqual(['×']);
+  });
+
+  it('does not re-render the screen that raised it', () => {
+    // The check-in screen raises one per tap. Handing it the list re-rendered
+    // its whole roster as each toast arrived and again as it went.
+    let renders = 0;
+    function Counted() {
+      renders += 1;
+      latest = useToast();
+      return null;
+    }
+    render(
+      <ToastProvider>
+        <Counted />
+      </ToastProvider>,
+    );
+    const before = renders;
+
+    act(() => void latest?.show('Checked in'));
+    expect(messages()).toEqual(['Checked in']);
+    act(() => vi.advanceTimersByTime(DEFAULT_DURATION_MS));
+    expect(messages()).toEqual([]);
+
+    expect(renders).toBe(before);
   });
 
   it('keeps at most three, dropping the oldest', () => {

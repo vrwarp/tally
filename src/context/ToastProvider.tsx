@@ -80,7 +80,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // render's, and a literal that never changes never differs from itself.
   []);
 
-  const value = useMemo<ToastContextValue>(() => ({ toasts, show, dismiss }), [toasts, show, dismiss]);
+  // Without the list itself, so that a toast arriving or leaving re-renders the
+  // stack below and not every screen that can raise one. See `ToastContextValue`.
+  const value = useMemo<ToastContextValue>(() => ({ show, dismiss }), [show, dismiss]);
 
   return (
     <ToastContext.Provider value={value}>
