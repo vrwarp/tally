@@ -56,6 +56,9 @@ class CountingFirestore extends FakeFirestore {
       // Through `this`, so a document named by its collection is counted too.
       doc: (id?: string) => (id === undefined ? collection.doc() : this.doc(`${path}/${id}`)),
       get: () => this.arrive([path]).then(() => collection.get()),
+      select: (...fields: string[]) => ({
+        get: () => this.arrive([path]).then(() => collection.select(...fields).get()),
+      }),
       where: (field: string, _operator: '==', value: unknown) => ({
         get: async () => {
           await this.arrive([`${path} where ${field}`]);
@@ -74,15 +77,19 @@ class CountingFirestore extends FakeFirestore {
 
   commits = 0;
   private writing = 0;
-  /** The most single-document writes in flight at once. */
+  /** The most writes, single or batched, in flight at once. */
   mostWriting = 0;
 
   override batch() {
     const batch = super.batch();
     return {
       ...batch,
-      commit: () => {
+      commit: async () => {
         this.commits += 1;
+        this.writing += 1;
+        this.mostWriting = Math.max(this.mostWriting, this.writing);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        this.writing -= 1;
         return batch.commit();
       },
     };
