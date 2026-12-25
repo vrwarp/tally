@@ -220,7 +220,7 @@ describe('users', () => {
 describe('invitations', () => {
   const key = 'newcomer@example,org';
   /** A link's id is the hash of its token; the token itself is never stored. */
-  const linkKey = 'link_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd';
+  const linkKey = 'link_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
   it('lets an admin invite somebody', async () => {
     const db = asUser(env, UID.admin);
@@ -518,6 +518,44 @@ describe('invitations', () => {
           { merge: true },
         ),
       );
+    });
+
+    it('cannot be minted from a browser under a link’s own id', async () => {
+      // A link is addressed by the hash of its token, and one with no
+      // `tokenExpiresAt` never expires: an address invitation written at that id
+      // was a permanent link nobody could see was one.
+      for (const uid of [UID.core, UID.admin]) {
+        await assertFails(
+          setDoc(
+            doc(asUser(env, uid), paths.invitation(linkKey)),
+            invitationDoc({ invitedBy: uid }),
+          ),
+        );
+      }
+      // An address that merely starts the same way is still an address.
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.core), paths.invitation('link_smith@example,org')),
+          invitationDoc({ email: 'link_smith@example.org', invitedBy: UID.core }),
+        ),
+      );
+    });
+
+    it('cannot have a link rewritten under it, spent or not', async () => {
+      await env.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore() as unknown as Firestore;
+        await setDoc(doc(db, paths.invitation(linkKey)), {
+          ...invitationDoc({ invitedBy: UID.core }),
+          ...serverHalf,
+        });
+      });
+      for (const uid of [UID.core, UID.admin]) {
+        await assertFails(
+          updateDoc(doc(asUser(env, uid), paths.invitation(linkKey)), {
+            email: 'somebody-else@example.org',
+          }),
+        );
+      }
     });
 
     it('is kept: a redeemed invitation is the record of who arrived', async () => {

@@ -371,6 +371,16 @@ service cloud.firestore {
       }
 
       /**
+       * A link's address is the hash of its token (`linkId` in
+       * functions/src/invitations.ts). Refusing the server's *fields* is not
+       * enough to keep a browser from minting one: a redemption goes by the id
+       * alone, and a document there with no `tokenExpiresAt` never expires.
+       */
+      function isLinkId() {
+        return invitationId.matches('link_[0-9a-f]{64}');
+      }
+
+      /**
        * Write-once, once written. A row from before the field was kept names
        * nobody, and reading a missing key raises — which refused every
        * re-invite of that address. `inviteToTally` names the writer on one,
@@ -430,6 +440,7 @@ service cloud.firestore {
        * Undo is always of a row that was theirs.
        */
       allow create: if mayWriteRole()
+                    && !isLinkId()
                     && validInvitation()
                     && request.resource.data.keys().hasOnly(clientKeys())
                     && request.resource.data.invitedBy is string
@@ -437,6 +448,7 @@ service cloud.firestore {
                     && (isAdmin() || request.resource.data.invitedBy == request.auth.uid);
 
       allow update: if mayWriteRole()
+                    && !isLinkId()
                     && validInvitation()
                     && touchesOnly(clientKeys())
                     && mayWriteGatherings()

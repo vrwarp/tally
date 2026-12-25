@@ -1205,7 +1205,9 @@ The shape is closed (`hasOnly`), so nothing unvalidated can be smuggled into an 
 and it is closed twice. Every field a link or a redemption owns (`kind`, `label`, `tokenExpiresAt`,
 `resolvedAt`, `placed`, `skipped`, `redeemed*`) is refused on a client create and unchangeable on a
 client update: a browser that could write `resolvedAt` could quietly cancel an invitation, and one
-that could write `tokenExpiresAt` could extend somebody else's link.
+that could write `tokenExpiresAt` could extend somebody else's link. A link's own document is refused
+whole, create and update alike: it is found by its id, so an address invitation written there would
+be a link that never expires.
 
 This collection used to be a Planning Center List. A List is generated from filter rules, so "these
 particular twelve adults" was only expressible by inventing a custom field on every person in the
