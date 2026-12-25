@@ -3121,16 +3121,37 @@ export const getStudentAttendance = onCall<
         ? data.recurrenceRootId
         : eventId;
 
-  const chains = new Map<string, string>();
-  const chainOf = async (eventId: string): Promise<string> => {
-    const held = chains.get(eventId);
-    if (held !== undefined) return held;
-
-    const snapshot = await firestore.doc(`events/${eventId}`).get();
-    const chain = chainIn(eventId, snapshot.exists ? (snapshot.data() ?? {}) : {});
-
-    chains.set(eventId, chain);
-    return chain;
+  /*
+   * The chains in one round trip per chunk, rather than one point read per
+   * record.
+   *
+   * Every row either query below returns belongs to a different night:
+   * attendance lives at `events/{eventId}/attendance/{studentId}`, one document
+   * per student per event, and the query has already pinned the student. So a
+   * memo has nothing to hit — a student on two weekly gatherings over a year is
+   * around a hundred rows and was around a hundred sequential `events/{id}`
+   * reads, one after another, before the profile could draw.
+   *
+   * `getAll` bills exactly the same reads. What changes is the shape of the
+   * wait: a chunk at a time, in waves rather than one by one or all at once,
+   * which is the argument `ATTENDANCE_READ_CONCURRENCY` makes on the client.
+   * Three hundred refs per call keeps the request comfortably small while
+   * leaving a year of history at one or two calls.
+   */
+  const CHAIN_LOOKUP_CHUNK = 300;
+  const chainByEventId = new Map<string, string>();
+  const learnChains = async (eventIds: Iterable<string>): Promise<void> => {
+    const unknown = [...new Set(eventIds)].filter((eventId) => !chainByEventId.has(eventId));
+    for (let from = 0; from < unknown.length; from += CHAIN_LOOKUP_CHUNK) {
+      const documents = await firestore.getAll(
+        ...unknown
+          .slice(from, from + CHAIN_LOOKUP_CHUNK)
+          .map((eventId) => firestore.doc(`events/${eventId}`)),
+      );
+      for (const document of documents) {
+        chainByEventId.set(document.id, chainIn(document.id, document.data() ?? {}));
+      }
+    }
   };
 
   /** The event id from the document's own path — see `fetchStudentHistory`. */
@@ -3164,36 +3185,7 @@ export const getStudentAttendance = onCall<
      */
     if (caller.role === 'admin') return { eventIds: distinct, withheld: [] };
 
-    /*
-     * The chains in one round trip per chunk, rather than one point read per
-     * record.
-     *
-     * Every row this query returns belongs to a different night: attendance
-     * lives at `events/{eventId}/attendance/{studentId}`, one document per
-     * student per event, and the query has already pinned the student. So the
-     * memo in `chainOf` had nothing to hit — a student on two weekly gatherings
-     * over a year is around a hundred rows and was around a hundred sequential
-     * `events/{id}` reads, one after another, before the profile could draw.
-     *
-     * `getAll` bills exactly the same reads. What changes is the shape of the
-     * wait: a chunk at a time, in waves rather than one by one or all at once,
-     * which is the argument `ATTENDANCE_READ_CONCURRENCY` makes on the client.
-     * Three hundred refs per call keeps the request comfortably small while
-     * leaving a year of history at one or two calls.
-     */
-    const CHAIN_LOOKUP_CHUNK = 300;
-    const chainByEventId = new Map<string, string>();
-    for (let from = 0; from < distinct.length; from += CHAIN_LOOKUP_CHUNK) {
-      const documents = await firestore.getAll(
-        ...distinct
-          .slice(from, from + CHAIN_LOOKUP_CHUNK)
-          .map((eventId) => firestore.doc(`events/${eventId}`)),
-      );
-      for (const document of documents) {
-        chainByEventId.set(document.id, chainIn(document.id, document.data() ?? {}));
-      }
-    }
-
+    await learnChains(distinct);
     const { allowed } = await reader.partition(chainByEventId.values());
     return partitionStudentHistory(attended, chainByEventId, allowed);
   }
@@ -3248,25 +3240,46 @@ export const getStudentAttendance = onCall<
     }
     if (batch.docs.length < pageSize) exhausted = true;
 
-    for (const document of batch.docs) {
-      const data = document.data();
-      const checkedInAt = data.checkedInAt as Timestamp | undefined;
-      last = {
-        checkedInAt: checkedInAt?.toMillis() ?? 0,
-        path: document.ref.path,
-      };
+    /*
+     * In waves of however many rows the page still needs. A row fills at most
+     * one place, so every row of a wave would have been looked at anyway: the
+     * same events are read as one row at a time, in one round trip rather than
+     * twenty, and the page and its cursor stop on the same row.
+     */
+    let from = 0;
+    while (from < batch.docs.length && records.length < pageSize) {
+      const wave = batch.docs.slice(from, from + pageSize - records.length);
+      from += wave.length;
 
-      const eventId = eventIdOf(document.ref);
-      if (!eventId) continue;
-
-      const chain = await chainOf(eventId);
-      if (!(await reader.canWork(chain))) {
-        withheld.add(chain);
-        continue;
+      // An admin is told yes before anything is read, as above, so there is no
+      // chain worth looking up.
+      if (caller.role !== 'admin') {
+        await learnChains(
+          wave.map((document) => eventIdOf(document.ref)).filter((id) => id !== null),
+        );
       }
 
-      records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
-      if (records.length >= pageSize) break;
+      const { allowed } = await reader.partition(chainByEventId.values());
+
+      for (const document of wave) {
+        const data = document.data();
+        const checkedInAt = data.checkedInAt as Timestamp | undefined;
+        last = {
+          checkedInAt: checkedInAt?.toMillis() ?? 0,
+          path: document.ref.path,
+        };
+
+        const eventId = eventIdOf(document.ref);
+        if (!eventId) continue;
+
+        const chain = chainByEventId.get(eventId) ?? eventId;
+        if (caller.role !== 'admin' && !allowed.has(chain)) {
+          withheld.add(chain);
+          continue;
+        }
+
+        records.push({ eventId, id: document.id, data: serialiseAttendance(data) });
+      }
     }
   }
 
