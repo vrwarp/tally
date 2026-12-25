@@ -11,11 +11,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { useChainRequests } from '@/features/events/useAccessRequests';
 import { makeUser } from '../../../tests/factories';
+import type * as AccessRequests from '@/services/accessRequests';
 import type { AccessRequest } from '@/types';
 
 const listeners = vi.hoisted(() => new Map<string, (rows: unknown[]) => void>());
 vi.mock('@/services/accessRequests', async (original) => ({
-  ...(await original<typeof import('@/services/accessRequests')>()),
+  ...(await original<typeof AccessRequests>()),
   subscribeChainRequests: (chain: string, onChange: (rows: unknown[]) => void) => {
     listeners.set(chain, onChange);
     return () => listeners.delete(chain);
