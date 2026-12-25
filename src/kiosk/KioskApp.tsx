@@ -2450,8 +2450,6 @@ export function KioskApp() {
     return printing?.owedLabels() ?? [];
   }, [printing, printTick, printerState]);
 
-  const knownIds = useMemo(() => new Set(students.map((student) => student.id)), [students]);
-
   const owedRows = useMemo(
     () =>
       offeredOwed({
@@ -2459,13 +2457,13 @@ export function KioskApp() {
         now: Date.now(),
         requiresCheckOut: binding?.requiresCheckOut ?? false,
         checkedOutIds,
-        knownIds,
+        knownIds: studentsById,
         newIds: registeredIds,
       }),
     // `owedTick` is a clock, not a value: it is in the deps so the age-out and
     // the ticks recompute while somebody is looking at them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [owedTags, owedTick, binding, checkedOutIds, knownIds, registeredIds],
+    [owedTags, owedTick, binding, checkedOutIds, studentsById, registeredIds],
   );
 
   /*
@@ -2500,9 +2498,8 @@ export function KioskApp() {
    * thumb is the failure the check-in screen's first rule exists to prevent.
    */
   const owedGroups = useMemo<OwedGroup[]>(() => {
-    const byId = new Map(students.map((student) => [student.id, student]));
     const display = (row: OwedRow) => {
-      const student = byId.get(row.studentId);
+      const student = studentsById.get(row.studentId);
       if (!student) return null;
       return {
         studentId: row.studentId,
@@ -2527,7 +2524,7 @@ export function KioskApp() {
       { key: 'recent' as const, rows: shown(owedRows.filter((row) => row.recent).map(display)) },
       { key: 'earlier' as const, rows: shown(owedRows.filter((row) => !row.recent).map(display)) },
     ].filter((group) => group.rows.length > 0);
-  }, [owedRows, students, grades, locale, binding]);
+  }, [owedRows, studentsById, grades, locale, binding]);
 
   /**
    * Open the offer, with the ticks the rules say it opens with.
@@ -2562,11 +2559,10 @@ export function KioskApp() {
   const onOwedCommit = useCallback(
     (printingIds: readonly string[], skippingIds: readonly string[]) => {
       if (!binding || !printing) return;
-      const byId = new Map(students.map((student) => [student.id, student]));
       const at = new Map(owedRows.map((row) => [row.studentId, row.atMs]));
       const tags = printingIds
         .map((studentId) => {
-          const student = byId.get(studentId);
+          const student = studentsById.get(studentId);
           return student ? { student, atMs: at.get(studentId) ?? Date.now() } : null;
         })
         .filter((tag): tag is { student: KioskStudent; atMs: number } => tag !== null);
@@ -2587,7 +2583,7 @@ export function KioskApp() {
       setOwedSent(tags.length > 0 ? { count: tags.length } : null);
       setPrintTick((tick) => tick + 1);
     },
-    [binding, printing, students, owedRows, grades, locale],
+    [binding, printing, studentsById, owedRows, grades, locale],
   );
 
   /*
