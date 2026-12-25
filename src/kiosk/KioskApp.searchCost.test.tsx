@@ -169,4 +169,63 @@ describe('a read that says what the kiosk already holds', () => {
     expect(searches()).toBe(0);
     expect(screen.getByText('Noah Adeyemi')).toBeTruthy();
   });
+
+  it('does not search again for a warm boot landing its own caches', async () => {
+    // Everything the loaders answer with is already on the disk.
+    localStorage.setItem(
+      KIOSK_KEYS.phoneIndex,
+      JSON.stringify({ fetchedAtMs: Date.now(), last4: { '5150': ['s-noah', 's-sofia'] } }),
+    );
+    localStorage.setItem(
+      KIOSK_KEYS.participation,
+      JSON.stringify({
+        fetchedAtMs: Date.now(),
+        chains: { 'friday-fellowship': { participated: ['s-noah'], recent: ['s-noah'] } },
+      }),
+    );
+    await mount();
+    expect(services.loadRoster).toHaveBeenCalledTimes(1);
+    // One for the first render, and nothing since that had anything to say.
+    expect(searches()).toBe(1);
+  });
+});
+
+describe('who is in the room', () => {
+  it('is not a new search when the register reads the same as last time', async () => {
+    present = new Set(['s-noah']);
+    await mount();
+    await type('noah');
+    vi.mocked(searchStudents).mockClear();
+
+    await advance(5 * 60_000);
+    expect(services.fetchAttendance).toHaveBeenCalledTimes(2);
+    expect(searches()).toBe(0);
+
+    // And is one, when somebody has come in since.
+    present = new Set(['s-noah', 's-sofia']);
+    await advance(5 * 60_000);
+    expect(searches()).toBe(1);
+  });
+
+  it('changes once for a check-in, not again as the record lands', async () => {
+    // Nobody else on his number, so the confirm is about him alone.
+    vi.mocked(services.loadPhoneIndex).mockResolvedValueOnce({});
+    await mount();
+    await type('noah');
+    const tap = async (text: string) => {
+      const button = screen.getByText(text).closest('button')!;
+      await act(async () => {
+        fireEvent.pointerDown(button);
+        fireEvent.pointerUp(button);
+      });
+      await settle();
+    };
+    await tap('Noah Adeyemi');
+    vi.mocked(searchStudents).mockClear();
+
+    await tap('Check in');
+    await advance(1_000);
+    expect(services.landRecords).toHaveBeenCalledTimes(1);
+    expect(searches()).toBe(1);
+  });
 });

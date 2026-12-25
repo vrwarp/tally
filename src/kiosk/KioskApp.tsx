@@ -99,8 +99,10 @@ import {
   emptyRoom,
   readRoom,
   roomView,
+  settledView,
   writeRoom,
   type KioskRoom,
+  type RoomView,
 } from './room';
 import { outOfTouchSince, reached, subscribeTouch, unreached } from './touch';
 import { sameIndex, sameRoster, sameScope } from './unchanged';
@@ -611,11 +613,16 @@ export function KioskApp() {
    * Only this kiosk's confirm button and its registrations state one, so a
    * missing entry is "nobody stated it", not "came alone".
    */
+  const roomViewRef = useRef<RoomView | null>(null);
   const {
     present: presentIds,
     checkedOut: checkedOutIds,
     arrivals,
-  } = useMemo(() => roomView(room, journal), [room, journal]);
+  } = useMemo(() => {
+    const view = settledView(roomViewRef.current, roomView(room, journal));
+    roomViewRef.current = view;
+    return view;
+  }, [room, journal]);
   const [buffer, setBuffer] = useState('');
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [refresh, setRefresh] = useState<KioskRefresh>('idle');

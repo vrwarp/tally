@@ -23,6 +23,7 @@
 import type { KioskRecordKind } from '@/lib/kioskLanding';
 import type { KioskRecord } from './journal';
 import { KIOSK_KEYS, readJson, removeKey, writeJson } from './storage';
+import { sameMap, sameSet } from './unchanged';
 
 /** The register as a read found it. */
 export interface RoomRegister {
@@ -162,6 +163,24 @@ export function roomView(room: KioskRoom | null, journal: readonly KioskRecord[]
     else if (tap.arrivalId) arrivals.set(tap.studentId, tap.arrivalId);
   }
   return { present, checkedOut, arrivals };
+}
+
+/**
+ * The view just worked out, with every part that did not change handed back as
+ * the one already held.
+ *
+ * The room moves far more often than the answer does: a tap going from the
+ * journal to `taken`, Tally's next register read, a record noting a failed
+ * attempt. Each of those builds the same three collections again, and a new set
+ * of who is here is a new pool to search and a fresh search over it.
+ */
+export function settledView(held: RoomView | null, next: RoomView): RoomView {
+  if (!held) return next;
+  return {
+    present: sameSet(held.present, next.present) ? held.present : next.present,
+    checkedOut: sameSet(held.checkedOut, next.checkedOut) ? held.checkedOut : next.checkedOut,
+    arrivals: sameMap(held.arrivals, next.arrivals) ? held.arrivals : next.arrivals,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
