@@ -94,11 +94,11 @@ export function LockedGathering({
    *
    * They are unconditionally a way in — the point of naming them at all — and
    * under the list as prose that read as the afterthought instead of as the
-   * answer. Skipped when the ranking already named them, or the same person
+   * answer. Somebody the ranking has not already named, or the same person
    * would appear twice.
    */
-  const admin = fallbackAdmin(team);
-  const askable = admin && !people.some((one) => one.id === admin.id) ? [...people, admin] : people;
+  const admin = fallbackAdmin(team, { now, named: people });
+  const askable = admin ? [...people, admin] : people;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">

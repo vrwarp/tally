@@ -50,6 +50,13 @@ export interface ApproverOptions {
   limit?: number;
 }
 
+export interface FallbackOptions {
+  /** The clock "today" is measured against. Defaults to the wall clock. */
+  now?: Date;
+  /** The people the screen has already named, who are no fallback for themselves. */
+  named?: readonly UserProfile[];
+}
+
 /**
  * Whether this profile's once-a-session stamp landed today.
  *
@@ -120,19 +127,19 @@ export function approvers(
  * way in, and the sentence used to say so only when the list was empty. The
  * named person may be on leave, or suspended since June, which the app cannot
  * know and the reader can; naming the fallback unconditionally is what lets
- * the reader choose. The first active admin in the directory's own order —
- * one name, a full one, because a forename is no answer to somebody who has
- * never met Dana in a lobby of two hundred.
+ * the reader choose. One name, a full one, because a forename is no answer to
+ * somebody who has never met Dana in a lobby of two hundred. Which admin is
+ * `fallbackAdmin`'s decision.
  *
- * Null when the directory holds no active admin, which is a directory that
- * has not loaded rather than a ministry without one; the callers already have
- * a sentence for that.
+ * Null when there is nobody further to name: the directory has not loaded, or
+ * the only admins there are have just been named.
  */
 export function approversFallback(
   t: ApproverTranslator,
   team: readonly UserProfile[],
+  options: FallbackOptions = {},
 ): string | null {
-  const admin = fallbackAdmin(team);
+  const admin = fallbackAdmin(team, options);
   return admin ? t('orAnyAdmin', { name: fullName(admin) }) : null;
 }
 
@@ -144,7 +151,20 @@ export function approversFallback(
  * parse two shapes for one idea — a name with a role beside it, then a
  * sentence with a name after a colon — and the shape that looked like an
  * afterthought was the one that is unconditionally true.
+ *
+ * An admin who opened Tally today before one who did not, for the reason the
+ * ranking above gives: the directory is in email order, and the first address
+ * in it may belong to somebody who has not been in the building since March.
+ * And never somebody in `named`. "Dana can add you, or any admin: Dana Ruiz"
+ * is one way in printed twice, while the second admin goes unmentioned.
  */
-export function fallbackAdmin(team: readonly UserProfile[]): UserProfile | null {
-  return team.find((member) => member.active && member.role === 'admin') ?? null;
+export function fallbackAdmin(
+  team: readonly UserProfile[],
+  { now = new Date(), named = [] }: FallbackOptions = {},
+): UserProfile | null {
+  const taken = new Set(named.map((profile) => profile.id));
+  const admins = team.filter(
+    (member) => member.active && member.role === 'admin' && !taken.has(member.id),
+  );
+  return admins.find((admin) => openedTallyToday(admin, now)) ?? admins[0] ?? null;
 }
