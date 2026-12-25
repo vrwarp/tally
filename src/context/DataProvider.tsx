@@ -141,6 +141,11 @@ function rosterSignature(students: readonly Student[]): string {
   );
 }
 
+/** The people this device saved last time, or null when it holds nobody. */
+function cachedStudents(): Student[] | null {
+  return cachedRoster()?.students ?? null;
+}
+
 type ErrorTranslator = ReturnType<typeof useTranslations<'Errors'>>;
 type ServerTranslator = ReturnType<typeof useServerText>;
 
@@ -249,8 +254,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
 
   // Seeded from this device so a cold start on bad signal draws names
-  // immediately rather than an empty roster with a spinner over it.
-  const [roster, setRoster] = useState<Student[]>(() => cachedRoster()?.students ?? []);
+  // immediately rather than an empty roster with a spinner over it. Read once:
+  // it is a few hundred people parsed out of `localStorage` and converted, on
+  // the main thread, before the first name is drawn.
+  const [saved] = useState(cachedStudents);
+  const [roster, setRoster] = useState<Student[]>(() => saved ?? []);
   const [rosterLoading, setRosterLoading] = useState(true);
   const [rosterSettled, setRosterSettled] = useState(false);
   /**
@@ -267,7 +275,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * lists below, and what having `tErrors` in them used to cost.
    */
   const [rosterCause, setRosterCause] = useState<{ cause: unknown } | null>(null);
-  const [rosterOffline, setRosterOffline] = useState(() => cachedRoster() !== null);
+  const [rosterOffline, setRosterOffline] = useState(saved !== null);
   const [rosterFetchedAt, setRosterFetchedAt] = useState<Date | null>(null);
   const [rosterBackends, setRosterBackends] = useState<RosterBackendStatus[]>([]);
 
