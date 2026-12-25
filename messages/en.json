@@ -353,7 +353,7 @@
     "openTally": "Open Tally",
     "spentTitle": "That invitation has already been used",
     "spentBody": "An invitation link works once, and this one has been used.",
-    "spentAlreadyIn": "You're already on the team with this account, so there's nothing left to do.",
+    "spentAlreadyIn": "You're already on the team with this account. If the link was for a gathering you're not on yet, ask anybody already on it to add you.",
     "spentByYou": "If you're the one who used it, sign in with the same Google account.",
     "expiredTitle": "That invitation has expired",
     "expiredBody": "Invitation links stop working after a while, and this one has.",

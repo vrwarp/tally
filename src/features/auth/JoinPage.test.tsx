@@ -485,7 +485,12 @@ describe('JoinPage — a link that opens nothing', () => {
       await screen.findByRole('heading', { name: 'That invitation has already been used' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("You're already on the team with this account, so there's nothing left to do."),
+      // Not "nothing left to do": the link may have been spent by somebody else,
+      // and then the gathering it was for never reached this person.
+      screen.getByText(
+        "You're already on the team with this account. If the link was for a gathering " +
+          "you're not on yet, ask anybody already on it to add you.",
+      ),
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open Tally' }));

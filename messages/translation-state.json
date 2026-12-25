@@ -1906,10 +1906,11 @@
     "zh-Hant": "reviewed"
   },
   "Join.spentAlreadyIn": {
-    "source": "You're already on the team with this account, so there's nothing left to do.",
+    "source": "You're already on the team with this account. If the link was for a gathering you're not on yet, ask anybody already on it to add you.",
+    "context": "On a used invitation link, to somebody signed in and already on the team. The link may have been used by somebody else.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Join.spentByYou": {
     "source": "If you're the one who used it, sign in with the same Google account.",
