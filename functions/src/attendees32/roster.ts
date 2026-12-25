@@ -115,7 +115,11 @@ export async function fetchRoster(
   }
 
   const before = cache.stats.misses;
-  const swept = await cachedSweep(options);
+  const sweepRead = startEarly(cachedSweep(options));
+  // Needed only once everybody is found, but it expires with the sweep: asked
+  // for afterwards, it was one more round trip on the end of every cold read.
+  const scaleRead = startEarly(loadGradeScale(options));
+  const swept = await sweepRead;
 
   /*
    * Keyed by attendee, as the Planning Center roster keys its `found` map: a
@@ -174,7 +178,7 @@ export async function fetchRoster(
   }
   unresolved.push(...stragglers.slice(MAX_INDIVIDUAL_LOOKUPS));
 
-  const scale = await loadGradeScale(options);
+  const scale = await scaleRead;
   const people = [...found.values()].map((attendee) => mapAttendeeToRosterPerson(attendee, scale));
   people.sort((a, b) => (a.searchName < b.searchName ? -1 : a.searchName > b.searchName ? 1 : 0));
 
@@ -201,38 +205,46 @@ export async function searchPeople(options: {
 }): Promise<PersonSearchResult[]> {
   const query = options.query.trim();
   if (!query) return [];
-  const scale = await loadGradeScale(options);
   const limit = Math.max(1, Math.min(MAX_SEARCH_RESULTS, options.limit ?? MAX_SEARCH_RESULTS));
+  // Neither read needs the other's answer, only the rows below need both.
+  const matchesRead = startEarly(findByName(options.client, query, limit));
+  const scale = await loadGradeScale(options);
 
-  // Never a bare list: `searchValue` narrows server-side against the infos
-  // blob, which carries the composed names. And never a longer page than the
-  // picker will show: every row is a whole attendee, family edges and all.
-  const results: PersonSearchResult[] = [];
-  for await (const page of options.client.paginate<A32Attendee>(
+  return (await matchesRead).map((attendee) => ({
+    pcoPersonId: attendee.id,
+    backendId: 'a32',
+    id: studentIdFor('a32', attendee.id),
+    firstName: displayFirstNameOf(attendee),
+    lastName: attendee.last_name ?? '',
+    // What Attendees thinks, unclamped — an adult's blank grade must not
+    // render as "6th".
+    grade: gradeOf(attendee, scale),
+    // Attendees has no child flag; holding a rung on the grade list (any
+    // rung, a nursery one included) is the closest fact it keeps. Shown,
+    // never enforced — same posture as the rest of the picker.
+    child: a32GradeIndex(attendee) !== null,
+    status: statusOf(attendee),
+  }));
+}
+
+/**
+ * The first `limit` attendees matching a search, in the server's order.
+ *
+ * Never a bare list: `searchValue` narrows server-side against the infos blob,
+ * which carries the composed names. And never a longer page than the picker
+ * will show: every row is a whole attendee, family edges and all.
+ */
+async function findByName(client: A32Client, query: string, limit: number): Promise<A32Attendee[]> {
+  const matches: A32Attendee[] = [];
+  for await (const page of client.paginate<A32Attendee>(
     API.attendee,
     { searchValue: query },
     { pageSize: limit },
   )) {
-    for (const attendee of page.data) {
-      results.push({
-        pcoPersonId: attendee.id,
-        backendId: 'a32',
-        id: studentIdFor('a32', attendee.id),
-        firstName: displayFirstNameOf(attendee),
-        lastName: attendee.last_name ?? '',
-        // What Attendees thinks, unclamped — an adult's blank grade must not
-        // render as "6th".
-        grade: gradeOf(attendee, scale),
-        // Attendees has no child flag; holding a rung on the grade list (any
-        // rung, a nursery one included) is the closest fact it keeps. Shown,
-        // never enforced — same posture as the rest of the picker.
-        child: a32GradeIndex(attendee) !== null,
-        status: statusOf(attendee),
-      });
-      if (results.length >= limit) return results;
-    }
+    matches.push(...page.data);
+    if (matches.length >= limit) break;
   }
-  return results;
+  return matches.slice(0, limit);
 }
 
 /* -------------------------------------------------------------------------- */
