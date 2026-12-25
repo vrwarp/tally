@@ -30,6 +30,15 @@ const getDoc = vi.hoisted(() =>
   })),
 );
 const deleteDoc = vi.hoisted(() => vi.fn(async () => {}));
+/** The whole collection, read only for a mailbox that can be spelled two ways. */
+const getDocs = vi.hoisted(() =>
+  vi.fn(
+    async (): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }> => ({
+      docs: [],
+    }),
+  ),
+);
+const batch = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn(), commit: vi.fn(async () => {}) }));
 const onSnapshot = vi.hoisted(() => vi.fn(() => () => {}));
 const orderBy = vi.hoisted(() => vi.fn((field: string) => ({ orderBy: field })));
 
@@ -52,8 +61,10 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'server-timestamp',
   deleteField: () => 'delete-field',
   getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
+  writeBatch: () => batch,
 }));
 
 /** The write `setDoc` was handed, as `{ ref, data, options }`. */
@@ -88,6 +99,10 @@ beforeEach(() => {
   deleteDoc.mockClear();
   onSnapshot.mockClear();
   orderBy.mockClear();
+  getDocs.mockReset().mockResolvedValue({ docs: [] });
+  batch.set.mockClear();
+  batch.delete.mockClear();
+  batch.commit.mockClear();
 });
 
 describe('inviteToTally', async () => {
@@ -221,6 +236,56 @@ describe('withdrawing', () => {
     await withdrawInvitation('miriam@example,org');
 
     expect(deleteDoc).toHaveBeenCalledWith({ path: 'invitations/miriam@example,org' });
+  });
+});
+
+describe('a mailbox invited under an old spelling', () => {
+  const held = (id: string, data: Record<string, unknown>) => ({ id, data: () => data });
+
+  it('withdraws every spelling, because a sign-in still honours the old one', async () => {
+    getDocs.mockResolvedValueOnce({
+      docs: [
+        held('josmith@gmail,com', { role: 'counselor' }),
+        held('jo,smith@gmail,com', { role: 'core' }),
+        held('jo,smith@church,org', { role: 'counselor' }),
+        held('j,osmith@googlemail,com', { role: 'counselor', resolvedAt: 'spent' }),
+      ],
+    });
+
+    await withdrawInvitation('josmith@gmail,com');
+
+    // One batch, so a refusal on either leaves both. Another person's address
+    // and the record of somebody who arrived are not touched.
+    expect(batch.delete.mock.calls).toEqual([
+      [{ path: 'invitations/josmith@gmail,com' }],
+      [{ path: 'invitations/jo,smith@gmail,com' }],
+    ]);
+    expect(batch.commit).toHaveBeenCalledTimes(1);
+    expect(deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it('replaces an elevated one in the same write, so the rules can refuse it', async () => {
+    getDocs.mockResolvedValueOnce({ docs: [held('jo,smith@gmail,com', { role: 'core' })] });
+
+    await inviteToTally('josmith@gmail.com', 'counselor', 'uid-miriam');
+
+    expect(batch.set).toHaveBeenCalledWith(
+      { path: 'invitations/josmith@gmail,com' },
+      expect.objectContaining({ role: 'counselor', invitedBy: 'uid-miriam' }),
+      { merge: true },
+    );
+    expect(batch.delete).toHaveBeenCalledWith({ path: 'invitations/jo,smith@gmail,com' });
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('lists the mailbox once, as the row a sign-in would read', () => {
+    const rows = published([
+      { id: 'jo,smith@gmail,com', data: { email: 'jo.smith@gmail.com', role: 'core' } },
+      { id: 'josmith@gmail,com', data: { email: 'josmith@gmail.com', role: 'counselor' } },
+      { id: 'a,lee@gmail,com', data: { email: 'a.lee@gmail.com' } },
+    ]);
+
+    expect(rows.map((row) => row.id)).toEqual(['a,lee@gmail,com', 'josmith@gmail,com']);
   });
 });
 

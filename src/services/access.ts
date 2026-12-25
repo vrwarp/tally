@@ -37,15 +37,39 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { paths } from '@/lib/paths';
 import { toDateOrNull } from '@/services/converters';
 import { asRole, emailKey, type Invitation, type Role } from '@/types';
+
+/** The key an invitation's id would have if it were written today. */
+function currentKey(id: string): string {
+  return emailKey(id.replace(/,/g, '.'));
+}
+
+/**
+ * The other unspent invitations for the mailbox `id` belongs to.
+ *
+ * Invitations written before Gmail's dots stopped counting keep the id they
+ * were typed under, and a sign-in still falls back to it. So one mailbox can
+ * hold `jo,smith@gmail,com` beside `josmith@gmail,com`, and either opens the
+ * door. Only Gmail has two spellings, so nobody else pays for the read.
+ */
+async function otherSpellings(id: string) {
+  const key = currentKey(id);
+  if (!key.endsWith('@gmail,com')) return [];
+  const { docs } = await getDocs(collection(db, paths.invitations()));
+  return docs.filter(
+    (held) => held.id !== id && currentKey(held.id) === key && !held.data().resolvedAt,
+  );
+}
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
@@ -100,7 +124,18 @@ export function subscribeInvitations(
 ): Unsubscribe {
   return onSnapshot(
     collection(db, paths.invitations()),
-    (snapshot) => onChange(snapshot.docs.map(toInvitation).sort(byInvitedAtThenName)),
+    (snapshot) => {
+      const ids = new Set(snapshot.docs.map((held) => held.id));
+      onChange(
+        snapshot.docs
+          // An old spelling beside the current one is never read at sign-in, so
+          // drawing it would be a second row, and perhaps a second role, for
+          // one mailbox.
+          .filter((held) => currentKey(held.id) === held.id || !ids.has(currentKey(held.id)))
+          .map(toInvitation)
+          .sort(byInvitedAtThenName),
+      );
+    },
     (error) => onError?.(error),
   );
 }
@@ -146,23 +181,38 @@ export async function inviteToTally(
   const address = email.trim().toLowerCase();
   if (!address) throw new Error('An email address is required.');
 
-  const ref = doc(db, paths.invitation(emailKey(address)));
+  const key = emailKey(address);
+  const ref = doc(db, paths.invitation(key));
   const held = await getDoc(ref);
   const inviter = held.exists() ? held.data()?.invitedBy : undefined;
+  const invitation = {
+    email: address,
+    role,
+    active: deleteField(),
+    invitedAt: serverTimestamp(),
+    ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
+    gatherings: [...gatherings],
+    ...(note?.trim() ? { note: note.trim() } : {}),
+  };
 
-  await setDoc(
-    ref,
-    {
-      email: address,
-      role,
-      active: deleteField(),
-      invitedAt: serverTimestamp(),
-      ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
-      gatherings: [...gatherings],
-      ...(note?.trim() ? { note: note.trim() } : {}),
-    },
-    { merge: true },
+  /*
+   * An elevated invitation under an old spelling goes in the same write. The
+   * rules let only an admin delete one, so a core member re-inviting that
+   * mailbox is refused here exactly as they would be had it been written under
+   * today's key, rather than quietly turning a core invitation into a
+   * counselor's.
+   */
+  const elevated = (await otherSpellings(key)).filter(
+    (other) => (other.data().role ?? 'counselor') !== 'counselor',
   );
+  if (elevated.length === 0) {
+    await setDoc(ref, invitation, { merge: true });
+    return;
+  }
+  const batch = writeBatch(db);
+  batch.set(ref, invitation, { merge: true });
+  for (const other of elevated) batch.delete(doc(db, paths.invitation(other.id)));
+  await batch.commit();
 }
 
 /**
@@ -172,5 +222,19 @@ export async function inviteToTally(
  * delete the only record of who arrived on it. The rules say the same.
  */
 export async function withdrawInvitation(id: string): Promise<void> {
-  await deleteDoc(doc(db, paths.invitation(id)));
+  const ref = doc(db, paths.invitation(id));
+  /*
+   * Every spelling of the mailbox, or none. Deleting only the row on screen
+   * would leave an older one a sign-in still honours, after a toast that said
+   * they can no longer arrive.
+   */
+  const others = await otherSpellings(id);
+  if (others.length === 0) {
+    await deleteDoc(ref);
+    return;
+  }
+  const batch = writeBatch(db);
+  batch.delete(ref);
+  for (const other of others) batch.delete(doc(db, paths.invitation(other.id)));
+  await batch.commit();
 }

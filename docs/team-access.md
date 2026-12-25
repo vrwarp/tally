@@ -698,8 +698,8 @@ lookup, the Team screen's pending filter, the "already has access" guard, and th
 because a plain `toLowerCase()` compare anywhere would re-open the exact bug the pending filter's
 own docstring was written about. The Team screen shows the address as typed. For invitations
 written before the change, the sign-in lookup tries the legacy exact key and, on a hit, moves the
-document to its canonical key, and the pending list dedupes on the canonical form so one mailbox
-never shows as two live rows.
+document to its canonical key. Where both keys hold an invitation the pending list shows only the
+canonical one, which is the one a sign-in reads, and withdrawing it deletes every unspent spelling.
 
 ---
 
