@@ -425,37 +425,49 @@ export async function findExistingAttendees(
   /** Only consulted for a grade-less student, to tell a child from an adult. */
   relations: ReadonlyMap<number, A32Relation>,
   scale: GradeScale,
+  /** The name search, when the caller already has it in flight. */
+  namesakes: Promise<A32Attendee[]> = searchNamesakes(client, firstName, lastName),
 ): Promise<A32Attendee[]> {
-  const plainFirstName = splitFirstName(firstName).firstName;
   const wanted = nameGradeKey(firstName, lastName, grade);
 
   const matches: A32Attendee[] = [];
-  for await (const page of client.paginate<A32Attendee>(
-    API.attendee,
-    { searchValue: `${plainFirstName} ${lastName}`.trim() },
-    { pageSize: 25, maxPages: 1 },
-  )) {
-    for (const attendee of page.data) {
-      if (grade === null) {
-        // Name is all there is, so being a child has to carry the rest of the
-        // weight — and holding no grade has to as well, because an attendee
-        // with one is not this student whatever their name says.
-        if (gradeOf(attendee, scale) !== null) continue;
-        if (!isChildAttendee(attendee, relations)) continue;
-      } else if (gradeOf(attendee, scale) !== grade) {
-        // The raw grade, not the clamped one — a blank grade must not be
-        // normalised into the band and match by accident.
-        continue;
-      }
-      const candidates = new Set([
-        nameGradeKey(displayFirstNameOf(attendee), attendee.last_name ?? '', grade),
-        nameGradeKey(attendee.first_name ?? '', attendee.last_name ?? '', grade),
-      ]);
-      if (candidates.has(wanted)) matches.push(attendee);
+  for (const attendee of await namesakes) {
+    if (grade === null) {
+      // Name is all there is, so being a child has to carry the rest of the
+      // weight — and holding no grade has to as well, because an attendee
+      // with one is not this student whatever their name says.
+      if (gradeOf(attendee, scale) !== null) continue;
+      if (!isChildAttendee(attendee, relations)) continue;
+    } else if (gradeOf(attendee, scale) !== grade) {
+      // The raw grade, not the clamped one — a blank grade must not be
+      // normalised into the band and match by accident.
+      continue;
     }
+    const candidates = new Set([
+      nameGradeKey(displayFirstNameOf(attendee), attendee.last_name ?? '', grade),
+      nameGradeKey(attendee.first_name ?? '', attendee.last_name ?? '', grade),
+    ]);
+    if (candidates.has(wanted)) matches.push(attendee);
   }
   matches.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return matches;
+}
+
+/** Everybody a name search turns up, before any of the matching rules. */
+async function searchNamesakes(
+  client: A32Client,
+  firstName: string,
+  lastName: string,
+): Promise<A32Attendee[]> {
+  const found: A32Attendee[] = [];
+  for await (const page of client.paginate<A32Attendee>(
+    API.attendee,
+    { searchValue: `${splitFirstName(firstName).firstName} ${lastName}`.trim() },
+    { pageSize: 25, maxPages: 1 },
+  )) {
+    found.push(...page.data);
+  }
+  return found;
 }
 
 /** The one an unattended push links to, with a line in the log when it guessed. */
@@ -499,8 +511,18 @@ export async function findStudentCandidates(
   const lastName = trimmed(options.lastName) ?? '';
   if (!firstName && !lastName) return [];
 
+  // Started beside the vocabularies it is filtered by, which fail first as before.
+  const namesakes = startEarly(searchNamesakes(client, firstName, lastName));
   const [relations, scale] = await Promise.all([loadRelations(options), loadGradeScale(options)]);
-  const matches = await findExistingAttendees(client, firstName, lastName, grade, relations, scale);
+  const matches = await findExistingAttendees(
+    client,
+    firstName,
+    lastName,
+    grade,
+    relations,
+    scale,
+    namesakes,
+  );
   return matches.map((attendee, index) => ({
     personId: attendee.id,
     name: `${displayFirstNameOf(attendee)} ${attendee.last_name ?? ''}`.trim(),
