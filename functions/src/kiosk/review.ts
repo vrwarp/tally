@@ -986,28 +986,37 @@ export async function approveRegistration(options: {
    * a decision to make by iteration order.
    */
   const group = [{ id: registrationId, ref, record }];
-  for (const otherId of options.withRegistrationIds ?? []) {
-    if (otherId === registrationId || group.some((entry) => entry.id === otherId)) continue;
-    const otherRef = db.doc(`${REGISTRATIONS_COLLECTION}/${otherId}`);
-    const otherSnapshot = await otherRef.get();
+  const others = await Promise.all(
+    [...new Set(options.withRegistrationIds ?? [])]
+      .filter((otherId) => otherId !== registrationId)
+      .map(async (otherId) => {
+        const otherRef = db.doc(`${REGISTRATIONS_COLLECTION}/${otherId}`);
+        return { id: otherId, ref: otherRef, snapshot: await otherRef.get() };
+      }),
+  );
+  for (const other of others) {
     // Gone means somebody already dealt with it, which is not a reason to
     // strand the family in front of us.
-    if (!otherSnapshot.exists) continue;
+    if (!other.snapshot.exists) continue;
     group.push({
-      id: otherId,
-      ref: otherRef,
-      record: readRegistration(otherSnapshot.data() ?? {}),
+      id: other.id,
+      ref: other.ref,
+      record: readRegistration(other.snapshot.data() ?? {}),
     });
   }
 
   /* ---- The hold comes off first ------------------------------------------- */
 
   const at = Timestamp.fromDate(now);
-  const live: string[] = [];
-  for (const entry of group) {
-    for (const studentId of entry.record.studentIds) {
+  /** Each child the cards name -> the row that stands for them; null when nobody does. */
+  const standsFor = new Map<string, string | null>();
+  // Three or more round trips a child, and no child waits on another's.
+  await Promise.all(
+    [...new Set(group.flatMap((entry) => entry.record.studentIds))].map(async (studentId) => {
+      // Taken now so the map keeps the cards' order, whoever answers first.
+      standsFor.set(studentId, null);
       const student = await db.doc(`${PATHS.students}/${studentId}`).get();
-      if (!student.exists) continue;
+      if (!student.exists) return;
 
       await db.doc(`${PATHS.students}/${studentId}`).set(
         {
@@ -1032,10 +1041,10 @@ export async function approveRegistration(options: {
        * whoever comes back from here: the adult ends up attached to the family
        * that was already on file.
        */
-      const primary = await followMerges(db, studentId);
-      if (primary !== null && !live.includes(primary)) live.push(primary);
-    }
-  }
+      standsFor.set(studentId, await followMerges(db, studentId));
+    }),
+  );
+  const live = [...new Set(standsFor.values())].filter((id): id is string => id !== null);
 
   /* ---- Where they are going ----------------------------------------------- */
 
@@ -1048,7 +1057,7 @@ export async function approveRegistration(options: {
      * no upstream adult for the guardian's number to land on, and holding a
      * phone number against a maybe is exactly what the TTL exists to stop.
      */
-    for (const entry of group) await entry.ref.delete();
+    await Promise.all(group.map((entry) => entry.ref.delete()));
     logger.info('Approved a registration with nowhere to push it', {
       registrationId,
       registrations: group.length,
@@ -1137,8 +1146,8 @@ export async function approveRegistration(options: {
         if (!allergies || !named) continue;
         // Onto the row that survived a merge, for the same reason the push goes
         // there: a peanut allergy on a document nobody reads is not recorded.
-        const studentId = await followMerges(db, named);
-        if (studentId === null || !live.includes(studentId)) continue;
+        const studentId = standsFor.get(named) ?? null;
+        if (studentId === null) continue;
         try {
           await backend.updateStudentProfile({ studentId, allergies, logger });
         } catch (error) {
@@ -1264,11 +1273,13 @@ export async function approveRegistration(options: {
       `${failed} of ${live.length} children could not be added to ${backend.displayName}.`;
     const lastErrorKind =
       failed > 0 && guardianFailed ? 'both' : guardianFailed ? 'guardian' : 'children';
-    for (const entry of group) {
-      await entry.ref.set({ lastError, lastErrorKind, lastAttemptAt: at }, { merge: true });
-    }
+    await Promise.all(
+      group.map((entry) =>
+        entry.ref.set({ lastError, lastErrorKind, lastAttemptAt: at }, { merge: true }),
+      ),
+    );
   } else {
-    for (const entry of group) await entry.ref.delete();
+    await Promise.all(group.map((entry) => entry.ref.delete()));
   }
 
   logger.info('Reviewed a self-registration', {
@@ -1342,24 +1353,26 @@ export async function discardRegistration(options: {
 
   const at = Timestamp.fromDate(now);
   let deactivated = 0;
-  for (const studentId of record.studentIds) {
-    const student = await db.doc(`${PATHS.students}/${studentId}`).get();
-    if (!student.exists) continue;
-    if ((student.data() ?? {}).pendingReview !== true) continue;
-    await db.doc(`${PATHS.students}/${studentId}`).set(
-      {
-        status: 'inactive',
-        pendingReview: false,
-        upstreamPushPending: false,
-        reviewedAt: at,
-        reviewedBy: uid,
-        updatedAt: at,
-        updatedBy: uid,
-      },
-      { merge: true },
-    );
-    deactivated += 1;
-  }
+  await Promise.all(
+    [...new Set(record.studentIds)].map(async (studentId) => {
+      const student = await db.doc(`${PATHS.students}/${studentId}`).get();
+      if (!student.exists) return;
+      if ((student.data() ?? {}).pendingReview !== true) return;
+      await db.doc(`${PATHS.students}/${studentId}`).set(
+        {
+          status: 'inactive',
+          pendingReview: false,
+          upstreamPushPending: false,
+          reviewedAt: at,
+          reviewedBy: uid,
+          updatedAt: at,
+          updatedBy: uid,
+        },
+        { merge: true },
+      );
+      deactivated += 1;
+    }),
+  );
 
   await ref.delete();
   // A discarded child must stop being findable at the lobby within a poll, not
