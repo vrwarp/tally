@@ -735,6 +735,23 @@ describe('redeemLinkForCaller', () => {
     expect(db.get(userPath('uid-jo'))).toMatchObject({ role: 'counselor' });
   });
 
+  it('keeps a viewer link a viewer link when its maker is no longer an admin', async () => {
+    const db = ministry();
+    db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'core', active: true });
+    const { token } = await createLink(db, {
+      invitedBy: 'uid-ada',
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+      now: NOW,
+      role: 'viewer',
+    });
+
+    const result = await redeemLinkForCaller(db, JO, token, NOW, []);
+
+    expect(result).toMatchObject({ status: 'granted', role: 'viewer' });
+  });
+
   it('does not promote an existing member through an elevated link', async () => {
     const db = ministry();
     db.seed(userPath('uid-ada'), { email: 'ada@example.org', role: 'admin', active: true });

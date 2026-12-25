@@ -417,10 +417,13 @@ export async function redeemLinkForCaller(
  * elevated link whose maker is no longer an active admin grants counselor:
  * the same rule `placeOnGatherings` applies to gatherings — handing out
  * access you no longer hold is the one way a link becomes an escalation.
+ *
+ * A viewer link is not elevated: falling back to counselor would hand somebody
+ * who may only look the right to check children in.
  */
 async function grantedByLink(db: FirestoreLike, record: InvitationRecord): Promise<Role> {
   const role = linkRole(record.role);
-  if (role === 'counselor') return role;
+  if (role === 'counselor' || role === 'viewer') return role;
   const invitedBy = typeof record.invitedBy === 'string' ? record.invitedBy : '';
   if (!invitedBy) return 'counselor';
   const inviter = await db.doc(`${PATHS.users}/${invitedBy}`).get();
