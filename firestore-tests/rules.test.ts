@@ -378,6 +378,35 @@ describe('invitations', () => {
   });
 
   describe('the gatherings an invitation is for', () => {
+    it('are not a core member’s to hand out in an admin’s name', async () => {
+      // A redemption places people on the inviter's standing, and an admin's
+      // passes every gathering: naming one was a way onto a list this core
+      // member is not on.
+      const outsider = asUser(env, UID.outsiderCore);
+      const invitation = { gatherings: [ID.restrictedSeries] };
+      await assertFails(
+        setDoc(
+          doc(outsider, paths.invitation(key)),
+          invitationDoc({ ...invitation, invitedBy: UID.admin }),
+        ),
+      );
+      await assertSucceeds(
+        setDoc(
+          doc(outsider, paths.invitation(key)),
+          invitationDoc({ ...invitation, invitedBy: UID.outsiderCore }),
+        ),
+      );
+    });
+
+    it('come back under the original inviter when an admin undoes a withdrawal', async () => {
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.admin), paths.invitation(key)),
+          invitationDoc({ invitedBy: UID.core }),
+        ),
+      );
+    });
+
     it('are the inviter’s to set', async () => {
       await assertSucceeds(
         setDoc(

@@ -1158,7 +1158,7 @@ place like minting does.
 | --- | --- |
 | `email` | The address as typed. Absent on a link until somebody redeems it. |
 | `role` | What they arrive as. A link is `counselor` unless an admin chose otherwise. |
-| `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. |
+| `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. A core member can only write their own; an admin putting a withdrawn invitation back may name the original inviter. |
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |

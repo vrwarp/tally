@@ -380,19 +380,21 @@ service cloud.firestore {
       allow get, list: if isCore();
 
       /*
-       * `invitedBy` is write-once: on an update it must be what it was. It is
-       * not pinned to the writer on *create*, because putting a withdrawn
+       * `invitedBy` is write-once: on an update it must be what it was. On a
+       * create it is the writer, because a redemption hands out gatherings on
+       * the *inviter's* standing (`placeOnGatherings`): a core member who could
+       * name an admin here could put an account on a gathering they are not on
+       * themselves. An admin may name somebody else, because putting a withdrawn
        * invitation back is a create — see the Team screen's Undo — and the row
-       * has to come back saying who originally invited them, which is also who
-       * may withdraw it again. A core member could therefore write somebody
-       * else's uid there; what that buys them is giving away their own right to
-       * withdraw the row, which is nobody's escalation.
+       * has to come back saying who originally invited them. A core member's
+       * Undo is always of a row that was theirs.
        */
       allow create: if mayWriteRole()
                     && validInvitation()
                     && request.resource.data.keys().hasOnly(clientKeys())
                     && request.resource.data.invitedBy is string
-                    && request.resource.data.invitedBy.size() > 0;
+                    && request.resource.data.invitedBy.size() > 0
+                    && (isAdmin() || request.resource.data.invitedBy == request.auth.uid);
 
       allow update: if mayWriteRole()
                     && validInvitation()
