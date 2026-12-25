@@ -19,6 +19,7 @@
  * which is exactly why the bug survived being typed at by hand.
  */
 import { createElement } from 'react';
+import type * as InsightsModule from '@/features/dashboard/insights';
 import type * as FeedbackModule from '@/components/ui/Feedback';
 import { render, screen } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
@@ -51,6 +52,17 @@ vi.mock('@/components/ui/Feedback', async (importOriginal) => {
       return createElement(actual.EmptyState, props);
     },
   };
+});
+
+/*
+ * Asked once per row by the list and once per student by the chip count, so it
+ * is what says whether a commit went back over the roster.
+ */
+const isUnreachable = vi.hoisted(() => vi.fn());
+vi.mock('@/features/dashboard/insights', async (importOriginal) => {
+  const actual = await importOriginal<typeof InsightsModule>();
+  isUnreachable.mockImplementation(actual.isUnreachable);
+  return { ...actual, isUnreachable };
 });
 
 vi.mock('@/context/dataContext', () => ({ useData }));
@@ -171,5 +183,20 @@ describe('the roster while the deferred search catches up', () => {
     // And the settled screen is the roster again, with no empty state at all.
     expect(screen.getByRole('link', { name: /Marcus Bell/ })).toBeInTheDocument();
     expect(screen.queryByText('Nobody matches those filters.')).not.toBeInTheDocument();
+  });
+
+  it('does not walk the roster to paint the letter, or to open a sheet', async () => {
+    const user = userEvent.setup();
+    renderRoster(roster);
+    isUnreachable.mockClear();
+
+    // A space matches everybody: the deferred commit filters once more for the
+    // chip and once for the rows, and the commit before it asks nothing.
+    await user.type(screen.getByRole('searchbox', { name: /search/i }), ' ');
+    expect(isUnreachable).toHaveBeenCalledTimes(roster.length * 2);
+
+    isUnreachable.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    expect(isUnreachable).not.toHaveBeenCalled();
   });
 });
