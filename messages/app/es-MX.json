@@ -904,6 +904,7 @@
     "linkReadyTitle": "Un enlace para {label}",
     "linkPutsOn": "Lo mete en {gatherings}.",
     "linkPutsOnNothing": "No lo mete en ninguna reunión limitada — va a poder atender todas las reuniones que nadie haya limitado.",
+    "linkReplacesOld": "Cualquier enlace que le hayas mandado antes dejó de funcionar.",
     "linkShownOnce": "Este enlace se muestra una sola vez. Mándalo ahora, o genera uno nuevo después.",
     "linkFieldLabel": "Enlace de invitación",
     "copy": "Copiar",

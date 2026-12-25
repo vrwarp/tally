@@ -904,6 +904,7 @@
     "linkReadyTitle": "給「{label}」的邀請連結",
     "linkPutsOn": "將其加入 {gatherings}。",
     "linkPutsOnNothing": "未加入任何受限聚會——其將可參與所有未設限制的聚會事工。",
+    "linkReplacesOld": "先前傳送給對方的連結皆已失效。",
     "linkShownOnce": "此連結僅顯示一次。請立即傳送，或稍後重新產生新連結。",
     "linkFieldLabel": "邀請連結",
     "copy": "複製",

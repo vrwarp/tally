@@ -5023,6 +5023,13 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.linkReplacesOld": {
+    "source": "Any link you sent them before has stopped working.",
+    "context": "Shown with a new link or QR code made from an existing invitation by Extend or QR. Making it ended the previous one, which may already be in somebody's messages. \"Them\" is the one person invited.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.linkShownOnce": {
     "source": "This link is only shown once. Send it now, or generate a new one later.",
     "es-MX": "machine",

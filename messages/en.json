@@ -904,6 +904,7 @@
     "linkReadyTitle": "A link for {label}",
     "linkPutsOn": "Puts them on {gatherings}.",
     "linkPutsOnNothing": "Puts them on no limited gathering — they will be able to work every gathering nobody has limited.",
+    "linkReplacesOld": "Any link you sent them before has stopped working.",
     "linkShownOnce": "This link is only shown once. Send it now, or generate a new one later.",
     "linkFieldLabel": "Invitation link",
     "copy": "Copy",

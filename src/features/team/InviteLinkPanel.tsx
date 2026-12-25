@@ -42,6 +42,8 @@ export interface MintedLink {
   life: InviteLife;
   /** The gatherings the link will place them on, by title. Often empty. */
   gatherings: readonly string[];
+  /** Extend or QR: making this one ended the link that may already be sent. */
+  replaces?: boolean;
 }
 
 /**
@@ -268,6 +270,9 @@ export function InviteLinkPanel({
             ? t('linkPutsOn', { gatherings: names.format([...minted.gatherings]) })
             : t('linkPutsOnNothing')}
         </p>
+        {minted.replaces ? (
+          <p className="mt-0.5 text-xs text-warn-400">{t('linkReplacesOld')}</p>
+        ) : null}
       </div>
 
       {/*

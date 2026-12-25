@@ -270,4 +270,14 @@ describe('the token in hand', () => {
     expect(screen.getByText(/Jo Smith has joined with this link/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
   });
+
+  it('says that the link sent earlier has stopped working', async () => {
+    const user = userEvent.setup();
+    draw([link()]);
+    await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'QR' }));
+
+    expect(
+      await screen.findByText(/Any link you sent them before has stopped working/),
+    ).toBeInTheDocument();
+  });
 });

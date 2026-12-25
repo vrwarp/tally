@@ -904,6 +904,7 @@
     "linkReadyTitle": "发给 {label} 的链接",
     "linkPutsOn": "将其分配至 {gatherings}。",
     "linkPutsOnNothing": "未限定特定聚会——其可服事所有未设权限限制的聚会。",
+    "linkReplacesOld": "之前发送给对方的链接均已失效。",
     "linkShownOnce": "此链接仅显示一次。请立即发送，或稍后重新生成新链接。",
     "linkFieldLabel": "邀请链接",
     "copy": "复制",

@@ -296,6 +296,7 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
         ...data,
         label: invitation.label ?? '',
         life,
+        replaces: true,
         // A re-mint keeps the row's placement; the server carries it across.
         gatherings: (invitation.gatherings ?? []).map(
           (chain) => chainTitles.get(chain) ?? chain,
