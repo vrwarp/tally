@@ -43,13 +43,30 @@ export function AuthGate({ children }: { children: ReactNode }): ReactNode {
     if (status === 'ready' || status === 'pending') hadSession.current = true;
   }, [status]);
 
+  /*
+   * Whether the pending screen still has something to say after the profile
+   * lands.
+   *
+   * `provisionAccess` writes `users/{uid}` first and answers last, so the live
+   * listener lets a new counselor in *before* the screen has been told which
+   * gatherings their invitation could not put them on — and that answer is
+   * given once. Without this it went to an unmounted component, and the person
+   * found out at a door on Sunday.
+   */
+  const [held, setHeld] = useState(false);
+  if (held && (status === 'signedOut' || status === 'loading')) setHeld(false);
+
+  // One return for both statuses, so the screen that asked is the one that
+  // hears the answer rather than a fresh one that would ask again.
+  if (status === 'pending' || (status === 'ready' && held)) {
+    return <PendingScreen admitted={status === 'ready'} onHold={setHeld} />;
+  }
+
   switch (status) {
     case 'loading':
       return <RestoringSession stage={stage} />;
     case 'signedOut':
       return <Navigate to={hadSession.current ? '/login' : loginPathFor(location)} replace />;
-    case 'pending':
-      return <PendingScreen />;
     case 'ready':
       return children;
   }
@@ -256,13 +273,25 @@ const OPENING_RETRIES = [300, 1200, 3000, 6000];
 const OPENING_GRACE_MS = 3000;
 const OPENING_GIVE_UP_MS = Math.max(...OPENING_RETRIES) + OPENING_GRACE_MS;
 
+/** How long somebody already let in waits to hear what their invitation did. */
+const ADMITTED_WAIT_MS = 4000;
+
 /** How long the Copy button reads "Copied" before it is a Copy button again. */
 const COPIED_FEEDBACK_MS = 2000;
 
-function PendingScreen() {
+function PendingScreen({
+  admitted,
+  onHold,
+}: {
+  /** The profile has landed; the app is open behind this screen. */
+  admitted: boolean;
+  /** Keep this screen up past that moment, or stop keeping it. */
+  onHold: (held: boolean) => void;
+}) {
   const t = useTranslations('Auth');
   const tErrors = useTranslations('Errors');
   const tAccount = useTranslations('Account');
+  const tJoin = useTranslations('Join');
   const { user, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const [phase, setPhase] = useState<ProvisionPhase>({ kind: 'checking' });
@@ -281,19 +310,32 @@ function PendingScreen() {
 
   const check = useCallback(async () => {
     setPhase({ kind: 'checking' });
+    onHold(true);
     try {
-      const response = await provisionAccess();
-      setPhase({ kind: 'result', result: response.data });
+      const { data } = await provisionAccess();
+      setPhase({ kind: 'result', result: data });
+      // Only a skip is worth a press: it is the one thing here somebody has
+      // to act on. Everybody else goes straight in, as they always did.
+      onHold(data.status === 'granted' && (data.skipped?.length ?? 0) > 0);
     } catch (cause) {
       setPhase({ kind: 'error', error: describeProvisionError(cause) });
+      onHold(false);
     }
-  }, []);
+  }, [onHold]);
 
   useEffect(() => {
     if (requested.current) return;
     requested.current = true;
     void check();
   }, [check]);
+
+  // Let in, and the answer is not coming. The queue at the door matters more.
+  const waiting = admitted && phase.kind === 'checking';
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => onHold(false), ADMITTED_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, onHold]);
 
   const granted = phase.kind === 'result' && phase.result.status === 'granted';
 
@@ -313,7 +355,7 @@ function PendingScreen() {
    * component unmounts and the timers go with it.
    */
   useEffect(() => {
-    if (!granted) return;
+    if (!granted || admitted) return;
 
     const timers = OPENING_RETRIES.map((delay) =>
       setTimeout(() => void refreshProfile(), delay),
@@ -324,7 +366,7 @@ function PendingScreen() {
       for (const timer of timers) clearTimeout(timer);
       clearTimeout(giveUp);
     };
-  }, [granted, refreshProfile]);
+  }, [granted, admitted, refreshProfile]);
 
   const email = user?.email ?? null;
   const signOutButton = (
@@ -414,7 +456,11 @@ function PendingScreen() {
               became of it. Absent on every sign-in that redeemed nothing,
               which is every sign-in after the first. */}
           <PlacementNotes placed={phase.result.placed} skipped={phase.result.skipped} />
-          {stuck ? (
+          {admitted ? (
+            <Button fullWidth onClick={() => onHold(false)}>
+              {tJoin('openTally')}
+            </Button>
+          ) : stuck ? (
             <>
               {/* Access exists; only this tab has failed to see it. Reloading
                   rebuilds the Firestore client from nothing, which is the one

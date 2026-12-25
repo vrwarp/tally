@@ -272,6 +272,54 @@ describe('AuthGate — let in', () => {
   });
 });
 
+describe('AuthGate — let in before the answer arrives', () => {
+  /*
+   * `provisionAccess` writes the profile and only then answers, so the live
+   * listener usually flips the status to `ready` first. The answer is the only
+   * time anybody is told their invitation left a gathering out.
+   */
+  const gate = () => (
+    <MemoryRouter>
+      <AuthGate>
+        <p>the app</p>
+      </AuthGate>
+    </MemoryRouter>
+  );
+  function admit() {
+    useAuth.mockReturnValue({ ...(useAuth() as object), status: 'ready' });
+  }
+
+  it('still says which gathering was skipped, and opens on a press', async () => {
+    let answer: (value: unknown) => void = () => {};
+    provisionAccess.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(gate());
+
+    admit();
+    view.rerender(gate());
+    answer({
+      data: { status: 'granted', role: 'counselor', message: '', skipped: [gathering('Friday Night')] },
+    });
+
+    expect(await screen.findByText(/Friday Night couldn't be added/)).toBeInTheDocument();
+    expect(screen.queryByText('the app')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open Tally' }));
+    expect(screen.getByText('the app')).toBeInTheDocument();
+  });
+
+  it('goes straight in when nothing was skipped', async () => {
+    let answer: (value: unknown) => void = () => {};
+    provisionAccess.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const view = render(gate());
+
+    admit();
+    view.rerender(gate());
+    answer({ data: { status: 'granted', role: 'counselor', message: '' } });
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+});
+
 describe('a screen that stops being yours while you are on it', () => {
   /*
    * The profile is a live subscription, so an admin changing somebody's role on
