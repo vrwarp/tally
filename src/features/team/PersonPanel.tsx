@@ -211,6 +211,12 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
   const mayAct = can('counselor');
   const seesKiosks = can('core');
   const name = member.displayName || member.email;
+  /*
+   * An admin passes every fence only while they may sign in. Suspended, they
+   * are a name on whatever lists they were left on, and "Always" would say the
+   * opposite of the badge on the row above.
+   */
+  const alwaysOn = member.role === 'admin' && member.active;
   const nowMs = now.getTime();
 
   const [busy, setBusy] = useState<string | null>(null);
@@ -346,15 +352,26 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
       <section className="flex flex-col gap-1.5">
         <PanelHeading>{t('gatheringsHeading')}</PanelHeading>
         {narrowed.length === 0 ? (
-          <p className="text-sm text-ink-400">{t('panelNothingNarrowed')}</p>
+          <p className="text-sm text-ink-400">
+            {!member.active
+              ? t('gatheringsSuspended', { name })
+              : member.role === 'viewer'
+                ? t('nothingNarrowedViewer', { name })
+                : t('panelNothingNarrowed')}
+          </p>
         ) : (
           <>
             {/* What the list is, said once. Without it a single row reading
                 "Sunday School — Not on it" is read as the whole answer, and a
                 counselor who can work every open gathering in the ministry
-                looks like somebody who works none. */}
+                looks like somebody who works none. Two people it is not true of:
+                a viewer works no gathering, and somebody suspended reaches none. */}
             <p className="text-xs leading-snug text-ink-500">
-              {t('gatheringsScope', { name: member.displayName || member.email })}
+              {!member.active
+                ? t('gatheringsSuspended', { name })
+                : member.role === 'viewer'
+                  ? t('gatheringsScopeViewer', { name })
+                  : t('gatheringsScope', { name })}
             </p>
             <ul className="flex flex-col gap-1">
             {narrowed.map((row) => (
@@ -374,7 +391,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                 {/* An admin passes every fence whatever a list says, so Add and
                     Remove on one would be controls that change a document and
                     nothing else. The sheet says "Always" in the same place. */}
-                {member.role === 'admin' ? (
+                {alwaysOn ? (
                   <span className="text-xs uppercase tracking-wider text-ink-600">
                     {t('alwaysOn')}
                   </span>
@@ -391,7 +408,11 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                       {tCommon('remove')}
                     </Button>
                   ) : null
-                ) : row.readerOn ? (
+                ) : row.readerOn && member.active ? (
+                  // Not for somebody suspended: the add would land on the list,
+                  // report success, and open nothing until they are restored —
+                  // when it would open more than anybody remembers granting.
+                  // `AccessSheet` leaves them out of its search for that reason.
                   <Button
                     variant="secondary"
                     loading={busy === row.chain}

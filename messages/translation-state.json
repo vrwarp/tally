@@ -5648,11 +5648,32 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.gatheringsScopeViewer": {
+    "source": "Only gatherings somebody has limited are listed. {name} is a viewer, so they can see every other one but not work it.",
+    "context": "Under the Gatherings heading on one person's panel on Team, when that person's role is Viewer. Replaces gatheringsScope, which says they can work every other gathering.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.gatheringsSuspended": {
+    "source": "{name}’s access has ended, so they can’t work any gathering. The lists they are on count again if access is restored.",
+    "context": "Under the Gatherings heading on one person's panel on Team, when their access has been ended (suspended). 'Lists' are the lists of who may work a limited gathering.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.panelNothingNarrowed": {
     "source": "Nothing is limited, so everybody on the team can work every gathering.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.nothingNarrowedViewer": {
+    "source": "Nothing is limited. {name} is a viewer, so they can see every gathering but not work it.",
+    "context": "On one person's panel on Team when no gathering is limited and that person's role is Viewer. Replaces panelNothingNarrowed.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.onGathering": {
     "source": "On it",

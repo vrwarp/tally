@@ -277,6 +277,41 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
   });
 });
 
+describe('PersonPanel — somebody who cannot work what the lists say', () => {
+  it('offers no Add for somebody suspended, and still lets core take them off', () => {
+    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    show({ ...SAM, active: false });
+
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
+    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
+  });
+
+  it('does not say a suspended admin is always on', () => {
+    narrow({ nursery: [MIRIAM.id, SAM.id] });
+    show({ ...SAM, role: 'admin', active: false });
+
+    expect(screen.queryByText('Always')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
+  });
+
+  it('does not say a viewer can work the gatherings nobody limited', () => {
+    narrow({ nursery: [MIRIAM.id] });
+    show({ ...SAM, role: 'viewer' });
+
+    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
+    expect(screen.getByText(/is a viewer/)).toBeInTheDocument();
+  });
+
+  it('says so for a viewer and somebody suspended when nothing is limited too', () => {
+    show({ ...SAM, active: false });
+
+    expect(screen.queryByText(/everybody on the team can work/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
+  });
+});
+
 describe('PersonPanel — the kiosks they paired', () => {
   it('lists only the devices this person approved', () => {
     subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
