@@ -171,8 +171,9 @@ export const EventHeader = memo(function EventHeader({
    * the sheet would never learn. Only for a restricted gathering: nobody asks
    * to be added to one everybody can already work.
    */
-  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted, list?.members);
-  const asking = asks.outstanding.length > 0;
+  const asks = useChainRequests(restricted ? chainKey(event) : null, restricted);
+  /* Somebody put on by another route leaves their ask unmarked; it draws no dot. */
+  const asking = asks.outstanding.some((row) => !list?.members.has(row.uid));
 
   /*
    * The nudge, once, when an ask lands while somebody who can act on it has
@@ -184,7 +185,9 @@ export const EventHeader = memo(function EventHeader({
    * an outstanding item. Keyed on the row id so a re-render never re-announces,
    * and only for rows that arrive *after* the screen settled, so opening a
    * roster does not greet somebody with a week of history. Kept per gathering,
-   * because the header stays mounted when the night in it is changed.
+   * because the header stays mounted when the night in it is changed. Asks
+   * from people since added are remembered too, or taking one of them off
+   * again would announce their old ask as a new arrival.
    */
   const asksFor = chainKey(event);
   const announced = useRef<{ chain: string; ids: Set<string> } | null>(null);

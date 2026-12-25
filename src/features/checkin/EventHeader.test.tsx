@@ -162,6 +162,10 @@ function show({
   const view = render(page(now));
   return {
     ...view,
+    withAccess: (next: Map<string, EventAccess>) => {
+      Object.assign(data, { access: next });
+      view.rerender(page(new Date(now.getTime() + 1)));
+    },
     at: (later: Date) => view.rerender(page(later)),
     goTo: (next: TallyEvent) => view.rerender(page(now, next)),
   };
@@ -355,6 +359,31 @@ describe('who is on the gathering', () => {
     });
 
     goTo(sunday);
+
+    expect(screen.getByTestId('ask-waiting')).toBeInTheDocument();
+    expect(toastShown).not.toHaveBeenCalled();
+  });
+
+  it('does not announce an old ask when its asker is taken off again', () => {
+    // Added by name, which leaves the ask unmarked, then removed in the sheet.
+    toastShown.mockClear();
+    asking([
+      {
+        id: 'friday-fellowship__sam',
+        chainKey: 'friday-fellowship',
+        uid: 'sam',
+        name: 'Sam Whitfield',
+        askedAt: new Date('2026-02-10T18:40:00'),
+        clearedAt: null,
+        clearedBy: null,
+      },
+    ]);
+    const { withAccess } = show({
+      access: new Map([list('friday-fellowship', ['miriam', 'sam'])]),
+    });
+    expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
+
+    withAccess(new Map([list('friday-fellowship', ['miriam'])]));
 
     expect(screen.getByTestId('ask-waiting')).toBeInTheDocument();
     expect(toastShown).not.toHaveBeenCalled();
