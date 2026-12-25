@@ -59,6 +59,7 @@ import {
 } from '@/lib/recurrence';
 import { cn } from '@/lib/cn';
 import { addMinutes, fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/time';
+import { restrictChain } from '@/services/eventAccess';
 import { createEvent, ensureMaterialized, updateEvent, type EventDraft } from '@/services/events';
 import { putKioskBackdrop } from '@/services/kioskBackdrops';
 import type { EventMode, RecurrenceRule, TallyEvent } from '@/types';
@@ -411,7 +412,7 @@ export function EventEditorModal({
   const tCommon = useTranslations('Common');
   const locale = useLocale();
   const time = useTimeFormats();
-  const { events, series } = useData();
+  const { events, series, access } = useData();
   const { user } = useAuth();
   const { show } = useToast();
 
@@ -621,6 +622,22 @@ export function EventEditorModal({
         // about yet: there is no document to update until this returns. The id
         // does not change, so nothing below has to know which it was.
         eventId = await ensureMaterialized(event);
+        /*
+         * A night made into a one-off leaves its repeat, and the list of who is
+         * on it is filed under the repeat. Without a list of its own the night
+         * would open, register and all, to the whole team. Written first, so
+         * there is no moment between the two writes when it is open.
+         */
+        const from = chainKey(event);
+        const to = chainKey({
+          id: eventId,
+          seriesId: draft.seriesId ?? null,
+          recurrenceRootId: draft.recurrenceRootId ?? null,
+        });
+        const team = access.get(from);
+        if (to !== from && team?.restricted && !access.get(to)?.restricted) {
+          await restrictChain(to, [...team.members], user.uid, access.get(to)?.members);
+        }
         await updateEvent(eventId, draft, user.uid);
       } else {
         eventId = await createEvent(draft, user.uid);

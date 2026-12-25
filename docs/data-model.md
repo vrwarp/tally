@@ -583,6 +583,9 @@ A fence whose gaps are undocumented is worse than none, so:
   working surface, not the fact that a given student was somewhere on a given evening.
 - **Orphan ACLs.** Deleting a one-off leaves `eventAccess/{eventId}` behind. Left deliberately —
   "delete and recreate to unlock" would be worse than an orphan, and a recreated event gets a new id.
+- **A night that leaves its chain takes the list with it.** Turning one night of a limited gathering
+  into a one-off keys it on its own id, so the event editor first writes that id a copy of the
+  chain's list. The rules do not enforce this; a client that skipped it would leave the night open.
 - **Not a data-protection boundary.** The problem being solved is clutter on a nursery volunteer's
   screen, not secrecy. Anything that genuinely must not be seen by part of the team does not belong
   in Tally.
