@@ -21,6 +21,7 @@
 import { createElement } from 'react';
 import type * as InsightsModule from '@/features/dashboard/insights';
 import type * as FeedbackModule from '@/components/ui/Feedback';
+import type * as ModalModule from '@/components/ui/Modal';
 import { render, screen } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -35,7 +36,7 @@ const useAuth = vi.hoisted(() => vi.fn());
 const useAdultContact = vi.hoisted(() => vi.fn());
 
 /** Every title `EmptyState` was rendered with, in commit order. See below. */
-const shown = vi.hoisted(() => ({ emptyTitles: [] as string[] }));
+const shown = vi.hoisted(() => ({ emptyTitles: [] as string[], modals: 0 }));
 
 /*
  * The probe. `@/components/ui` re-exports `EmptyState` from here, so mocking
@@ -50,6 +51,18 @@ vi.mock('@/components/ui/Feedback', async (importOriginal) => {
     EmptyState: (props: Parameters<typeof actual.EmptyState>[0]) => {
       shown.emptyTitles.push(props.title);
       return createElement(actual.EmptyState, props);
+    },
+  };
+});
+
+/** The same probe on the three dialogs this page keeps mounted while closed. */
+vi.mock('@/components/ui/Modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof ModalModule>();
+  return {
+    ...actual,
+    Modal: (props: Parameters<typeof actual.Modal>[0]) => {
+      shown.modals += 1;
+      return createElement(actual.Modal, props);
     },
   };
 });
@@ -183,6 +196,16 @@ describe('the roster while the deferred search catches up', () => {
     // And the settled screen is the roster again, with no empty state at all.
     expect(screen.getByRole('link', { name: /Marcus Bell/ })).toBeInTheDocument();
     expect(screen.queryByText('Nobody matches those filters.')).not.toBeInTheDocument();
+  });
+
+  it('does not draw the closed dialogs again for every letter', async () => {
+    const user = userEvent.setup();
+    renderRoster(roster);
+    expect(shown.modals).toBeGreaterThanOrEqual(3);
+
+    shown.modals = 0;
+    await user.type(screen.getByRole('searchbox', { name: /search/i }), 'mar');
+    expect(shown.modals).toBe(0);
   });
 
   it('does not walk the roster to paint the letter, or to open a sheet', async () => {

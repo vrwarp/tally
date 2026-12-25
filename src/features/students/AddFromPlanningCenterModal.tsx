@@ -16,7 +16,7 @@
  * id says which Planning Center person it refers to; the name on this screen is
  * read live and thrown away.
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { PlanningCenterErrorDetails } from '@/components/PlanningCenterErrorDetails';
 import { Badge, Button, ErrorBanner, Modal, SkeletonRows, TextField } from '@/components/ui';
 import { useData } from '@/context/dataContext';
@@ -52,7 +52,8 @@ export interface AddFromPlanningCenterModalProps {
   onRoster: ReadonlySet<string>;
 }
 
-export function AddFromPlanningCenterModal({
+/** Memoised for the reason `StudentEditorModal` is: mounted, closed, and drawn. */
+export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterModal({
   open,
   onClose,
   onRoster,
@@ -377,4 +378,4 @@ export function AddFromPlanningCenterModal({
       </div>
     </Modal>
   );
-}
+});

@@ -181,6 +181,20 @@ export function StudentsPage() {
     setBadge({ student, action });
   }, []);
 
+  /*
+   * Stable too, for the dialogs this page keeps mounted — these two and the
+   * partial-export one. They draw their contents while closed, so an inline
+   * closure is all of that re-rendered on every letter of a search.
+   */
+  const closeEditor = useCallback(() => setEditorOpen(false), []);
+  const closeAddFromPco = useCallback(() => {
+    setAddFromPcoOpen(false);
+    // The modal refreshes after each add, but a read that failed on the
+    // way out would otherwise leave the list a student short with no way
+    // to notice short of a reload.
+    void refreshRoster(true);
+  }, [refreshRoster]);
+
   /** Whoever is already here, so the Planning Center search can say so. */
   const rosterIds = useMemo(() => new Set(students.map((student) => student.id)), [students]);
 
@@ -343,6 +357,16 @@ export function StudentsPage() {
     });
   }, []);
 
+  const confirmPartial = useCallback(() => settlePartial(true), [settlePartial]);
+  const cancelPartial = useCallback(() => settlePartial(false), [settlePartial]);
+  const retryPartial = useCallback(() => {
+    // Stands the export down rather than holding the dialog open over a
+    // read in flight: if the retry lands, the warning banner clears and
+    // the button is one press away, now describing a whole roster.
+    void refreshRoster(true);
+    settlePartial(false);
+  }, [refreshRoster, settlePartial]);
+
   const buildExport = useCallback(
     () => ({
       filename: exportFilename({
@@ -495,15 +519,9 @@ export function StudentsPage() {
         down={backendsDown}
         unresolved={unresolved}
         retrying={rosterLoading}
-        onConfirm={() => settlePartial(true)}
-        onCancel={() => settlePartial(false)}
-        onRetry={() => {
-          // Stands the export down rather than holding the dialog open over a
-          // read in flight: if the retry lands, the warning banner clears and
-          // the button is one press away, now describing a whole roster.
-          void refreshRoster(true);
-          settlePartial(false);
-        }}
+        onConfirm={confirmPartial}
+        onCancel={cancelPartial}
+        onRetry={retryPartial}
       />
 
       {/*
@@ -717,18 +735,12 @@ export function StudentsPage() {
       ) : null}
 
       {user && !readOnly ? (
-        <StudentEditorModal open={editorOpen} onClose={() => setEditorOpen(false)} />
+        <StudentEditorModal open={editorOpen} onClose={closeEditor} />
       ) : null}
 
       <AddFromPlanningCenterModal
         open={addFromPcoOpen}
-        onClose={() => {
-          setAddFromPcoOpen(false);
-          // The modal refreshes after each add, but a read that failed on the
-          // way out would otherwise leave the list a student short with no way
-          // to notice short of a reload.
-          void refreshRoster(true);
-        }}
+        onClose={closeAddFromPco}
         onRoster={rosterIds}
       />
     </PageFrame>
