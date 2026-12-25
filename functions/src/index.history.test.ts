@@ -160,9 +160,13 @@ vi.mock('firebase-admin/firestore', async (importActual) => {
 });
 
 const { getFirestore, Timestamp } = await import('firebase-admin/firestore');
-const { claimKioskToken, getKioskEvents, getStudentAttendance, readInvitation } = await import(
-  './index.js'
-);
+const {
+  claimKioskToken,
+  getKioskEvents,
+  getStudentAttendance,
+  listPendingRegistrations,
+  readInvitation,
+} = await import('./index.js');
 const { startPairing } = await import('./kiosk/pairing.js');
 const { linkId, mintToken } = await import('./invitations.js');
 
@@ -421,5 +425,27 @@ describe('claimKioskToken', () => {
     expect(store.documents.get(`kioskDevices/${deviceId}`)).toMatchObject({
       approvedBy: 'approver',
     });
+  });
+});
+
+describe('listPendingRegistrations', () => {
+  it('resolves the backends while it sweeps, and lists only after both', async () => {
+    store.documents.set('users/reviewer', { active: true, role: 'core' });
+    // No creation date is the sweep's oldest case, so this one is on its way out.
+    store.documents.set('kioskRegistrations/expired', { children: [], studentIds: [] });
+
+    const rows = await listPendingRegistrations.run({
+      auth: { uid: 'reviewer', token: {} },
+      data: undefined,
+    } as never);
+
+    expect(rows).toEqual([]);
+    expect(store.documents.has('kioskRegistrations/expired')).toBe(false);
+    // The registry's own reads leave with the sweep's, not after its deletes.
+    const swept = store.trips.findIndex(([path]) => path === 'kioskRegistrations');
+    const resolved = store.trips.findIndex(([path]) => path === 'config/planningCenter');
+    const listed = store.trips.findLastIndex(([path]) => path === 'kioskRegistrations');
+    expect(resolved).toBeLessThan(swept);
+    expect(listed).toBeGreaterThan(swept);
   });
 });

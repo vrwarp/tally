@@ -4137,7 +4137,6 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
     await requireCoreTeam(request.auth?.uid);
     const database = db();
     const now = new Date();
-    await sweepRegistrations(database, now);
     /*
      * The registry is here to *name* things, not to write them: a duplicate
      * candidate whose name lives in a backend is a row the screen would
@@ -4145,8 +4144,15 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
      * list where the reviewer is being asked which of two rows is the same
      * child. A backend that cannot be reached simply leaves those labels as
      * they were.
+     *
+     * Resolved beside the sweep, which it has nothing to do with. The list is
+     * the one that has to wait: a family that has just expired is not on it.
      */
-    return listPending(database, now, { registry: await createRegistry(database), logger });
+    const [registry] = await Promise.all([
+      createRegistry(database),
+      sweepRegistrations(database, now),
+    ]);
+    return listPending(database, now, { registry, logger });
   },
 );
 
