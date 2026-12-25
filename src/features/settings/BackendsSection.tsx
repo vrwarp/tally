@@ -60,6 +60,12 @@ export function BackendsSection() {
   const check = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
+    // What is *saved* is a Firestore fact, and a missing document is the
+    // ordinary state of a backend never set up — a failure here must not
+    // colour the connection itself. Asked beside the probe rather than after
+    // it: the probe waits on every backend's own server, and this waits on
+    // none of them.
+    const saved = readAttendees32Config().catch(() => null);
     try {
       setStatuses(await fetchBackendStatuses(force));
     } catch (cause) {
@@ -69,14 +75,7 @@ export function BackendsSection() {
     } finally {
       setLoading(false);
     }
-    // What is *saved* is a Firestore fact, and a missing document is the
-    // ordinary state of a backend never set up — a failure here must not
-    // colour the connection itself.
-    try {
-      setStored(await readAttendees32Config());
-    } catch {
-      setStored(null);
-    }
+    setStored(await saved);
   }, [t, serverText]);
 
   useEffect(() => {
