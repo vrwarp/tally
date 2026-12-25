@@ -27,7 +27,7 @@
  * first and Attendance collapses to its one line. No new data, no new card,
  * just the order they can answer in.
  */
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Badge,
@@ -67,7 +67,7 @@ import {
 import { cn } from '@/lib/cn';
 import { gradeLabel } from '@/lib/grades';
 import { ensureMaterialized, setEventStatus } from '@/services/events';
-import { studentFullName } from '@/types';
+import { studentFullName, type AttendanceRecord, type Student } from '@/types';
 import { useTranslations } from 'use-intl';
 import { KioskEventLine } from '@/features/events/KioskEventLine';
 import { useRecurrenceStrings, useGrades } from '@/hooks/usePureStrings';
@@ -81,6 +81,59 @@ function DetailRow({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+/**
+ * One name on the register.
+ *
+ * Redrawn only when what it prints changes. Every check-in delivers the whole
+ * register again as new objects, so comparing the records themselves redrew
+ * every name for each child who walked in.
+ */
+const RegisterLine = memo(
+  function RegisterLine({
+    record,
+    student,
+    showCheckOut,
+  }: {
+    record: AttendanceRecord;
+    student: Student | null;
+    showCheckOut: boolean;
+  }) {
+    const time = useTimeFormats();
+    const grades = useGrades();
+    const t = useTranslations('EventDetail');
+
+    return (
+      <li className="flex min-h-12 items-center gap-3 rounded-xl bg-ink-950 px-3 py-2 ring-1 ring-ink-800">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-100">
+          {student ? studentFullName(student) : t('formerStudent')}
+        </span>
+        {student ? (
+          <span className="shrink-0 text-xs text-ink-500">
+            {gradeLabel(grades, student) ?? grades('none')}
+          </span>
+        ) : null}
+        <span className="shrink-0 text-xs tabular-nums text-ink-500">
+          {time.attendanceClock(record.checkedInAt, record.timeUncertain)}
+        </span>
+        {/* Only where there is one. A student with no pickup recorded
+            gets nothing here — no badge, no dash, no colour. */}
+        {showCheckOut && record.checkedOutAt ? (
+          <span className="shrink-0 text-xs tabular-nums text-ink-400">
+            → {time.attendanceClock(record.checkedOutAt, record.checkedOutTimeUncertain)}
+          </span>
+        ) : null}
+      </li>
+    );
+  },
+  (previous, next) =>
+    previous.student === next.student &&
+    previous.showCheckOut === next.showCheckOut &&
+    previous.record.checkedInAt.getTime() === next.record.checkedInAt.getTime() &&
+    previous.record.timeUncertain === next.record.timeUncertain &&
+    previous.record.checkedOutAt?.getTime() === next.record.checkedOutAt?.getTime() &&
+    previous.record.checkedOutTimeUncertain === next.record.checkedOutTimeUncertain,
+);
 
 export function EventDetailPage() {
   const time = useTimeFormats();
@@ -145,6 +198,27 @@ export function EventDetailPage() {
   const [teamArmed, setTeamArmed] = useState(false);
   const team = useTeam(teamArmed);
 
+  /*
+   * The whole roster indexed, the register sorted by time and the export's rows
+   * collated by name — once per register rather than once per render, which here
+   * includes the minute tick, every dialog and the pointer crossing Export.
+   */
+  const studentsById = useMemo(
+    () => new Map(students.map((student) => [student.id, student])),
+    [students],
+  );
+  const present = useMemo(
+    () =>
+      attendance
+        .map((record) => ({ record, student: studentsById.get(record.studentId) ?? null }))
+        .sort((a, b) => b.record.checkedInAt.getTime() - a.record.checkedInAt.getTime()),
+    [attendance, studentsById],
+  );
+  const registerExportRows = useMemo(
+    () => (event ? registerRows(event, attendance, exportRsvps, studentsById) : []),
+    [event, attendance, exportRsvps, studentsById],
+  );
+
   if (!event) {
     if (loading || eventLoading) {
       return (
@@ -192,9 +266,10 @@ export function EventDetailPage() {
   const seriesTitle = series.find((candidate) => candidate.id === event.seriesId)?.title ?? null;
   // Said out loud, because a trip with a predicted roster looks identical to one
   // without until somebody taps "Recent" and wonders where the list came from.
-  const predictedFrom =
-    gatheringOptions(events, series).find((chain) => chain.key === event.predictFromChain)?.title ??
-    null;
+  const predictedFrom = event.predictFromChain
+    ? (gatheringOptions(events, series).find((chain) => chain.key === event.predictFromChain)
+        ?.title ?? null)
+    : null;
 
   /*
    * A finished gathering with nobody checked in.
@@ -218,14 +293,8 @@ export function EventDetailPage() {
   const rsvpFirst =
     event.mode === 'oneoff' && (stillAhead || (event.requiresRsvp && attendance.length === 0));
 
-  const studentsById = new Map(students.map((student) => [student.id, student]));
-  const present = attendance
-    .map((record) => ({ record, student: studentsById.get(record.studentId) ?? null }))
-    .sort((a, b) => b.record.checkedInAt.getTime() - a.record.checkedInAt.getTime());
-
   const checkedOut = attendance.filter((record) => record.checkedOutAt !== null);
 
-  const registerExportRows = registerRows(event, attendance, exportRsvps, studentsById);
   const buildRegisterExport = () => ({
     filename: exportFilename({ kind: 'register', scope: event.title, at: event.startAt }),
     contents: buildRegisterCsv(grades, registerExportRows, {
@@ -503,29 +572,12 @@ export function EventDetailPage() {
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {present.map(({ record, student }) => (
-                      <li
+                      <RegisterLine
                         key={record.id}
-                        className="flex min-h-12 items-center gap-3 rounded-xl bg-ink-950 px-3 py-2 ring-1 ring-ink-800"
-                      >
-                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-100">
-                          {student ? studentFullName(student) : t('formerStudent')}
-                        </span>
-                        {student ? (
-                          <span className="shrink-0 text-xs text-ink-500">
-                            {gradeLabel(grades, student) ?? grades('none')}
-                          </span>
-                        ) : null}
-                        <span className="shrink-0 text-xs tabular-nums text-ink-500">
-                          {time.attendanceClock(record.checkedInAt, record.timeUncertain)}
-                        </span>
-                        {/* Only where there is one. A student with no pickup recorded
-                            gets nothing here — no badge, no dash, no colour. */}
-                        {event.requiresCheckOut && record.checkedOutAt ? (
-                          <span className="shrink-0 text-xs tabular-nums text-ink-400">
-                            → {time.attendanceClock(record.checkedOutAt, record.checkedOutTimeUncertain)}
-                          </span>
-                        ) : null}
-                      </li>
+                        record={record}
+                        student={student}
+                        showCheckOut={event.requiresCheckOut}
+                      />
                     ))}
                   </ul>
                 )}
