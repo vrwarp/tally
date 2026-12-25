@@ -15,6 +15,25 @@ import { EVENT_ICONS, type EventIconDef } from './eventIcons';
 import { EVENT_ICON_TERMS } from './eventIconTerms';
 
 /**
+ * Everything searchable about each icon that does not depend on the reader.
+ *
+ * Built on the first search rather than at import, and once: it was being put
+ * together again for every icon on every letter typed, and only the label can
+ * ever be different.
+ */
+let fixedTerms: readonly string[] | null = null;
+
+function termsOf(index: number): string {
+  fixedTerms ??= EVENT_ICONS.map((icon) =>
+    (
+      `${icon.label} ${icon.name.replace(/_/g, ' ')} ` +
+      `${icon.keywords} ${EVENT_ICON_TERMS[icon.name] ?? ''}`
+    ).toLowerCase(),
+  );
+  return fixedTerms[index]!;
+}
+
+/**
  * The catalogue, filtered by what somebody has typed.
  *
  * Matches on the label, the Material name and the keyword list, so "fire",
@@ -53,11 +72,8 @@ export function searchEventIcons(
   // icon's Material name is the one string somebody might arrive with from
   // elsewhere, and `local_fire_department` has to find the icon it names.
   const words = needle.replace(/_/g, ' ').split(/\s+/);
-  return EVENT_ICONS.filter((icon) => {
-    const haystack = (
-      `${label(icon)} ${icon.label} ${icon.name.replace(/_/g, ' ')} ` +
-      `${icon.keywords} ${EVENT_ICON_TERMS[icon.name] ?? ''}`
-    ).toLowerCase();
+  return EVENT_ICONS.filter((icon, index) => {
+    const haystack = `${label(icon).toLowerCase()} ${termsOf(index)}`;
     return words.every((word) => haystack.includes(word));
   });
 }
