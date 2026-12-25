@@ -189,3 +189,30 @@ describe('inviting an address that is already on the team', () => {
     expect(screen.getByRole('link', { name: 'Show their row' })).toBeInTheDocument();
   });
 });
+
+describe('a placement that was skipped', () => {
+  const skipped = () =>
+    link({
+      resolvedAt: new Date(),
+      redeemedBy: 'jo',
+      redeemedName: 'Jo Smith',
+      gatherings: ['nursery'],
+      skipped: ['nursery'],
+    });
+
+  it('stops asking once the gathering is open to everybody', () => {
+    data.series = [{ id: 'nursery', title: 'Nursery' }];
+    data.access = new Map([
+      ['nursery', { id: 'nursery', restricted: false, members: new Set<string>() }],
+    ]);
+    draw([skipped()]);
+
+    expect(screen.queryByText('Still to do')).not.toBeInTheDocument();
+  });
+
+  it('keeps asking while it is limited, and before the lists have arrived', () => {
+    draw([skipped()]);
+
+    expect(screen.getByText('Still to do')).toBeInTheDocument();
+  });
+});

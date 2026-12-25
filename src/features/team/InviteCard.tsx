@@ -187,9 +187,11 @@ export function InviteCard({ members, membersError }: InviteCardProps) {
            * whether it was fixed by Add now, by an admin, or by somebody at a
            * door three days later. Only the explicit Dismiss needs storage.
            */
-          if (invitation.redeemedBy && access.get(chain)?.members.has(invitation.redeemedBy)) {
-            continue;
-          }
+          const list = access.get(chain);
+          if (invitation.redeemedBy && list?.members.has(invitation.redeemedBy)) continue;
+          // Reopened since: there is no list left to be missing from. Only on a
+          // document that says so — one that has not arrived proves nothing.
+          if (list && !list.restricted) continue;
           outstanding.push({ invitation, chain, id: skipId(invitation.id, chain) });
         }
         continue;
