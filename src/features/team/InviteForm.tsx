@@ -93,9 +93,16 @@ export function InviteForm({
     setWaiting(null);
   };
 
+  /*
+   * The ticks that are still on screen. A gathering can be reopened, or the
+   * inviter taken off it, between the tick and the press; sending it anyway is
+   * refused over a box that is no longer there to untick.
+   */
+  const ticked = gatherings.filter((one) => chosen.has(one.key));
+
   const toggle = (key: string) => {
     setChosen((current) => {
-      const next = new Set(current);
+      const next = new Set(gatherings.map((one) => one.key).filter((one) => current.has(one)));
       if (next.has(key)) next.delete(key);
       else if (next.size < MAX_GATHERINGS) next.add(key);
       return next;
@@ -115,7 +122,7 @@ export function InviteForm({
     try {
       const { data } = await createInvitationLink({
         label: named,
-        gatherings: [...chosen],
+        gatherings: ticked.map((one) => one.key),
         life: 'link',
         // Only an admin may send anything but counselor, and only an admin
         // sees the select; a core member's link says nothing and gets counselor.
@@ -130,7 +137,7 @@ export function InviteForm({
         life: 'link',
         // Titles rather than keys: the panel says this back to the person who
         // ticked them, and a chain key is not a gathering anybody recognises.
-        gatherings: gatherings.filter((one) => chosen.has(one.key)).map((one) => one.title),
+        gatherings: ticked.map((one) => one.title),
       });
     } catch (cause) {
       // Inline rather than a toast: "there are already twenty links waiting"
@@ -181,7 +188,7 @@ export function InviteForm({
     setBusy(true);
     setRefusal(null);
     try {
-      await inviteToTally(address, role, profile.id, note.trim() || undefined, [...chosen]);
+      await inviteToTally(address, role, profile.id, note.trim() || undefined, ticked.map((one) => one.key));
       setEmail('');
       setNote('');
       setRole('counselor');
@@ -204,7 +211,7 @@ export function InviteForm({
     .map((chain) => chainTitles.get(chain))
     .filter((title): title is string => title !== undefined);
 
-  const atCap = chosen.size >= MAX_GATHERINGS;
+  const atCap = ticked.length >= MAX_GATHERINGS;
 
   return (
     <form className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3" onSubmit={submit}>
@@ -304,7 +311,7 @@ export function InviteForm({
               * silent, and the volunteer found out the next weekend, standing
               * in front of a door reading "Nothing you're on today".
               */}
-            {chosen.size === 0 ? (
+            {ticked.length === 0 ? (
               <p className="text-xs leading-snug text-ink-500">{t('nothingTicked')}</p>
             ) : null}
           </>

@@ -290,3 +290,33 @@ describe('the token in hand', () => {
     expect(screen.queryByText(/8f2c1ade/)).not.toBeInTheDocument();
   });
 });
+
+describe('a gathering ticked and then lost', () => {
+  it('is not sent once its box has gone, which the server would refuse', async () => {
+    const user = userEvent.setup();
+    signInAs(CORE);
+    data.series = [{ id: 'nursery', title: 'Nursery' }];
+    data.access = new Map([
+      ['nursery', { id: 'nursery', restricted: true, members: new Set([CORE.id]) }],
+    ]);
+    createInvitationLink.mockResolvedValue({
+      data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
+    });
+    draw([]);
+    await user.click(screen.getByRole('checkbox', { name: 'Nursery' }));
+
+    data.access = new Map([
+      ['nursery', { id: 'nursery', restricted: true, members: new Set(['somebody-else']) }],
+    ]);
+    act(() => deliver([]));
+    await user.type(screen.getByLabelText(/Who is this for/), 'Jo');
+    await user.click(screen.getByRole('button', { name: 'Create link' }));
+
+    expect(createInvitationLink).toHaveBeenCalledWith({
+      label: 'Jo',
+      gatherings: [],
+      life: 'link',
+    });
+    expect(await screen.findByText(/Puts them on no limited gathering/)).toBeInTheDocument();
+  });
+});
