@@ -263,7 +263,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [MIRIAM.id] });
     const user = show(SAM);
 
-    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
 
     await waitFor(() =>
       expect(addChainMembers).toHaveBeenCalledWith('nursery', [SAM.id], MIRIAM.id),
@@ -277,7 +277,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: ['somebody-else'] });
     show(SAM);
 
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
     // And says who can, rather than leaving a row with no button and no reason.
     expect(screen.getByText('Ask somebody on Nursery to add them.')).toBeInTheDocument();
   });
@@ -312,7 +312,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [MIRIAM.id, SAM.id] });
     const user = show(SAM);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^Remove/ }));
 
     await waitFor(() =>
       expect(removeChainMember).toHaveBeenCalledWith('nursery', SAM.id, MIRIAM.id),
@@ -325,7 +325,21 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [MIRIAM.id] });
     show(MIRIAM);
 
-    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+  });
+
+  it('names the person and the gathering on each button', () => {
+    // Heard out of context, five buttons called "Add" are five guesses about
+    // which children somebody is about to be shown.
+    narrow({ nursery: [MIRIAM.id], 'sunday-school': [MIRIAM.id, SAM.id] });
+    show(SAM);
+
+    expect(
+      screen.getByRole('button', { name: 'Add Sam Whitfield to Nursery' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove Sam Whitfield from Sunday School' }),
+    ).toBeInTheDocument();
   });
 
   it('offers a counselor Add on their own gathering, and no Remove', () => {
@@ -333,8 +347,8 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     narrow({ nursery: [SAM.id] });
     show(MIRIAM, [MIRIAM, SAM]);
 
-    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Add/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
   });
 
   it('draws no controls at all beside an admin, who passes anyway', () => {
@@ -343,7 +357,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     show({ ...SAM, role: 'admin' });
 
     expect(screen.getByText('Always')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
   });
 });
 

@@ -453,6 +453,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                   can('core') && row.readerOn && member.id !== uid ? (
                     <Button
                       variant="ghost"
+                      aria-label={t('removeNamed', { name, gathering: row.title })}
                       loading={busy === row.chain}
                       onClick={() => void remove(row.chain, row.title)}
                     >
@@ -466,6 +467,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
                   // `AccessSheet` leaves them out of its search for that reason.
                   <Button
                     variant="secondary"
+                    aria-label={t('addNamed', { name, gathering: row.title })}
                     loading={busy === row.chain}
                     onClick={() => void add(row.chain, row.title)}
                   >

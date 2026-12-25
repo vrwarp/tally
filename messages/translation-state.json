@@ -5706,11 +5706,25 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
+  "Team.addNamed": {
+    "source": "Add {name} to {gathering}",
+    "context": "Accessible name of the Add button (addToGathering) beside one gathering on a person's panel on Team. Starts with the same word the button shows.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Team.removedFromGathering": {
     "source": "{name} is off {gathering}.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Team.removeNamed": {
+    "source": "Remove {name} from {gathering}",
+    "context": "Accessible name of the Remove button (Common.remove) beside one gathering on a person's panel on Team. Starts with the same word the button shows.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.removeFromGatheringFailed": {
     "source": "Could not take them off. Try again in a moment.",
