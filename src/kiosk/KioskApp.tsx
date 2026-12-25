@@ -68,6 +68,7 @@ import {
 import { searchStudents, type KioskStudent } from './search';
 import {
   KIOSK_KEYS,
+  claimNightlyReload,
   readCachedParticipation,
   readCachedPulse,
   readCachedRoster,
@@ -1708,6 +1709,8 @@ export function KioskApp() {
 
   /** Set once the reload is under way, so the next tick does not start another. */
   const reloadingRef = useRef(false);
+  /** When this page came up, for a kiosk whose disk cannot remember the night. */
+  const [loadedAt] = useState(() => new Date());
 
   useEffect(() => {
     const tick = setInterval(() => {
@@ -1730,7 +1733,9 @@ export function KioskApp() {
         heldInMemoryCount() === 0 &&
         !(outOfTouchSince() !== null && doorCachesWereGivenUp())
       ) {
-        if (reloadingRef.current) return;
+        // The ref covers this page while the printer closes; the claim covers
+        // the pages after it, which come up inside the same hour.
+        if (reloadingRef.current || !claimNightlyReload(loadedAt)) return;
         reloadingRef.current = true;
         // Let go of the printer first. The reload is what drops the WebUSB
         // handle, and an interface released on purpose is one the next page
@@ -1742,7 +1747,7 @@ export function KioskApp() {
       }
     }, 60_000);
     return () => clearInterval(tick);
-  }, [binding, printing, sweepBinding, unattended]);
+  }, [binding, loadedAt, printing, sweepBinding, unattended]);
 
   /*
    * And again the moment the kiosk is looked at.
