@@ -2817,6 +2817,47 @@ describe('working a restricted gathering', () => {
     });
   });
 
+  describe('a night of the repeat that has no document yet', () => {
+    // Projected, as every week ahead is: only its id says whose night it is.
+    const night = `${ID.restrictedSeries}-2026-02-22`;
+    const record = (eventId: string, checkedInBy: string) =>
+      attendanceDoc({ eventId, seriesId: null, checkedInBy });
+
+    it('keeps its register and its RSVPs to the people on the gathering', async () => {
+      const outsider = asUser(env, UID.outsider);
+      await assertFails(
+        setDoc(doc(outsider, paths.attendance(night, ID.student)), record(night, UID.outsider)),
+      );
+      await assertFails(getDocs(collection(outsider, paths.attendanceCollection(night))));
+      await assertFails(getDocs(collection(outsider, paths.rsvpCollection(night))));
+      await assertFails(
+        setDoc(
+          doc(asUser(env, UID.outsiderCore), paths.rsvp(night, ID.student)),
+          rsvpDoc({ eventId: night, updatedBy: UID.outsiderCore }),
+        ),
+      );
+    });
+
+    it('is open to somebody on it, and an open gathering’s night to everybody', async () => {
+      await assertSucceeds(
+        getDocs(collection(asUser(env, UID.counselor), paths.attendanceCollection(night))),
+      );
+      const friday = `${ID.series}-2026-02-20`;
+      await assertSucceeds(
+        setDoc(
+          doc(asUser(env, UID.outsider), paths.attendance(friday, ID.student)),
+          record(friday, UID.outsider),
+        ),
+      );
+    });
+
+    it('still gives a kiosk nothing, even the one bound to the gathering', async () => {
+      await assertFails(
+        getDocs(collection(asKioskDevice(env, DEVICE.elsewhere), paths.attendanceCollection(night))),
+      );
+    });
+  });
+
   describe('the RSVP list', () => {
     it('refuses an outsider and admits a member', async () => {
       await assertFails(getDoc(doc(asUser(env, UID.outsider), paths.rsvp(locked, ID.student))));
