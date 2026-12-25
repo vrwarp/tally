@@ -188,7 +188,10 @@ export function sanitizeGatherings(value: unknown): string[] {
  * open anything is not holding a place.
  */
 export async function countLiveLinks(db: FirestoreLike, now: Date): Promise<number> {
-  const snapshot = await db.collection(PATHS.invitations).get();
+  const snapshot = await db
+    .collection(PATHS.invitations)
+    .select('resolvedAt', 'tokenExpiresAt')
+    .get();
   return snapshot.docs.filter((entry) => {
     if (!isLinkId(entry.id)) return false;
     const record = (entry.data() ?? {}) as InvitationRecord;
