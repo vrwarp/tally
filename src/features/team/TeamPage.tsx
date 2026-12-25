@@ -117,7 +117,14 @@ import { cn } from '@/lib/cn';
 import { listPinnedAdmins } from '@/services/functions';
 import { subscribeInvitations } from '@/services/access';
 import { setAccessActive, setRole, subscribeUsers } from '@/services/users';
-import { canonicalEmail, type Invitation, type Role, type UserProfile } from '@/types';
+import { kioskLabel, subscribeKioskDevices } from '@/services/kioskDevices';
+import {
+  canonicalEmail,
+  type Invitation,
+  type KioskDevice,
+  type Role,
+  type UserProfile,
+} from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 
@@ -243,6 +250,8 @@ function useConsequence(
   byUid: ReadonlyMap<string, UserProfile>,
   /** Null until they have arrived, and the sentence is then silent on them. */
   invitations: readonly Invitation[] | null,
+  /** Null until they have arrived, as above. */
+  devices: readonly KioskDevice[] | null,
 ) {
   const t = useTranslations('Team');
   const locale = useLocale();
@@ -327,6 +336,26 @@ function useConsequence(
     if (byAddress.length > 0) parts.push(t('armSuspendByAddress', addressesSaid));
     // Or its silence would read as there being none.
     if (invitations === null) parts.push(t('armSuspendUnchecked'));
+    /*
+     * And what goes on. A kiosk signs in as itself, so the lobby is not shut by
+     * suspending whoever set it up — and a tablet of their own at home is not
+     * either, which only somebody reading its name can tell apart.
+     */
+    if (devices === null) parts.push(t('armSuspendKiosksUnchecked'));
+    const kiosks = (devices ?? [])
+      .filter((device) => device.approvedBy === member.id && !device.retiredAt)
+      .map(kioskLabel)
+      .sort((a, b) => a.localeCompare(b));
+    if (kiosks.length > 0) {
+      const shown = kiosks.slice(0, 3);
+      if (kiosks.length > 3) shown.push(t('moreKiosks', { count: kiosks.length - 3 }));
+      parts.push(
+        t('armSuspendKiosks', {
+          count: kiosks.length,
+          kiosks: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(shown),
+        }),
+      );
+    }
     if (sole.length > 0) {
       // Counted as named: several unknown gatherings are one "a gathering",
       // and the sentence cannot then go on to call it "them".
@@ -424,7 +453,15 @@ export function TeamPage() {
     if (!canInvite) return;
     return subscribeInvitations(setInvitations, (cause) => setInvitationsError(cause.message));
   }, [canInvite]);
-  const consequence = useConsequence(byUid, invitations);
+
+  /* The kiosks for the same sentence, and only for whoever can be asked it. A
+     failed read leaves null, which the sentence says rather than passing over. */
+  const [devices, setDevices] = useState<KioskDevice[] | null>(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    return subscribeKioskDevices(setDevices, () => setDevices(null));
+  }, [isAdmin]);
+  const consequence = useConsequence(byUid, invitations, devices);
 
   const [pinned, setPinned] = useState<PinnedAdmins>({ status: 'loading', emails: NO_PINNED });
   /** Bumped by Retry, so a failed answer can be asked for again. */

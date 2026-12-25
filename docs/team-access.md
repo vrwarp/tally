@@ -531,6 +531,8 @@ toast. "Ask to be added" (P7) stays on the page.
 - The sentence also names the unused invitation links that stop with them (P2) — "Their invitation
   links for “Jo, nursery” and “Ben” will stop working" — because those are the people to send
   another, and the addresses they invited by email, because one of those may be their own.
+  And it names the kiosks they paired, which do *not* stop (P11): suspending whoever set the lobby
+  up must not shut the lobby, but a tablet of their own is only cut off by **Retire**.
 - Role changes get a toast with **Undo**. No arm step: reversible and not destructive.
 - Suspension stamps `accessEndedAt` / `accessEndedBy`; un-suspending stamps `accessRestoredAt`;
   `provisionAccess` stamps `invitedBy` onto the profile when it resolves an invitation or a link,

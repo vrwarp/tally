@@ -1151,6 +1151,37 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the kiosks that stay connected, and how to disconnect one', async () => {
+    const device = (id: string, overrides: Partial<KioskDevice> = {}) =>
+      ({ id, name: null, approvedBy: MARCUS.id, retiredAt: null, ...overrides }) as KioskDevice;
+    subscribeKioskDevices.mockImplementation((next: (devices: KioskDevice[]) => void) => {
+      next([
+        device('kiosk-1', { name: 'Marcus’s iPad' }),
+        device('kiosk-2', { name: 'Lobby' }),
+        device('kiosk-3', { name: 'Old', retiredAt: new Date() }),
+        device('kiosk-4', { name: 'Hall', approvedBy: ADMIN.id }),
+      ]);
+      return () => {};
+    });
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(
+      screen.getByText(/The kiosks they paired \(Lobby and Marcus’s iPad\) stay connected/),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when the kiosks could not be read, rather than nothing', async () => {
+    subscribeKioskDevices.mockImplementation((_next: unknown, onError: () => void) => {
+      onError();
+      return () => {};
+    });
+    const user = arrive();
+    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb may sign in' }));
+
+    expect(screen.getByText(/The kiosks they paired could not be checked\./)).toBeInTheDocument();
+  });
+
   it('says a restored person’s link opens again', async () => {
     const user = arrive({ ...MARCUS, active: false });
     deliverInvitations([
