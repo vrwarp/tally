@@ -139,6 +139,9 @@ export function createPcoBackend(args: BackendContext & { config: PcoConfig }): 
         if (!isPersonGoneError(error)) throw error;
         const link = await followPersonLink(client, personId, error);
         if (link.outcome === 'gone') return { outcome: 'gone' };
+        // Following the trail already read the record the church kept. The only
+        // thing a second read could add is the alias, and there is no such field.
+        if (!a32FieldId) return { outcome: 'relinked', personId: link.personId };
         try {
           const extra = await fetchOne(link.personId);
           return { outcome: 'relinked', personId: link.personId, ...extra };
