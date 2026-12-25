@@ -23,7 +23,7 @@
  * never disagree. Explored in `uxr/` against six journeys; see
  * `docs/refinements.md`.
  */
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { Button, Modal } from '@/components/ui';
 import { useToast } from '@/context/toastContext';
@@ -276,8 +276,14 @@ export function BreakdownSheet({
  * The laptop's table: grades across, the split down. Full width rather than a
  * popover or a side panel, because both of those cost the roster columns, and
  * a narrower row is a truncated allergy line.
+ *
+ * Memoised, because it stands open under the search box and nothing typed there
+ * changes a number in it.
  */
-export function BreakdownBand({ onHide, ...props }: TableProps & { onHide: () => void }) {
+export const BreakdownBand = memo(function BreakdownBand({
+  onHide,
+  ...props
+}: TableProps & { onHide: () => void }) {
   const t = useTranslations('Breakdown');
   const { show } = useToast();
   const table = useTable(props);
@@ -395,4 +401,4 @@ export function BreakdownBand({ onHide, ...props }: TableProps & { onHide: () =>
       </table>
     </section>
   );
-}
+});

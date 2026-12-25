@@ -70,12 +70,12 @@ import { SearchBar } from '@/features/checkin/SearchBar';
 import { useGradeSummary } from '@/features/checkin/useGradeSummary';
 import { DOUBLE_TAP_MS } from '@/features/checkin/placeCard';
 import { useQuietKiosks } from '@/features/checkin/useQuietKiosks';
+import { useSame } from '@/features/checkin/useSame';
 import { useSteadyList } from '@/features/checkin/useSteadyList';
 import {
   buildRoster,
   formerStudent,
   type BuildRosterInput,
-  type GenderCounts,
   type GradeChoice,
   type RosterFocus,
 } from '@/features/roster/predictiveRoster';
@@ -256,9 +256,17 @@ export function CheckInPage() {
   const tRoster = useTranslations('Roster');
   const gradeSpan = useGradeSpan();
   const { eventId } = useParams();
-  const { event, eventLoading, fromArchive, now, selectableEvents } = useActiveEvent(
-    eventId ?? null,
-  );
+  const {
+    event: chosen,
+    eventLoading,
+    fromArchive,
+    now,
+    selectableEvents,
+  } = useActiveEvent(eventId ?? null);
+  // Any write to any gathering re-reads the whole calendar into new objects, and
+  // every row's handlers are built on this one: a leader editing next month's
+  // retreat repainted the entire list at tonight's door. See `useSame`.
+  const event = useSame(chosen);
 
   const {
     students,
@@ -699,27 +707,16 @@ export function CheckInPage() {
   const [breakdownSheet, setBreakdownSheet] = useState(false);
   const [bandOpen, setBandOpen] = useState(readBandOpen);
   /*
-   * The last sum again while the counts are the same. The roster is rebuilt on
-   * every keystroke and a search changes none of these numbers, so a fresh
-   * object each time was the one prop that repainted the memoised header, and
-   * the access sheet under it, for every letter typed.
+   * The same object while the counts are the same. The roster is rebuilt on
+   * every keystroke and a search changes none of these numbers, so a fresh one
+   * each time repainted the memoised header, the access sheet under it and the
+   * open table for every letter typed.
    */
-  const heldSum = useRef<GenderCounts | undefined>(undefined);
-  const genderSum = useMemo(() => {
-    const sum = roster && event ? sumOf(roster.breakdown, event.requiresCheckOut) : undefined;
-    const held = heldSum.current;
-    if (
-      sum &&
-      held &&
-      sum.male === held.male &&
-      sum.female === held.female &&
-      sum.unset === held.unset
-    ) {
-      return held;
-    }
-    heldSum.current = sum;
-    return sum;
-  }, [roster, event]);
+  const breakdown = useSame(roster?.breakdown);
+  const genderSum = useMemo(
+    () => (breakdown && event ? sumOf(breakdown, event.requiresCheckOut) : undefined),
+    [breakdown, event],
+  );
   const showBreakdown = useCallback(() => {
     // `lg`, where the table has the width to sit above the roster.
     if (isWideScreen()) {
@@ -1577,10 +1574,10 @@ export function CheckInPage() {
       {/* Nothing floats over the end of this list any more — quick-add rides
           the search band, see `SearchBar`. */}
       <div className={cn(BAND, 'pb-4 lg:pb-6')}>
-        {bandOpen ? (
+        {bandOpen && breakdown ? (
           <div className="hidden lg:block">
             <BreakdownBand
-              rows={roster.breakdown}
+              rows={breakdown}
               tracksCheckOut={tracksCheckOut}
               selected={grades}
               onPickGrade={pickGrade}

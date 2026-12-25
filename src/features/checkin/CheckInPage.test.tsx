@@ -371,6 +371,24 @@ describe('the callbacks the roster is handed', () => {
   });
 });
 
+describe('a calendar re-read around the same night', () => {
+  it('rebuilds nothing, until something about this night has changed', () => {
+    open();
+    const before = handed();
+    const built = live.builds.length;
+
+    // What every document written anywhere on the calendar does to this one.
+    act(() => live.event.publish(structuredClone(FRIDAY)));
+    expect(live.builds.length).toBe(built);
+    expect(handed().onPress).toBe(before.onPress);
+    expect(handed().onUndo).toBe(before.onUndo);
+
+    act(() => live.event.publish({ ...FRIDAY, updatedAt: new Date('2026-02-13T19:00:00') }));
+    expect(live.builds.length).toBe(built + 1);
+    expect(live.builds.at(-1)?.event.updatedAt).toEqual(new Date('2026-02-13T19:00:00'));
+  });
+});
+
 describe('the callbacks the roster is handed while a check-in is moved', () => {
   it('survive a record landing on the attendance stream', () => {
     const wrong = makeAttendance({ studentId: 'ada', eventId: FRIDAY.id });
