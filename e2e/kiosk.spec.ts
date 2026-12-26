@@ -195,8 +195,8 @@ test.describe('the kiosk', () => {
       const nursery = kiosk.getByRole('button', { name: /nursery/i }).first();
       await expect(nursery).toBeVisible({ timeout: 30_000 });
 
-      // Nothing has been picked — the labelled button is still asking for one.
-      await expect(kiosk.getByText(/pick a gathering/i)).toBeVisible();
+      // Nothing has been picked — the primary button stays disabled until a gathering is chosen.
+      await expect(kiosk.getByRole('button', { name: /set kiosk/i })).toBeDisabled();
 
       await hold(kiosk, nursery);
 

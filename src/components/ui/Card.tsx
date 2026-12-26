@@ -120,6 +120,7 @@ export function StatTile({
   tone = 'neutral',
   emphasis = false,
   pending = false,
+  variant = 'card',
 }: {
   label: string;
   value: string | number;
@@ -129,19 +130,25 @@ export function StatTile({
   emphasis?: boolean;
   /** The value is still being read: `value`, `hint` and `tone` are not shown. */
   pending?: boolean;
+  /** `cell` renders flat without an outer card ring, for metric strips inside an existing `Card`. */
+  variant?: 'card' | 'cell';
 }) {
   return (
     <div
       aria-busy={pending || undefined}
       className={cn(
-        'rounded-2xl px-4 py-3 ring-1',
-        (!emphasis || tone === 'neutral') && 'bg-ink-900 ring-ink-800',
-        emphasis && tone === 'success' && 'bg-present-500/10 ring-present-500/25',
-        emphasis && tone === 'warn' && 'bg-warn-500/10 ring-warn-500/25',
-        emphasis && tone === 'danger' && 'bg-danger-500/10 ring-danger-500/25',
+        variant === 'card'
+          ? [
+              'rounded-2xl px-4 py-3 ring-1',
+              (!emphasis || tone === 'neutral') && 'bg-ink-900 ring-ink-800',
+              emphasis && tone === 'success' && 'bg-present-500/10 ring-present-500/25',
+              emphasis && tone === 'warn' && 'bg-warn-500/10 ring-warn-500/25',
+              emphasis && tone === 'danger' && 'bg-danger-500/10 ring-danger-500/25',
+            ]
+          : 'px-4 py-3',
       )}
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-xs font-medium text-ink-400">{label}</p>
       <p
         className={cn(
           'mt-1 text-2xl font-bold tabular-nums',

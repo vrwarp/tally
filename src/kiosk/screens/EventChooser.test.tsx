@@ -263,7 +263,7 @@ describe('holding a gathering', () => {
     // Neither gesture: the hold was cancelled by the drag, and a lift that far
     // from where it landed is a scroll rather than a pick.
     expect(bindEntry).not.toHaveBeenCalled();
-    expect(screen.getByText('Pick a gathering')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set kiosk' })).toBeDisabled();
   });
 });
 
@@ -272,13 +272,13 @@ describe('tapping a gathering', () => {
     const bindEntry = vi.fn(async () => bindingFor(NURSERY));
     await renderChooser(servicesWith(bindEntry));
 
-    expect(screen.getByText('Pick a gathering')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set kiosk' })).toBeDisabled();
 
     down(row('Nursery'));
     up(row('Nursery'));
 
     expect(bindEntry).not.toHaveBeenCalled();
-    expect(screen.getByText('Set kiosk')).toBeInTheDocument();
+    expect(screen.getByText('Set kiosk').closest('button')).toBeEnabled();
   });
 
   it('leaves the button one press from the picked gathering', async () => {
@@ -382,8 +382,8 @@ describe('what a row says about its window', () => {
 describe('the commit button', () => {
   it('names the gathering and the time it is about to bind', async () => {
     await renderChooser(servicesWith(vi.fn()));
-    // Nothing picked: the button is a prompt and has nothing to name.
-    expect(screen.getByText('Pick a gathering')).toBeInTheDocument();
+    // Nothing picked: the button is disabled and has nothing to name.
+    expect(screen.getByRole('button', { name: 'Set kiosk' })).toBeDisabled();
 
     const picked = row('Youth group');
     down(picked);

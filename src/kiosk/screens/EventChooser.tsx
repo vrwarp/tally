@@ -976,6 +976,7 @@ export function EventChooser({
         <button
           type="button"
           tabIndex={-1}
+          disabled={selected === null || binding}
           {...tap(() => {
             if (selected !== null) void bind(selected);
           })}
@@ -1072,11 +1073,7 @@ export function EventChooser({
               )}
             </span>
           )}
-          {binding
-            ? t("settingUp")
-            : selected !== null
-              ? t("setKiosk")
-              : t("pickAGathering")}
+          {binding ? t("settingUp") : t("setKiosk")}
         </button>
       </div>
     </div>

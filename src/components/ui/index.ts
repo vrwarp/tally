@@ -28,3 +28,18 @@ export {
 export { Card, CardHeader, StatTile } from '@/components/ui/Card';
 export { EventIcon, type EventIconProps, type EventIconSize } from '@/components/ui/EventIcon';
 export { TabBar, type TabBarProps, type TabOption } from '@/components/ui/Tabs';
+export {
+  CakeIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  InboxIcon,
+  InsightsIcon,
+  MailIcon,
+  MessageIcon,
+  PeopleIcon,
+  PhoneIcon,
+  type UiIconProps,
+} from '@/components/ui/icons';
+

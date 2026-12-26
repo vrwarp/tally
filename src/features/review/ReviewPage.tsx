@@ -329,10 +329,6 @@ export function ReviewPage() {
               />
             ))}
           </div>
-          {/* The one thing the queue never said: that this is all of it. */}
-          <p className="text-center text-sm text-ink-500">
-            {t('thatIsAll', { count: rows.length })}
-          </p>
         </>
       )}
     </PageFrame>
@@ -418,10 +414,10 @@ function refusalOf(t: ReviewTranslator, error: unknown): string {
  * either writes somewhere with no undo or forgets a phone number — so the
  * sentence is what must survive.
  */
-function Decision({ caption, children }: { caption: ReactNode; children: ReactNode }) {
+function Decision({ caption, children }: { caption?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
-      <p className={CAPTION}>{caption}</p>
+      {caption ? <p className={CAPTION}>{caption}</p> : null}
       {children}
     </div>
   );
@@ -1594,7 +1590,7 @@ function RegistrationCard({
           </p>
         ) : null}
 
-        <ul className="flex flex-col gap-2">
+        <ul className="divide-y divide-ink-800 border-t border-ink-800">
           {row.children.map((child, index) => (
             <ChildRow
               key={child.studentId ?? `${child.firstName}:${index}`}
@@ -1744,9 +1740,8 @@ function RegistrationCard({
                             household the press is about to build.
                           */
                           t('adultOnlyCaption', { sentence: adultSentence })
-                      : t(
-                          sameFamily.length > 0 ? 'approveCaptionWithFamily' : 'approveCaption',
-                          {
+                      : sameFamily.length > 0
+                        ? t('approveCaptionWithFamily', {
                             names: names(held),
                             withAdult: guardianClause
                               ? t('withAdultClause', {
@@ -1754,8 +1749,16 @@ function RegistrationCard({
                                   clause: guardianClause,
                                 })
                               : '',
-                          },
-                        )
+                          })
+                        : guardianClause
+                          ? t('approveCaption', {
+                              names: names(held),
+                              withAdult: t('withAdultClause', {
+                                name: row.guardian!.firstName,
+                                clause: guardianClause,
+                              }),
+                            })
+                          : undefined
                 }
               >
                 <Button
@@ -1827,12 +1830,7 @@ function RegistrationCard({
                           number: formatPhone(row.guardian!.phone),
                           names: named,
                         })
-                      : row.guardian
-                        ? t('discardWithPhoneCaption', {
-                            names: names(held),
-                            number: formatPhone(row.guardian.phone),
-                          })
-                        : t('discardNoPhoneCaption', { names: names(held) })
+                      : undefined
                   }
                 >
                   <Button
@@ -1963,7 +1961,7 @@ function ChildRow({
   }
 
   return (
-    <li className="rounded-xl bg-ink-950 px-3 py-2.5 ring-1 ring-ink-800">
+    <li className="py-2.5">
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"

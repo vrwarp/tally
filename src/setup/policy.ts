@@ -58,10 +58,10 @@ export function policyRows(origin: string): PolicyRow[] {
       value: JSON.stringify([origin]),
       weight: 'recommended',
       note:
-        'Only matters with a print server (docs/wifi-printing.md). Chrome 142 and later ask before ' +
+        'Only matters with a Wi-Fi print server. Chrome 142 and later ask before ' +
         'a page first reaches a device on the local network, and a kiosk has nobody there to tap ' +
-        'Allow; this row grants it automatically. Use this page’s origin, not the print server’s ' +
-        'address. Harmless on a kiosk that prints over USB.',
+        'Allow; this row grants it automatically. Use your church’s Tally address above — not the ' +
+        'print server’s address. Harmless on a kiosk that prints over USB.',
     },
     {
       key: 'BrowserSignin',
@@ -119,9 +119,9 @@ export function policyRows(origin: string): PolicyRow[] {
       weight: 'careful',
       note:
         'Only with URLBlocklist below, and only if you want the tablet locked to Tally. This ' +
-        'list must also include every host Tally talks to (your Firebase project and its Google ' +
-        'endpoints), or the kiosk will load a blank screen with no error. Add them before you ' +
-        'add the blocklist, and confirm the kiosk still works before you leave.',
+        'list must also include the addresses Tally uses to connect, or the kiosk will load a ' +
+        'blank screen with no error. Add them before you add the blocklist, and confirm the ' +
+        'kiosk still works before you leave.',
     },
     {
       key: 'URLBlocklist',

@@ -9,7 +9,15 @@ import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
 import { cn } from '@/lib/cn';
 import { pageFrameWidth } from '@/components/pageFrameWidth';
 import { AppBarContext } from '@/components/appBar';
-import { Button, ErrorBanner } from '@/components/ui';
+import {
+  Button,
+  CalendarIcon,
+  CheckIcon,
+  ErrorBanner,
+  InboxIcon,
+  InsightsIcon,
+  PeopleIcon,
+} from '@/components/ui';
 
 /**
  * The bar's own measure, in the shape that has no rail.
@@ -45,7 +53,7 @@ interface NavItem {
    * it is drawn instead.
    */
   labelKey: 'checkIn' | 'insights' | 'events' | 'students' | 'review';
-  icon: string;
+  icon: ReactNode;
   /** Core-team only. */
   core?: boolean;
   /** …and open to a viewer as well, because the screen only reads for one. */
@@ -102,10 +110,10 @@ function NavCountWords({ count }: { count: number }) {
 }
 
 const NAV: NavItem[] = [
-  { to: '/', labelKey: 'checkIn', icon: '✓' },
-  { to: '/dashboard', labelKey: 'insights', icon: '◎', core: true, viewers: true },
-  { to: '/events', labelKey: 'events', icon: '▤', core: true, viewers: true },
-  { to: '/students', labelKey: 'students', icon: '☰', core: true, viewers: true },
+  { to: '/', labelKey: 'checkIn', icon: <CheckIcon /> },
+  { to: '/dashboard', labelKey: 'insights', icon: <InsightsIcon />, core: true, viewers: true },
+  { to: '/events', labelKey: 'events', icon: <CalendarIcon />, core: true, viewers: true },
+  { to: '/students', labelKey: 'students', icon: <PeopleIcon />, core: true, viewers: true },
   /*
    * Review used to live only inside the account menu, on the argument that the
    * thumb bar is for the four things somebody does at a door. That argument
@@ -115,7 +123,7 @@ const NAV: NavItem[] = [
    * since a registration nobody looks at loses the family's phone number after
    * thirty days whether or not anyone knew it was waiting.
    */
-  { to: '/review', labelKey: 'review', icon: '▣', core: true },
+  { to: '/review', labelKey: 'review', icon: <InboxIcon />, core: true },
 ];
 
 /**
@@ -421,7 +429,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )
                 }
               >
-                <span aria-hidden="true" className="text-base leading-none">
+                <span aria-hidden="true" className="inline-flex items-center justify-center">
                   {item.icon}
                 </span>
                 {t(`Nav.${item.labelKey}`)}
@@ -448,7 +456,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           ref={header}
           className={cn(
-            'group/bar sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 px-4 py-2 pt-safe pl-window-controls backdrop-blur',
+            'group/bar sticky top-0 z-30 border-b border-ink-800 bg-ink-950 px-4 py-2 pt-safe pl-window-controls',
             showNav ? 'flex items-center justify-between gap-3 lg:hidden' : 'px-0',
           )}
         >
@@ -498,7 +506,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {showNav ? (
           <nav
             ref={tabBar}
-            className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950/95 pb-safe backdrop-blur lg:hidden"
+            className="sticky bottom-0 z-30 border-t border-ink-800 bg-ink-950 pb-safe lg:hidden"
           >
             <ul className="mx-auto flex max-w-lg">
               {items.map((item) => (
@@ -513,7 +521,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )
                     }
                   >
-                    <span aria-hidden="true" className="relative text-base leading-none">
+                    <span aria-hidden="true" className="relative inline-flex items-center justify-center">
                       {item.icon}
                       <NavCount count={countFor(item)} className="absolute -top-1.5 left-3.5" />
                     </span>
