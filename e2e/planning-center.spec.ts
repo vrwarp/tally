@@ -14,7 +14,7 @@
  */
 import { gotoReady, openCheckIn } from './support/auth';
 import { expect, test } from './support/fixtures';
-import { rosterAction } from './support/rosterActions';
+import { gotoRoster, rosterAction } from './support/rosterActions';
 
 /**
  * A student the seed put in Planning Center and nowhere else.
@@ -113,7 +113,7 @@ test.describe('Planning Center', () => {
     });
 
     await signedInAs('core');
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
 
     // Not on the roster yet, however real they are upstream.
     await expect(page.getByRole('link', { name: /Wendell/ })).toHaveCount(0);
@@ -151,7 +151,7 @@ test.describe('Planning Center', () => {
      * counselor to open Tally actually gets. Scoped to the rows, because the
      * dialog leaves its own search result in the DOM.
      */
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
     await expect(page.getByRole('link', { name: /Wendell/ })).toBeVisible({ timeout: 30_000 });
   });
 
@@ -200,7 +200,7 @@ test.describe('Planning Center', () => {
 
   test('nobody below 6th grade is on the roster', async ({ page, signedInAs }) => {
     await signedInAs('core');
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
 
     // Matched on the rows' accessible names — "Amara Okonkwo, 8th grade" —
     // rather than on page text, because the "add from Planning Center" dialog
@@ -257,7 +257,7 @@ test.describe('Planning Center', () => {
     firestore,
   }) => {
     await signedInAs('core');
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
 
     // By accessible name rather than by text. A roster row's link is a layer
     // over the whole row carrying the name — "Maya Adebayo, 9th grade" — so
@@ -285,7 +285,7 @@ test.describe('Planning Center', () => {
 
     // Off the roster is off the screen: their name is Planning Center's, and
     // Tally only asks about people it has on the roster.
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
     await expect(page.getByRole('link', { name: new RegExp(ROSTER_STUDENT) })).toHaveCount(0);
 
     // And back again, because a student who left in March comes back in June.
@@ -311,7 +311,7 @@ test.describe('Planning Center', () => {
     await restore.click();
     await dialog.getByRole('button', { name: /done/i }).click();
 
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
     // The student herself, in full: a row that only matches the surname is the
     // failure this test used to report as a pass.
     await expect(

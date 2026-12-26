@@ -539,6 +539,7 @@ export const StudentEditorModal = memo(function StudentEditorModal({
           },
           user.uid,
         );
+        onSaved?.();
         show(t('addedToast', { name: `${firstName} ${lastName}` }), { tone: 'success' });
       }
       onClose();

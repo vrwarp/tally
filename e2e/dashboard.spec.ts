@@ -75,7 +75,13 @@ test.describe('dashboard', () => {
     await link.click();
 
     // The same question asked by the same predicate, so the same number.
-    const chip = page.getByRole('button', { name: /incomplete profiles/i });
+    await expect(page.getByRole('button', { name: /^missing info/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const chip = page
+      .getByRole('group', { name: /^missing info$/i })
+      .getByRole('button', { name: /^no contact/i });
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(chip).toContainText(String(count), { timeout: 20_000 });
   });

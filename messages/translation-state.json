@@ -11169,24 +11169,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Students.countAll": {
-    "source": "{count, plural, one {# student} other {# students}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.countFiltered": {
-    "source": "{shown} of {total}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.actions": {
-    "source": "Actions",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.newVisitor": {
     "source": "Add by hand",
     "es-MX": "machine",
@@ -11205,25 +11187,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Students.actionsTitle": {
-    "source": "Roster actions",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.actionsDescription": {
-    "source": "Add students or export the roster.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Students.actionsDescriptionReadOnly": {
-    "source": "Export the roster.",
-    "context": "Subtitle of the phone's Actions sheet on the Students screen for a Viewer (read-only role), whose only action is exporting. Replaces 'Add students or export the roster.'",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.exportBlockedLoading": {
     "source": "Still loading the roster. Nothing to export yet.",
     "es-MX": "machine",
@@ -11237,19 +11200,7 @@
     "zh-Hant": "machine"
   },
   "Students.namePlaceholder": {
-    "source": "Name…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.allGrades": {
-    "source": "All grades",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.quickFilters": {
-    "source": "Quick filters",
+    "source": "Find anyone by name",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -11266,21 +11217,9 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Students.incompleteProfiles": {
-    "source": "Incomplete profiles",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.visitors": {
     "source": "Visitors",
     "context": "Quick-filter chip on the roster: show only students marked as first-time visitors. Sits beside \"Incomplete profiles\" and both are plural nouns naming sets of people. The person is a \"visitor\"; the dashboard list of them is called \"New faces\" — do not swap the two.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.clearFilters": {
-    "source": "Clear filters",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -11297,22 +11236,10 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Students.emptyFilteredTitle": {
-    "source": "Nobody matches those filters",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.emptyTitle": {
     "source": "No students on the roster yet",
     "es-MX": "machine",
     "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.emptyFilteredBody": {
-    "source": "Widen the search, or add the student if this is their first time.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
     "zh-Hant": "machine"
   },
   "Students.emptyBody": {
@@ -11370,24 +11297,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "machine"
   },
-  "Students.noBirthdayTitle": {
-    "source": "{backend} has no birthday on file for this student",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.noBirthdayPress": {
-    "source": "No birthday on file for {name}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.noBirthday": {
-    "source": "No birthday",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.birthdayToday": {
     "source": "{name}’s birthday is today",
     "es-MX": "machine",
@@ -11425,8 +11334,170 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Students.statusEveryone": {
+  "Students.tabLately": {
+    "source": "Coming lately",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.tabEveryone": {
     "source": "Everyone",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.tabMissing": {
+    "source": "Missing info",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.lists": {
+    "source": "Lists",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.add": {
+    "source": "Add",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.more": {
+    "source": "More",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.showVisitors": {
+    "source": "Show visitors ({count})",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.showInactive": {
+    "source": "Show inactive ({count})",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.all": {
+    "source": "All",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.gapContact": {
+    "source": "No contact",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.gapBirthday": {
+    "source": "No birthday",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.gapBoth": {
+    "source": "No contact or birthday",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.addMissing": {
+    "source": "Add",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.addBirthdayPress": {
+    "source": "Add a birthday for {name}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.matches": {
+    "source": "{count, plural, one {# match} other {# matches}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.leaveList": {
+    "source": "{list}. Go back to the main list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptySearchTitle": {
+    "source": "Nobody by that name",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptySearchBody": {
+    "source": "Check the spelling, or add them if this is their first time.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptyGrades": {
+    "source": "Nobody in these grades",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptyMissing": {
+    "source": "Nothing is missing",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptyList": {
+    "source": "Nobody on this list",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.showEveryone": {
+    "source": "Show everyone",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.tabBirthdays": {
+    "source": "Birthdays",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysToday": {
+    "source": "Today",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysSoon": {
+    "source": "Next 7 days",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysRecent": {
+    "source": "Last 7 days",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.missingAny": {
+    "source": "Any",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptyBirthdays": {
+    "source": "No birthdays within a week",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
