@@ -401,7 +401,7 @@ test.describe('an edit on its way to Planning Center', () => {
      */
     await waitForEditState(studentId, ['waiting'], 30_000);
     await expect(strip(page)).toContainText(
-      /Waiting on Planning Center[\s\S]*resumes on its own/,
+      /Waiting on Planning Center[\s\S]*will resume automatically/,
     );
 
     await clearSimulatorFaults();
@@ -500,7 +500,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await pump(studentId, ['orphaned'], 60_000);
     await expect(strip(page)).toContainText('No longer in Planning Center');
     await expect(
-      page.getByRole('button', { name: /Re-create them in Planning Center/ }),
+      page.getByRole('button', { name: /Recreate them in Planning Center/ }),
     ).toBeVisible();
   });
 
@@ -733,8 +733,8 @@ test.describe('an edit on its way to Planning Center', () => {
       // The promise has to be about the device, not about a tab: nothing has
       // left the handset, and saying "it goes on its own" would be a lie in the
       // exact moment it is least likely to be true.
-      await expect(strip(page)).toContainText('Held on this phone');
-      await expect(strip(page)).toContainText('has not left the device yet');
+      await expect(strip(page)).toContainText('Waiting on this phone');
+      await expect(strip(page)).toContainText('hasn’t left your device yet');
       // And the record already shows what was typed, marked as not upstream.
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Schmidt-Marek');
     } finally {
@@ -783,7 +783,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await openProfile(page, studentId);
     await expect(strip(page)).toContainText('Taking longer than it should');
     // It must never read as a failure: nothing has failed, and it may still land.
-    await expect(strip(page)).toContainText('may still land');
+    await expect(strip(page)).toContainText('Still trying. Nothing has failed yet.');
 
     await releaseEditLease(studentId);
   });

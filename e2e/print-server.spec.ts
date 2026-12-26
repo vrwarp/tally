@@ -238,7 +238,7 @@ test.describe('printing over Wi-Fi through the print server', () => {
     // WebSocket, bridge, port 9100.
     await kiosk.getByRole('button', { name: 'Print a test label' }).click();
     await expectPages(1);
-    await expect(kiosk.getByText(/The test label has been sent/)).toBeVisible();
+    await expect(kiosk.getByText(/Test label sent/)).toBeVisible();
 
     await closePrinterScreen();
   });
@@ -273,7 +273,7 @@ test.describe('printing over Wi-Fi through the print server', () => {
     await expect(attentionDot()).toBeVisible({ timeout: 30_000 });
     await attentionDot().click();
     await expect(kiosk.getByText(/Cover opened while printing/).first()).toBeVisible({ timeout: 15_000 });
-    await expect(kiosk.getByText(/Check the lid, the roll and the cutter\./).first()).toBeVisible();
+    await expect(kiosk.getByText(/Check the lid, roll, and cutter\./).first()).toBeVisible();
     // While the printer is in trouble the tag is waiting; once it is back
     // the line says what did not print, and the primary offers it.
     await expect(kiosk.getByText('1 name tag is waiting.')).toBeVisible();
@@ -284,13 +284,13 @@ test.describe('printing over Wi-Fi through the print server', () => {
     printer.faults.coverOpen = false;
     await kiosk.getByRole('button', { name: 'Look again' }).first().click();
     await expect(kiosk.getByRole('button', { name: 'Print 1 name tag' })).toBeVisible({ timeout: 30_000 });
-    await expect(kiosk.getByText('1 name tag did not print.')).toBeVisible();
+    await expect(kiosk.getByText('1 name tag didn’t print.')).toBeVisible();
     await kiosk.getByRole('button', { name: 'Print 1 name tag' }).click();
     // The confirm names the child, then prints on a second press.
     await expect(kiosk.getByText(new RegExp(name.split(' ')[0]!))).toBeVisible();
     await kiosk.getByRole('button', { name: 'Print 1 name tag' }).click();
     await expectPages(pagesBefore + 1);
-    await expect(kiosk.getByText(/1 name tag printed — take it to the room\./)).toBeVisible({ timeout: 20_000 });
+    await expect(kiosk.getByText(/1 name tag printed\. Take it to the room\./)).toBeVisible({ timeout: 20_000 });
 
     await closePrinterScreen();
     await expect(attentionDot()).toHaveCount(0);
@@ -302,8 +302,8 @@ test.describe('printing over Wi-Fi through the print server', () => {
 
     await expect(attentionDot()).toBeVisible({ timeout: 45_000 });
     await attentionDot().click();
-    await expect(kiosk.getByText(/The print server could not reach the printer\./).first()).toBeVisible({ timeout: 15_000 });
-    await expect(kiosk.getByText(/Check that the printer is switched on and on the Wi‑Fi\./).first()).toBeVisible();
+    await expect(kiosk.getByText(/The print server couldn’t reach the printer\./).first()).toBeVisible({ timeout: 15_000 });
+    await expect(kiosk.getByText(/Check that the printer is turned on and connected to Wi-Fi\./).first()).toBeVisible();
     const pagesBefore = await settledPages();
 
     await printer.start();
@@ -348,8 +348,8 @@ test.describe('printing over Wi-Fi through the print server', () => {
 
     await expect(attentionDot()).toBeVisible({ timeout: 45_000 });
     await attentionDot().click();
-    await expect(kiosk.getByText(/The print server could not be reached\./).first()).toBeVisible({ timeout: 15_000 });
-    await expect(kiosk.getByText(/Check the Wi‑Fi and that the print server is running\./).first()).toBeVisible();
+    await expect(kiosk.getByText(/Couldn’t reach the print server\./).first()).toBeVisible({ timeout: 15_000 });
+    await expect(kiosk.getByText(/Check the Wi-Fi and that the print server is running\./).first()).toBeVisible();
 
     // Back on: the ladder's next rung reopens it with nobody pressing anything.
     proxy.restore();

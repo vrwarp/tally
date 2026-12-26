@@ -564,7 +564,7 @@ test('capture the access walkthrough', async ({ page, signedInAs }) => {
     const name = page.getByRole('heading', { level: 1 }).getByRole('button');
     if (await name.count()) {
       await name.click();
-      await page.getByRole('button', { name: /who's on this gathering/i }).click();
+      await page.getByRole('button', { name: /who’s on this gathering/i }).click();
       await page.waitForTimeout(800);
       await capture(page, {
         journey: 'The fence',

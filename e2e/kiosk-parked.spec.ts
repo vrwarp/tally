@@ -63,7 +63,7 @@ test.describe('what the kiosk parked', () => {
 
     await expect(page.getByText('From the lobby kiosk')).toBeVisible();
     await expect(page.getByText(NAME, { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Its gathering was deleted\./)).toBeVisible();
+    await expect(page.getByText(/^This gathering was deleted\./)).toBeVisible();
     // Nothing to record onto: only the decision that keeps it.
     await expect(page.getByRole('button', { name: /^Record/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Review 1 waiting' })).toBeVisible();

@@ -212,7 +212,7 @@ test.describe('the extra dates walkthrough', () => {
     await fridayRow.click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Edit event' });
-    await expect(editor.getByText(/Doesn't change the extra date on/)).toBeVisible();
+    await expect(editor.getByText(/Doesn’t change the extra date on/)).toBeVisible();
     await capture(page, 'desktop', {
       journey: 'J9g — the gathering changes later',
       title: 'Editing Friday names the extras it will not reach',

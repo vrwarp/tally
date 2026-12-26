@@ -553,7 +553,7 @@ test.describe('the edit queue, photographed', () => {
     // page has its own listener, so a shutter fired on the drain alone can
     // catch the state before it — which it did, once, photographing
     // "Sending" under a caption about a refusal.
-    await expect(strip(page)).toContainText('Could not reach');
+    await expect(strip(page)).toContainText('Couldn’t reach');
     await capture(page, {
       journey: 'When it will not land',
       state: 'Unreachable',
@@ -903,7 +903,7 @@ test.describe('the edit queue, photographed', () => {
     await context.setOffline(true);
     try {
       await renameTo(page, 'Schmidt-Marek');
-      await expect(strip(page)).toContainText('Held on this phone');
+      await expect(strip(page)).toContainText('Waiting on this phone');
       await capture(page, {
         journey: 'On a phone, which is where this happens',
         state: 'Held on this phone',

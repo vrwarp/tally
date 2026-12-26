@@ -247,7 +247,7 @@ test.describe('check-in', () => {
     const menu = page.getByRole('dialog');
     await expect(menu.getByRole('link', { name: /today.s gatherings/i })).toBeVisible();
     await expect(menu.getByLabel(/go to another date or gathering/i)).toBeVisible();
-    await expect(menu.getByRole('button', { name: /who's on this gathering/i })).toBeVisible();
+    await expect(menu.getByRole('button', { name: /who’s on this gathering/i })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
   });
