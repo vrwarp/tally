@@ -1944,6 +1944,7 @@
     "showVisitors": "Ver visitas ({count})",
     "showInactive": "Ver fuera de la lista ({count})",
     "all": "Todos",
+    "missingAnything": "Cualquier dato",
     "missingContact": "Contacto",
     "missingBirthday": "Cumpleaños",
     "gapContact": "Sin contacto",

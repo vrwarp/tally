@@ -246,17 +246,6 @@ const StudentTile = memo(function StudentTile({
               {tCommon('inactive')}
             </Badge>
           ) : null}
-          {student.isVisitor ? (
-            <Badge
-              tone="brand"
-              className={PLAIN}
-              title={t('visitorTitle', { name: student.firstName })}
-              onPress={() => onBadge(student, 'visitor')}
-              pressLabel={t('visitorPress', { name })}
-            >
-              {t('badgeVisitor')}
-            </Badge>
-          ) : null}
           {/* The rare one the church directory has not heard of yet. */}
           {unsent ? (
             <Badge
@@ -266,6 +255,17 @@ const StudentTile = memo(function StudentTile({
               pressLabel={t('queuedPress', { name, backend: backendLabelOf(student) })}
             >
               {t('badgeQueued')}
+            </Badge>
+          ) : null}
+          {student.isVisitor ? (
+            <Badge
+              tone="brand"
+              className={PLAIN}
+              title={t('visitorTitle', { name: student.firstName })}
+              onPress={() => onBadge(student, 'visitor')}
+              pressLabel={t('visitorPress', { name })}
+            >
+              {t('badgeVisitor')}
             </Badge>
           ) : null}
           {missing ? null : (

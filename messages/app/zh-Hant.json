@@ -1944,6 +1944,7 @@
     "showVisitors": "顯示新朋友（{count}）",
     "showInactive": "顯示不在冊（{count}）",
     "all": "全部",
+    "missingAnything": "任何一項",
     "missingContact": "聯絡方式",
     "missingBirthday": "生日",
     "gapContact": "無聯絡方式",

@@ -535,7 +535,7 @@ export function StudentsPage() {
           <div role="group" aria-label={t('tabMissing')} className="flex flex-wrap gap-2 pt-3 lg:pt-0">
             {(
               [
-                ['all', t('all')],
+                ['all', t('missingAnything')],
                 ['contact', t('missingContact')],
                 ['birthday', t('missingBirthday')],
               ] as const satisfies readonly (readonly [MissingKind, string])[]
