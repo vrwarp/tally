@@ -68,8 +68,8 @@ vi.mock('@/components/ui/Modal', async (importOriginal) => {
 });
 
 /*
- * Asked once per row by the list and once per student by the chip count, so it
- * is what says whether a commit went back over the roster.
+ * Asked once per student when the lists are cut, so it is what says whether a
+ * commit went back over the roster.
  */
 const isUnreachable = vi.hoisted(() => vi.fn());
 vi.mock('@/features/dashboard/insights', async (importOriginal) => {
@@ -178,7 +178,7 @@ describe('the roster while the deferred search catches up', () => {
 
     const search = screen.getByRole('searchbox', { name: /search/i });
     await user.type(search, 'zzz');
-    expect(screen.getByText('Nobody matches those filters')).toBeInTheDocument();
+    expect(screen.getByText('Nobody by that name')).toBeInTheDocument();
 
     // Only the clearing matters: up to here the box and the rows agree about
     // there being a search, whichever copy of the query the card reads.
@@ -187,15 +187,15 @@ describe('the roster while the deferred search catches up', () => {
 
     // The commit the deferred render replaces: an empty box over the rows the
     // old query left behind — which is to say none of them. If the card took
-    // `isFiltered` from the live query it decided the roster itself was empty
+    // `searching` from the live query it decided the roster itself was empty
     // here, and said so over three students.
     expect(shown.emptyTitles.length).toBeGreaterThan(0);
     expect(shown.emptyTitles).not.toContain('No students on the roster yet');
-    expect(new Set(shown.emptyTitles)).toEqual(new Set(['Nobody matches those filters']));
+    expect(new Set(shown.emptyTitles)).toEqual(new Set(['Nobody by that name']));
 
     // And the settled screen is the roster again, with no empty state at all.
     expect(screen.getByRole('link', { name: /Marcus Bell/ })).toBeInTheDocument();
-    expect(screen.queryByText('Nobody matches those filters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nobody by that name')).not.toBeInTheDocument();
   });
 
   it('does not draw the closed dialogs again for every letter', async () => {
@@ -208,18 +208,16 @@ describe('the roster while the deferred search catches up', () => {
     expect(shown.modals).toBe(0);
   });
 
-  it('does not walk the roster to paint the letter, or to open a sheet', async () => {
+  it('does not walk the roster to paint the letter, or to open a menu', async () => {
     const user = userEvent.setup();
     renderRoster(roster);
     isUnreachable.mockClear();
 
-    // A space matches everybody: the deferred commit filters once more for the
-    // chip and once for the rows, and the commit before it asks nothing.
-    await user.type(screen.getByRole('searchbox', { name: /search/i }), ' ');
-    expect(isUnreachable).toHaveBeenCalledTimes(roster.length * 2);
+    // The lists are cut from the roster, and the box only looks through it.
+    await user.type(screen.getByRole('searchbox', { name: /search/i }), 'mar');
+    expect(isUnreachable).not.toHaveBeenCalled();
 
-    isUnreachable.mockClear();
-    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(isUnreachable).not.toHaveBeenCalled();
   });
 });

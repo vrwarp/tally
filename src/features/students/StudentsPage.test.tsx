@@ -22,8 +22,8 @@
  */
 import { render, screen, waitFor, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { StudentsPage } from '@/features/students/StudentsPage';
 import { makeSettings, makeStudent } from '../../../tests/factories';
@@ -93,11 +93,19 @@ const AMBER = 'text-warn-400';
 /** Sat 14 March 2026, so the birthday windows are a fixed fortnight. */
 const TODAY = new Date(2026, 2, 14, 10, 0);
 
+/** Whether the directory is still being asked who can be reached. */
+let contactLoading = false;
+afterEach(() => {
+  contactLoading = false;
+});
+
 function renderRoster(
   students: Student[],
   reachable: Record<string, boolean> = {},
   dataOverrides: Record<string, unknown> = {},
   locale?: 'zh-Hant',
+  state?: unknown,
+  role = 'core',
 ) {
   vi.setSystemTime(TODAY);
 
@@ -120,24 +128,46 @@ function renderRoster(
   });
   // `useAuth().user` is the Firebase Auth user, not the profile document —
   // `uid` is what every write in this feature stamps itself with.
-  useAuth.mockReturnValue({ user: { uid: 'counselor-1' } });
+  useAuth.mockReturnValue({ user: { uid: 'counselor-1' }, profile: { role } });
   useAdultContact.mockReturnValue({
     reachable: new Map(Object.entries(reachable)),
-    loading: false,
-    loaded: true,
+    loading: contactLoading,
+    loaded: !contactLoading,
     error: null,
     refresh: vi.fn(),
   });
 
   return render(
     <ToastProvider>
-      <MemoryRouter>
-        <StudentsPage />
+      <MemoryRouter initialEntries={[{ pathname: '/students', state }]}>
+        <Routes>
+          <Route path="/students" element={<StudentsPage />} />
+          <Route path="/students/:id" element={<Profile />} />
+        </Routes>
       </MemoryRouter>
     </ToastProvider>,
     locale ? { locale } : undefined,
   );
 }
+
+/** Where a tile leads, and both of the ways back from there. */
+function Profile() {
+  const navigate = useNavigate();
+  const { state } = useLocation() as { state: { from: string; restore?: unknown } };
+  return (
+    <>
+      <button onClick={() => navigate(-1)}>Browser back</button>
+      <button onClick={() => navigate(state.from, { state: state.restore })}>Back link</button>
+    </>
+  );
+}
+
+/** Six days before `TODAY`, and most of a year. */
+const LATELY = new Date(2026, 2, 8, 19, 0);
+const LONG_AGO = new Date(2025, 5, 6, 19, 0);
+
+const tab = (name: RegExp) => screen.getByRole('button', { name });
+const names = () => screen.queryAllByRole('link').map((link) => link.getAttribute('aria-label'));
 
 /** The row itself, found through the link a leader would press. */
 function row(name: RegExp) {
@@ -182,64 +212,158 @@ function job(over: Partial<UpstreamEdit> = {}): UpstreamEdit {
  * state, so these assert the two facts the mark cannot carry.
  */
 /**
- * A count on a filter is a promise about what pressing it produces.
+ * A number on a tab is a promise about what pressing it produces.
  *
- * These were taken from the queue and the roster directly, which made them
- * answer a different question from the control they sit on. The first
- * walkthrough of the finished feature caught it in a photograph: "Needs you 6"
- * above a list of five, because a child merged upstream had gone inactive and
- * the status filter was hiding her from the list but not from the count.
+ * It was broken once, by counts taken from somewhere other than the list: "Needs
+ * you 6" above a list of five, because a child merged upstream had gone inactive
+ * and was being hidden from the list but not from the count.
  */
-describe('the counts and the rows they filter to', () => {
-  it('does not count a student the status filter is hiding', async () => {
-    const user = userEvent.setup();
-    renderRoster(
-      [
-        makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin' }),
-        makeStudent({ id: 's2', firstName: 'Bea', lastName: 'Cruz', status: 'inactive' }),
-      ],
-      {},
-      { upstreamEdits: [job({ state: 'failed' }), job({ id: 'edit-2', studentId: 's2', state: 'failed' })] },
-    );
+describe('the lists', () => {
+  const church = () => [
+    makeStudent({ id: 'pco_1', firstName: 'Aiden', lastName: 'Shin', grade: 6, lastAttendedAt: LATELY }),
+    makeStudent({ id: 'pco_2', firstName: 'Bea', lastName: 'Cruz', grade: 7, lastAttendedAt: LONG_AGO }),
+    makeStudent({ id: 'pco_3', firstName: 'Cai', lastName: 'Lund', grade: 6, birthday: null }),
+    makeStudent({ id: 'pco_4', firstName: 'Dov', lastName: 'North', grade: 7, profileComplete: false, isVisitor: true, lastAttendedAt: LATELY }),
+    makeStudent({ id: 'pco_5', firstName: 'Eve', lastName: 'Old', grade: 7, status: 'inactive', lastAttendedAt: LATELY }),
+  ];
 
-    // Active is the default view, so one of the two failures is out of sight.
-    expect(screen.getByRole('button', { name: /Stuck/ })).toHaveTextContent('1');
+  it('opens on whoever has been coming, and says how many are on each', () => {
+    renderRoster(church());
 
-    await user.click(screen.getByRole('button', { name: /Stuck/ }));
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(tab(/^Coming lately/)).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toEqual(['Aiden Shin, 6th grade', 'Dov North, 7th grade']);
+    expect(tab(/^Coming lately/)).toHaveTextContent('2');
+    expect(tab(/^Everyone/)).toHaveTextContent('4');
+    expect(tab(/^Missing info/)).toHaveTextContent('2');
   });
 
-  it('counts them again when the roster is showing everybody', async () => {
-    const user = userEvent.setup();
-    renderRoster(
-      [
-        makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin' }),
-        makeStudent({ id: 's2', firstName: 'Bea', lastName: 'Cruz', status: 'inactive' }),
-      ],
-      {},
-      { upstreamEdits: [job({ state: 'failed' }), job({ id: 'edit-2', studentId: 's2', state: 'failed' })] },
-    );
+  it('opens on everybody where nobody has been lately, once that is known', () => {
+    const roster = church().map((student) => ({ ...student, lastAttendedAt: null }));
+    const { unmount } = renderRoster(roster, {}, { loading: true });
+    expect(tab(/^Coming lately/)).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toEqual([]);
+    unmount();
 
-    // By role: the always-mounted editor modal has a Status field too, so a
-    // label match finds two.
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'all');
-    expect(screen.getByRole('button', { name: /Stuck/ })).toHaveTextContent('2');
+    renderRoster(roster);
+    expect(tab(/^Everyone/)).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toHaveLength(4);
   });
 
-  it('narrows the counts with the search box, like the list', async () => {
+  it('puts each grade under its own heading, youngest first', async () => {
     const user = userEvent.setup();
-    renderRoster(
-      [
-        makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin' }),
-        makeStudent({ id: 's2', firstName: 'Bea', lastName: 'Cruz' }),
-      ],
-      {},
-      { upstreamEdits: [job({ state: 'queued' }), job({ id: 'edit-2', studentId: 's2', state: 'queued' })] },
-    );
+    renderRoster([...church(), makeStudent({ id: 'pco_6', firstName: 'Flo', grade: null }), makeStudent({ id: 'pco_7', firstName: 'Gus', grade: PRE_K })]);
+    await user.click(tab(/^Everyone/));
 
-    expect(screen.getByRole('button', { name: /Still sending/ })).toHaveTextContent('2');
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'Aiden');
-    expect(screen.getByRole('button', { name: /Still sending/ })).toHaveTextContent('1');
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Pre-K 1',
+      '6th grade 2',
+      '7th grade 2',
+      'No grade 1',
+    ]);
+    expect(within(screen.getByRole('region', { name: '6th grade' })).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('says what is missing, and hands over the one asked for', async () => {
+    const user = userEvent.setup();
+    getPersonDetails.mockResolvedValue({ data: { contactWritable: false } });
+    renderRoster([
+      ...church(),
+      makeStudent({ id: 'pco_8', firstName: 'Hal', lastName: 'Both', grade: 8, profileComplete: false, birthday: null }),
+    ]);
+    await user.click(tab(/^Missing info/));
+
+    expect(within(row(/Cai/)).getByText('No birthday')).toBeInTheDocument();
+    expect(within(row(/Dov/)).getByText('No contact')).toBeInTheDocument();
+    expect(within(row(/Hal/)).getByText('No contact or birthday')).toBeInTheDocument();
+
+    // The number first: it is the one somebody needs in a hurry.
+    expect(within(row(/Hal/)).getByRole('button', { name: 'Add a contact for Hal Both' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Birthday 2' }));
+    expect(names()).toEqual(['Cai Lund, 6th grade', 'Hal Both, 8th grade']);
+    await user.click(within(row(/Hal/)).getByRole('button', { name: 'Add a birthday for Hal Both' }));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Birthday');
+  });
+
+  it('counts nobody as missing something until the directory has answered', () => {
+    contactLoading = true;
+    renderRoster(church());
+    expect(tab(/^Missing info/)).toHaveTextContent(/^Missing info ?$/);
+  });
+
+  it('opens on the students Insights has just counted', () => {
+    renderRoster(church(), {}, {}, undefined, { quick: 'incomplete' });
+
+    expect(tab(/^Missing info/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Contact 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toEqual(['Dov North, 7th grade']);
+  });
+
+  it('keeps the visitors and the inactive in the menu, and names the way out', async () => {
+    const user = userEvent.setup();
+    renderRoster(church());
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: 'Show inactive (1)' }));
+    expect(names()).toEqual(['Eve Old, 7th grade']);
+    expect(within(row(/Eve/)).getByRole('button', { name: /inactive/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Inactive\. Go back/ }));
+    expect(tab(/^Coming lately/)).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: 'Show visitors (1)' }));
+    expect(names()).toEqual(['Dov North, 7th grade']);
+  });
+
+  it.each(['Browser back', 'Back link'])('is the list that was left, coming back by %s', async (way) => {
+    const user = userEvent.setup();
+    renderRoster(church());
+    await user.click(tab(/^Everyone/));
+    await user.click(screen.getByRole('button', { name: '7th grade' }));
+    expect(names()).toEqual(['Bea Cruz, 7th grade', 'Dov North, 7th grade']);
+
+    await user.click(screen.getByRole('link', { name: /Bea/ }));
+    await user.click(screen.getByRole('button', { name: way }));
+
+    expect(tab(/^Everyone/)).toHaveAttribute('aria-pressed', 'true');
+    expect(names()).toEqual(['Bea Cruz, 7th grade', 'Dov North, 7th grade']);
+  });
+});
+
+describe('what is on its way to the directory', () => {
+  const two = () => [
+    makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin' }),
+    makeStudent({ id: 's2', firstName: 'Bea', lastName: 'Cruz', status: 'inactive' }),
+  ];
+
+  it('is not mentioned while nothing is', () => {
+    renderRoster(two());
+    expect(screen.queryByRole('button', { name: /Stuck|Still sending/ })).not.toBeInTheDocument();
+  });
+
+  it('counts whoever it is about, and lists the same ones', async () => {
+    const user = userEvent.setup();
+    renderRoster(two(), {}, {
+      upstreamEdits: [job({ state: 'failed' }), job({ id: 'edit-2', studentId: 's2', state: 'failed' })],
+    });
+
+    // One of them has gone inactive, which is what a merge upstream does.
+    const pill = screen.getByRole('button', { name: 'Stuck 2' });
+    await user.click(pill);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(pill).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(pill);
+    expect(pill).toHaveAttribute('aria-pressed', 'false');
+    expect(names()).toEqual(['Aiden Shin, 8th grade']);
+  });
+
+  it('leaves the grades behind, so nobody stuck is hidden by one', async () => {
+    const user = userEvent.setup();
+    renderRoster([...two(), makeStudent({ id: 's3', firstName: 'Cai', grade: 6 })], {}, { upstreamEdits: [job()] });
+    await user.click(screen.getByRole('button', { name: '6th grade' }));
+    await user.click(screen.getByRole('button', { name: 'Still sending 1' }));
+    expect(names()).toEqual(['Aiden Shin, 8th grade']);
   });
 });
 
@@ -257,42 +381,25 @@ describe('the band a row wears while an edit of it is on its way', () => {
   });
 
   it('keeps the band through the moment it says "Saved"', () => {
-    renderRoster(
-      [makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin', notes: 'Rides with Bea' })],
-      {},
-      { upstreamEdits: [job({ state: 'landed' })] },
-    );
+    renderRoster([makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin' })], {}, {
+      upstreamEdits: [job({ state: 'landed' })],
+    });
 
     // The green mark and the caption that says what it was arrive and leave
-    // together. Splitting them would leave "Saved" on a row for a minute or
-    // two without saying saved *what* — which is the state a leader is most
-    // likely to be scanning, because it is the one they were waiting for.
+    // together. Splitting them would leave "Saved" on a tile for a minute or
+    // two without saying saved *what*.
     expect(within(row(/Aiden/)).getByText(/Last name and grade · you/)).toBeInTheDocument();
-    expect(within(row(/Aiden/)).queryByText('Rides with Bea')).not.toBeInTheDocument();
   });
 
-  it('gives the slot back to the note once the job is gone', () => {
-    renderRoster(
-      [makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin', notes: 'Rides with Bea' })],
-      {},
-      { upstreamEdits: [] },
-    );
+  it('gives the place back to the date once the job is gone', () => {
+    const aiden = makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin', lastAttendedAt: new Date(2026, 1, 21, 19, 0) });
+    const { unmount } = renderRoster([aiden], {}, { upstreamEdits: [job()] });
+    expect(within(row(/Aiden/)).getAllByText('3 wks ago')).toHaveLength(1);
+    unmount();
 
-    // The sweeper deletes a landed job shortly after, and the row is at rest
-    // again: the note is back, and nothing about the edit remains.
-    expect(within(row(/Aiden/)).getByText('Rides with Bea')).toBeInTheDocument();
+    renderRoster([aiden]);
+    expect(within(row(/Aiden/)).getAllByText('3 wks ago')).toHaveLength(2);
     expect(within(row(/Aiden/)).queryByText(/· you/)).not.toBeInTheDocument();
-  });
-
-  it('keeps the band while the job needs a human, when the note matters least', () => {
-    renderRoster(
-      [makeStudent({ id: 's1', firstName: 'Aiden', lastName: 'Shin', notes: 'Rides with Bea' })],
-      {},
-      { upstreamEdits: [job({ state: 'failed' })] },
-    );
-
-    expect(within(row(/Aiden/)).queryByText('Rides with Bea')).not.toBeInTheDocument();
-    expect(within(row(/Aiden/)).getByText(/Last name and grade · you/)).toBeInTheDocument();
   });
 });
 
@@ -307,33 +414,17 @@ describe('StudentsPage roster rows', () => {
     expect(badge).toHaveTextContent('Allergy');
   });
 
-  it('states a missing contact as a neutral chip, never as amber', () => {
+  it('keeps what is missing off every list but the one about it', async () => {
+    const user = userEvent.setup();
     renderRoster([
-      makeStudent({
-        id: 's1',
-        firstName: 'Aaron',
-        lastName: 'Mensah',
-        profileComplete: false,
-        hasAllergies: false,
-      }),
+      makeStudent({ id: 's1', firstName: 'Almus', lastName: 'Au', profileComplete: false, hasAllergies: true }),
     ]);
+    expect(within(row(/Almus/)).queryByText('No contact')).not.toBeInTheDocument();
 
-    const badge = within(row(/Aaron/)).getByRole('button', { name: /add a contact/i });
-    expect(badge).not.toHaveClass(AMBER);
-    expect(badge).toHaveTextContent('No contact');
-  });
+    await user.click(tab(/^Missing info/));
 
-  it('spends amber on the allergy alone when a student carries both flags', () => {
-    renderRoster([
-      makeStudent({
-        id: 's1',
-        firstName: 'Almus',
-        lastName: 'Au',
-        profileComplete: false,
-        hasAllergies: true,
-      }),
-    ]);
-
+    // Said there, and never in the amber that belongs to the allergy.
+    expect(within(row(/Almus/)).getByText('No contact')).not.toHaveClass(AMBER);
     const amber = within(row(/Almus/))
       .getAllByRole('button')
       .filter((badge) => badge.classList.contains(AMBER));
@@ -341,18 +432,16 @@ describe('StudentsPage roster rows', () => {
     expect(amber[0]).toHaveAccessibleName(/allergic to/i);
   });
 
-  it('reads the same answer the chip count reads, so the two cannot disagree', () => {
+  it('takes Planning Center’s word on who cannot be reached', async () => {
+    const user = userEvent.setup();
     // Tally holds no flag for this student — `profileComplete` is null, "nobody
     // looked" — and Planning Center's answer is the only one there is.
     renderRoster(
       [makeStudent({ id: 'pco_9', firstName: 'Alena', lastName: 'Ruiz', profileComplete: null })],
       { pco_9: false },
     );
-
-    // Twice over: the plain chip a phone gets and the button a pointer gets
-    // are both in the document, and the breakpoint shows exactly one of them.
-    // See `Badge` — and `Badge.test.tsx`, which pins that pair.
-    expect(within(row(/Alena/)).getAllByText('No contact').length).toBeGreaterThan(0);
+    await user.click(tab(/^Missing info 1/));
+    expect(within(row(/Alena/)).getByText('No contact')).toBeInTheDocument();
   });
 });
 
@@ -376,8 +465,8 @@ describe('StudentsPage grade', () => {
   it('will not call somebody a 6th grader when nobody holds a grade', () => {
     renderRoster([volunteer()]);
 
-    expect(within(row(/Alan/)).queryByText(/6th/)).not.toBeInTheDocument();
-    expect(within(row(/Alan/)).getByText('No grade')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /6th/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^No grade/ })).toBeInTheDocument();
   });
 
   it('says so in the accessible name of the row too', () => {
@@ -391,7 +480,7 @@ describe('StudentsPage grade', () => {
       makeStudent({ id: 'pco_9', firstName: 'Alena', lastName: 'Ruiz', grade: 6 }),
     ]);
 
-    expect(within(row(/Alena/)).getByText('6th grade')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^6th grade/ })).toBeInTheDocument();
   });
 
   it('keeps them out of a grade the filter asked for', async () => {
@@ -401,10 +490,7 @@ describe('StudentsPage grade', () => {
       makeStudent({ id: 'pco_9', firstName: 'Alena', lastName: 'Ruiz', grade: 6 }),
     ]);
 
-    // Found through its "All grades" option: the student editor sits mounted
-    // and closed on this page, and its own grade select answers to the label.
-    const filter = screen.getByRole('option', { name: 'All grades' }).closest('select')!;
-    await user.selectOptions(filter, '6');
+    await user.click(screen.getByRole('button', { name: '6th grade' }));
 
     expect(screen.getByRole('link', { name: /Alena/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Alan Wan/ })).not.toBeInTheDocument();
@@ -423,8 +509,7 @@ describe('StudentsPage grade', () => {
       makeStudent({ id: 'pco_9', firstName: 'Alena', lastName: 'Ruiz', grade: 6 }),
     ]);
 
-    const filter = screen.getByRole('option', { name: 'All grades' }).closest('select')!;
-    await user.selectOptions(filter, 'none');
+    await user.click(screen.getByRole('button', { name: 'No grade' }));
 
     expect(screen.getByRole('link', { name: /Alan Wan/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Alena/ })).not.toBeInTheDocument();
@@ -432,10 +517,7 @@ describe('StudentsPage grade', () => {
 
   /*
    * Pre-K is grade -1, so "no grade" and "the lowest grade there is" are the
-   * two answers a `<select>` is most likely to conflate — the obvious way to
-   * write this option runs its value through the same `Number` cast as the
-   * grades and gets `NaN`, which matches nobody at all rather than the
-   * volunteers, while Pre-K's own negative number looks like a sentinel.
+   * two answers easiest to conflate.
    */
   it('does not confuse having no grade with being in Pre-K', async () => {
     const user = userEvent.setup();
@@ -444,39 +526,46 @@ describe('StudentsPage grade', () => {
       makeStudent({ id: 'pco_7', firstName: 'Amani', lastName: 'Diallo', grade: PRE_K }),
     ]);
 
-    const filter = screen.getByRole('option', { name: 'All grades' }).closest('select')!;
-    await user.selectOptions(filter, 'none');
+    await user.click(screen.getByRole('button', { name: 'No grade' }));
 
     expect(screen.getByRole('link', { name: /Alan Wan/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Amani/ })).not.toBeInTheDocument();
 
-    await user.selectOptions(filter, String(PRE_K));
+    await user.click(screen.getByRole('button', { name: 'No grade' }));
+    await user.click(screen.getByRole('button', { name: 'Pre-K' }));
 
     expect(screen.getByRole('link', { name: /Amani/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Alan Wan/ })).not.toBeInTheDocument();
   });
 
-  /*
-   * A count that promises what pressing a chip produces, per `StudentsPage` —
-   * and a filter the Clear link can see, so somebody who narrows to the
-   * volunteers is not left with a roster of one and no visible way back.
-   */
-  it('counts and clears like every other filter on the screen', async () => {
+  it('counts the tabs through the grade, and shows everybody again in one press', async () => {
     const user = userEvent.setup();
     renderRoster([
       volunteer(),
       makeStudent({ id: 'pco_9', firstName: 'Alena', lastName: 'Ruiz', grade: 6 }),
     ]);
 
-    const filter = screen.getByRole('option', { name: 'All grades' }).closest('select')!;
-    await user.selectOptions(filter, 'none');
+    await user.click(screen.getByRole('button', { name: 'No grade' }));
+    expect(tab(/^Everyone/)).toHaveTextContent('1');
 
-    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'All grades' }));
 
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-
+    expect(tab(/^Everyone/)).toHaveTextContent('2');
     expect(screen.getByRole('link', { name: /Alena/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Alan Wan/ })).toBeInTheDocument();
+  });
+
+  it('says so when a list has nobody in the grade, with a way out', async () => {
+    const user = userEvent.setup();
+    renderRoster([
+      makeStudent({ id: 'pco_1', firstName: 'Aiden', grade: 6, lastAttendedAt: LATELY }),
+      makeStudent({ id: 'pco_2', firstName: 'Bea', grade: 7 }),
+    ]);
+    await user.click(screen.getByRole('button', { name: '7th grade' }));
+    expect(screen.getByText('Nobody in these grades')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show everyone' }));
+    expect(names()).toHaveLength(2);
   });
 });
 
@@ -491,7 +580,8 @@ describe('StudentsPage last-seen column', () => {
       }),
     ]);
 
-    expect(within(row(/Allen/)).getByText('3 wks ago')).toBeInTheDocument();
+    // Twice: under the name on a wide screen, at the end of the line on a phone.
+    expect(within(row(/Allen/)).getAllByText('3 wks ago')).toHaveLength(2);
   });
 
   it('renders nothing rather than "Never" for a student nobody has seen', () => {
@@ -503,15 +593,6 @@ describe('StudentsPage last-seen column', () => {
     // Tally, so a blank is the honest claim — and a lane of grey "Never" is a
     // lane the eye stops reading.
     expect(within(row(/Alma/)).queryByText(/never/i)).not.toBeInTheDocument();
-  });
-});
-
-describe('StudentsPage note snippet', () => {
-  it('shows what somebody typed about a student, in full on hover', () => {
-    const note = 'Brother of Almus — same lift home';
-    renderRoster([makeStudent({ id: 's1', firstName: 'Aaron', lastName: 'M', notes: note })]);
-
-    expect(within(row(/Aaron/)).getByText(note)).toHaveAttribute('title', note);
   });
 });
 
@@ -540,12 +621,7 @@ describe('StudentsPage birthday badges', () => {
     ).toHaveTextContent('Mar 10');
   });
 
-  it('says so when Planning Center holds no birthdate', () => {
-    renderRoster([withBirthday(null)]);
-    expect(within(row(/Bea/)).getAllByText('No birthday').length).toBeGreaterThan(0);
-  });
-
-  it('does not say it about a student Planning Center has never heard of', () => {
+  it('does not miss the birthday of a student Planning Center has never heard of', () => {
     // A quick-added visitor has no birthday for the same reason they have no
     // anything: it has not been sent yet. "Not sent yet" already says that, and it
     // is the chip with the action on it.
@@ -559,7 +635,7 @@ describe('StudentsPage birthday badges', () => {
       }),
     ]);
 
-    expect(within(row(/Kylie/)).queryByText('No birthday')).not.toBeInTheDocument();
+    expect(tab(/^Missing info/)).toHaveTextContent('0');
     expect(within(row(/Kylie/)).getAllByText('Not sent yet').length).toBeGreaterThan(0);
   });
 
@@ -645,7 +721,8 @@ describe('StudentsPage export', () => {
     makeStudent({ id: 'a32_3', firstName: 'Chidi', lastName: 'Eze', grade: 9 }),
   ];
 
-  function exportButton() {
+  async function exportButton(user = userEvent.setup()) {
+    await user.click(screen.getByRole('button', { name: 'More' }));
     return screen.getByRole('button', { name: /Export CSV/ });
   }
 
@@ -654,7 +731,7 @@ describe('StudentsPage export', () => {
     renderRoster(THREE);
 
     await user.type(screen.getByRole('searchbox', { name: /Search/i }), 'Amara');
-    await user.click(exportButton());
+    await user.click(await exportButton(user));
 
     await waitFor(() => expect(downloadCsv).toHaveBeenCalled());
     const [filename, contents] = downloadCsv.mock.calls.at(-1)!;
@@ -669,7 +746,7 @@ describe('StudentsPage export', () => {
     const user = userEvent.setup();
     renderRoster(THREE);
 
-    await user.click(exportButton());
+    await user.click(await exportButton(user));
 
     await waitFor(() => expect(downloadCsv).toHaveBeenCalled());
     const [filename, contents] = downloadCsv.mock.calls.at(-1)!;
@@ -677,17 +754,17 @@ describe('StudentsPage export', () => {
     expect(filename).toMatch(/^tally-roster-\d{4}-\d{2}-\d{2}\.csv$/);
   });
 
-  it('refuses outright when the roster read failed', () => {
+  it('refuses outright when the roster read failed', async () => {
     renderRoster(THREE, {}, { rosterError: { message: 'Planning Center is unreachable' } });
 
     // `students` here is a local copy of unknown age. A screen can carry a
     // banner saying so; a file cannot, because it gets forwarded.
-    expect(exportButton()).toBeDisabled();
+    expect(await exportButton()).toBeDisabled();
   });
 
-  it('is disabled until the first read has settled', () => {
+  it('is disabled until the first read has settled', async () => {
     renderRoster([], {}, { rosterLoading: true, rosterSettled: false });
-    expect(exportButton()).toBeDisabled();
+    expect(await exportButton()).toBeDisabled();
   });
 
   it('confirms before exporting a roster one backend could not answer for', async () => {
@@ -719,7 +796,7 @@ describe('StudentsPage export', () => {
       ],
     });
 
-    await user.click(exportButton());
+    await user.click(await exportButton(user));
 
     // Nothing has been written yet — the confirmation has to come before the
     // file exists, not as a toast after it.
@@ -758,7 +835,7 @@ describe('StudentsPage export', () => {
       ],
     });
 
-    await user.click(exportButton());
+    await user.click(await exportButton(user));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /Try again/ }));
 
@@ -767,76 +844,35 @@ describe('StudentsPage export', () => {
 });
 
 /**
- * The chrome above the list, which on a phone was most of the screen.
- *
- * The first student row did not begin until y=408 of an 838px screen — 49% of
- * it spent before the list this page exists to show, and heading for 61% once
- * the export button and the third and fourth quick-filter chips arrived. The
- * worst of it was two administrative buttons, one full 44px line each, for acts
- * a leader performs a handful of times a year.
+ * Two buttons over the list, for what a leader does a handful of times a year.
  */
 describe('StudentsPage header', () => {
   const ONE = [makeStudent({ id: 'pco_1', firstName: 'Amara', lastName: 'Okafor' })];
 
-  it('collapses the three actions into one control below lg', () => {
-    renderRoster(ONE);
-
-    // The phone's control, and the desktop row it stands in for. Both are in
-    // the document; the breakpoint draws exactly one of them.
-    const actions = screen.getByRole('button', { name: 'Actions' });
-    expect(actions).toHaveClass('lg:hidden');
-
-    const wide = screen.getByRole('button', { name: 'Add by hand' }).parentElement!;
-    expect(wide).toHaveClass('hidden', 'lg:flex');
-  });
-
-  it('offers all three of them behind that one control', async () => {
+  it('offers both ways to add somebody behind one button', async () => {
     const user = userEvent.setup();
     renderRoster(ONE);
+    expect(screen.queryByRole('button', { name: 'Add by hand' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    const menu = screen.getByRole('group', { name: 'Add' });
+    expect(within(menu).getByRole('button', { name: 'Add from Planning Center' })).toBeInTheDocument();
 
-    const sheet = await screen.findByRole('dialog');
-    expect(within(sheet).getByRole('button', { name: 'Add by hand' })).toBeInTheDocument();
-    expect(
-      within(sheet).getByRole('button', { name: /Add from Planning Center/ }),
-    ).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: /Export CSV/ })).toBeInTheDocument();
+    await user.click(within(menu).getByRole('button', { name: 'Add by hand' }));
+
+    // The editor, and only it: the menu stood down.
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('Add a student'));
+    expect(screen.queryByRole('group', { name: 'Add' })).not.toBeInTheDocument();
   });
 
-  it('closes itself on the way to the sheet it opens', async () => {
+  it('has nothing for a viewer to add with', async () => {
     const user = userEvent.setup();
-    renderRoster(ONE);
+    renderRoster([makeStudent({ id: 'pco_1', firstName: 'Amara', profileComplete: false })], {}, {}, undefined, undefined, 'viewer');
 
-    await user.click(screen.getByRole('button', { name: 'Actions' }));
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add by hand' }),
-    );
-
-    // The student editor, and only it: the actions sheet stood down rather
-    // than stacking a second sheet under the one it opened.
-    await waitFor(() =>
-      expect(screen.getByRole('dialog')).toHaveAccessibleName('Add a student'),
-    );
-  });
-
-  /** The line under the heading, which is the count and nothing else. */
-  function countLine() {
-    return screen.getByRole('heading', { name: 'Students' }).nextElementSibling!;
-  }
-
-  it('says "1 student" when there is one of them', () => {
-    renderRoster(ONE);
-    // Anchored: "1 students" contains "1 student", which is exactly the bug.
-    expect(countLine()).toHaveTextContent(/^1 student$/);
-  });
-
-  it('still counts the rest in the plural', () => {
-    renderRoster([
-      ...ONE,
-      makeStudent({ id: 'pco_2', firstName: 'Ben', lastName: 'Cole' }),
-    ]);
-    expect(countLine()).toHaveTextContent(/^2 students$/);
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    await user.click(tab(/^Missing info/));
+    expect(within(row(/Amara/)).getByText('No contact')).toBeInTheDocument();
+    expect(within(row(/Amara/)).queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
@@ -862,6 +898,50 @@ describe('StudentsPage search', () => {
 
     expect(search).toHaveValue('');
     expect(screen.getByRole('link', { name: /Ben/ })).toBeInTheDocument();
+  });
+});
+
+describe('looking somebody up', () => {
+  const church = () => [
+    makeStudent({ id: 'pco_1', firstName: 'Nora', lastName: 'Madden', grade: 6, lastAttendedAt: LATELY }),
+    makeStudent({ id: 'pco_2', firstName: 'Mavis', lastName: 'Cole', grade: 7, lastAttendedAt: LONG_AGO }),
+    makeStudent({ id: 'pco_3', firstName: 'Mabel', lastName: 'Old', grade: 8, status: 'inactive' }),
+  ];
+
+  it('finds anybody, whichever tab and grade are open, best match first', async () => {
+    const user = userEvent.setup();
+    renderRoster(church());
+    await user.click(screen.getByRole('button', { name: '6th grade' }));
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'ma');
+
+    expect(names()).toEqual(['Mavis Cole, 7th grade', 'Mabel Old, 8th grade', 'Nora Madden, 6th grade']);
+    expect(screen.getByRole('heading', { name: '3 matches' })).toBeInTheDocument();
+    // No heading says the grade here, so the tile does.
+    expect(within(row(/Mavis/)).getByText('7th')).toBeInTheDocument();
+    // None of the lists is what is on screen.
+    for (const lit of [/^Coming lately/, /^Everyone/, /^6th grade/]) {
+      expect(tab(lit)).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
+
+  it('ends when a list is asked for', async () => {
+    const user = userEvent.setup();
+    renderRoster(church());
+    const box = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(box, 'ma');
+    await user.click(tab(/^Everyone/));
+    expect(box).toHaveValue('');
+    expect(names()).toEqual(['Nora Madden, 6th grade', 'Mavis Cole, 7th grade']);
+  });
+
+  it('offers to add a name nobody has', async () => {
+    const user = userEvent.setup();
+    renderRoster(church());
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'zzz');
+    expect(screen.getByText('Nobody by that name')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add by hand' }));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Add a student');
   });
 });
 

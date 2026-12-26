@@ -48,6 +48,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 export interface AddFromPlanningCenterModalProps {
   open: boolean;
   onClose: () => void;
+  /** Somebody has just been put on the roster, or a whole list of them. */
+  onAdded?: () => void;
   /** Student ids already on the roster, so the list can say so. */
   onRoster: ReadonlySet<string>;
 }
@@ -56,6 +58,7 @@ export interface AddFromPlanningCenterModalProps {
 export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterModal({
   open,
   onClose,
+  onAdded,
   onRoster,
 }: AddFromPlanningCenterModalProps) {
   const t = useTranslations('AddStudent');
@@ -161,6 +164,7 @@ export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterMod
         backendId: backendOf(person),
       });
       setAdded((current) => new Set(current).add(person.id));
+      onAdded?.();
       show(
         response.data.status === 'restored'
           ? t('backOnRoster', { name: `${person.firstName} ${person.lastName}` })
@@ -192,6 +196,7 @@ export const AddFromPlanningCenterModal = memo(function AddFromPlanningCenterMod
     setError(null);
     try {
       const { data } = await importPlanningCenterList({ listId: list.id });
+      onAdded?.();
       show(
         data.added + data.restored === 0
           ? t('allAlreadyOn', { list: list.name })

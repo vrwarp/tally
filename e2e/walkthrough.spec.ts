@@ -228,7 +228,7 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     journey: 'The roster',
     title: 'Students',
     caption:
-      'The whole ministry, filterable by grade and status. Each row says whether the record came from Planning Center or was created in Tally, so it is obvious which fields are safe to edit here.',
+      'It opens on the students who have been coming, a grade at a time, because the whole directory is several times as long and most of it is people nobody has seen in a year. Everyone is one tab over, whoever is missing a contact or a birthday is on a tab of their own, and the search box finds anybody from any of them.',
   });
 
   await gotoReady(page, '/settings');

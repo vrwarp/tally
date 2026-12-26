@@ -282,10 +282,10 @@ test.describe('the edit queue, photographed', () => {
       state: 'Not sent yet',
       title: 'Three edits in flight, from one glance',
       caption:
-        'The counts are filters. Job marks are unfilled and dashed against the filled badges the ' +
-        'standing flags keep, so an amber badge on a row still means exactly one thing — and the ' +
-        'band beside the name carries what is changing and who asked for it, which is what stops ' +
-        'a leader opening three records to find out.',
+        'The counts are filters, and are only in the header while there is something to count. Job ' +
+        'marks are dashed against the plain words the standing flags are, so the allergy still ' +
+        'reads as the one thing it is — and the words beside the mark carry what is changing and ' +
+        'who asked for it, which is what stops a leader opening three records to find out.',
     });
 
     /* ---- 4. sending ------------------------------------------------------ */
@@ -671,8 +671,8 @@ test.describe('the edit queue, photographed', () => {
       caption:
         'The second count, and the one that answers the Sunday-morning question. A leader who ' +
         'made nine corrections in four minutes cannot re-open nine records to find the two that ' +
-        'did not land, and the marks are unfilled and dashed against the filled badges the ' +
-        'standing flags keep — so an amber badge on a row still means exactly one thing.',
+        'did not land. It is in the header from the moment one of them is stuck, and gone when ' +
+        'none is.',
     });
 
     await writeFile(
@@ -889,7 +889,7 @@ test.describe('the edit queue, photographed', () => {
       state: 'Not sent yet',
       title: 'The word alone, on a 64px card',
       caption:
-        'The mark rides in the row’s second line beside the grade, and it is the word without ' +
+        'The mark rides in the second line, under the name, and it is the word without ' +
         'the age — a phone row has no room for a clock, and the caption that names the field and ' +
         'the author is laptop-only. The counts above are still filters, which is how a leader ' +
         'gets from "something is happening" to "these two" without opening anything.',

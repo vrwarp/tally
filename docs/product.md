@@ -323,7 +323,7 @@ up to sixteen weeks, while a next date is on the calendar, the people who were c
 
 **Everything else** is one quiet link under the cards, to a page of its own: people new at a one-off,
 gatherings that have stopped, people met once on a retreat, the count of profiles with no contact
-(which opens the filter on Students), and **Not coming to anything**, which is everybody no gathering has seen lately,
+(which opens that list on Students), and **Not coming to anything**, which is everybody no gathering has seen lately,
 newest first. That one is a call list, so it holds the last six months and shows ten until asked for the rest. A church that brings years of
 records along has met hundreds of people who left; those are one line under the list that opens to
 their names and dates, with an export of their own.
@@ -345,6 +345,17 @@ group is not missing from it: nobody has met them.
 The people no gathering's page can speak for sit under the list of gatherings: the ones just
 described, first-timers met at a one-off, and anybody met at one and not seen at a gathering since —
 the friend brought along on the bus, invisible in every other view.
+
+**The Students screen** is where somebody goes to find one child, usually for the parent's number, or
+to work through a list. It opens on **Coming lately**: everybody seen at anything in the last eight
+weeks, a grade at a time, in the tiles the check-in screen uses. A church that brings its records
+along has several times as many names as it has children in the building, and all of them, A to Z, was
+a list to scroll past. **Everyone** is the next tab. **Missing info** is the third, for the children
+with no adult to call or no birthday, and it is the only list that says so: on all of them, "No
+birthday" was the most common word on the screen and the allergy was somewhere behind it. The search
+box finds anybody from any tab, inactive or not. Visitors, inactive students and the export are
+behind the three dots; edits still on their way to the church directory show in the header, and only
+while there are some. A tab's number is always the number of names it will show.
 
 **Journey 5b — the part that happens in a spreadsheet.** Journey 5 ends with twenty-two students who
 have missed three in a row and four leaders to split them between, and Tally stores no assignment on

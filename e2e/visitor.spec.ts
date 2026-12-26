@@ -136,12 +136,12 @@ test.describe('quick-add visitor', () => {
     expect(record.data.studentIds).toEqual([created.id]);
   });
 
-  test('shows up on the core team’s incomplete-profile list', async ({ page, signedInAs }) => {
+  test('shows up on the core team’s missing-info list', async ({ page, signedInAs }) => {
     await signedInAs('core');
 
     await gotoReady(page, '/students');
-    await page.getByRole('group', { name: /quick filters/i }).getByText(/incomplete/i).click();
+    await page.getByRole('button', { name: /^missing info/i }).click();
 
-    await expect(page.getByText(/incomplete|missing/i).first()).toBeVisible();
+    await expect(page.getByText(/^No contact/).first()).toBeVisible({ timeout: 20_000 });
   });
 });

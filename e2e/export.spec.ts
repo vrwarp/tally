@@ -12,7 +12,7 @@
  */
 import { gotoReady } from './support/auth';
 import { expect, test } from './support/fixtures';
-import { rosterAction } from './support/rosterActions';
+import { gotoRoster, rosterAction } from './support/rosterActions';
 
 test.describe('CSV export', () => {
   test('writes a roster file with a BOM, a real header and real names', async ({
@@ -20,11 +20,8 @@ test.describe('CSV export', () => {
     signedInAs,
   }) => {
     await signedInAs('core');
-    await gotoReady(page, '/students');
+    await gotoRoster(page);
 
-    // Below `lg` this is inside the "Roster actions" sheet rather than on the
-    // header row; either way it is the same control, held rather than pressed
-    // because the count on its label is part of what is being checked.
     const button = await rosterAction(page, /Export CSV/);
     await expect(button).toBeEnabled();
 
@@ -62,18 +59,15 @@ test.describe('CSV export', () => {
     await signedInAs('core');
     await gotoReady(page, '/students');
 
-    const heading = page.getByRole('heading', { name: /students/i }).first();
-    await expect(heading).toBeVisible();
-
     await page.getByRole('searchbox', { name: /search/i }).fill('a');
-    // The count under the title is the same number the file should carry.
-    const summary = page.locator('p', { hasText: /of \d+$/ }).first();
+    // The count over the names is the same number the file should carry.
+    const summary = page.getByRole('heading', { name: /^\d+ matches$/ });
     await expect(summary).toBeVisible();
     const shown = Number(/^(\d+)/.exec((await summary.innerText()).trim())?.[1] ?? 0);
     expect(shown).toBeGreaterThan(0);
 
-    // Resolved before the race is armed: on a phone reaching this button opens
-    // a sheet, and that must not happen inside the `Promise.all`.
+    // Resolved before the race is armed: reaching this button opens a menu, and
+    // that must not happen inside the `Promise.all`.
     const button = await rosterAction(page, /Export CSV/);
     const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 
