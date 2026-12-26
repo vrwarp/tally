@@ -2840,5 +2840,32 @@
     "keepIt": "保留",
     "yesDelete": "是，删除",
     "saveFailed": "无法保存。请重试。"
+  },
+  "BreakGlass": {
+    "letThrough": "{kiosk} 被 Tally 的权限拒绝，已通过应急通道放行。最近一次：{time}。",
+    "refused": "{kiosk} 正被 Tally 的权限拒绝，而应急通道已关闭。最近一次：{time}。",
+    "what": "查看被拒绝的内容",
+    "openDay": "开启一天",
+    "seen": "我知道了",
+    "failed": "未能保存，请重试。",
+    "heading": "应急通道",
+    "explain": "签到台被 Tally 的权限拒绝时，会绕过权限再试一次。这是为改用小组而设的临时措施，一天后自动关闭。",
+    "on": "开启至 {time}",
+    "off": "已关闭",
+    "turnOff": "关闭",
+    "none": "没有签到台被拒绝。",
+    "line": "{what}：{count, plural, other {# 次}}，最近一次 {time}",
+    "through": "已放行",
+    "stopped": "未放行",
+    "use": {
+      "records": "保存签到和接走记录",
+      "register": "读取谁在场",
+      "standing": "报告自己仍在线",
+      "roster": "读取孩子名单",
+      "search": "按电话或姓名搜索",
+      "gatherings": "列出并打开活动",
+      "registration": "登记家庭",
+      "allergies": "读取标签上的过敏信息"
+    }
   }
 }

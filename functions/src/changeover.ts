@@ -23,6 +23,7 @@
  * real thing cannot differ. Safe to run twice: whatever has been converted
  * already is skipped.
  */
+import { BREAK_GLASS_MS } from './kiosk/breakGlass.js';
 import { Timestamp } from 'firebase-admin/firestore';
 import { PATHS, type FirestoreLike } from './firestore.js';
 import {
@@ -149,6 +150,11 @@ export function planChangeover(input: {
     plan.writes.unshift({
       path: `${PATHS.groups}/${VOLUNTEERS}`,
       data: { name: 'Volunteers', updatedAt: at },
+    });
+    // The day this lands is the day a kiosk is likeliest to be refused.
+    plan.writes.push({
+      path: PATHS.kioskBreakGlass,
+      data: { until: Timestamp.fromMillis(input.now.getTime() + BREAK_GLASS_MS) },
     });
     // Last, so that a run that stopped half way is one to run again.
     plan.writes.push({ path: CHANGEOVER_DOC, data: { at } });

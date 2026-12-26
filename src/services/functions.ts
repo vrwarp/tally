@@ -119,6 +119,12 @@ export const setPrintServer = httpsCallable<
   { status: 'saved' | 'cleared' }
 >(functions, 'setPrintServer');
 
+/** An admin opening the kiosks' break glass for a day, closing it, or having read the notice. */
+export const changeKioskBreakGlass = httpsCallable<
+  { change: 'open' | 'close' | 'seen' },
+  { status: 'ok' }
+>(functions, 'changeKioskBreakGlass');
+
 /* -------------------------------------------------------------------------- */
 /* Invitations                                                                 */
 /* -------------------------------------------------------------------------- */

@@ -16656,5 +16656,143 @@
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
+  },
+  "BreakGlass.letThrough": {
+    "source": "{kiosk} was refused by Tally’s permissions and got through on break glass. Last: {time}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.refused": {
+    "source": "{kiosk} is being refused by Tally’s permissions, and break glass is off. Last: {time}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.what": {
+    "source": "What was refused",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.openDay": {
+    "source": "Turn on for a day",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.seen": {
+    "source": "I’ve seen this",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.failed": {
+    "source": "That didn’t save. Try again.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.heading": {
+    "source": "Break glass",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.explain": {
+    "source": "When a kiosk is refused by Tally’s permissions, it tries once more past them. This is for the move to groups, and it turns itself off after a day.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.on": {
+    "source": "On until {time}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.off": {
+    "source": "Off",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.turnOff": {
+    "source": "Turn off",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.none": {
+    "source": "No kiosk has been refused.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.line": {
+    "source": "{what}: {count, plural, one {# time} other {# times}}, last {time}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.through": {
+    "source": "got through",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.stopped": {
+    "source": "not let through",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.records": {
+    "source": "Saving check-ins and pickups",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.register": {
+    "source": "Reading who is here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.standing": {
+    "source": "Reporting that it is still here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.roster": {
+    "source": "Reading the list of children",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.search": {
+    "source": "Searching by phone number or name",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.gatherings": {
+    "source": "Listing and opening events",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.registration": {
+    "source": "Registering a family",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "BreakGlass.use.allergies": {
+    "source": "Reading an allergy for a label",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   }
 }

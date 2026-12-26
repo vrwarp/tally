@@ -121,6 +121,9 @@ export const PATHS = {
    * `kioskDevices` for the counselors on that chain. See kiosk/presence.ts.
    */
   kioskPresence: 'kioskPresence',
+  /** Until when a refused kiosk may go past the refusal, and what it was refused. See kiosk/breakGlass.ts. */
+  kioskBreakGlass: 'config/kioskBreakGlass',
+  kioskBreakGlassUses: 'kioskBreakGlassUses',
   /** Records no retry can land, waiting for a person. See kiosk/landing.ts. */
   kioskParkedRecords: 'kioskParkedRecords',
   /** Connection health for the Settings screen. Written only by functions. */

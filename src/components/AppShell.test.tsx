@@ -51,6 +51,9 @@ vi.mock('@/hooks/useKioskParkedCount', () => ({
   },
 }));
 
+/** Its own test is beside it. */
+vi.mock('@/features/kiosk/BreakGlass', () => ({ BreakGlassNotice: () => null }));
+
 const { AppShell } = await import('@/components/AppShell');
 const { useAppBar, useHoldsAppError } = await import('@/components/appBar');
 

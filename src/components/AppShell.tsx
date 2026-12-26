@@ -4,6 +4,7 @@ import { useTranslations } from 'use-intl';
 import { LanguageChoice } from '@/components/LanguageChoice';
 import { useAuth, useCanSee, useChurchLeader, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
+import { BreakGlassNotice } from '@/features/kiosk/BreakGlass';
 import { useHeightVar } from '@/hooks/useHeightVar';
 import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
 import { cn } from '@/lib/cn';
@@ -461,6 +462,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
         </header>
+
+        <BreakGlassNotice />
 
         {/*
          * A dead stream, and the only recovery the app actually has.

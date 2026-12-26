@@ -2476,5 +2476,32 @@
     "keepIt": "保留",
     "yesDelete": "是，刪除",
     "saveFailed": "無法儲存。請再試一次。"
+  },
+  "BreakGlass": {
+    "letThrough": "{kiosk} 被 Tally 的權限拒絕，已透過應急通道放行。最近一次：{time}。",
+    "refused": "{kiosk} 正被 Tally 的權限拒絕，而應急通道已關閉。最近一次：{time}。",
+    "what": "查看被拒絕的內容",
+    "openDay": "開啟一天",
+    "seen": "我知道了",
+    "failed": "未能儲存，請重試。",
+    "heading": "應急通道",
+    "explain": "簽到台被 Tally 的權限拒絕時，會繞過權限再試一次。這是為改用小組而設的臨時措施，一天後自動關閉。",
+    "on": "開啟至 {time}",
+    "off": "已關閉",
+    "turnOff": "關閉",
+    "none": "沒有簽到台被拒絕。",
+    "line": "{what}：{count, plural, other {# 次}}，最近一次 {time}",
+    "through": "已放行",
+    "stopped": "未放行",
+    "use": {
+      "records": "儲存簽到和接走記錄",
+      "register": "讀取誰在場",
+      "standing": "回報自己仍在線",
+      "roster": "讀取孩子名單",
+      "search": "按電話或姓名搜尋",
+      "gatherings": "列出並開啟活動",
+      "registration": "登記家庭",
+      "allergies": "讀取標籤上的過敏資訊"
+    }
   }
 }

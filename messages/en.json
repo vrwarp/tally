@@ -2840,5 +2840,32 @@
     "keepIt": "Keep it",
     "yesDelete": "Yes, delete",
     "saveFailed": "Couldn’t save that. Try again."
+  },
+  "BreakGlass": {
+    "letThrough": "{kiosk} was refused by Tally’s permissions and got through on break glass. Last: {time}.",
+    "refused": "{kiosk} is being refused by Tally’s permissions, and break glass is off. Last: {time}.",
+    "what": "What was refused",
+    "openDay": "Turn on for a day",
+    "seen": "I’ve seen this",
+    "failed": "That didn’t save. Try again.",
+    "heading": "Break glass",
+    "explain": "When a kiosk is refused by Tally’s permissions, it tries once more past them. This is for the move to groups, and it turns itself off after a day.",
+    "on": "On until {time}",
+    "off": "Off",
+    "turnOff": "Turn off",
+    "none": "No kiosk has been refused.",
+    "line": "{what}: {count, plural, one {# time} other {# times}}, last {time}",
+    "through": "got through",
+    "stopped": "not let through",
+    "use": {
+      "records": "Saving check-ins and pickups",
+      "register": "Reading who is here",
+      "standing": "Reporting that it is still here",
+      "roster": "Reading the list of children",
+      "search": "Searching by phone number or name",
+      "gatherings": "Listing and opening events",
+      "registration": "Registering a family",
+      "allergies": "Reading an allergy for a label"
+    }
   }
 }

@@ -1,5 +1,6 @@
 /** Moving to groups: nobody loses anything, and only leaders gain. */
 import { describe, expect, it } from 'vitest';
+import type { Timestamp } from 'firebase-admin/firestore';
 import { CHANGEOVER_DOC, VOLUNTEERS, changeOver } from './changeover.js';
 import { ChainAccessReader } from './eventAccess.js';
 import type { MemberOf } from './generated/eventAccess.js';
@@ -102,6 +103,16 @@ describe('changing over to groups', () => {
     expect(db.writes).toEqual([]);
     expect(plan.volunteers).toEqual(['jo', 'lee', 'sam']);
     expect(plan.limited).toEqual(['care']);
+  });
+
+  it('opens break glass for the kiosks for a day, once', async () => {
+    const db = before();
+    await run(db);
+    const until = db.get('config/kioskBreakGlass')!.until as Timestamp;
+    expect(until.toMillis()).toBe(NOW.getTime() + 24 * 3_600_000);
+    db.seed('config/kioskBreakGlass', { until: null });
+    await run(db);
+    expect(db.get('config/kioskBreakGlass')!.until).toBeNull();
   });
 
   it('changes nothing the second time, whatever has been done since', async () => {

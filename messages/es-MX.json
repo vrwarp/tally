@@ -2840,5 +2840,32 @@
     "keepIt": "Conservarlo",
     "yesDelete": "Sí, eliminar",
     "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+  },
+  "BreakGlass": {
+    "letThrough": "Los permisos de Tally rechazaron a {kiosk}, y pasó con el acceso de emergencia. Última vez: {time}.",
+    "refused": "Los permisos de Tally están rechazando a {kiosk}, y el acceso de emergencia está apagado. Última vez: {time}.",
+    "what": "Qué se rechazó",
+    "openDay": "Activar por un día",
+    "seen": "Ya lo vi",
+    "failed": "No se guardó. Intenta de nuevo.",
+    "heading": "Acceso de emergencia",
+    "explain": "Cuando los permisos de Tally rechazan a un kiosco, este intenta una vez más sin tomarlos en cuenta. Es para el cambio a grupos y se apaga solo después de un día.",
+    "on": "Activo hasta {time}",
+    "off": "Apagado",
+    "turnOff": "Apagar",
+    "none": "Ningún kiosco ha sido rechazado.",
+    "line": "{what}: {count, plural, one {# vez} other {# veces}}, la última {time}",
+    "through": "pasó",
+    "stopped": "no pasó",
+    "use": {
+      "records": "Guardar llegadas y salidas",
+      "register": "Leer quién está aquí",
+      "standing": "Avisar que sigue aquí",
+      "roster": "Leer la lista de niños",
+      "search": "Buscar por teléfono o nombre",
+      "gatherings": "Mostrar y abrir eventos",
+      "registration": "Registrar a una familia",
+      "allergies": "Leer una alergia para una etiqueta"
+    }
   }
 }

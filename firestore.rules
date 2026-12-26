@@ -1524,6 +1524,19 @@ service cloud.firestore {
     }
 
     /**
+     * Break glass for the kiosks: until when it is open, and what each kiosk
+     * was refused. Written only by functions/src/kiosk/breakGlass.ts.
+     */
+    match /config/kioskBreakGlass {
+      allow get: if isAdmin();
+      allow write: if false;
+    }
+    match /kioskBreakGlassUses/{useId} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+
+    /**
      * Server-only documents. The print server's bearer token lives here, and
      * anything else that a function must hold and no client may ever see. No
      * identity reads or writes this collection — the Admin SDK does not go

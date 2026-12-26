@@ -23,6 +23,8 @@
  *   config/planningCenter                    the non-secret Planning Center settings
  *   config/attendees32                       the Attendees (attendees32) counterpart
  *   config/backends                          cross-backend settings
+ *   config/kioskBreakGlass                   until when a refused kiosk may go past the refusal
+ *   kioskBreakGlassUses/{deviceId}__{use}    what each kiosk was refused
  *
  * Attendance and RSVP documents are keyed by student id on purpose: it makes
  * concurrent check-in from multiple counselor devices idempotent (PRD 4.1).
@@ -101,6 +103,8 @@ export const COLLECTIONS = {
    * docs/kiosk-offline-recovery.md §5.
    */
   kioskParkedRecords: 'kioskParkedRecords',
+  /** What each kiosk was refused on permissions. See functions/src/kiosk/breakGlass.ts. */
+  kioskBreakGlassUses: 'kioskBreakGlassUses',
   /**
    * One document per chain: when each kiosk bound to it was last heard from,
    * and what it is called. A one-way copy of the device rows, which are
@@ -212,6 +216,8 @@ export const paths = {
   kioskDevice: (deviceId: string) => `${COLLECTIONS.kioskDevices}/${deviceId}`,
 
   kioskParkedRecordsCollection: () => COLLECTIONS.kioskParkedRecords,
+  kioskBreakGlass: () => `${COLLECTIONS.config}/kioskBreakGlass`,
+  kioskBreakGlassUsesCollection: () => COLLECTIONS.kioskBreakGlassUses,
   kioskParkedRecord: (recordId: string) => `${COLLECTIONS.kioskParkedRecords}/${recordId}`,
 
   kioskPresence: (chainKey: string) => `${COLLECTIONS.kioskPresence}/${chainKey}`,

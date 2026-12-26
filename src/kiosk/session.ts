@@ -29,16 +29,16 @@ export type RestoredSession =
 /**
  * What the kiosk's own device row said when the kiosk last reported to it.
  *
- * The report is the oracle: the rules let a kiosk touch its own row only while
- * that row exists and is not retired, so a refusal there is the one refusal
- * that cannot be about a student, a frozen record or a gathering's fence.
+ * The rules let a kiosk touch its own row only while that row exists and is not
+ * retired. A refusal is then asked about, because a fault in the rules refuses
+ * in the same words.
  *
  * - `live`: the row took the report.
- * - `retired`: refused, and the session is this device's own — the row is
- *   gone or marked retired.
+ * - `retired`: refused, and Tally says the row is gone or marked retired.
  * - `updated`: refused, and the session is not this device's own — a token
  *   from before kiosks had identities, which the rules no longer admit.
- * - `unknown`: the write did not reach the server. Nothing is concluded.
+ * - `unknown`: the write did not reach the server, or was refused with the
+ *   kiosk still standing. Nothing is concluded.
  */
 export type StandingOutcome = 'live' | 'retired' | 'updated' | 'unknown';
 

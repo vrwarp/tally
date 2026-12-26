@@ -2175,6 +2175,22 @@ describe('config/printServer', () => {
   });
 });
 
+describe('break glass for the kiosks', () => {
+  it('is read by admins, and written by nobody', async () => {
+    const use = `${paths.kioskBreakGlassUsesCollection()}/${DEVICE.live}__records`;
+    const admin = asUser(env, UID.admin);
+    await assertSucceeds(getDoc(doc(admin, paths.kioskBreakGlass())));
+    await assertSucceeds(getDocs(collection(admin, paths.kioskBreakGlassUsesCollection())));
+    await assertFails(setDoc(doc(admin, paths.kioskBreakGlass()), { until: new Date() }));
+    await assertFails(setDoc(doc(admin, use), { count: 0 }));
+    for (const db of [asUser(env, UID.core), asKioskDevice(env, DEVICE.live), asAnonymous(env)]) {
+      await assertFails(getDoc(doc(db, paths.kioskBreakGlass())));
+      await assertFails(getDoc(doc(db, use)));
+      await assertFails(setDoc(doc(db, paths.kioskBreakGlass()), { until: new Date() }));
+    }
+  });
+});
+
 describe('private/printServer', () => {
   it('is read by no identity at all', async () => {
     for (const db of [
