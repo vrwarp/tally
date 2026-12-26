@@ -1412,7 +1412,9 @@
     "kioskParkedLink": "Abrir «Por revisar»",
     "badgeExtraDate": "Fecha extra",
     "addExtraDate": "＋ Agregar una fecha extra",
-    "rowGrades": "Grados"
+    "rowGrades": "Grados",
+    "exportThisDate": "Exportar este día",
+    "exportDates": "Exportar historial"
   },
   "DangerZone": {
     "heading": "Zona de peligro",

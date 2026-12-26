@@ -556,11 +556,16 @@ export function RsvpManager({ event }: RsvpManagerProps) {
     if (row) latest.current.handleRemove(row);
   }, []);
 
+  // No answers yet is a fact about the trip. No answers *read* is not, and the
+  // tiles below used to say nought for both.
+  const waiting = loading && rows.length === 0;
+  const unread = rows.length === 0 && (loading || error !== null);
+
   return (
     <Card>
       <CardHeader
         title={t('title')}
-        count={rows.length}
+        count={unread ? undefined : rows.length}
         description={
           event.requiresRsvp
             ? t('descriptionLimited')
@@ -575,14 +580,27 @@ export function RsvpManager({ event }: RsvpManagerProps) {
         {error ? <ErrorBanner message={error} /> : null}
 
         <div className="grid grid-cols-3 gap-2">
-          <StatTile label={t('tileGoing')} value={summary.going} tone="success" />
-          <StatTile label={t('tileMaybe')} value={summary.maybe} />
-          <StatTile label={t('tileDeclined')} value={summary.declined} />
+          <StatTile
+            label={t('tileGoing')}
+            pending={waiting}
+            value={unread ? '—' : summary.going}
+            tone={unread ? 'neutral' : 'success'}
+          />
+          <StatTile
+            label={t('tileMaybe')}
+            pending={waiting}
+            value={unread ? '—' : summary.maybe}
+          />
+          <StatTile
+            label={t('tileDeclined')}
+            pending={waiting}
+            value={unread ? '—' : summary.declined}
+          />
         </div>
 
-        {loading && rows.length === 0 ? (
+        {waiting ? (
           <SkeletonRows count={3} />
-        ) : rows.length === 0 ? (
+        ) : unread ? null : rows.length === 0 ? (
           <EmptyState
             icon="🚌"
             title={t('emptyTitle')}

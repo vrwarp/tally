@@ -8129,6 +8129,18 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "EventDetail.exportThisDate": {
+    "source": "Export this date",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventDetail.exportDates": {
+    "source": "Export past dates",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "DangerZone.heading": {
     "source": "Danger zone",
     "es-MX": "machine",

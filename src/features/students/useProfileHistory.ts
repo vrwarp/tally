@@ -44,6 +44,15 @@ export interface ProfileHistoryResult {
    */
   withheld: ReadonlySet<string>;
   loading: boolean;
+  /**
+   * Whether `snapshots` is an answer about this student rather than the empty
+   * list everything starts from.
+   *
+   * Not the opposite of `loading`, which an effect raises after the first paint
+   * and a failed read lowers again. A page deciding whether "0 missed in a row"
+   * is a fact has to ask this one.
+   */
+  settled: boolean;
   error: string | null;
 }
 
@@ -60,6 +69,8 @@ function isChained(event: TallyEvent): boolean {
 const EMPTY: ReadonlySet<string> = new Set<string>();
 
 interface Resolved {
+  /** Whose nights these are, so the next profile opened never borrows them. */
+  studentId: string;
   /** Nights the student was checked into. */
   attended: ReadonlySet<string>;
   /** Nights known to have happened, whatever this student did. */
@@ -171,7 +182,7 @@ async function resolve(
   }
 
   if (unexamined.length === 0) {
-    return { attended, held, withheld: fromChains };
+    return { studentId: student.id, attended, held, withheld: fromChains };
   }
 
   // The nights nobody has looked at yet. Read as they always were, then written
@@ -224,6 +235,7 @@ async function resolve(
   void recordExaminations(examined, held, registries.byChain, windowStart);
 
   return {
+    studentId: student.id,
     attended,
     held,
     withheld: fromChains.size === 0 ? registers.denied : new Set([...fromChains, ...registers.denied]),
@@ -278,7 +290,8 @@ export function useProfileHistory(
   events: readonly TallyEvent[],
   windowStart: Date,
 ): ProfileHistoryResult {
-  const [resolved, setResolved] = useState<Resolved | null>(null);
+  const [answer, setResolved] = useState<Resolved | null>(null);
+  const resolved = answer !== null && answer.studentId === student?.id ? answer : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef('');
@@ -401,5 +414,11 @@ export function useProfileHistory(
     return last.current;
   }, [events, resolved, student]);
 
-  return { snapshots, withheld: resolved?.withheld ?? EMPTY, loading, error };
+  return {
+    snapshots,
+    withheld: resolved?.withheld ?? EMPTY,
+    loading,
+    settled: resolved !== null || events.length === 0,
+    error,
+  };
 }

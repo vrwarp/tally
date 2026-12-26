@@ -1412,7 +1412,9 @@
     "kioskParkedLink": "開啟「待審核」",
     "badgeExtraDate": "額外日期",
     "addExtraDate": "＋ 新增額外日期",
-    "rowGrades": "年級"
+    "rowGrades": "年級",
+    "exportThisDate": "匯出本次",
+    "exportDates": "匯出往期"
   },
   "DangerZone": {
     "heading": "危險操作",

@@ -108,6 +108,10 @@ export function CardHeader({
  *
  * `emphasis` is the tinted field, and at most one tile in a row should carry
  * it: the one that is a call to action.
+ *
+ * `pending` is a number nobody has counted yet. The tile keeps its size and
+ * holds the place with a block, because the honest alternative to "0" is not a
+ * different number, and a zero that turns into forty is read before it turns.
  */
 export function StatTile({
   label,
@@ -115,6 +119,7 @@ export function StatTile({
   hint,
   tone = 'neutral',
   emphasis = false,
+  pending = false,
 }: {
   label: string;
   value: string | number;
@@ -122,9 +127,12 @@ export function StatTile({
   tone?: 'neutral' | 'warn' | 'danger' | 'success';
   /** Wash the whole tile in `tone`. At most one tile in a row. */
   emphasis?: boolean;
+  /** The value is still being read: `value`, `hint` and `tone` are not shown. */
+  pending?: boolean;
 }) {
   return (
     <div
+      aria-busy={pending || undefined}
       className={cn(
         'rounded-2xl px-4 py-3 ring-1',
         (!emphasis || tone === 'neutral') && 'bg-ink-900 ring-ink-800',
@@ -143,7 +151,14 @@ export function StatTile({
           tone === 'danger' && 'text-danger-400',
         )}
       >
-        {value}
+        {pending ? (
+          <span
+            aria-hidden="true"
+            className="inline-block h-6 w-12 animate-pulse rounded-md bg-ink-800 align-middle"
+          />
+        ) : (
+          value
+        )}
       </p>
       {/*
         Two lines' room for the hint, at every width.
@@ -166,7 +181,7 @@ export function StatTile({
         question; the tile's own width is, and that answers the same at every
         viewport there is.
       */}
-      {hint ? <p className="mt-0.5 min-h-8 text-xs text-ink-500">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 min-h-8 text-xs text-ink-500">{pending ? null : hint}</p> : null}
     </div>
   );
 }

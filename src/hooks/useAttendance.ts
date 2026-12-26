@@ -29,12 +29,19 @@ export function useAttendance(eventId: string | null): {
   const [attendance, setAttendance] = useState<AttendanceRecord[]>(NO_ATTENDANCE);
   const [loading, setLoading] = useState(Boolean(eventId));
   const [error, setError] = useState<string | null>(null);
+  /*
+   * Which gathering the three above are about. The effect that starts a read
+   * runs after the paint, so a page whose event has just arrived drew one frame
+   * of "nobody came, and that is all of it" — or of the last gathering's names.
+   */
+  const [about, setAbout] = useState(eventId);
 
   useEffect(() => {
     // A refusal is a fact about one gathering. Dropped with its register, so
     // it does not sit as a banner over the next one until that listener has
     // answered — or, with no gathering chosen, forever.
     setError(null);
+    setAbout(eventId);
     if (!eventId) {
       setAttendance(NO_ATTENDANCE);
       setLoading(false);
@@ -62,6 +69,7 @@ export function useAttendance(eventId: string | null): {
     return unsubscribe;
   }, [eventId]);
 
+  if (about !== eventId) return { attendance: NO_ATTENDANCE, loading: Boolean(eventId), error: null };
   return { attendance, loading, error };
 }
 
