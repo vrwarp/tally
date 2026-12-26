@@ -8,6 +8,11 @@ owner's review (section 7) and again over real screens (section 8). It is writte
 argued in, so "today" in sections 1 and 2 means *before any of this was built*, and the defects listed
 there are the ones it fixed.
 
+**Since then, roles moved into groups.** Everything here about one role for each person, about a
+gathering being *limited* or *open to everybody*, and about what core may invite, describes the model
+before that. The model now is in [cujs.md](cujs.md), and how a church gets from one to the other is
+[the changeover](#the-changeover).
+
 For what Tally does now, read [product.md](product.md)
 (Journey 8 and *Where the people come from*), [data-model.md](data-model.md) (`users`,
 `invitations`, `eventAccess`, `kioskPairings`) and the walkthrough's
@@ -807,7 +812,7 @@ look at as they are built.
 
 Section 7 closed by naming what the paper could not settle — the chip's exact words, the join page,
 the ask's shape — and handing them to a round over real screens. That round has now run:
-`e2e/access-walkthrough.spec.ts` photographs thirteen states from the live app against the
+`e2e/access-walkthrough.spec.ts` (since retired) photographed thirteen states from the live app against the
 emulators, and `uxr-visual-critic` and `uxr-design-critic` read the desktop and phone frames once
 each.
 
@@ -931,3 +936,63 @@ by reweighting one of four identical controls — first in brand, then in contra
 
 With those, the set is converged: every frame's journey can be completed on it, and what remains is
 queued minors and the four layout decisions recorded above.
+
+---
+
+## The changeover
+
+How a church that was running the old model gets its groups. `functions/src/changeover.ts` works it
+out and `npm run groups:changeover`, in `functions/`, runs it. The backend deploy
+(`.github/workflows/firebase-backend.yml`) runs it by itself, just before the new version goes out and
+again just after, so nobody has to remember to.
+
+| Before | After |
+| --- | --- |
+| Admins | Admins, and Church-wide Leaders |
+| Core team | Church-wide, as Leaders |
+| Counselors and viewers | A new group, **Volunteers**, as what they were |
+| A gathering open to everybody | Has Volunteers on it |
+| A limited gathering | Has the same people, each by name, as what they were |
+| An unused invitation | Puts them in Church-wide or Volunteers, by the same rule |
+
+Nobody loses anything. The one thing anybody gains is a core member's: they are now on the limited
+gatherings that had been limited without them, because Church-wide is on everything. The report lists
+those, and a person who should not be everywhere can be moved out of Church-wide into a group.
+
+**Look first.** Without `--apply` it only reports:
+
+```bash
+cd functions
+gcloud auth application-default login
+GOOGLE_CLOUD_PROJECT=tally-76406 npm run groups:changeover
+```
+
+It is safe to run again. Whoever and whatever has been moved already is skipped, and once it has
+finished it leaves gatherings made afterwards alone. If it fails, the deploy stops before anything is
+released, and the old version carries on as it was.
+
+**What it needs.** The deploy's service account has to be able to write to Firestore. If the step
+fails with `PERMISSION_DENIED`, give that account the *Cloud Datastore User* role and run the workflow
+again.
+
+**Break glass, for that day.** A kiosk that Tally's permissions refuse asks once more, past them,
+and is answered. It opens for a day when the changeover first runs and then closes itself. An admin
+can open it for another day, or close it, on the Kiosk page: **do that on the first morning the
+kiosks are really used**, if that is more than a day after the deploy.
+
+- Every use is written down (`kioskBreakGlassUses`, and as an error in the function logs) and shown to
+  every admin as a red notice on every screen until one of them says they have seen it. A kiosk that
+  is refused while it is closed shows the same way, with a button to open it.
+- It covers everything a kiosk asks for: check-ins and pickups, who is here, the roster, phone
+  search, the list of gatherings, registering a family, allergies on labels.
+- It works only for a kiosk somebody paired. A retired kiosk stays retired, and nobody's own sign-in
+  gets anything from it.
+- It is `functions/src/kiosk/breakGlass.ts`, and `e2e/kiosk-permissions.spec.ts` proves it by loading
+  broken rules under a kiosk that is in use. Once the changeover is behind you, take it out: that
+  file, `pastRefusal` in `src/kiosk/services.ts`, `src/features/kiosk/BreakGlass.tsx`, and the two
+  rules. Keep the `standing` answer, which is what stops a fault in the rules from being read as a
+  retirement and sending every kiosk back to its pairing code.
+
+**Going back.** The old fields (`users.role` for anybody who has not been changed since,
+`eventAccess.restricted` and `members`) are still there and nothing writes over them. Putting the old
+version back puts the old behaviour back, without whatever was changed in between.

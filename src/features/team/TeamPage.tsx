@@ -662,8 +662,10 @@ export function TeamPage() {
     return (
       <li
         key={member.id}
+        // Where "Show their row" on the invite form goes.
+        id={`member-${member.id}`}
         className={cn(
-          'flex flex-col gap-2 px-4 py-3',
+          'flex scroll-mt-20 flex-col gap-2 px-4 py-3',
           // `flex-wrap` is what lets the panel and the armed sentence take a
           // line of their own in the tablet band, where the row is a flex row
           // rather than a grid and `basis-full` would otherwise sit in it.

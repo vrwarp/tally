@@ -325,9 +325,9 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
 
   /*
    * Photographed through the real flow rather than seeded, because the claim
-   * being made is that a core member can do this in three taps from a night's
-   * own page. A seeded ACL would photograph the *result* and prove nothing
-   * about the route.
+   * being made is that a leader can do this in three taps from a night's own
+   * page. A seeded list would photograph the *result* and prove nothing about
+   * the route.
    *
    * Sunday School is the right subject: the seed gives it its own history and
    * its own regulars, so the locked row a counselor sees is a gathering that
@@ -342,26 +342,25 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
   await page.waitForTimeout(1200);
 
   await page
-    .getByRole('button', { name: /^(Limit who is on it|Change who is on it)$/ })
-    .first()
+    .getByRole('button', { name: 'Change who has access' })
     .click();
   await page.waitForTimeout(600);
 
   await capture(page, {
     journey: 'Journey 8 — a gathering that is not everybody’s',
-    title: 'Who’s on this gathering',
+    title: 'Who has access',
     caption:
-      'A ministry running Friday Fellowship, Sunday School, a Wednesday group and a retreat gives its nursery volunteers a chooser carrying three gatherings they will never stand at. The problem is clutter, not secrecy. The sheet says what it covers before it does anything — the person is standing on one night’s page and this changes every Sunday School, past and future — and it opens from the night itself rather than from a settings screen, because that is where somebody is when they think of it.',
+      'A ministry running Friday Fellowship, Sunday School, a Wednesday group and a retreat gives its nursery volunteers a chooser carrying three gatherings they will never stand at. The problem is clutter, not secrecy. The sheet says what it covers before it does anything — the person is standing on one night’s page and this changes every Sunday School, past and future. Church-wide is always on it; the rest are groups a leader has put there, and people added by name.',
   });
 
-  await page.getByRole('button', { name: /only people i add/i }).click();
-  await page.waitForTimeout(1800);
+  await page.getByRole('button', { name: 'Remove Volunteers from this event' }).click();
+  await page.waitForTimeout(1200);
 
   await capture(page, {
     journey: 'Journey 8 — a gathering that is not everybody’s',
-    title: 'The list starts from whoever already works it',
+    title: 'One group fewer',
     caption:
-      'Closing a gathering pre-fills from the people who have recently taken its register, which is the safety net under the one mistake this feature makes easiest: nothing stops a core member restricting Friday Fellowship — the gathering the whole ministry works — and it is three taps. Starting from the team already working it makes the default outcome of a mis-tap “no change”. The writer cannot leave themselves off, so somebody can always reopen it, and admins pass every gathering regardless.',
+      'Taking a group off takes everybody in it off, and putting it back puts them back as what they were: their roles are held in the group, not here.',
   });
 
   await page.keyboard.press('Escape');
@@ -375,7 +374,7 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     journey: 'Journey 8 — a gathering that is not everybody’s',
     title: 'Demoted, never hidden',
     caption:
-      'Sam’s chooser now leads with the gatherings he actually works. Sunday School has dropped below a divider into a collapsed “Not yours” section, with a lock and the name of somebody who can add him. Hiding it outright would have been easier and is the wrong answer: a volunteer at a door at 6:59pm who opens Tally and sees an empty screen does not conclude “I have not been added to this” — they conclude the app is broken, and then they find something else to file forty check-ins against. When nothing today is theirs the section opens by itself and the heading reads “Nothing you’re on today”, which is the difference between an app that is empty and one that is refusing.',
+      'Sam is a volunteer, so the chooser now leads with the gatherings Volunteers is on. Sunday School has dropped below a divider into a collapsed “Not yours” section, with a lock and the name of somebody who can add Sam. Hiding it outright would have been easier and is the wrong answer: a volunteer at a door at 6:59pm who opens Tally and sees an empty screen does not conclude “I have not been added to this” — they conclude the app is broken, and then they find something else to file forty check-ins against. When nothing today is theirs the section opens by itself and the heading reads “Nothing you’re on today”, which is the difference between an app that is empty and one that is refusing.',
   });
 
   const notYours = page.getByRole('region', { name: /not yours/i });
@@ -386,13 +385,13 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
       journey: 'Journey 8 — a gathering that is not everybody’s',
       title: 'A lock, and a name to ask',
       caption:
-        'One tap opens it. The row is deliberately less appealing than the card above it and is not a link, because there is nowhere useful to go — the gathering’s own page would refuse him too — so it states the situation instead of promising a screen that cannot help. The name matters more than the lock: anybody already on a gathering can add somebody else to it, so the person standing next to Sam at the door is usually the person who can fix it, and neither of them has to find an admin.',
+        'One tap opens it. The row is deliberately less appealing than the card above it and is not a link, because there is nowhere useful to go — the gathering’s own page would refuse Sam too — so it states the situation instead of promising a screen that cannot help. The name matters more than the lock: anybody already on a gathering can add somebody else to it, so the person standing next to Sam at the door is usually the person who can fix it, and neither of them has to find an admin.',
     });
   }
 
   /*
    * Put it back. This spec is a documentation build that runs against the same
-   * seeded emulator every other spec uses, and leaving Sunday School closed
+   * seeded emulator every other spec uses, and leaving Volunteers off Sunday School
    * would quietly change what those specs are testing.
    */
   await signOut(page);
@@ -404,9 +403,9 @@ test('capture the walkthrough', async ({ page, signedInAs }) => {
     .first()
     .click();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: /^Change who is on it$/ }).first().click();
+  await page.getByRole('button', { name: 'Change who has access' }).click();
   await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /everyone on the team/i }).click();
+  await page.getByRole('button', { name: 'Add Volunteers' }).click();
   await page.waitForTimeout(1200);
 
   await writeFile(

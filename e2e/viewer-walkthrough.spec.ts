@@ -2,7 +2,7 @@
  * The read-only viewer role, photographed from the live app.
  *
  * Not a test — a documentation build, the same shape as
- * `access-walkthrough.spec.ts`. It runs the whole stack (emulators, functions,
+ * `walkthrough.spec.ts`. It runs the whole stack (emulators, functions,
  * a production build) and walks the three people the role is about:
  *
  *   1. Dana, the admin, invites a viewer from the Team screen.
@@ -87,14 +87,15 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     ).first().click({ timeout: 5_000 });
     await page.getByLabel('Google address').fill(VIEWER.email);
     await page.getByLabel('Role', { exact: true }).selectOption('viewer');
+    await page.getByRole('checkbox', { name: 'Church-wide' }).check();
     await page.getByLabel('Google address').scrollIntoViewIfNeeded();
     await capture(page, {
       journey: 'An admin grants the role',
       title: 'Viewer, in the role select',
       caption:
         'Dana, the admin, invites the church’s senior pastor by Google address. Viewer sits ' +
-        'first in the list — least to most, read as “what may this person do” — and only an ' +
-        'admin can pick it: a core member’s invitations are fixed to Counselor.',
+        'first in the list — least to most, read as “what may this person do” — and Church-wide ' +
+        'is ticked, so it is every event.',
     });
     await page.getByRole('button', { name: 'Invite', exact: true }).click();
     await page.waitForTimeout(1_500);
@@ -109,6 +110,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
       invitedAt: new Date(),
       invitedBy: null,
       gatherings: [],
+      groups: ['church-wide'],
     });
   }
   await gotoReady(page, '/team');
@@ -119,8 +121,8 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     title: 'The invitation, marked Viewer',
     caption:
       'The pending invitation carries a quiet Viewer badge — an exception worth finding, but ' +
-      'not a rank above the door, so it is drawn in neutral rather than the brand colour Core ' +
-      'team and Admin wear.',
+      'not a rank above the door, so it is drawn in neutral rather than the brand colour Leader ' +
+      'and Admin wear.',
   });
   await signOut(page);
 
@@ -210,7 +212,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   await gotoReady(page, '/dashboard');
   await settled(page);
   await capture(page, {
-    journey: 'The core team’s screens, read',
+    journey: 'A leader’s screens, read',
     title: 'Insights',
     caption:
       'How many came to every gathering and who is new, and behind each card who stopped coming ' +
@@ -221,7 +223,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   await gotoReady(page, '/events');
   await settled(page);
   await capture(page, {
-    journey: 'The core team’s screens, read',
+    journey: 'A leader’s screens, read',
     title: 'Events',
     caption:
       'The calendar, tonight and what was held. Export stays, because a file changes nothing; ' +
@@ -233,7 +235,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     await gotoReady(page, `/events/${eventId}`);
     await settled(page);
     await capture(page, {
-      journey: 'The core team’s screens, read',
+      journey: 'A leader’s screens, read',
       title: 'A gathering’s page',
       caption:
         '“Take attendance” reads “See the register” and opens the read-only roster. Edit, Cancel, ' +
@@ -244,7 +246,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   await gotoReady(page, '/students');
   await settled(page);
   await capture(page, {
-    journey: 'The core team’s screens, read',
+    journey: 'A leader’s screens, read',
     title: 'Students',
     caption:
       'The whole roster, searchable and exportable. New visitor and Add from Planning Center ' +
@@ -257,7 +259,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     await page.waitForURL(/\/students\/.+/);
     await settled(page);
     await capture(page, {
-      journey: 'The core team’s screens, read',
+      journey: 'A leader’s screens, read',
       title: 'A student’s page',
       caption:
         'Profile, attendance and history. No Edit, no Remove from roster — and no Planning Center ' +
@@ -268,7 +270,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   await gotoReady(page, '/team');
   await settled(page);
   await capture(page, {
-    journey: 'The core team’s screens, read',
+    journey: 'A leader’s screens, read',
     title: 'Team',
     caption:
       'Who is on the team and in what role, to read. No invite card, no pending invitations, ' +
@@ -279,7 +281,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   await settled(page);
   await capture(page, {
     journey: 'The one that stays shut',
-    title: 'Review is the core team’s',
+    title: 'Review is for Church-wide leaders',
     caption:
       'Typed straight into the address bar, Review still refuses: it is the only screen that ' +
       'shows a parent’s phone number. Settings refuses the same way.',

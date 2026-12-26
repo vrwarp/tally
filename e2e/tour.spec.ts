@@ -6,7 +6,7 @@
  * emulator: the kiosk pairing handshake actually happens, the greeter's
  * quick-add fires the real `onStudentCreated` trigger and the real pulse, and
  * the families at the end exist in Firestore, are checked in against real
- * gatherings, and are approved by a real core-team session.
+ * gatherings, and are approved by a real leader's session.
  *
  * Nine acts: eight in the order a Sunday actually happens, then the one that
  * photographs the evenings it does not:
@@ -21,7 +21,7 @@
  *   5. **Going home** — a family that arrived in two waves, leaving in one.
  *   6. **Who the door will find** — the search's scope, and its way out.
  *   7. **The review** — where the door's recordings become decisions.
- *   8. **The rest of the week** — the core team's own screens.
+ *   8. **The rest of the week** — a leader's own screens.
  *   9. **When it doesn't go that way** — half a search, a dead network, a
  *      double tap, a gathering whose doors have shut. The failures are driven
  *      for real — the network frames abort the callables the screen depends
@@ -882,7 +882,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       });
       await shoot(page, 'app', {
         act: 'The review',
-        who: 'Core team, on a weekday',
+        who: 'A leader, on a weekday',
         title: 'The door records; a person decides',
         caption:
           'Everything the last three acts created is here, and *none* of it has reached Planning Center. Every registered child is written held, and that hold is the only thing gating the push — both backends, both sweeps, the on-create trigger, the re-create repair. The reason is that nothing upstream is reversible: there is no delete anywhere in this codebase, and the second backend has no merges at all. A public screen with a queue behind it should not be settling identity.',
@@ -890,7 +890,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
 
       await shoot(page, 'app', {
         act: 'The review',
-        who: 'Core team, on a weekday',
+        who: 'A leader, on a weekday',
         title: 'The form as the family typed it',
         caption:
           'The children with their grades, the guardian, and the four digits — and the phone number, which is the one place in Tally a parent\'s number lives. It waits on a functions-only document with a thirty-day sweep, deleted the moment a reviewer decides, because deferring the push would otherwise lose the guardian entirely: the security rules forbid a parent\'s name or number on a student document, deliberately, and there is nowhere else for it to go.',
@@ -913,7 +913,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       });
       await shoot(page, 'app', {
         act: 'The review',
-        who: 'Core team, on a weekday',
+        who: 'A leader, on a weekday',
         title: 'This might be the Jacob Smith we already have',
         caption:
           'The door recorded the suspicion and did nothing about it, which is the change. It used to refuse the registration and tell the family to "search for their name instead" — an instruction to check in a different child of the same name, on an unattended screen. Two rows a reviewer merges on Tuesday is the cheaper mistake, and the only one anybody notices. The candidates sit open under the child rather than behind a control that has to be found and pressed: a duplicate a reviewer has to go looking for is a duplicate a reviewer skips. Each one states both of its discriminators — the grade, and whether the church already holds that row under the number this family typed — and states the negative as plainly as the positive, so "different on both" is an answer rather than a blank.',
@@ -923,7 +923,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       await page.waitForTimeout(2500);
       await shoot(page, 'app', {
         act: 'The review',
-        who: 'Core team, on a weekday',
+        who: 'A leader, on a weekday',
         title: 'Approval is a replay, in the right order',
         caption:
           'Every child first, then **one** call to build the family — approving child by child would mint one household per sibling, the exact failure the family write exists to avoid. The hold comes off before the push rather than after it, which looks like the risky order and is the safe one: a push that fails after approval leaves an ordinary queued student that the Settings sweep already understands.',
@@ -932,7 +932,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       await page.getByRole('button', { name: /Not ours/i }).first().click();
       await shoot(page, 'app', {
         act: 'The review',
-        who: 'Core team, on a weekday',
+        who: 'A leader, on a weekday',
         title: 'And the other answer',
         caption:
           'Discarding takes the children off the roster and forgets the phone number — the sentence comes before the second press, because that half is not reversible. The students go inactive rather than away: every attendance record points at these documents, and deleting one would silently drop a head count somebody has already reported to a room full of parents.',
@@ -960,7 +960,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
         await page.waitForTimeout(2000);
         await shoot(page, 'app', {
           act: 'The rest of the week',
-          who: 'Core team',
+          who: 'A leader',
           title: 'One student, and the history under them',
           caption:
             'Names, grades and allergies are read live from the church\'s own database rather than mirrored here — Tally stores the membership and the attendance, and nothing about who somebody is. "Every night they came" underneath reaches back as far as the records go, further than the calendar the screens above keep loaded, and it unions the history of any duplicate row merged into this one.',
@@ -971,7 +971,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       await page.waitForTimeout(2500);
       await shoot(page, 'app', {
         act: 'The rest of the week',
-        who: 'Core team',
+        who: 'A leader',
         title: 'How many came, and who is new',
         caption:
           'One card for each gathering: how many came last time, a plain chart of the weeks before it, and who is new. A card opens that gathering\'s own page, and its call lists. Split by gathering, for the same reason prediction is: a student who comes every Sunday and has never been to a Friday has missed nothing, and the pooled version phoned their family about it.',
@@ -981,7 +981,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
       await page.waitForTimeout(2500);
       await shoot(page, 'app', {
         act: 'The rest of the week',
-        who: 'Core team',
+        who: 'A leader',
         title: 'Where the church\'s database is connected',
         caption:
           'Two backends, either or both, with what is queued and what is *waiting to be reviewed* counted separately — a family held for a person is not a stuck push, and saying "3 queued" about them would teach somebody to ignore the line that means it. The link from here is how most reviewers will find the review screen two acts ago.',

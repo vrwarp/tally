@@ -36,6 +36,7 @@ import {
 import { HISTORY_WEEKS, rosterAnchor } from './seedCalendar';
 import type { KioskTheme } from '../src/lib/kioskTheme';
 import { DEFAULT_LABEL_TEMPLATE, type LabelTemplate } from '../src/lib/labelTemplate';
+import { CHURCH_WIDE } from '../src/lib/eventAccess';
 import { SERIES_IDS, paths } from '../src/lib/paths';
 import {
   DEFAULT_SETTINGS,
@@ -1293,13 +1294,16 @@ function collectWrites(now: Date): {
       data: {
         email: member.email,
         role: member.role,
+        groups: [member.role === 'core' ? CHURCH_WIDE : VOLUNTEERS],
         invitedAt: rosterAnchor(now),
         invitedBy: SEED_AUTHOR,
       },
     });
   }
 
-  writes.push(...accessWrites(now));
+  writes.push(
+    ...accessWrites(now, [...new Set(events.map((event) => event.seriesId ?? event.id))]),
+  );
 
   return { writes, events, students, attendance, rsvps };
 }
@@ -1316,57 +1320,50 @@ function collectWrites(now: Date): {
  * deterministic about the addresses it uses, and every screen that reads these
  * documents renders a name, not a uid. So the rows below are seeded under
  * readable placeholders and are honest about it: they exist to give the access
- * screens something to *draw*, not to authorise anybody. A real sign-in adds
- * the real uid to the list the moment somebody restricts a gathering.
+ * screens something to *draw*, not to authorise anybody.
  */
 const SEED_CORE_UID = 'seed-miriam';
 const SEED_COUNSELOR_UID = 'seed-sam';
 
+const VOLUNTEERS = 'volunteers';
+const NURSERY_TEAM = 'nursery-team';
+
 /**
- * One locked gathering, one invitation of each kind, one arrival, one ask.
+ * The groups, which events they are on, one invitation of each kind, two
+ * kiosks and an ask.
  *
- * Everything the access surfaces need in order to be looked at: a gathering
- * with a fence around it, a pending list with both doors on it, a redemption
- * that half-worked, a kiosk in the lobby and one in a drawer, and somebody
- * asking to be let in. Without these the Team screen seeds empty and the
- * screens that took a campaign to design have nothing on them.
+ * **Volunteers** is on everything, and is where Sam's invitation puts Sam, so
+ * whoever runs `npm run seed` and signs in as Sam finds a roster to work.
+ * **Nursery team** is on Sunday School alone. Miriam is Church-wide, which no
+ * event has to say.
  *
- * ## Why nothing here is actually locked
- *
- * A fence is a list of uids, and this script runs before anybody has signed
- * in — so every uid it can write is a placeholder that will never match the
- * one the auth emulator mints. `restricted: true` against `seed-miriam` is
- * therefore not "locked to Miriam", it is *locked to nobody*: the only way
- * past it is the admin bypass, and every counselor and core member on the
- * seeded team is refused.
- *
- * That is not a hypothetical. Sunday School is the chain the seeded nursery
- * belongs to (`seriesId: SERIES_IDS.sundaySchool`, see `eventWrites`), so
- * fencing it took the check-out roster, the dashboard's gathering tabs and the
- * per-gathering attendance headings away from every spec that works them, and
- * would have taken them away from anybody who ran `npm run seed` to look at
- * the app.
- *
- * So the document is seeded *reopened*: `restricted: false` with the kept list
- * a narrowing leaves behind, which is a true state, is the one the sheet draws
- * under "Kept when you narrow it", and fences out nobody. The locked state
- * needs real uids and is arranged after sign-in by
- * `e2e/access-walkthrough.spec.ts`, which is the only place that can honestly
- * produce it.
+ * Nobody is *in* a group yet: a role is held on a profile, a profile is made
+ * at sign-in, and this runs before anybody has. The invitations say where each
+ * of them will go.
  */
-function accessWrites(now: Date): PendingWrite[] {
+function accessWrites(now: Date, chains: readonly string[]): PendingWrite[] {
   const writes: PendingWrite[] = [];
 
-  writes.push({
-    path: paths.eventAccess(SERIES_IDS.sundaySchool),
-    data: {
-      chainKey: SERIES_IDS.sundaySchool,
-      restricted: false,
-      members: [SEED_CORE_UID],
-      updatedAt: addDays(now, -21),
-      updatedBy: SEED_CORE_UID,
-    },
-  });
+  for (const [id, name] of [
+    [VOLUNTEERS, 'Volunteers'],
+    [NURSERY_TEAM, 'Nursery team'],
+  ] as const) {
+    writes.push({
+      path: paths.group(id),
+      data: { name, updatedAt: addDays(now, -60), updatedBy: SEED_CORE_UID },
+    });
+  }
+  for (const chain of chains) {
+    writes.push({
+      path: paths.eventAccess(chain),
+      data: {
+        chainKey: chain,
+        groups: chain === SERIES_IDS.sundaySchool ? [VOLUNTEERS, NURSERY_TEAM] : [VOLUNTEERS],
+        updatedAt: addDays(now, -21),
+        updatedBy: SEED_CORE_UID,
+      },
+    });
+  }
 
   /*
    * A link waiting to be sent, named the way the form asks for: who it is for,
@@ -1381,7 +1378,8 @@ function accessWrites(now: Date): PendingWrite[] {
       kind: 'link',
       role: 'counselor',
       label: 'Jo, nursery, Marie’s daughter',
-      gatherings: [SERIES_IDS.sundaySchool],
+      gatherings: [],
+      groups: [NURSERY_TEAM],
       invitedBy: SEED_CORE_UID,
       invitedAt: addDays(now, -2),
       tokenExpiresAt: addDays(now, 12),

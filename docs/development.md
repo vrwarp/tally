@@ -54,8 +54,8 @@ a fake account chooser rather than talking to anyone.
 
 1. On the sign-in screen, press **Continue with Google**.
 2. In the emulator's chooser, pick **Add new account** and enter one of the seeded team addresses —
-   `dana.ruiz@example.org` (admin), `miriam.achebe@example.org` (core), or
-   `sam.whitfield@example.org` (counselor). Any display name will do.
+   `dana.ruiz@example.org` (admin), `miriam.achebe@example.org` (Church-wide Leader), or
+   `sam.whitfield@example.org` (Counselor in the Volunteers group). Any display name will do.
 3. You land back on the app as a signed-in stranger with no `users/{uid}` document. Tally calls the
    `provisionAccess` Cloud Function, which decides from *Tally's own* records: the admin is in
    `TALLY_ADMIN_EMAILS` (see `functions/.env.demo-tally`), the other two arrive on invitations the

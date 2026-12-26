@@ -277,6 +277,16 @@ function failInvitations(message = 'Missing or insufficient permissions.') {
   act(() => invitationsFailed(new Error(message)));
 }
 
+describe('TeamPage — "Show their row" has a row to go to', () => {
+  it('gives each person the anchor the invite form links to', () => {
+    renderTeam();
+    settleUsers();
+
+    // The link was there and went nowhere: no row had ever carried the id.
+    expect(document.getElementById(`member-${MATE.id}`)).toHaveTextContent(MATE.email);
+  });
+});
+
 describe('TeamPage — a failed read is not an empty list', () => {
   it('shows the failure rather than "No pending invitations."', () => {
     renderTeam();
