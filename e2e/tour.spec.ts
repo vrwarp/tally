@@ -994,7 +994,7 @@ test('capture the tour', async ({ browser, page, signedInAs }) => {
         who: 'Any active member',
         title: 'How the lobby screen gets its identity',
         caption:
-          'The kiosk shows a six-character code and polls; whoever types it here hands the kiosk a session bound to their own account, and every check-in it records from then on carries their name. Open to any active member, not just the core team — the person setting up the lobby screen on a Friday evening is a counselor.',
+          'The kiosk shows a six-character code and polls; whoever types it here hands the kiosk a session bound to their own account, and every check-in it records from then on carries their name. Open to any active member, not just leaders — the person setting up the lobby screen on a Friday evening is a counselor.',
       });
 
       /* ================================================================== */

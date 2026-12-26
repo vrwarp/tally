@@ -219,7 +219,7 @@ test.describe('dashboard', () => {
 
     await gotoReady(page, '/dashboard');
     await expect(page.getByRole('heading', { name: /insights/i })).toHaveCount(0);
-    await expect(page.getByText(/core team/i).first()).toBeVisible();
+    await expect(page.getByText(/leaders only/i).first()).toBeVisible();
   });
 
   test('opens a night from its bar, and exports from beside it', async ({ page, signedInAs }) => {

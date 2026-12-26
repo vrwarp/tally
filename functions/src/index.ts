@@ -219,9 +219,10 @@ import {
   type KioskPrintServer,
 } from './kiosk/printServer.js';
 import { materializeOccurrence as materializeOne, MINISTRY_TIME_ZONE } from './occurrences.js';
-// Imported for its registration side effect as much as for the name: pulling
+// Imported for its registration side effect alone: pulling
 // the adapter package in is what makes the Attendees backend available to the
 // registry, and the entry point is the one place that decides what ships.
+import './attendees32/backend.js';
 import { createPcoBackend } from './pco/backend.js';
 import { A32ApiError } from './attendees32/client.js';
 import { createPcoClient, PcoApiError } from './pco/client.js';

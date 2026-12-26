@@ -14,7 +14,11 @@ import { FakeFirestore } from './testing/fakeFirestore.js';
 import { holding } from './testing/people.js';
 import { CHURCH_WIDE, NOWHERE, type PlaceRole } from './generated/eventAccess.js';
 
-const held = vi.hoisted(() => ({ db: null as unknown, registry: null as unknown }));
+const held = vi.hoisted(() => ({
+  db: null as unknown,
+  registry: null as unknown,
+  attendees: null as unknown,
+}));
 
 vi.mock('firebase-admin/app', () => ({ initializeApp: () => ({}) }));
 vi.mock('firebase-admin/firestore', async (original) => ({
@@ -24,6 +28,9 @@ vi.mock('firebase-admin/firestore', async (original) => ({
 vi.mock('./backends/registry.js', async (original) => ({
   ...(await original<typeof Registry>()),
   createRegistry: async () => held.registry,
+  registerA32Backend: (factory: unknown) => {
+    held.attendees = factory;
+  },
 }));
 
 const callables = await import('./index.js');
@@ -55,6 +62,12 @@ beforeEach(() => {
   db = new FakeFirestore();
   held.db = db;
   held.registry = null;
+});
+
+describe('the entry point', () => {
+  it('switches the Attendees directory on, though nothing in it uses the name', () => {
+    expect(held.attendees).toBeTypeOf('function');
+  });
 });
 
 describe('importCheckInsEvent', () => {
