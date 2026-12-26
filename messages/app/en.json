@@ -1412,7 +1412,9 @@
     "kioskParkedLink": "Open Review",
     "badgeExtraDate": "Extra date",
     "addExtraDate": "+ Add an extra date",
-    "rowGrades": "Grades"
+    "rowGrades": "Grades",
+    "exportThisDate": "Export this date",
+    "exportDates": "Export past dates"
   },
   "DangerZone": {
     "heading": "Danger zone",

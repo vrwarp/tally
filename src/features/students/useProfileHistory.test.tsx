@@ -492,3 +492,39 @@ describe('useProfileHistory, on a one-off', () => {
     expect(recordExamination).not.toHaveBeenCalled();
   });
 });
+
+describe('useProfileHistory, before it has an answer', () => {
+  it('is not settled from the first render until the read lands', async () => {
+    fetchSkippedNights.mockResolvedValue(read(covering()));
+    const seen: boolean[] = [];
+    const { result } = renderHook(() => {
+      const history = useProfileHistory(STUDENT, [CAME, MISSED], WINDOW_START);
+      seen.push(history.settled);
+      return history;
+    });
+
+    expect(seen[0]).toBe(false);
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.snapshots).toHaveLength(2);
+  });
+
+  it('does not lend one student’s nights to the next', async () => {
+    fetchSkippedNights.mockResolvedValue(read(covering()));
+    const { result, rerender } = renderHook(
+      ({ student }: { student: Student }) =>
+        useProfileHistory(student, [CAME, MISSED], WINDOW_START),
+      { initialProps: { student: STUDENT } },
+    );
+    await waitFor(() => expect(result.current.settled).toBe(true));
+
+    fetchSkippedNights.mockReturnValue(new Promise(() => {}));
+    rerender({ student: { ...STUDENT, id: 'ben' } });
+    expect(result.current.settled).toBe(false);
+    expect(result.current.snapshots).toEqual([]);
+  });
+
+  it('is settled when there is nothing to read', () => {
+    const { result } = renderHook(() => useProfileHistory(STUDENT, [], WINDOW_START));
+    expect(result.current.settled).toBe(true);
+  });
+});

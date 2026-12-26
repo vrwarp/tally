@@ -21,7 +21,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
@@ -90,13 +90,16 @@ vi.mock('@/services/transitions', () => ({
 const profileHistory = vi.hoisted(() => ({
   /** Event ids the reader was refused, as `useProfileHistory` reports them. */
   withheld: new Set<string>(),
+  settled: true,
+  error: null as string | null,
 }));
 vi.mock('@/features/students/useProfileHistory', () => ({
   useProfileHistory: () => ({
     snapshots: [],
     withheld: profileHistory.withheld,
     loading: false,
-    error: null,
+    settled: profileHistory.settled,
+    error: profileHistory.error,
   }),
 }));
 vi.mock('@/features/students/EarlierAttendance', () => ({ EarlierAttendance: () => null }));
@@ -451,5 +454,41 @@ describe('the profile, in another language', () => {
     expect(screen.getAllByText('從未').length).toBeGreaterThan(0);
     expect(screen.getAllByText('備註').length).toBeGreaterThan(0);
     expect(screen.getAllByText('生日').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the numbers, before they have been counted', () => {
+  const tile = () => screen.getByText('Missed in a row').parentElement!;
+
+  afterEach(() => {
+    profileHistory.settled = true;
+    profileHistory.error = null;
+  });
+
+  it('does not say nought missed while the year is still being read', () => {
+    profileHistory.settled = false;
+    openProfile(linked());
+    expect(tile()).toHaveAttribute('aria-busy', 'true');
+    expect(tile()).not.toHaveTextContent(/0|no gathering/);
+    expect(screen.queryByText('No gatherings yet')).not.toBeInTheDocument();
+  });
+
+  it('nor while the calendar it is counted from is', () => {
+    openProfile(linked(), { loading: true });
+    expect(tile()).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText(/0 finished gatherings/)).not.toBeInTheDocument();
+  });
+
+  it('says it could not be read rather than nought when the read failed', () => {
+    profileHistory.settled = false;
+    profileHistory.error = 'offline';
+    openProfile(linked());
+    expect(tile()).not.toHaveAttribute('aria-busy');
+    expect(tile()).toHaveTextContent('Missed in a row—');
+  });
+
+  it('says nought once that is the answer', () => {
+    openProfile(linked());
+    expect(tile()).toHaveTextContent('Missed in a row0');
   });
 });

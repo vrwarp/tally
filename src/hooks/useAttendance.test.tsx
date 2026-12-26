@@ -70,6 +70,25 @@ describe('useAttendance', () => {
     expect(result.current.attendance).toEqual([]);
   });
 
+  it('never says a gathering it has not read is empty, for even one frame', () => {
+    // The page mounts before its event has arrived, and the effect that starts
+    // the read runs after the paint: that frame said nobody came.
+    const seen: { id: string | null; loading: boolean; count: number }[] = [];
+    const { rerender } = renderHook(
+      ({ id }: { id: string | null }) => {
+        const { loading, attendance } = useAttendance(id);
+        seen.push({ id, loading, count: attendance.length });
+      },
+      { initialProps: { id: null as string | null } },
+    );
+    rerender({ id: 'event-1' });
+    act(() => attendanceStream.deliver([makeAttendance()]));
+    rerender({ id: 'event-2' });
+
+    expect(seen.filter((frame) => frame.id === 'event-1' && !frame.loading && !frame.count)).toEqual([]);
+    expect(seen.filter((frame) => frame.id === 'event-2' && (!frame.loading || frame.count))).toEqual([]);
+  });
+
   it('does not republish an empty register on the way in', () => {
     // The check-in screen builds its whole roster from this array, so a second
     // empty one on mount is that work done twice for the same answer.

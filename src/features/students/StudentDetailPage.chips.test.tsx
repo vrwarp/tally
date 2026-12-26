@@ -146,6 +146,7 @@ vi.mock('@/features/students/useProfileHistory', () => ({
     snapshots: SNAPSHOTS,
     withheld: new Set<string>(),
     loading: false,
+    settled: true,
     error: null,
   }),
 }));

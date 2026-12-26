@@ -30,14 +30,15 @@ const NOW = new Date('2026-02-13T12:00:00');
 let event: TallyEvent = makeEvent();
 let attendance: AttendanceRecord[] = [];
 let attendanceError: string | null = null;
+let attendanceLoading = false;
 
 vi.mock('@/hooks/useEvent', () => ({
   useEvent: () => ({ event, loading: false }),
 }));
 
 vi.mock('@/hooks/useAttendance', () => ({
-  useAttendance: () => ({ attendance, loading: false, error: attendanceError }),
-  useRsvps: () => ({ rsvps: [], loading: false, error: null }),
+  useAttendance: () => ({ attendance, loading: attendanceLoading, error: attendanceError }),
+  useRsvps: () => ({ rsvps: [], loading: attendanceLoading, error: attendanceError }),
 }));
 
 vi.mock('@/hooks/useNow', () => ({ useNow: () => NOW }));
@@ -69,6 +70,11 @@ vi.mock('@/services/rsvps', () => ({
   addRsvps: async () => {},
   removeRsvp: async () => {},
   setRsvpStatus: async () => {},
+}));
+
+// The past-dates export reads its own registers; AttendanceGridModal.test.tsx has those.
+vi.mock('@/hooks/useEventSnapshots', () => ({
+  useEventSnapshots: () => ({ snapshots: [], denied: new Set(), loading: false }),
 }));
 
 vi.mock('@/services/users', () => ({ subscribeUsers: () => () => {} }));
@@ -214,6 +220,9 @@ describe('a gathering that has happened', () => {
       expect(screen.queryByText('Counted as a canceled gathering.')).not.toBeInTheDocument();
       // The one-tap delete is for a gathering nobody came to, which this may not be.
       expect(screen.queryByText(/Nobody has been checked in/)).not.toBeInTheDocument();
+      // Nor is nought its number.
+      expect(screen.queryByText('0')).not.toBeInTheDocument();
+      expect(screen.getByText('Checked in').parentElement).toHaveTextContent('Checked in—');
     } finally {
       attendanceError = null;
     }
@@ -251,6 +260,57 @@ describe('a register that is still filling', () => {
 
     expect(screen.getByText('Ben Okafor')).toBeInTheDocument();
     expect(gradeLabel.mock.calls.map(([, student]) => student)).toEqual([ben]);
+  });
+});
+
+describe('a register that is still being read', () => {
+  const morning = makeEvent({ ...finished, id: 'nursery-2026-01-11', requiresCheckOut: true });
+
+  it('says no number, rather than nought, until there is one', () => {
+    attendanceLoading = true;
+    try {
+      show(morning);
+      expect(screen.queryByText('0')).not.toBeInTheDocument();
+      for (const label of ['Checked in', 'Checked out', 'Going', 'Maybe', 'Declined']) {
+        expect(screen.getByText(label).parentElement).toHaveAttribute('aria-busy', 'true');
+      }
+      // The guest list waits below, where a night that was held keeps it.
+      expect(precedes(screen.getByText('Attendance'), screen.getByText('RSVPs'))).toBe(true);
+    } finally {
+      attendanceLoading = false;
+    }
+  });
+
+  it('says nought once the register has been read and is empty', () => {
+    show(morning);
+    expect(screen.getAllByText('0').length).toBeGreaterThan(0);
+    expect(screen.getByText('Checked in').parentElement).not.toHaveAttribute('aria-busy');
+  });
+});
+
+describe('exporting from here', () => {
+  const friday = makeEvent({
+    ...finished,
+    id: 'friday-2026-01-09',
+    title: 'Friday Fellowship',
+    mode: 'recurring',
+    recurrenceRootId: 'friday',
+    requiresRsvp: false,
+  });
+
+  it('offers a repeating gathering its past dates, already set to it', () => {
+    show(friday, [makeAttendance({ studentId: ada.id, eventId: friday.id })]);
+    expect(screen.getByRole('button', { name: /^Export this date/ })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export past dates' }));
+    const dialog = screen.getByRole('dialog', { name: 'Export attendance' });
+    expect(within(dialog).getByLabelText('Gathering')).toHaveDisplayValue('Friday Fellowship');
+  });
+
+  it('keeps the one file a one-off has under its plain name', () => {
+    show(finished, [makeAttendance({ studentId: ada.id, eventId: finished.id })]);
+    expect(screen.getByRole('button', { name: /^Export CSV/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Export past dates' })).not.toBeInTheDocument();
   });
 });
 

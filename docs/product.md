@@ -306,7 +306,8 @@ The counts are the counts. Nothing says which way they are going or what is usua
 group is twenty-five people and three of them away with a cold would read as a trend. The bars start
 at nought, and on the gathering's page each opens its own event. **Export attendance** sits beside
 them, already set to that gathering, because that is where somebody goes looking for the spreadsheet
-of it. What a one-off event drew is on Events.
+of it. An event's own page has it too, as **Export past dates**, beside **Export this date** for the
+one register. What a one-off event drew is on Events.
 
 A **new face** is somebody whose first check-in ever, at anything, was in the last eight weeks. It is
 filed under the gathering they walked into, so a Friday regular who turns up on a Sunday is not new.

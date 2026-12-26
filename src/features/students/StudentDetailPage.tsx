@@ -219,9 +219,18 @@ export function StudentDetailPage() {
   const {
     snapshots,
     withheld,
-    loading: historyLoading,
+    settled: historySettled,
     error: historyError,
   } = useProfileHistory(student, recentEvents, historyWindowStart(now));
+
+  /*
+   * The numbers below are counted from the calendar and this student's nights,
+   * and before both are in, every one of them comes out as nought. "Missed in a
+   * row: 0" in green is exactly what a leader hopes to read, so it waits until
+   * it is true. A read that failed is not still coming, and says so instead.
+   */
+  const historyRead = !loading && historySettled;
+  const historyPending = !historyRead && !historyError;
 
   /**
    * The gatherings left out of everything above, by name.
@@ -1019,26 +1028,32 @@ export function StudentDetailPage() {
         <Card>
           <CardHeader
             title={tCommon('attendance')}
-            description={t('attendanceDescription', { count: recentEvents.length })}
+            description={
+              // The gatherings this counts arrive with the calendar.
+              loading ? '\u00a0' : t('attendanceDescription', { count: recentEvents.length })
+            }
           />
 
           <div className="grid grid-cols-2 gap-2 px-4 py-3">
             <StatTile
               label={t('missedInARow')}
-              value={streak}
+              pending={historyPending}
+              value={historyRead ? streak : t('lastSeenDash')}
               hint={
                 // Named, always. "Missed 3 in a row" without saying three of what
                 // is the pooled number this page used to print, and it read as an
                 // accusation about the whole ministry rather than about a Friday.
-                worst.scope
-                  ? streak >= settings.miaConsecutiveMisses
-                    ? t('worstOnMia', { scope: worst.scope, threshold: settings.miaConsecutiveMisses })
-                    : t('worstRun', { scope: worst.scope })
-                  : streak > 0
-                    ? t('streakNotSeenAny')
-                    : t('streakNoGatheringYet')
+                historyError && !historyRead
+                  ? undefined
+                  : worst.scope
+                    ? streak >= settings.miaConsecutiveMisses
+                      ? t('worstOnMia', { scope: worst.scope, threshold: settings.miaConsecutiveMisses })
+                      : t('worstRun', { scope: worst.scope })
+                    : streak > 0
+                      ? t('streakNotSeenAny')
+                      : t('streakNoGatheringYet')
               }
-              tone={streakTone}
+              tone={historyRead ? streakTone : 'neutral'}
             />
             <StatTile
               label={t('lastSeen')}
@@ -1085,9 +1100,9 @@ export function StudentDetailPage() {
             </div>
           ) : null}
 
-          {historyLoading && groups.length === 0 ? (
+          {historyPending ? (
             <SkeletonRows count={4} />
-          ) : groups.length === 0 ? (
+          ) : !historyRead ? null : groups.length === 0 ? (
             <EmptyState
               title={t('noGatheringsTitle')}
               description={t('noGatheringsBody')}

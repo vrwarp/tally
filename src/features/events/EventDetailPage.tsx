@@ -46,6 +46,7 @@ import { useData } from '@/context/dataContext';
 import { useEvent } from '@/hooks/useEvent';
 import { LockedGathering } from '@/features/events/LockedGathering';
 import { AccessSheet } from '@/features/events/AccessSheet';
+import { AttendanceGridModal } from '@/features/events/AttendanceGridModal';
 import { chainKey } from '@/lib/materialize';
 import { useToast } from '@/context/toastContext';
 import { EventDangerZone } from '@/features/events/EventDangerZone';
@@ -175,6 +176,7 @@ export function EventDetailPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const [gridOpen, setGridOpen] = useState(false);
   /*
    * Each editor waits for its first press. It is the longest form in the app,
    * and a repeating gathering's page drew two shut copies of it on arrival and
@@ -231,6 +233,18 @@ export function EventDetailPage() {
   const registerExportRows = useMemo(
     () => (event ? registerRows(event, attendance, exportRsvps, studentsById) : []),
     [event, attendance, exportRsvps, studentsById],
+  );
+
+  /*
+   * Whether the many-date export can open on this gathering. It chooses from
+   * the calendar's own list, and handed one that is not there — a night paged
+   * back to from years ago, whose gathering has since ended — it would open on
+   * some other gathering and look right.
+   */
+  const chain = event?.mode === 'recurring' ? chainKey(event) : null;
+  const canExportDates = useMemo(
+    () => chain !== null && gatheringOptions(events, series).some((option) => option.key === chain),
+    [chain, events, series],
   );
 
   if (!event) {
@@ -295,6 +309,11 @@ export function EventDetailPage() {
   // An empty list is only an empty register once it has been read: the access
   // stream fails open, so a register can be refused on a page that is not locked.
   const registerRead = !attendanceLoading && !attendanceError;
+  /*
+   * Nought while it is on its way is not nought. A register that was read and
+   * then lost keeps its names on the page, so their number stays with them.
+   */
+  const counted = registerRead || attendance.length > 0;
   const readsAsCancelled =
     registerRead && !cancelled && event.checkInClosesAt < now && attendance.length === 0;
 
@@ -309,7 +328,8 @@ export function EventDetailPage() {
   const stillAhead = event.startAt > now;
   const attendanceAhead = stillAhead && attendance.length === 0;
   const rsvpFirst =
-    event.mode === 'oneoff' && (stillAhead || (event.requiresRsvp && attendance.length === 0));
+    event.mode === 'oneoff' &&
+    (stillAhead || (event.requiresRsvp && registerRead && attendance.length === 0));
 
   const checkedOut = attendance.filter((record) => record.checkedOutAt !== null);
 
@@ -518,24 +538,44 @@ export function EventDetailPage() {
         <div className="flex min-w-0 flex-col gap-4">
           {rsvpFirst ? rsvpCard : null}
 
-          <Card>
+          <Card className="@container">
             <CardHeader
               title={t('attendance')}
-              count={attendance.length}
+              count={counted ? attendance.length : undefined}
+              byCard
               action={
-                // Not offered on a gathering nothing has been recorded against, and
-                // not on a projected one: `materialized === false` means this id
-                // names a document that does not exist, so a register read comes
-                // back empty and a file would assert nobody came.
-                event.materialized && !locked ? (
-                  <div onPointerEnter={() => setTeamArmed(true)} onFocus={() => setTeamArmed(true)}>
-                    <ExportCsvButton
-                      build={buildRegisterExport}
-                      count={registerExportRows.length}
-                      noun="check-ins"
-                    />
-                  </div>
-                ) : undefined
+                <>
+                  {/* The export people look for here: this gathering across its
+                      dates, which lived only on Events and on Insights. */}
+                  {canExportDates ? (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      className="ring-1 ring-ink-800"
+                      onClick={() => setGridOpen(true)}
+                    >
+                      {t('exportDates')}
+                    </Button>
+                  ) : null}
+                  {/* Not offered on a gathering nothing has been recorded against,
+                      and not on a projected one: `materialized === false` means
+                      this id names a document that does not exist, so a register
+                      read comes back empty and a file would assert nobody came. */}
+                  {event.materialized && !locked ? (
+                    <div
+                      onPointerEnter={() => setTeamArmed(true)}
+                      onFocus={() => setTeamArmed(true)}
+                    >
+                      <ExportCsvButton
+                        build={buildRegisterExport}
+                        count={registerExportRows.length}
+                        noun="check-ins"
+                        // Beside the other one, it has to say which it is.
+                        label={canExportDates ? t('exportThisDate') : undefined}
+                      />
+                    </div>
+                  ) : null}
+                </>
               }
             />
             {attendanceAhead ? (
@@ -554,7 +594,8 @@ export function EventDetailPage() {
 
                 <StatTile
                   label={t('tileCheckedIn')}
-                  value={attendance.length}
+                  pending={!counted && !attendanceError}
+                  value={counted ? attendance.length : '—'}
                   tone={attendance.length > 0 ? 'success' : 'neutral'}
                   hint={readsAsCancelled ? t('readsAsCancelled') : undefined}
                 />
@@ -565,7 +606,8 @@ export function EventDetailPage() {
                 {event.requiresCheckOut ? (
                   <StatTile
                     label={t('tileCheckedOut')}
-                    value={checkedOut.length}
+                    pending={!counted && !attendanceError}
+                    value={counted ? checkedOut.length : '—'}
                     tone="neutral"
                     hint={
                       attendance.length > 0
@@ -662,6 +704,10 @@ export function EventDetailPage() {
           defaults={extraDateDefaults(event)}
           onSaved={(id) => navigate(`/events/${id}`)}
         />
+      ) : null}
+
+      {gridOpen && chain ? (
+        <AttendanceGridModal open initialChain={chain} onClose={() => setGridOpen(false)} />
       ) : null}
 
       <AccessSheet
