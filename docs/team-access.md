@@ -942,7 +942,7 @@ queued minors and the four layout decisions recorded above.
 ## The changeover
 
 How a church that was running the old model gets its groups. `functions/src/changeover.ts` works it
-out and `npm run groups:changeover`, in `functions/`, runs it. The backend deploy
+out and `npm run groups:changeover` runs it. The backend deploy
 (`.github/workflows/firebase-backend.yml`) runs it by itself, just before the new version goes out and
 again just after, so nobody has to remember to.
 
@@ -962,7 +962,6 @@ those, and a person who should not be everywhere can be moved out of Church-wide
 **Look first.** Without `--apply` it only reports:
 
 ```bash
-cd functions
 gcloud auth application-default login
 GOOGLE_CLOUD_PROJECT=tally-76406 npm run groups:changeover
 ```
