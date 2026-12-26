@@ -318,6 +318,22 @@ describe('a tap, with the internet gone', () => {
   });
 });
 
+describe('being set to a gathering', () => {
+  it('reads who is here only once Tally knows which gathering it is on', async () => {
+    let report: (outcome: 'live') => void = () => {};
+    vi.mocked(services.reportStanding).mockImplementationOnce(
+      () => new Promise((resolve) => (report = resolve)),
+    );
+    vi.mocked(services.fetchAttendance).mockClear();
+    await mount();
+    expect(services.fetchAttendance).not.toHaveBeenCalled();
+
+    report('live');
+    await settle();
+    expect(services.fetchAttendance).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('coming back', () => {
   it('says so at once, so Tally stops calling it quiet before the next five-minute report', async () => {
     net = 'down';

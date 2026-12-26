@@ -1320,9 +1320,8 @@ export function KioskApp() {
       // Per binding rather than per boot: a kiosk moved from Friday to Sunday
       // is a kiosk asking about a different set of children.
       void loaded.loadParticipation(bound.predictsFrom, landScope).then(landScope).catch(() => {});
-      readRegister(loaded, bound);
     },
-    [landStudents, landLast4, landScope, readRegister],
+    [landStudents, landLast4, landScope],
   );
 
   /**
@@ -1468,9 +1467,9 @@ export function KioskApp() {
    * nothing; the next tick tries again.
    */
   const checkStanding = useCallback(
-    (bound: KioskBinding | null) => {
+    async (bound: KioskBinding | null) => {
       if (!services) return;
-      void services.reportStanding(bound, printerReportRef.current).then((outcome) => {
+      await services.reportStanding(bound, printerReportRef.current).then((outcome) => {
         if (outcome === 'retired') retire({ kind: 'retired', atMs: Date.now() });
         else if (outcome === 'updated') retire({ kind: 'updated' });
       });
@@ -1487,7 +1486,7 @@ export function KioskApp() {
    */
   const standingRef = useRef<() => void>(() => {});
   standingRef.current = () =>
-    checkStanding(binding && bindingIsLive(binding, Date.now()) ? binding : null);
+    void checkStanding(binding && bindingIsLive(binding, Date.now()) ? binding : null);
 
   /*
    * Made once the services chunk is here. See `uploader.ts` for what it
@@ -1629,19 +1628,24 @@ export function KioskApp() {
     hydrate(services, binding);
     // Seed (or catch up) within a tick of binding rather than a poll later.
     void onPulse();
-    // The binding, reported: what this kiosk may now record, and that it is
-    // still standing. Before the first register read, which depends on it.
-    checkStanding(binding);
+    /*
+     * The register is read once the binding has been reported, never beside it:
+     * the rules let a kiosk read the register of the gathering its row names.
+     * Asked for at the same moment, the read was refused, and nobody who had
+     * arrived before the kiosk was set showed as here until the next poll.
+     */
+    const reportThenRead = () =>
+      void checkStanding(binding).then(() => readRegister(services, binding));
+    reportThenRead();
 
     const present = setInterval(() => {
-      checkStanding(binding);
       /*
        * The register replaces the register's half of the room rather than
        * adding to it; this tablet's own taps stand on top of it until a read
        * has spoken for them. So a staff undo on the main app is picked up here,
        * on the next read, not on the next rebind — see `room.ts`.
        */
-      readRegister(services, binding);
+      reportThenRead();
     }, PRESENT_REFRESH_MS);
     const pulse = setInterval(() => void onPulse(), PULSE_POLL_MS);
 
