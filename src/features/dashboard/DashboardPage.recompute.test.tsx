@@ -115,7 +115,7 @@ describe('DashboardPage, left open', () => {
       rosterLoading: false,
       rosterSettled: true,
       rosterBackends: [],
-      canWork: () => true,
+      canWork: () => true, canOn: () => true, groups: new Map(),
     };
     history.current = {
       snapshots: [

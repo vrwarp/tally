@@ -29,7 +29,8 @@ describe('the collection names', () => {
   it('are the ones firestore.rules matches on', () => {
     expect(COLLECTIONS).toEqual({
       users: 'users',
-      invitations: 'invitations',
+      groups: 'groups',
+    invitations: 'invitations',
       eventSeries: 'eventSeries',
       students: 'students',
       events: 'events',

@@ -171,7 +171,7 @@ describe('useAdultContact', () => {
     const refused = renderHook(() => useAdultContact());
     await waitFor(() =>
       expect(refused.result.current.error).toBe(
-        'Only the core team can see which profiles are incomplete.',
+        'Only leaders can see which profiles are incomplete.',
       ),
     );
     refused.unmount();

@@ -95,7 +95,9 @@ import {
   redeemOnce,
   refreshLink,
   resolveChainNames,
+  resolveGroupNames,
   sanitizeGatherings,
+  sayGroups,
   sanitizeGroups,
   sanitizeLabel,
   sweepAccessRequests,
@@ -3819,6 +3821,9 @@ export const setMembership = onCall<
 
   let status: SetMembershipStatus;
   if (place === ADMINS) {
+    if (role !== null && role !== 'admin') {
+      throw new HttpsError('invalid-argument', 'That is not a role Tally knows.');
+    }
     status = await writeAdmin(db(), { by, uid, admin: role === 'admin' });
   } else {
     if (!isPlace(place)) throw new HttpsError('invalid-argument', 'place is required.');
@@ -3866,6 +3871,8 @@ export const readInvitation = onCall<
     status: LinkStatus;
     invitedByName: string | null;
     gatherings: GatheringName[];
+    /** By name, or `church-wide`, which the screen names itself. */
+    groups: string[];
   }>
 >({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
   const token = asToken(request.data?.token);
@@ -3873,6 +3880,7 @@ export const readInvitation = onCall<
     status: 'not-found' as const,
     invitedByName: null,
     gatherings: [] as GatheringName[],
+    groups: [] as string[],
   };
   if (!token) return gone;
 
@@ -3892,8 +3900,9 @@ export const readInvitation = onCall<
    * first thing the app ever says to somebody. A link whose maker turns out to
    * have been suspended is answered without the titles.
    */
+  const groupIds = sanitizeGroups(found.record.groups);
   const invitedBy = found.record.invitedBy ?? '';
-  const [lookup, inviter, names] = await Promise.all([
+  const [lookup, inviter, names, groupNames] = await Promise.all([
     checkMaker(database, found),
     found.state === 'unused' && invitedBy !== standsOn(found.record)
       ? onTheTeam(database, invitedBy)
@@ -3901,6 +3910,9 @@ export const readInvitation = onCall<
     found.state === 'unused'
       ? resolveChainNames(database, keys)
       : ({} as Record<string, GatheringName>),
+    found.state === 'unused'
+      ? resolveGroupNames(database, groupIds)
+      : ({} as Record<string, string>),
   ]);
   /*
    * Named only while they are on the team. On a link that opens, the inviter,
@@ -3921,6 +3933,7 @@ export const readInvitation = onCall<
       lookup.status === 'ok'
         ? keys.map((key) => names[key] ?? { title: key, oneOffAt: null })
         : [],
+    groups: lookup.status === 'ok' ? sayGroups(groupIds, groupNames) : [],
   };
 });
 

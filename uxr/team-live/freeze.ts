@@ -81,7 +81,7 @@ const server = await createServer({
       { find: /^@\/context\/dataContext$/, replacement: stubs },
       { find: /^@\/services\/users$/, replacement: stubs },
       { find: /^@\/services\/access$/, replacement: stubs },
-      { find: /^@\/services\/eventAccess$/, replacement: stubs },
+      { find: /^@\/services\/groups$/, replacement: stubs },
       { find: /^@\/services\/kioskDevices$/, replacement: stubs },
       { find: /^@\/services\/accessRequests$/, replacement: stubs },
       { find: /^@\/services\/functions$/, replacement: stubs },

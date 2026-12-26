@@ -72,7 +72,7 @@ function show(
   // Only the three fields this card reads; the context itself is broader and
   // still growing, and a full literal here would be a test that breaks on
   // fields it never looks at.
-  const data = { students: [ada, ...others] } as unknown as DataContextValue;
+  const data = { students: [ada, ...others], canOn: () => true } as unknown as DataContextValue;
   const auth = { user: { uid: 'core-1' }, can: () => true } as unknown as AuthContextValue;
 
   const toasts: { message: string; action?: Toast['action'] }[] = [];

@@ -17,11 +17,9 @@
  *   director asked to be able to answer: when access was granted, by whom, and
  *   when it ended. Where a stamp is missing the panel says so rather than
  *   guessing; see `invitedByLine`.
- * - **Every narrowed gathering, on it or not**, with the controls drawn *per
- *   chain* rather than per rank — anybody on a chain may add to it, core on
- *   the chain may remove, an admin passes everywhere. That mirrors
- *   `firestore.rules` and `AccessSheet`, which is where the same three lines
- *   are already written; neither enforces anything.
+ * - **Every place they hold a role**: Church-wide, their groups, and the events
+ *   they were added to by name, with the controls drawn *per place* — whoever
+ *   leads there may change it. That mirrors the server; it enforces nothing.
  * - **The kiosks this person paired**, because a device row records who
  *   approved it and their name at the time, and "whose tablet is that" has no
  *   other answer. Retire arms for any kiosk that may be holding records — one
@@ -30,11 +28,8 @@
  *   stopped: retiring either takes something away, and an installed tablet
  *   that has been re-paired leaves duplicate rows, which is exactly the shape
  *   of list a mis-tap happens in.
- * - **The week's unanswered asks** (P7): their own, and everybody's on the
- *   gatherings this person could act on. Stated, not actioned: the place to answer an ask is the roster's own
- *   "Who's on" sheet, where the name is above the finger and the decision is
- *   being made. Here it is a fact an admin meets on a Tuesday — nobody
- *   answered Sam.
+ * - **What they have asked to be added to this week** and nobody has answered.
+ *   Stated, not actioned: adding them below is what answers it.
  * - **The shared-mailbox note**, where the address looks like one. One
  *   account is one person in Tally, and the cost of getting that wrong is
  *   every register filed under a name that is not the person who took it.
@@ -48,18 +43,26 @@
  * worse than one with visible holes.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Badge, Button } from '@/components/ui';
-import { useAuth } from '@/context/authContext';
+import { Button, SelectField } from '@/components/ui';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
-import { useToast } from '@/context/toastContext';
-import { askerName } from '@/features/events/useTeam';
-import { useChainTitles } from '@/features/team/gatherings';
+import { roleOnChain, roleWhenAdded } from '@/features/events/whoIsOn';
+import {
+  heldPlaces,
+  useChainTitles,
+  useMyRoleOver,
+  usePlaceName,
+  usePlacesToGive,
+  type Place,
+} from '@/features/team/gatherings';
+import { ROLE_LABEL } from '@/features/team/Identity';
+import { RoleSelect } from '@/features/team/RoleSelect';
+import { useSetRole } from '@/features/team/useSetRole';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { isOutstanding, markAskAdded, subscribeChainRequests } from '@/services/accessRequests';
-import { addChainMembers, removeChainMember } from '@/services/eventAccess';
 import { subscribeKioskDevices } from '@/services/kioskDevices';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
-import { isPermissionDenied } from '@/lib/permissionDenied';
+import { CHURCH_WIDE, chainOfPlace, meets, roleIn } from '@/lib/eventAccess';
 import type { AccessRequest, UserProfile, KioskDevice } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 
@@ -110,6 +113,8 @@ export interface PersonPanelProps {
   member: UserProfile;
   /** The whole team, for naming an inviter by their profile rather than a uid. */
   byUid: ReadonlyMap<string, UserProfile>;
+  /** An admin by the installation's settings, which nothing here can change. */
+  pinned?: boolean;
   /** The clock the week's asks and a kiosk's liveness are measured against. */
   now?: Date;
 }
@@ -145,14 +150,12 @@ function PanelHeading({ children }: { children: ReactNode }) {
 }
 
 /**
- * Every unanswered ask, this week, on the gatherings named.
+ * What one person has asked to be added to this week, and is not on yet.
  *
- * One listener per chain, opened only while the panel is open — which is what
- * makes a per-person read of a collection nobody can query by person
- * affordable. A chain that refuses the read is silence rather than a failure
- * banner: the asks are the least load-bearing thing on this panel, and a red
- * line about them beside somebody's access dates reads as a problem with the
- * person.
+ * One listener per event, opened only while the panel is open. One that refuses
+ * the read is silence rather than a failure banner: the asks are the least
+ * load-bearing thing on this panel, and a red line about them beside somebody's
+ * access dates reads as a problem with the person.
  */
 function useAsksOnChains(chains: readonly string[], nowMs: number): AccessRequest[] {
   /*
@@ -192,45 +195,33 @@ function useAsksOnChains(chains: readonly string[], nowMs: number): AccessReques
   }, [byChain, key, nowMs]);
 }
 
-export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProps) {
+export function PersonPanel({ member, byUid, pinned = false, now = new Date() }: PersonPanelProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
-  const tAccess = useTranslations('Access');
   const time = useTimeFormats();
   const locale = useLocale();
   const { profile, can } = useAuth();
-  const { access, loading: dataLoading, streamErrors } = useData();
-  const { show } = useToast();
+  const { access } = useData();
   const chainTitles = useChainTitles();
 
   const uid = profile?.id ?? '';
-  const isAdmin = can('admin');
-  /*
-   * A viewer reads this panel for the facts — role, dates, gatherings — and is
-   * offered none of its acts. Adding somebody to a gathering is open to anybody
-   * on it, but "anybody" means anybody who may write; and the kiosk rows are
-   * core's to read, so a viewer never asks for them rather than drawing a
-   * refusal as a failure.
-   */
-  const mayAct = can('counselor');
-  const seesKiosks = can('core');
+  // Church-wide leaders look after the kiosks, and nobody else may read them.
+  const seesKiosks = useChurchLeader();
   const name = member.displayName || member.email;
-  /*
-   * An admin passes every fence only while they may sign in. Suspended, they
-   * are a name on whatever lists they were left on, and "Always" would say the
-   * opposite of the badge on the row above.
-   */
-  const alwaysOn = member.role === 'admin' && member.active;
+  const isAdminHere = member.role === 'admin';
+  // Nobody ends their own, and one the deployment pins would come back.
+  const mayChangeAdmin = can('admin') && member.id !== uid && !pinned;
   const nowMs = now.getTime();
 
-  const [busy, setBusy] = useState<string | null>(null);
+  const placeName = usePlaceName();
+  const myRole = useMyRoleOver();
+  const { busy, setRole, changeAdmin } = useSetRole();
   const [devices, setDevices] = useState<KioskDevice[] | null>(null);
   const [devicesFailed, setDevicesFailed] = useState(false);
 
   /*
-   * The device rows, read while this panel is open and not before. Core and up
-   * may read the collection, which is exactly who can see this screen, so
-   * there is no rank to check here — a refusal is drawn as a failure instead.
+   * The device rows, read while this panel is open and not before, and only by
+   * the people the rules let read them.
    */
   useEffect(
     () =>
@@ -246,84 +237,50 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
     [seesKiosks],
   );
 
-  /** Every narrowed gathering, named, in the order a reader would look for one. */
-  const narrowed = useMemo(() => {
-    const rows = [...access.values()]
-      .filter((list) => list.restricted)
-      .map((list) => ({
-        chain: list.id,
-        // A chain whose every occurrence has fallen out of the calendar window
-        // and has no series document is left with its key rather than dropped:
-        // on this screen the row is a fact about the person, and hiding it
-        // would say they are on nothing.
-        title: chainTitles.get(list.id) ?? list.id,
-        onIt: list.members.has(member.id),
-        readerOn: mayAct && (isAdmin || list.members.has(uid)),
-      }));
-    return rows.sort((a, b) => a.title.localeCompare(b.title));
-  }, [access, chainTitles, member.id, uid, isAdmin, mayAct]);
+  const held = heldPlaces(member.memberOf, placeName);
 
-  const memberChains = useMemo(
-    () => narrowed.filter((row) => row.onIt).map((row) => row.chain),
-    [narrowed],
-  );
   /*
-   * Their own asks as well as the ones they could answer. The journey here is
-   * "Sam says he can't see Nursery", and Sam has usually pressed Ask: watching
-   * only the gatherings he is *on* left out the one row that says which he
-   * wants — and is what lets Add below answer it.
+   * Their own asks. The journey here is "Sam says he can't see Nursery", and
+   * Sam has usually pressed Ask: the row says which one Sam wants, and adding
+   * them to it below is what answers it.
    */
-  const watched = useMemo(() => narrowed.map((row) => row.chain), [narrowed]);
-  const everyAsk = useAsksOnChains(watched, nowMs);
-  const asks = useMemo(
+  const notOn = useMemo(
     () =>
-      everyAsk.filter((ask) => {
-        // Already on the list is already answered, whoever put them there.
-        if (access.get(ask.chainKey)?.members.has(ask.uid)) return false;
-        return ask.uid === member.id || memberChains.includes(ask.chainKey);
-      }),
-    [everyAsk, access, member.id, memberChains],
+      [...chainTitles.keys()].filter(
+        (chain) => roleOnChain(member, chain, access.get(chain)) === null,
+      ),
+    [chainTitles, access, member],
   );
+  const everyAsk = useAsksOnChains(notOn, nowMs);
+  const asks = useMemo(
+    () => everyAsk.filter((ask) => ask.uid === member.id),
+    [everyAsk, member.id],
+  );
+
+  /** Where this person could be put: wherever the reader has a say and they are not. */
+  const giving = roleWhenAdded(member);
+  const offered = usePlacesToGive(giving);
+  const free = ({ key }: Place) => roleIn(member.memberOf, key) === null;
+  const groupsToGive = offered.groups.filter(free);
+  const eventsToGive = offered.events.filter(free);
+  const [adding, setAdding] = useState('');
 
   const theirKiosks = useMemo(
     () => (devices ?? []).filter((device) => device.approvedBy === member.id),
     [devices, member.id],
   );
 
-  /** A refusal is settled — they came off it, or lost the rank — so it never says to try again. */
-  const failed = (cause: unknown, otherwise: string) =>
-    show(isPermissionDenied(cause) ? tAccess('notAllowed') : otherwise, { tone: 'error' });
-
-  const add = async (chain: string, title: string) => {
-    setBusy(chain);
-    try {
-      await addChainMembers(chain, [member.id], uid);
-      /*
-       * The add is the answer to their ask, as it is in the "Who's on" sheet.
-       * Left open, Nursery's roster would go on saying Sam is asking after he
-       * is on it. Its own failure is swallowed: they are on the gathering, and
-       * a red line about a mark would say otherwise.
-       */
-      if (everyAsk.some((ask) => ask.chainKey === chain && ask.uid === member.id)) {
-        void markAskAdded(chain, member.id, uid).catch(() => {});
-      }
-      show(t('addedToGathering', { name, gathering: title }), { tone: 'success' });
-    } catch (cause) {
-      failed(cause, t('addToGatheringFailed'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const remove = async (chain: string, title: string) => {
-    setBusy(chain);
-    try {
-      await removeChainMember(chain, member.id, uid);
-      show(t('removedFromGathering', { name, gathering: title }), { tone: 'success' });
-    } catch (cause) {
-      failed(cause, t('removeFromGatheringFailed'));
-    } finally {
-      setBusy(null);
+  const add = async () => {
+    const chain = chainOfPlace(adding);
+    if (!(await setRole(member, adding, giving))) return;
+    setAdding('');
+    /*
+     * The add is the answer to their ask, as it is in "Who has access". Its own
+     * failure is swallowed: they are on the event, and a red line about a mark
+     * would say otherwise.
+     */
+    if (chain !== null && asks.some((ask) => ask.chainKey === chain)) {
+      void markAskAdded(chain, member.id, uid).catch(() => {});
     }
   };
 
@@ -377,10 +334,6 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
 
   return (
     <div className="flex flex-col gap-4 rounded-xl bg-ink-900/60 p-3 ring-1 ring-ink-800">
-      {/* No ROLE row. The row this panel opens out of carries the role sixty
-          pixels above, in a live select — a static duplicate underneath is a
-          second answer to a question already answered, in the weaker of the
-          two affordances. */}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
         <Fact label={t('columnLastSeen')}>
           {member.lastSeenAt ? time.relative(member.lastSeenAt, now) : t('neverSignedIn')}
@@ -402,97 +355,124 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
       </dl>
 
       <section className="flex flex-col gap-1.5">
-        <PanelHeading>{t('gatheringsHeading')}</PanelHeading>
-        {/* An empty map is also what a refused or unanswered read leaves, and
-            "nothing is limited" over that tells a director this person can work
-            the nursery when nobody has looked. */}
-        {narrowed.length === 0 && streamErrors?.access ? (
-          <p className="text-sm text-warn-400">{t('gatheringsNotLoaded')}</p>
-        ) : narrowed.length === 0 && dataLoading ? (
-          <p className="text-sm text-ink-400">{tCommon('loading')}</p>
-        ) : narrowed.length === 0 ? (
-          <p className="text-sm text-ink-400">
-            {!member.active
-              ? t('gatheringsSuspended', { name })
-              : member.role === 'viewer'
-                ? t('nothingNarrowedViewer', { name })
-                : t('panelNothingNarrowed')}
-          </p>
-        ) : (
-          <>
-            {/* What the list is, said once. Without it a single row reading
-                "Sunday School — Not on it" is read as the whole answer, and a
-                counselor who can work every open gathering in the ministry
-                looks like somebody who works none. Two people it is not true of:
-                a viewer works no gathering, and somebody suspended reaches none. */}
-            <p className="text-xs leading-snug text-ink-500">
-              {!member.active
-                ? t('gatheringsSuspended', { name })
-                : member.role === 'viewer'
-                  ? t('gatheringsScopeViewer', { name })
-                  : t('gatheringsScope', { name })}
-            </p>
-            <ul className="flex flex-col gap-1">
-            {narrowed.map((row) => (
-              <li
-                key={row.chain}
-                className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm text-ink-100">{row.title}</span>
-                  {row.onIt ? (
-                    <Badge tone="brand">{t('onGathering')}</Badge>
-                  ) : (
-                    <span className="text-xs text-ink-500">{t('notOnGathering')}</span>
-                  )}
+        <PanelHeading>{t('rolesHeading')}</PanelHeading>
+        {!member.active ? (
+          <p className="text-xs leading-snug text-ink-500">{t('rolesSuspended', { name })}</p>
+        ) : null}
+        {isAdminHere || held.length > 0 ? (
+          <ul className="flex flex-col">
+            {isAdminHere ? (
+              <li className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5">
+                <span className="min-w-0">
+                  <span className="block text-sm text-ink-100">{t('roleAdmin')}</span>
+                  <span className="block text-xs text-ink-500">{t('adminEverywhere')}</span>
                 </span>
-
-                {/* An admin passes every fence whatever a list says, so Add and
-                    Remove on one would be controls that change a document and
-                    nothing else. The sheet says "Always" in the same place. */}
-                {alwaysOn ? (
-                  <span className="text-xs uppercase tracking-wider text-ink-600">
-                    {t('alwaysOn')}
-                  </span>
-                ) : row.onIt ? (
-                  // Never on your own row: `writerStays()` refuses a write that
-                  // takes the writer off, so nobody can lock the door behind
-                  // themselves and a control offering it would only ever fail.
-                  can('core') && row.readerOn && member.id !== uid ? (
-                    <Button
-                      variant="ghost"
-                      aria-label={t('removeNamed', { name, gathering: row.title })}
-                      loading={busy === row.chain}
-                      onClick={() => void remove(row.chain, row.title)}
-                    >
-                      {tCommon('remove')}
-                    </Button>
-                  ) : null
-                ) : row.readerOn && member.active ? (
-                  // Not for somebody suspended: the add would land on the list,
-                  // report success, and open nothing until they are restored —
-                  // when it would open more than anybody remembers granting.
-                  // `AccessSheet` leaves them out of its search for that reason.
+                {mayChangeAdmin ? (
                   <Button
-                    variant="secondary"
-                    aria-label={t('addNamed', { name, gathering: row.title })}
-                    loading={busy === row.chain}
-                    onClick={() => void add(row.chain, row.title)}
+                    variant="ghost"
+                    disabled={busy !== null}
+                    onClick={() => void changeAdmin(member, false)}
                   >
-                    {t('addToGathering')}
+                    {t('stopAdmin')}
                   </Button>
-                ) : mayAct && !row.readerOn && member.active && member.id !== uid ? (
-                  // The 9:22 rescue from somebody not on Nursery themselves: a
-                  // row with no button and no reason is where it used to stop.
-                  <span className="basis-full text-xs leading-snug text-ink-400">
-                    {t('askSomebodyOnIt', { gathering: row.title })}
-                  </span>
                 ) : null}
               </li>
-            ))}
-            </ul>
-          </>
+            ) : null}
+            {held.map(({ place, role }) => {
+              const title = placeName(place) ?? t('unknownGathering');
+              return (
+                <li
+                  key={place}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-ink-100">{title}</span>
+                    <span className="block text-xs text-ink-500">
+                      {place === CHURCH_WIDE
+                        ? t('placeEveryEvent')
+                        : chainOfPlace(place) === null
+                          ? t('placeGroup')
+                          : t('placeEvent')}
+                    </span>
+                  </span>
+                  {meets(myRole(place), 'core') && member.id !== uid ? (
+                    <span className="flex shrink-0 items-center gap-1">
+                      <RoleSelect
+                        label={t('roleIn', { name, place: title })}
+                        value={role}
+                        disabled={busy !== null}
+                        onChange={(next) => void setRole(member, place, next)}
+                      />
+                      <Button
+                        variant="ghost"
+                        disabled={busy !== null}
+                        aria-label={t('removeNamed', { name, gathering: title })}
+                        onClick={() => void setRole(member, place, null)}
+                      >
+                        {tCommon('remove')}
+                      </Button>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-ink-400">{t(ROLE_LABEL[role])}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-400">{t('noRolesYet', { name })}</p>
         )}
+
+        {/* Not for somebody suspended: it would report success and open nothing
+            until they are restored, when it would open more than anybody
+            remembers granting. */}
+        {member.active && groupsToGive.length + eventsToGive.length > 0 ? (
+          <div className="flex items-end gap-2">
+            <SelectField
+              className="min-w-0 flex-1"
+              label={t('addTo', { name })}
+              value={adding}
+              onChange={(changed) => setAdding(changed.target.value)}
+            >
+              <option value="">{t('addToChoose')}</option>
+              {groupsToGive.length > 0 ? (
+                <optgroup label={t('groupsLabel')}>
+                  {groupsToGive.map((place) => (
+                    <option key={place.key} value={place.key}>
+                      {place.title}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {eventsToGive.length > 0 ? (
+                <optgroup label={t('eventsLabel')}>
+                  {eventsToGive.map((place) => (
+                    <option key={place.key} value={place.key}>
+                      {place.title}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </SelectField>
+            <Button
+              variant="secondary"
+              disabled={!adding || busy !== null}
+              onClick={() => void add()}
+            >
+              {t('addToGathering')}
+            </Button>
+          </div>
+        ) : null}
+        {mayChangeAdmin && !isAdminHere && member.active ? (
+          <Button
+            variant="ghost"
+            className="self-start"
+            disabled={busy !== null}
+            onClick={() => void changeAdmin(member, true)}
+          >
+            {t('makeAdmin')}
+          </Button>
+        ) : null}
       </section>
 
       {seesKiosks ? (
@@ -525,7 +505,7 @@ export function PersonPanel({ member, byUid, now = new Date() }: PersonPanelProp
             {asks.map((ask) => (
               <li key={ask.id} className="text-sm text-ink-300">
                 {t('askRow', {
-                  name: askerName(ask, byUid) ?? t('somebody'),
+                  name,
                   gathering: chainTitles.get(ask.chainKey) ?? t('unknownGathering'),
                   when: ask.askedAt ? time.relative(ask.askedAt, now) : '',
                 })}

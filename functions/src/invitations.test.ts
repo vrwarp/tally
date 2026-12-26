@@ -714,7 +714,8 @@ describe('working out what an invitation gives', () => {
       groups: [CREW],
     });
     expect(placement).toMatchObject({ placed: ['nursery'], skipped: ['a', 'c'] });
-    expect(watched.peak()).toBe(4);
+    // Each event is its list and its night, and the group is one more.
+    expect(watched.peak()).toBe(7);
   });
 
   it('never turns a key into a path', async () => {

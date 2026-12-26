@@ -23,9 +23,15 @@ function textOf(source: unknown): ServerText | null {
   return isServerText(details) ? details : null;
 }
 
-/** The English the server sent with it, if it sent any. */
+/**
+ * The English the server sent with it, if it sent any.
+ *
+ * With no connection the SDK throws `functions/internal` and says "internal",
+ * which is its own code over again and not a sentence.
+ */
 function saidBy(source: unknown): string | null {
-  const message = (source as { message?: unknown } | null)?.message;
+  const { message, code } = (source ?? {}) as { message?: unknown; code?: unknown };
+  if (typeof code === 'string' && code.split('/').pop() === message) return null;
   return typeof message === 'string' && message.trim() !== '' ? message : null;
 }
 

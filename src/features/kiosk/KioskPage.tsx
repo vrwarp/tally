@@ -32,7 +32,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextField } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
-import { useAuth } from '@/context/authContext';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { useNow } from '@/hooks/useNow';
 import { cn } from '@/lib/cn';
@@ -99,7 +99,7 @@ const OUTCOME_LINES = {
 export function KioskPage() {
   const t = useTranslations('KioskPair');
   const { can } = useAuth();
-  const core = can('core');
+  const core = useChurchLeader();
   // Pairing is a write: `approveKioskPairing` refuses a viewer, so the field
   // would only ever answer that the server could not be reached.
   const pairs = can('counselor');

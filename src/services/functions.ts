@@ -73,6 +73,9 @@ export interface ProvisionAccessResult {
    */
   placed?: GatheringName[];
   skipped?: GatheringName[];
+  /** The groups it asked for, by name — or `church-wide`, which a screen names itself. */
+  placedGroups?: string[];
+  skippedGroups?: string[];
 }
 
 /**
@@ -139,10 +142,25 @@ export interface MintedInvitation {
  * only its hash — so a screen that has it must use it before it navigates.
  */
 export const createInvitationLink = httpsCallable<
-  /** `role` is counselor when omitted; anything else is admin-only. */
-  { label: string; gatherings?: string[]; life?: InviteLife; role?: Role },
+  /** `role` is what they become in each place named, and counselor when omitted. */
+  { label: string; gatherings?: string[]; groups?: string[]; life?: InviteLife; role?: Role },
   MintedInvitation
 >(functions, 'createInvitationLink');
+
+/**
+ * Sets what somebody is in one place: Church-wide, a group, or one event.
+ * `null` takes them out of it. The place `admins` takes `admin` or `null`.
+ */
+export const setMembership = httpsCallable<
+  { uid: string; place: string; role: Role | null },
+  { status: 'ok' }
+>(functions, 'setMembership');
+
+/** Deletes a group, off every event and out of everybody's roles. */
+export const deleteGroup = httpsCallable<{ group: string }, { status: 'ok' }>(
+  functions,
+  'deleteGroup',
+);
 
 /**
  * Extends a link, or mints the short-lived token behind a QR.
@@ -170,6 +188,8 @@ export interface InvitationPreview {
   invitedByName: string | null;
   /** The gatherings it is for — never keys, and only while the link opens. */
   gatherings: GatheringName[];
+  /** The groups it is for, the same way. Absent from a server older than groups. */
+  groups?: string[];
 }
 
 export const readInvitation = httpsCallable<{ token: string }, InvitationPreview>(

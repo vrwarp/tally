@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import { LanguageChoice } from '@/components/LanguageChoice';
-import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
+import { useAuth, useCanSee, useChurchLeader, useReadOnly } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useHeightVar } from '@/hooks/useHeightVar';
 import { useKioskParkedCount } from '@/hooks/useKioskParkedCount';
@@ -46,10 +46,10 @@ interface NavItem {
    */
   labelKey: 'checkIn' | 'insights' | 'events' | 'students' | 'review';
   icon: string;
-  /** Core-team only. */
+  /** A leader's, and a viewer's, for whom the screen only reads. */
   core?: boolean;
-  /** …and open to a viewer as well, because the screen only reads for one. */
-  viewers?: boolean;
+  /** Only for somebody who looks after what every event shares. */
+  churchWide?: boolean;
 }
 
 /**
@@ -103,9 +103,9 @@ function NavCountWords({ count }: { count: number }) {
 
 const NAV: NavItem[] = [
   { to: '/', labelKey: 'checkIn', icon: '✓' },
-  { to: '/dashboard', labelKey: 'insights', icon: '◎', core: true, viewers: true },
-  { to: '/events', labelKey: 'events', icon: '▤', core: true, viewers: true },
-  { to: '/students', labelKey: 'students', icon: '☰', core: true, viewers: true },
+  { to: '/dashboard', labelKey: 'insights', icon: '◎', core: true },
+  { to: '/events', labelKey: 'events', icon: '▤', core: true },
+  { to: '/students', labelKey: 'students', icon: '☰', core: true },
   /*
    * Review used to live only inside the account menu, on the argument that the
    * thumb bar is for the four things somebody does at a door. That argument
@@ -115,7 +115,7 @@ const NAV: NavItem[] = [
    * since a registration nobody looks at loses the family's phone number after
    * thirty days whether or not anyone knew it was waiting.
    */
-  { to: '/review', labelKey: 'review', icon: '▣', core: true },
+  { to: '/review', labelKey: 'review', icon: '▣', churchWide: true },
 ];
 
 /**
@@ -133,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { profile, signOut, can } = useAuth();
   const canSee = useCanSee();
   const readOnly = useReadOnly();
+  const churchLeader = useChurchLeader();
   const { error } = useData();
   const location = useLocation();
   const t = useTranslations();
@@ -179,10 +180,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tabBar = useHeightVar<HTMLElement>('--app-nav-h');
 
   const items = NAV.filter(
-    (item) => !item.core || (item.viewers ? canSee('core') : can('core')),
+    (item) => (!item.core || canSee('core')) && (!item.churchWide || churchLeader),
   );
   // What the lobby kiosk left for somebody to decide, beside Review.
-  const parkedCount = useKioskParkedCount(can('core'));
+  const parkedCount = useKioskParkedCount(churchLeader);
   const countFor = (item: NavItem) => (item.labelKey === 'review' ? parkedCount : 0);
   const showNav = items.length > 1;
 
@@ -256,7 +257,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {t('Nav.team')}
         </NavLink>
       ) : null}
-      {can('core') ? (
+      {churchLeader ? (
         <NavLink
           to="/settings"
           role="menuitem"

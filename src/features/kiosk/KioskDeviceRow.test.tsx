@@ -15,6 +15,7 @@ vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('@/context/toastContext', () => ({ useToast: () => ({ show }) }));
 vi.mock('@/context/authContext', () => ({
   useAuth: () => ({ profile: { id: 'uid-dana' }, can: () => true }),
+  useChurchLeader: () => true,
 }));
 vi.mock('@/services/kioskDevices', async () => {
   const real = (await vi.importActual('@/services/kioskDevices')) as Record<string, unknown>;

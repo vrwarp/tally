@@ -58,11 +58,22 @@ export function readStanding(data: Record<string, unknown> | undefined): Standin
  *
  * A gathering is answered by everything on it. A group is answered by itself
  * and by Church-wide, whose leaders look after every group there is.
+ *
+ * A night that is still part of a repeat is answered by the repeat as well:
+ * making it a one-off starts by giving it people of its own, and whoever leads
+ * the repeat is the one doing that.
  */
 export async function placesOver(db: Pick<FirestoreLike, 'doc'>, place: string): Promise<string[]> {
   const chain = chainOfPlace(place);
   if (chain === null) return [...new Set([place, CHURCH_WIDE])];
-  return placesOn(chain, groupsOf((await db.doc(`${PATHS.eventAccess}/${chain}`).get()).data()));
+  const listOf = async (key: string) =>
+    placesOn(key, groupsOf((await db.doc(`${PATHS.eventAccess}/${key}`).get()).data()));
+  const [own, night] = await Promise.all([listOf(chain), db.doc(`${PATHS.events}/${chain}`).get()]);
+  const { seriesId, recurrenceRootId } = night.data() ?? {};
+  const repeat = [seriesId, recurrenceRootId].find((id) => typeof id === 'string' && id !== '');
+  return typeof repeat === 'string' && repeat !== chain
+    ? [...new Set([...own, ...(await listOf(repeat))])]
+    : own;
 }
 
 /** A string that may be used as a place, and so as part of a document path. */

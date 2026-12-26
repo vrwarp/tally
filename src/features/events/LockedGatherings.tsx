@@ -53,7 +53,7 @@ export function LockedGatherings({ events, hasOwn, now = new Date() }: LockedGat
   const t = useTranslations('Events');
   const { access } = useData();
   // Only now, and only on a screen that actually has one of these on it.
-  const { byUid } = useTeam(events.length > 0);
+  const { members: team } = useTeam(events.length > 0);
 
   if (events.length === 0) return null;
 
@@ -79,7 +79,7 @@ export function LockedGatherings({ events, hasOwn, now = new Date() }: LockedGat
 
         <ul className="flex flex-col gap-1 pt-2">
           {events.map((event) => {
-            const who = approvers(t, event, access, byUid, { now, limit: 1 });
+            const who = approvers(t, event, access, team, { now, limit: 1 });
 
             return (
               /*

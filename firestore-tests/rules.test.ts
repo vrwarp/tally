@@ -2544,7 +2544,7 @@ describe('eventAccess', () => {
       groups,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
-    } as Record<string, never>);
+    } as unknown as Record<string, never>);
 
   it('is readable by the whole team, so a locked screen can say who to ask', async () => {
     await assertSucceeds(getDoc(at(UID.outsider)));
@@ -2595,6 +2595,29 @@ describe('eventAccess', () => {
       setDoc(at(UID.outsiderCore, 'retreat'), list(UID.outsiderCore, [GROUP], 'retreat')),
     );
     await assertSucceeds(setDoc(at(UID.core, 'retreat'), list(UID.core, [GROUP], 'retreat')));
+  });
+
+  it('is started by whoever leads it already: by name, or through the repeat a night leaves', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as Firestore;
+      await setDoc(doc(db, paths.event('retreat')), eventDoc({ seriesId: null }));
+      await setDoc(doc(db, paths.event('camp')), eventDoc({ seriesId: null }));
+      await setDoc(
+        doc(db, paths.user(UID.outsider)),
+        userDoc({
+          email: 'outsider@example.org',
+          role: 'core',
+          memberOf: { ...NOWHERE, core: ['event:retreat'] },
+        }),
+      );
+    });
+    const start = (uid: string, key: string) => setDoc(at(uid, key), list(uid, [], key));
+
+    await assertSucceeds(start(UID.outsider, 'retreat'));
+    await assertFails(start(UID.outsider, 'camp'));
+    // Leads Volunteers, which is on the open series and not the other one.
+    await assertSucceeds(start(UID.outsiderCore, `${ID.series}-2026-02-20`));
+    await assertFails(start(UID.outsiderCore, `${ID.restrictedSeries}-2026-02-22`));
   });
 
   it('is never deleted', async () => {

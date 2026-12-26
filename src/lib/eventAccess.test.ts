@@ -1,75 +1,126 @@
 import { describe, expect, it } from 'vitest';
-import { canWorkChain, type ChainAccess } from '@/lib/eventAccess';
+import {
+  CHURCH_WIDE,
+  chainOfPlace,
+  eventPlace,
+  highestRole,
+  highestRoleIn,
+  maySetRole,
+  meets,
+  NOWHERE,
+  placesOn,
+  PLACE_ROLES,
+  readMemberOf,
+  roleIn,
+  withPlace,
+  type MemberOf,
+  type PlaceRole,
+} from '@/lib/eventAccess';
 
-const MEMBER = 'uid-miriam';
-const OUTSIDER = 'uid-sam';
+const FRIDAY = 'friday-fellowship';
+const holds = (held: Partial<MemberOf>): MemberOf => ({ ...NOWHERE, ...held });
 
-function access(overrides: Partial<ChainAccess> = {}): ChainAccess {
-  return { restricted: true, members: [MEMBER], ...overrides };
-}
+/** What somebody is on Friday, which has the youth group on it. */
+const onFriday = (held: Partial<MemberOf>) =>
+  highestRoleIn(holds(held), placesOn(FRIDAY, ['youth']));
 
-describe('canWorkChain', () => {
-  describe('the gathering nobody has restricted', () => {
-    /*
-     * The hot path, and the whole migration story. Every deployment starts
-     * with no `eventAccess` document anywhere and most gatherings stay that
-     * way, so "undefined" is the ordinary answer rather than an edge case. If
-     * this pair ever went red, shipping the feature would take the app dark.
-     */
-    it('admits anybody when there is no document', () => {
-      expect(canWorkChain(undefined, OUTSIDER, false)).toBe(true);
-    });
-
-    it('admits anybody when a document exists but is not restricted', () => {
-      // Re-opening writes `restricted: false` rather than deleting, so this
-      // shape is what a gathering that was once locked looks like.
-      expect(canWorkChain(access({ restricted: false, members: [MEMBER] }), OUTSIDER, false)).toBe(
-        true,
-      );
-    });
+describe('what somebody is on an event', () => {
+  it('is nothing for somebody in no place that is on it', () => {
+    expect(onFriday({})).toBeNull();
+    expect(onFriday({ core: ['nursery', eventPlace('sunday')] })).toBeNull();
   });
 
-  describe('the gathering somebody has restricted', () => {
-    it('admits a member', () => {
-      expect(canWorkChain(access(), MEMBER, false)).toBe(true);
-    });
-
-    it('refuses everybody else', () => {
-      expect(canWorkChain(access(), OUTSIDER, false)).toBe(false);
-    });
-
-    it('refuses an empty list rather than treating it as open', () => {
-      // A restricted gathering with nobody on it is somebody's mistake, and
-      // the safe reading of a mistake is "ask an admin", not "let everybody
-      // in". `restricted` is the switch; `members` is not a second one.
-      expect(canWorkChain(access({ members: [] }), OUTSIDER, false)).toBe(false);
-    });
+  it('comes from Church-wide on every event, even one with nothing added', () => {
+    expect(highestRoleIn(holds({ counselor: [CHURCH_WIDE] }), placesOn(FRIDAY, undefined))).toBe(
+      'counselor',
+    );
   });
 
-  describe('admins', () => {
-    it('pass a gathering they are not on', () => {
-      // Break-glass, and deliberate: the mistake this feature makes easiest is
-      // one core member restricting the gathering the whole ministry works.
-      // Somebody has to be able to undo that without a database console.
-      expect(canWorkChain(access(), OUTSIDER, true)).toBe(true);
-    });
+  /*
+   * Every pair of roles in every pair of places. Written out rather than
+   * sampled: "the highest wins" is the one sentence a leader is told about all
+   * of this, and it has to be true whichever way round the two are.
+   */
+  const places = { 'Church-wide': CHURCH_WIDE, 'a group': 'youth', 'by name': eventPlace(FRIDAY) };
+  for (const [firstName, first] of Object.entries(places)) {
+    for (const [secondName, second] of Object.entries(places)) {
+      if (first === second) continue;
+      for (const [high, higher] of PLACE_ROLES.entries()) {
+        for (const lower of PLACE_ROLES.slice(high + 1)) {
+          it(`is ${higher} for ${higher} in ${firstName} and ${lower} ${secondName}`, () => {
+            expect(onFriday({ [higher]: [first], [lower]: [second] })).toBe(higher);
+          });
+        }
+      }
+    }
+  }
+});
+
+describe('reading what is stored', () => {
+  it('is nowhere for a profile that has never been given a place', () => {
+    expect(readMemberOf(undefined)).toEqual(NOWHERE);
+    expect(highestRole(readMemberOf(null))).toBeNull();
   });
 
-  describe('the two shapes of members', () => {
-    it('accepts the stored array', () => {
-      // What the functions and a raw document hold.
-      expect(canWorkChain({ restricted: true, members: [MEMBER] }, MEMBER, false)).toBe(true);
-    });
+  it('drops what is not a list of places', () => {
+    expect(readMemberOf({ core: 'church-wide', counselor: ['youth', 7, null] })).toEqual(
+      holds({ counselor: ['youth'] }),
+    );
+  });
+});
 
-    it('accepts the hydrated set', () => {
-      // What the client holds, so a membership test on a long list is not a
-      // linear scan on every render.
-      expect(canWorkChain({ restricted: true, members: new Set([MEMBER]) }, MEMBER, false)).toBe(
-        true,
-      );
-      expect(canWorkChain({ restricted: true, members: new Set([MEMBER]) }, OUTSIDER, false)).toBe(
-        false,
-      );
-    });
+describe('places', () => {
+  it('tells an event from a group and from Church-wide', () => {
+    expect(chainOfPlace(eventPlace(FRIDAY))).toBe(FRIDAY);
+    expect(chainOfPlace('youth')).toBeNull();
+    expect(chainOfPlace(CHURCH_WIDE)).toBeNull();
+  });
+
+  it('holds one role in one place, whatever it was before', () => {
+    const before = holds({ core: ['youth'], viewer: [CHURCH_WIDE] });
+    const after = withPlace(before, 'youth', 'viewer');
+
+    expect(roleIn(after, 'youth')).toBe('viewer');
+    expect(after).toEqual(holds({ viewer: [CHURCH_WIDE, 'youth'] }));
+    expect(withPlace(after, 'youth', null)).toEqual(holds({ viewer: [CHURCH_WIDE] }));
+  });
+});
+
+describe('what a role is enough for', () => {
+  it('is itself and everything under it', () => {
+    const enough = PLACE_ROLES.map((role) => PLACE_ROLES.filter((need) => meets(role, need)));
+    expect(enough).toEqual([['core', 'counselor', 'viewer'], ['counselor', 'viewer'], ['viewer']]);
+    expect(meets('admin', 'core')).toBe(true);
+    expect(meets(null, 'viewer')).toBe(false);
+  });
+});
+
+describe('who may set a role', () => {
+  const every: (PlaceRole | null)[] = [...PLACE_ROLES, null];
+
+  it('is a leader there, or an admin, for any change', () => {
+    for (const actor of ['core', 'admin'] as const) {
+      for (const held of every) {
+        for (const next of every) expect(maySetRole(actor, held, next)).toBe(true);
+      }
+    }
+  });
+
+  it('is a counselor only for somebody new, and never above themselves', () => {
+    const allowed = every.flatMap((held) =>
+      every.filter((next) => maySetRole('counselor', held, next)).map((next) => [held, next]),
+    );
+    expect(allowed).toEqual([
+      [null, 'counselor'],
+      [null, 'viewer'],
+    ]);
+  });
+
+  it('is never a viewer, or somebody not there at all', () => {
+    for (const actor of ['viewer', null] as const) {
+      for (const held of every) {
+        for (const next of every) expect(maySetRole(actor, held, next)).toBe(false);
+      }
+    }
   });
 });

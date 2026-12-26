@@ -32,15 +32,15 @@
  * reason to open the same sheet — a gathering that has refused three check-ins
  * — and two sheets for one question would be two answers.
  */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, EventIcon, Modal } from '@/components/ui';
-import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
 import { useChainRequests } from '@/features/events/useAccessRequests';
 import { askerName, useTeam } from '@/features/events/useTeam';
+import { roleOnChain } from '@/features/events/whoIsOn';
 import { cn } from '@/lib/cn';
 import { chainKey } from '@/lib/materialize';
 import {
@@ -148,37 +148,23 @@ export const EventHeader = memo(function EventHeader({
   const time = useTimeFormats();
   const t = useTranslations('EventHeader');
   const navigate = useNavigate();
-  const { access, canWork } = useData();
-  const { can } = useAuth();
+  const { access, canOn, canWork } = useData();
   const { show } = useToast();
   const open = isCheckInOpen(event, now);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const list = access.get(chainKey(event));
-  const restricted = list?.restricted === true;
-  /*
-   * The directory, only for a restricted gathering, and only to leave the
-   * suspended out of the count: a chip reading "3" over two people who can
-   * take attendance is a number the counselor will act on. Until the directory
-   * lands, or when it cannot be read, the raw size stands in, rather than a
-   * "0" that reads as nobody.
-   */
-  const { byUid, loading: teamLoading } = useTeam(restricted);
-  const onGathering = useMemo(() => {
-    const members = [...(list?.members ?? [])];
-    if (byUid.size === 0) return members.length;
-    return members.filter((uid) => byUid.get(uid)?.active === true).length;
-  }, [list, byUid]);
   /*
    * Whether anybody is asking to be put on this gathering.
    *
    * Subscribed on the roster rather than only in the sheet, because the dot is
    * the only signal there is — nothing is notified, so a leader who never opens
-   * the sheet would never learn. Only for a restricted gathering: nobody asks
-   * to be added to one everybody can already work. And only for a reader who
-   * can add: the sheet shows a viewer no ask, so a dot would lead them nowhere.
+   * the sheet would never learn. Only for a reader who can add: the sheet
+   * shows a viewer no ask, so a dot would lead them nowhere.
    */
-  const hearsAsks = restricted && can('counselor');
+  const hearsAsks = canOn(event, 'counselor');
+  // Only to put a name to an ask, and to know who is on by now.
+  const { byUid, loading: teamLoading } = useTeam(hearsAsks);
   const asks = useChainRequests(hearsAsks ? chainKey(event) : null, hearsAsks);
   /*
    * Somebody put on by another route leaves their ask unmarked; it draws no
@@ -187,9 +173,11 @@ export const EventHeader = memo(function EventHeader({
    * past midnight counts from the day it began.
    */
   const since = startOfDay(open && event.startAt < now ? event.startAt : now).getTime();
-  const asking = asks.outstanding.some(
-    (row) => !list?.members.has(row.uid) && (row.askedAt?.getTime() ?? since) >= since,
-  );
+  const asking = asks.outstanding.some((row) => {
+    const who = byUid.get(row.uid);
+    if (who && roleOnChain(who, chainKey(event), list) !== null) return false;
+    return (row.askedAt?.getTime() ?? since) >= since;
+  });
 
   /*
    * The nudge, once, when an ask lands while somebody who can act on it has
@@ -488,8 +476,7 @@ export const EventHeader = memo(function EventHeader({
                 could not be added by the one person who is allowed to add them.
                 It names the sheet it opens, a noun and no verb: the volunteer
                 quick-adds visitors most weeks and read "Add" beside a roster as
-                "add a child". The count is there because most of the time it is
-                information.
+                "add a child".
               */}
               <button
                 type="button"
@@ -497,16 +484,11 @@ export const EventHeader = memo(function EventHeader({
                   setMenuOpen(false);
                   onAccessSheetChange(event);
                 }}
-                aria-label={[
-                  restricted ? t('whoCount', { count: onGathering }) : t('whoEveryone'),
-                  asking ? t('askWaiting') : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
+                aria-description={asking ? t('askWaiting') : undefined}
                 className={MENU_ROW}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  {restricted ? t('whosOnCount', { count: onGathering }) : t('whosOnEveryone')}
+                  {t('whoHasAccess')}
                   {asking ? (
                     <span
                       aria-hidden

@@ -39,12 +39,11 @@ import {
   SkeletonRows,
 } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
-import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { Identity, RoleTag } from '@/features/team/Identity';
-import { useChainTitles } from '@/features/team/gatherings';
+import { invitedPlaces, useMyRoleOver, usePlaceName } from '@/features/team/gatherings';
 import { standsOn } from '@/features/team/standing';
 import { InviteForm } from '@/features/team/InviteForm';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
@@ -54,14 +53,19 @@ import {
   writeDismissedSkips,
 } from '@/features/team/dismissedSkips';
 import { cn } from '@/lib/cn';
+import { eventPlace, maySetRole, roleIn, type PlaceRole } from '@/lib/eventAccess';
 import { inviteToTally, withdrawInvitation } from '@/services/access';
-import { addChainMembers } from '@/services/eventAccess';
+import { setRoleIn } from '@/services/groups';
 import { refreshInvitationLink, type InviteLife } from '@/services/functions';
 import { canonicalEmail, type Invitation, type UserProfile } from '@/types';
 import { useTranslations } from 'use-intl';
 
 /** How long an arrival stays news. The proposal's word for it is "this week". */
 const ARRIVED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What an invitation makes somebody in each place it names. */
+const roleAsked = (invitation: Invitation): PlaceRole =>
+  invitation.role === 'admin' ? 'core' : invitation.role;
 
 export interface InviteCardProps {
   /** The signed-in team. Null while the roster read is in flight. */
@@ -76,7 +80,8 @@ export interface InviteCardProps {
 /** One gathering one redemption could not carry out. */
 interface OutstandingSkip {
   invitation: Invitation;
-  chain: string;
+  /** A group, or `event:<chain>`. */
+  place: string;
   id: string;
 }
 
@@ -96,10 +101,10 @@ export const InviteCard = memo(function InviteCard({
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
   const { profile, can } = useAuth();
-  const { access } = useData();
   const { show } = useToast();
   const serverText = useServerText();
-  const chainTitles = useChainTitles();
+  const placeName = usePlaceName();
+  const roleOver = useMyRoleOver();
 
   /**
    * Which invitation, if any, is one tap from being deleted.
@@ -176,19 +181,19 @@ export const InviteCard = memo(function InviteCard({
     for (const invitation of invitations) {
       if (invitation.resolvedAt) {
         if (invitation.resolvedAt.getTime() >= since) arrived.push(invitation);
-        for (const chain of invitation.skipped ?? []) {
+        for (const place of [
+          ...(invitation.skippedGroups ?? []),
+          ...(invitation.skipped ?? []).map(eventPlace),
+        ]) {
           /*
            * A skip that has since been fixed disappears on its own, because
-           * "fixed" is a fact on the access document every phone can read —
+           * "fixed" is a fact on their profile, which every phone can read —
            * whether it was fixed by Add now, by an admin, or by somebody at a
            * door three days later. Only the explicit Dismiss needs storage.
            */
-          const list = access.get(chain);
-          if (invitation.redeemedBy && list?.members.has(invitation.redeemedBy)) continue;
-          // Reopened since: there is no list left to be missing from. Only on a
-          // document that says so — one that has not arrived proves nothing.
-          if (list && !list.restricted) continue;
-          outstanding.push({ invitation, chain, id: skipId(invitation.id, chain) });
+          const who = invitation.redeemedBy ? byUid.get(invitation.redeemedBy) : undefined;
+          if (who && (who.role === 'admin' || roleIn(who.memberOf, place) !== null)) continue;
+          outstanding.push({ invitation, place, id: skipId(invitation.id, place) });
         }
         continue;
       }
@@ -201,7 +206,7 @@ export const InviteCard = memo(function InviteCard({
       arrived,
       outstanding: outstanding.filter((skip) => !dismissed.has(skip.id)),
     };
-  }, [invitations, members, membersError, access, dismissed]);
+  }, [invitations, members, membersError, byUid, dismissed]);
 
   const nameOf = (id: string | null): string => {
     const member = id ? byUid.get(id) : undefined;
@@ -228,9 +233,7 @@ export const InviteCard = memo(function InviteCard({
     (invitation.kind !== 'link' || (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now());
 
   const gatheringNames = (invitation: Invitation): string | null => {
-    const named = (invitation.gatherings ?? [])
-      .map((chain) => chainTitles.get(chain))
-      .filter((title): title is string => title !== undefined);
+    const named = invitedPlaces(invitation, placeName);
     return named.length > 0 ? named.join(', ') : null;
   };
 
@@ -256,6 +259,7 @@ export const InviteCard = memo(function InviteCard({
         invitation.invitedBy ?? profile.id,
         invitation.note,
         invitation.gatherings ?? [],
+        invitation.groups ?? [],
         profile.id,
       );
       show(t('invitedAgain', { email: invitation.email }), { tone: 'success' });
@@ -317,9 +321,7 @@ export const InviteCard = memo(function InviteCard({
         role: invitation.role,
         replaces: true,
         // A re-mint keeps the row's placement; the server carries it across.
-        gatherings: (invitation.gatherings ?? []).map(
-          (chain) => chainTitles.get(chain) ?? t('unknownGathering'),
-        ),
+        gatherings: invitedPlaces(invitation, placeName, t('unknownGathering')),
       });
     } catch (cause) {
       show(serverText(cause, t('extendFailed')), { tone: 'error' });
@@ -333,11 +335,11 @@ export const InviteCard = memo(function InviteCard({
     if (!who || !profile) return;
     setBusyId(skip.id);
     try {
-      await addChainMembers(skip.chain, [who], profile.id);
+      await setRoleIn(who, skip.place, roleAsked(skip.invitation));
       show(
         t('addedToGathering', {
           name: skip.invitation.redeemedName || skip.invitation.redeemedEmail || '',
-          gathering: chainTitles.get(skip.chain) ?? t('unknownGathering'),
+          gathering: placeName(skip.place) ?? t('unknownGathering'),
         }),
         { tone: 'success' },
       );
@@ -359,7 +361,7 @@ export const InviteCard = memo(function InviteCard({
   /** Mirrors the delete rule in `firestore.rules`; it does not enforce it. */
   const mayWithdraw = (invitation: Invitation) =>
     invitation.resolvedAt === null &&
-    (isAdmin || (invitation.invitedBy === uid && invitation.role === 'counselor'));
+    (isAdmin || (invitation.invitedBy === uid && invitation.role !== 'admin'));
 
   /**
    * Mirrors `refreshInvitationLink`: the person who made the link, or an admin.
@@ -367,10 +369,9 @@ export const InviteCard = memo(function InviteCard({
    */
   const mayRemint = (invitation: Invitation) => isAdmin || invitation.invitedBy === uid;
 
-  /** Adding is allowed to anybody on the gathering; the proposal offers it to
-      the ranks who can also be expected to know whether it should happen. */
-  const mayAddTo = (chain: string) =>
-    isAdmin || (can('core') && access.get(chain)?.members.has(uid) === true);
+  /** Whoever could give them that role there by hand. */
+  const mayAddTo = (skip: OutstandingSkip) =>
+    maySetRole(roleOver(skip.place), null, roleAsked(skip.invitation));
 
   const spent = minted
     ? invitations?.find((one) => one.id === minted.id && one.resolvedAt !== null)
@@ -517,7 +518,7 @@ export const InviteCard = memo(function InviteCard({
                         meta={
                           <p className="text-xs leading-snug text-warn-300">
                             {t('skipDetail', {
-                              gathering: chainTitles.get(skip.chain) ?? t('unknownGathering'),
+                              gathering: placeName(skip.place) ?? t('unknownGathering'),
                               // Whose standing it was tried on, which need not be the inviter's.
                               inviter: nameOf(standsOn(skip.invitation)),
                             })}
@@ -525,7 +526,7 @@ export const InviteCard = memo(function InviteCard({
                         }
                       />
                       <div className="flex flex-wrap items-center gap-2">
-                        {mayAddTo(skip.chain) ? (
+                        {mayAddTo(skip) ? (
                           <Button
                             variant="secondary"
                             loading={busyId === skip.id}
@@ -536,7 +537,7 @@ export const InviteCard = memo(function InviteCard({
                         ) : (
                           <p className="text-xs text-ink-400">
                             {t('askSomebodyOnIt', {
-                              gathering: chainTitles.get(skip.chain) ?? t('unknownGathering'),
+                              gathering: placeName(skip.place) ?? t('unknownGathering'),
                             })}
                           </p>
                         )}
@@ -617,7 +618,7 @@ export const InviteCard = memo(function InviteCard({
                                     ? mayRemint(invitation)
                                       ? 'linkStopped'
                                       : 'linkStoppedNotYours'
-                                    : isAdmin || invitation.role === 'counselor'
+                                    : isAdmin || invitation.role !== 'admin'
                                       ? 'addressStopped'
                                       : 'addressStoppedNotYours',
                                   { name: nameOf(maker) },

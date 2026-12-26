@@ -65,9 +65,11 @@ of `zh-Hans`: 登录→登錄 is a real word and the wrong one — Taiwan says �
 | counselor | líder | 辅导 | 輔導 | the adult who runs a gathering. **Never *consejero*** — that is a therapist or a board member |
 | leader | líder | 辅导 | 輔導 | English's everyday word for the counselor row above — one role, one term. *Ask a leader* is 请找辅导 / 請找輔導, at the kiosk and in the app alike. **Never** 负责同工, 同工负责人 or 同工领袖, which invent a rank the English does not have |
 | team member / somebody on the team | integrante del equipo | 同工 | 同工 | the generic word when the English says *somebody*, *anybody on this gathering*, *volunteer*. Not a rendering of *leader* |
-| core team | equipo central | 核心同工 | 核心同工 |  |
+| Leader (the role) | responsable | 负责人 | 負責人 | the role above Counselor, shown beside Viewer, Counselor and Admin. Only where the English names the *role*; *ask a leader* in passing is the row above |
+| Church-wide | Toda la iglesia | 全教会 | 全教會 | the one group that is on every event. A name, so quoted in Chinese inside a sentence |
+| group | grupo | 小组 | 小組 | people with a role each, put on events together |
 | admin | administrador | 管理员 | 管理員 |  |
-| viewer | observador | 查看者 | 檢視者 | the read-only role: sees the core team's screens, changes nothing. Not *espectador* — that is an audience |
+| viewer | observador | 查看者 | 檢視者 | the read-only role: sees a leader's screens, changes nothing. Not *espectador* — that is an audience |
 | grade | grado | 年级 | 年級 | the **US** ladder these children actually attend — 6.º grado … 12.º grado. Never *secundaria* / *preparatoria* |
 | allergy / allergies | alergia / alergias | 过敏 | 過敏 | the label carries it; the roster only records *that* there is one |
 | kiosk | kiosco | 签到台 | 簽到台 | a self-service terminal. Spelled *kiosco*, as Mexico writes it, not *quiosco* |
@@ -80,7 +82,7 @@ of `zh-Hans`: 登录→登錄 is a real word and the wrong one — Taiwan says �
 | merge | combinar | 合并 | 合併 | vocabulary divergence |
 | MIA, the count | faltas seguidas | 连续缺席 | 連續缺席 | *faltas* is what a school report says here; never an initialism |
 | stopped coming, the list | dejaron de venir | 久未出现 | 久未出現 | an observation, not a verdict on a teenager |
-| insights | resumen | 概览 | 概覽 | the core team’s screen |
+| insights | resumen | 概览 | 概覽 | a leader’s screen |
 | no longer expected (at a gathering) | ya no se espera | 不再算应到 | 不再預期出席 | see the note below — the two scripts diverge on purpose |
 | follow up | seguimiento | 跟进 | 跟進 |  |
 | profile | perfil | 个人资料 | 個人資料 |  |

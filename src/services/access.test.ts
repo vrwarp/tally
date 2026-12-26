@@ -530,6 +530,9 @@ describe('subscribeInvitations', () => {
       gatherings: [],
       placed: [],
       skipped: [],
+      groups: [],
+      placedGroups: [],
+      skippedGroups: [],
     });
   });
 

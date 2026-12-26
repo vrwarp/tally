@@ -12,7 +12,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { InviteCard } from '@/features/team/InviteCard';
-import { makeUser } from '../../../tests/factories';
+import { eventPlace } from '@/lib/eventAccess';
+import { holding, makeUser, onlyOn } from '../../../tests/factories';
 import type { Invitation, Role, UserProfile } from '@/types';
 
 const useAuth = vi.hoisted(() => vi.fn());
@@ -20,12 +21,13 @@ const inviteToTally = vi.hoisted(() => vi.fn());
 const withdrawInvitation = vi.hoisted(() => vi.fn());
 const createInvitationLink = vi.hoisted(() => vi.fn());
 const refreshInvitationLink = vi.hoisted(() => vi.fn());
-const addChainMembers = vi.hoisted(() => vi.fn());
+const setRoleIn = vi.hoisted(() => vi.fn());
 const data = vi.hoisted(
-  () => ({ events: [], series: [], access: new Map() }) as {
+  () => ({ events: [], series: [], access: new Map(), groups: new Map() }) as {
     events: unknown[];
     series: { id: string; title: string }[];
-    access: Map<string, { id: string; restricted: boolean; members: Set<string> }>;
+    access: Map<string, { id: string; groups: string[] }>;
+    groups: Map<string, { id: string; name: string }>;
   },
 );
 
@@ -33,7 +35,7 @@ vi.mock('@/context/authContext', () => ({ useAuth }));
 vi.mock('@/context/dataContext', () => ({ useData: () => data }));
 vi.mock('@/services/access', () => ({ inviteToTally, withdrawInvitation }));
 vi.mock('@/services/functions', () => ({ createInvitationLink, refreshInvitationLink }));
-vi.mock('@/services/eventAccess', () => ({ addChainMembers }));
+vi.mock('@/services/groups', () => ({ setRoleIn }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 
 const ADMIN = makeUser({ id: 'admin-1', email: 'ada@example.org', displayName: 'Ada', role: 'admin' });
@@ -107,6 +109,7 @@ beforeEach(() => {
   data.events = [];
   data.series = [];
   data.access = new Map();
+  data.groups = new Map([['youth', { id: 'youth', name: 'Youth team' }]]);
   signInAs(ADMIN);
   inviteToTally.mockResolvedValue(undefined);
   withdrawInvitation.mockResolvedValue(undefined);
@@ -150,7 +153,7 @@ describe('a link whose maker is no longer on the team', () => {
     expect(screen.getByText('1 to do')).toBeInTheDocument();
   });
 
-  it('sends a core member to an admin for it', () => {
+  it('sends a leader to an admin for it', () => {
     signInAs(CORE);
     draw([link({ invitedBy: GONE.id })], [ADMIN, CORE, GONE]);
 
@@ -187,7 +190,7 @@ describe('a link whose maker is no longer on the team', () => {
     expect(screen.getByText('1 to do')).toBeInTheDocument();
   });
 
-  it('sends a core member to an admin for an address invited above counselor', () => {
+  it('sends a leader to an admin for an address invited as one', () => {
     signInAs(CORE);
     draw([address({ invitedBy: GONE.id, role: 'admin' })], [ADMIN, CORE, GONE]);
 
@@ -243,21 +246,21 @@ const typeAddress = async (value: string) => {
 describe('inviting an address that is already invited', () => {
   it('says what they were invited as before writing over it', async () => {
     data.series = [{ id: 'nursery', title: 'Nursery' }];
-    draw([address({ role: 'core', gatherings: ['nursery'] })]);
+    draw([address({ role: 'core', gatherings: ['nursery'], groups: ['youth'] })]);
     const user = await typeAddress('Jo@Example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
     expect(
-      screen.getByText(/already invited as Core team.*Puts them on Nursery/),
+      screen.getByText(/already invited as Leader.*Puts them on Youth team, Nursery/),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Replace the invitation' }));
-    expect(inviteToTally).toHaveBeenCalledWith('Jo@Example.org', 'counselor', ADMIN.id, undefined, []);
+    expect(inviteToTally).toHaveBeenCalledWith('Jo@Example.org', 'counselor', ADMIN.id, undefined, [], []);
   });
 
-  it('sends a core member to an admin when it is above counselor', async () => {
+  it('sends a leader to an admin when it is for an admin', async () => {
     signInAs(CORE);
-    draw([address({ role: 'core' })]);
+    draw([address({ role: 'admin' })]);
     await typeAddress('jo@example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
@@ -289,35 +292,112 @@ describe('inviting an address that is already on the team', () => {
 });
 
 describe('a placement that was skipped', () => {
-  const skipped = () =>
+  const skipped = (overrides: Partial<Invitation> = {}) =>
     link({
       resolvedAt: new Date(),
       redeemedBy: 'jo',
       redeemedName: 'Jo Smith',
       gatherings: ['nursery'],
       skipped: ['nursery'],
+      ...overrides,
     });
+  const jo = (...places: string[]) =>
+    makeUser({ id: 'jo', displayName: 'Jo Smith', memberOf: holding('counselor', ...places) });
 
-  it('stops asking once the gathering is open to everybody', () => {
-    data.series = [{ id: 'nursery', title: 'Nursery' }];
-    data.access = new Map([
-      ['nursery', { id: 'nursery', restricted: false, members: new Set<string>() }],
-    ]);
-    draw([skipped()]);
+  it('stops asking once somebody has put them there', () => {
+    draw([skipped()], [ADMIN, CORE, jo(eventPlace('nursery'))]);
 
     expect(screen.queryByText('Still to do')).not.toBeInTheDocument();
   });
 
   it('names whoever the invitation had come to stand on, whose place it was to add them', () => {
-    draw([{ ...skipped(), mintedBy: CORE.id }]);
+    draw([skipped({ mintedBy: CORE.id })]);
 
     expect(screen.getByText(/Cal could no longer add people to it/)).toBeInTheDocument();
   });
 
-  it('keeps asking while it is limited, and before the lists have arrived', () => {
-    draw([skipped()]);
+  it('keeps asking while they are not on it', () => {
+    draw([skipped()], [ADMIN, CORE, jo('youth')]);
 
     expect(screen.getByText('Still to do')).toBeInTheDocument();
+  });
+
+  it('puts them in the group as what they were invited to be', async () => {
+    const user = userEvent.setup();
+    setRoleIn.mockResolvedValue(undefined);
+    draw(
+      [skipped({ role: 'core', gatherings: [], skipped: [], groups: ['youth'], skippedGroups: ['youth'] })],
+      [ADMIN, CORE, jo()],
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Add/ }));
+
+    expect(setRoleIn).toHaveBeenCalledWith('jo', 'youth', 'core');
+    expect(await screen.findByText('Jo Smith added to Youth team')).toBeInTheDocument();
+  });
+
+  it('sends somebody who has no say there to somebody who has', () => {
+    signInAs(makeUser({ id: 'core-1', role: 'core', memberOf: holding('core', 'toddlers') }));
+    draw([skipped({ gatherings: [], skipped: [], groups: ['youth'], skippedGroups: ['youth'] })], [
+      ADMIN,
+      jo(),
+    ]);
+
+    expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Ask someone on Youth team to add them.')).toBeInTheDocument();
+  });
+});
+
+describe('what an invitation may be for', () => {
+  const ticks = () => screen.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).labels?.[0]?.textContent);
+
+  it('sends the groups, and the one event, that were ticked', async () => {
+    const user = userEvent.setup();
+    data.series = [{ id: 'nursery', title: 'Nursery' }];
+    createInvitationLink.mockResolvedValue({
+      data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
+    });
+    draw([]);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Youth team' }));
+    await user.click(screen.getByText('Or just one event'));
+    await user.click(screen.getByRole('checkbox', { name: 'Nursery' }));
+    await user.type(screen.getByLabelText(/Who is this for/), 'Jo');
+    await user.click(screen.getByRole('button', { name: 'Create link' }));
+
+    expect(createInvitationLink).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'counselor', groups: ['youth'], gatherings: ['nursery'] }),
+    );
+    expect(await screen.findByText('Puts them on Youth team and Nursery.')).toBeInTheDocument();
+  });
+
+  it('is only what the reader could make somebody by hand', async () => {
+    const user = userEvent.setup();
+    data.groups = new Map([
+      ['toddlers', { id: 'toddlers', name: 'Toddlers team' }],
+      ['youth', { id: 'youth', name: 'Youth team' }],
+    ]);
+    signInAs(
+      makeUser({
+        id: 'core-1',
+        role: 'core',
+        memberOf: { ...holding('core', 'toddlers'), counselor: ['youth'] },
+      }),
+    );
+    draw([]);
+    expect(ticks()).toEqual(['Toddlers team', 'Youth team']);
+
+    // They help with the youth, and cannot make anybody a leader there.
+    await user.selectOptions(screen.getByLabelText('Role'), 'core');
+    expect(ticks()).toEqual(['Toddlers team']);
+  });
+
+  it('is nothing in particular for an admin, who is everywhere', async () => {
+    const user = userEvent.setup();
+    draw([]);
+    await user.selectOptions(screen.getByLabelText('Role'), 'admin');
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
 
@@ -395,23 +475,18 @@ describe('the token in hand', () => {
   });
 });
 
-describe('a gathering ticked and then lost', () => {
+describe('an event ticked and then lost', () => {
   it('is not sent once its box has gone, which the server would refuse', async () => {
     const user = userEvent.setup();
-    signInAs(CORE);
     data.series = [{ id: 'nursery', title: 'Nursery' }];
-    data.access = new Map([
-      ['nursery', { id: 'nursery', restricted: true, members: new Set([CORE.id]) }],
-    ]);
+    signInAs(onlyOn(CORE, 'nursery'));
     createInvitationLink.mockResolvedValue({
       data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
     });
     draw([]);
     await user.click(screen.getByRole('checkbox', { name: 'Nursery' }));
 
-    data.access = new Map([
-      ['nursery', { id: 'nursery', restricted: true, members: new Set(['somebody-else']) }],
-    ]);
+    signInAs({ ...onlyOn(CORE, 'nursery'), memberOf: holding('core', 'youth') });
     act(() => deliver([]));
     await user.type(screen.getByLabelText(/Who is this for/), 'Jo');
     await user.click(screen.getByRole('button', { name: 'Create link' }));
@@ -419,8 +494,10 @@ describe('a gathering ticked and then lost', () => {
     expect(createInvitationLink).toHaveBeenCalledWith({
       label: 'Jo',
       gatherings: [],
+      groups: [],
       life: 'link',
+      role: 'counselor',
     });
-    expect(await screen.findByText(/Doesn’t add them to any limited gatherings/)).toBeInTheDocument();
+    expect(await screen.findByText(/Doesn’t add them to any group or event/)).toBeInTheDocument();
   });
 });

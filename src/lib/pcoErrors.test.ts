@@ -108,12 +108,12 @@ describe('pcoErrorReport', () => {
 
   it('reads a failure that never reached Planning Center as no debug at all', () => {
     const result = pcoErrorReport(
-      callableError('Only the core team can do that.', 'functions/permission-denied', undefined),
+      callableError('Only leaders can do that.', 'functions/permission-denied', undefined),
       'Could not add that student.',
       at,
     );
 
-    expect(result.message).toBe('Only the core team can do that.');
+    expect(result.message).toBe('Only leaders can do that.');
     expect(result.code).toBe('functions/permission-denied');
     expect(result.debug).toBeNull();
   });
@@ -388,13 +388,13 @@ describe('pcoErrorMarkdown', () => {
   it('says plainly when there is no request to show', () => {
     expect(
       pcoErrorMarkdown(
-        report({ message: 'Only the core team can do that.', code: 'functions/permission-denied' }),
+        report({ message: 'Only leaders can do that.', code: 'functions/permission-denied' }),
       ),
     ).toBe(
       [
         '## Planning Center error',
         '',
-        '- **What the screen said:** Only the core team can do that.',
+        '- **What the screen said:** Only leaders can do that.',
         '- **Error code:** `functions/permission-denied`',
         '- **When:** 2026-02-13T19:30:00.000Z',
         '',

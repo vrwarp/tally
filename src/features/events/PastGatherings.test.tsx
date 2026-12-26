@@ -27,7 +27,7 @@ vi.mock('@/components/ui/EventIcon', () => ({
   },
 }));
 vi.mock('@/context/dataContext', () => {
-  const data = { canWork: () => true };
+  const data = { canWork: () => true, canOn: () => true, groups: new Map() };
   return { useData: () => data };
 });
 

@@ -4,6 +4,7 @@
  * Every helper returns a fully-populated domain object with sensible defaults
  * so a test only has to state the field it actually cares about.
  */
+import { CHURCH_WIDE, eventPlace, NOWHERE, type MemberOf } from '@/lib/eventAccess';
 import type {
   AppSettings,
   AttendanceRecord,
@@ -13,7 +14,7 @@ import type {
   Student,
   TallyEvent,
   Transition,
-  UserProfile,
+  UserProfile,  Role,
 } from '@/types';
 import { DEFAULT_SETTINGS, buildSearchName } from '@/types';
 
@@ -161,12 +162,25 @@ export function makeRsvp(overrides: Partial<Rsvp> = {}): Rsvp {
   };
 }
 
+/** The roles of somebody who is `role` in these places, and nothing anywhere else. */
+export function holding(role: Role, ...places: string[]): MemberOf {
+  return { ...NOWHERE, ...(role === 'admin' ? {} : { [role]: places }) };
+}
+
+/** The same person, added by name to these events as what they are, and nowhere else. */
+export function onlyOn(member: UserProfile, ...chains: string[]): UserProfile {
+  return { ...member, memberOf: holding(member.role, ...chains.map(eventPlace)) };
+}
+
+/** In Church-wide unless told otherwise, so that a role means the same on every event. */
 export function makeUser(overrides: Partial<UserProfile> = {}): UserProfile {
+  const role = overrides.role ?? 'counselor';
   return {
+    memberOf: overrides.memberOf ?? holding(role, CHURCH_WIDE),
     id: pick(overrides, 'id', nextId('user')),
     email: pick(overrides, 'email', 'counselor@example.org'),
     displayName: pick(overrides, 'displayName', 'Sam Counselor'),
-    role: pick(overrides, 'role', 'counselor'),
+    role,
     active: pick(overrides, 'active', true),
     createdAt: pick(overrides, 'createdAt', new Date('2025-08-01T12:00:00')),
     lastSeenAt: pick(overrides, 'lastSeenAt', null),

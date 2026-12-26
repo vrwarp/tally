@@ -39,7 +39,7 @@ describe('ThresholdPreview', () => {
       events: [],
       series: [],
       settings,
-      canWork: () => true,
+      canWork: () => true, canOn: () => true, groups: new Map(),
     });
   });
 

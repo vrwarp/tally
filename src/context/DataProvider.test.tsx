@@ -102,6 +102,12 @@ vi.mock('@/context/authContext', () => ({
   useAuth: () => ({ profile: { id: 'uid-core', role: 'core' }, can: () => false }),
 }));
 
+vi.mock('@/services/groups', () => ({ 
+  subscribeGroups: (next: (groups: Map<string, unknown>) => void) => {
+    next(new Map());
+    return () => {};
+  },
+ }));
 vi.mock('@/services/eventAccess', () => ({
   // No gathering is restricted, which is what every one of these assertions
   // depends on and what a fresh deployment looks like.

@@ -98,7 +98,7 @@ function show(events: readonly TallyEvent[], now: Date) {
     rosterFetchedAt: null,
     rosterBackends: [],
     access: new Map(),
-    canWork: () => true,
+    canWork: () => true, canOn: () => true, groups: new Map(),
     refreshRoster: async () => {},
     applyRosterPerson: () => {},
     upstreamEdits: [],

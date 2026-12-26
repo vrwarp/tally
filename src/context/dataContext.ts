@@ -1,8 +1,10 @@
 import { createContext, useContext } from 'react';
+import type { PlaceRole } from '@/lib/eventAccess';
 import type { RosterBackendStatus } from '@/services/functions';
 import type {
   AppSettings,
   EventAccess,
+  Group,
   EventSeries,
   PcoErrorReport,
   PcoRosterPerson,
@@ -18,7 +20,7 @@ import type {
  * ("Could not load events: …"), lifted into a type so that a screen can ask
  * about its own read rather than parse that sentence back apart.
  */
-export type DataStream = 'students' | 'events' | 'series' | 'settings' | 'access';
+export type DataStream = 'students' | 'events' | 'series' | 'settings' | 'access' | 'groups';
 
 /** Whichever of those streams are currently broken, and what each one said. */
 export type StreamErrors = Partial<Record<DataStream, string>>;
@@ -156,26 +158,26 @@ export interface DataContextValue {
   upstreamEdits: UpstreamEdit[];
 
   /* ---- Access ------------------------------------------------------------ */
-  /**
-   * Every restricted gathering's access list, keyed by `chainKey`.
-   *
-   * The whole collection, not just the caller's: a locked gathering still
-   * appears on the chooser, and drawing it needs to know who *can* let somebody
-   * in. Empty in every deployment where nobody has restricted anything, which
-   * is the state this ships in.
-   */
+  /** Every event's list of groups, keyed by `chainKey`. Most events have none. */
   access: Map<string, EventAccess>;
+  /** Every group, by id, in the order of their names. Church-wide is not one of these. */
+  groups: Map<string, Group>;
   /**
-   * May the signed-in person work this gathering?
+   * May the signed-in person do on this event what `role` does?
    *
-   * "Work" is check-in, undo, RSVPs, the register and editing — not seeing that
-   * the gathering exists, which everybody may do. A gathering with no access
-   * document is open, so this is `true` for almost everything almost always.
+   * The highest role they hold in any of its places decides — see
+   * `@/lib/eventAccess`. Checking in, undoing and RSVPs are a counselor's;
+   * editing the event and saying who is on it are a leader's.
    *
    * A convenience, not a fence. `firestore.rules` refuses the writes and the
    * reads regardless; what this buys is a screen that says so before somebody
    * taps, instead of a red toast after.
    */
+  canOn: (
+    event: Pick<TallyEvent, 'id' | 'seriesId' | 'recurrenceRootId'>,
+    role: PlaceRole,
+  ) => boolean;
+  /** Whether they are on this event at all, even just to look at it. */
   canWork: (event: Pick<TallyEvent, 'id' | 'seriesId' | 'recurrenceRootId'>) => boolean;
 }
 

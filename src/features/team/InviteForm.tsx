@@ -15,12 +15,12 @@
  * in a screenshot opens whatever it grants, so anything above counselor is a
  * choice an admin makes on purpose, never a default.
  *
- * ## What a core member sees
+ * ## The role and the places
  *
- * The same form with the role fixed, and a line saying so. Core may invite
- * counselors and nothing else (P4), by either door; a select whose only value
- * is Counselor would be a control that cannot be used, and no control at all
- * leaves somebody wondering what rank they just handed out.
+ * One role, and it is what they become in each group and on each event ticked.
+ * The ticks offered are the places where the reader could give that role by
+ * hand, so choosing Leader leaves only what they lead themselves. Only an admin
+ * may invite an admin, who is everywhere and has nothing to tick.
  */
 import { useState, type FormEvent } from 'react';
 import {
@@ -35,9 +35,11 @@ import {
 import { useAuth } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { useServerText } from '@/hooks/useServerText';
-import { ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
-import { MAX_GATHERINGS, useChainTitles, useInvitableGatherings } from '@/features/team/gatherings';
+import { ROLE_LABEL } from '@/features/team/Identity';
+import { MAX_PLACES, invitedPlaces, usePlaceName, usePlacesToGive, type Place } from '@/features/team/gatherings';
 import type { MintedLink } from '@/features/team/InviteLinkPanel';
+import { PLACE_ROLE_OPTIONS } from '@/features/team/RoleSelect';
+import { chainOfPlace } from '@/lib/eventAccess';
 import { inviteToTally } from '@/services/access';
 import { createInvitationLink } from '@/services/functions';
 import { canonicalEmail, sameAccount, type Invitation, type Role, type UserProfile } from '@/types';
@@ -47,6 +49,14 @@ import { useTranslations } from 'use-intl';
 const LABEL_MAX = 80;
 
 type Door = 'link' | 'address';
+
+/** What each role is for, under the select, where somebody new is choosing one. */
+const ROLE_HINT = {
+  viewer: 'roleViewerHint',
+  counselor: 'roleCounselorHint',
+  core: 'roleCoreHint',
+  admin: 'roleAdminHint',
+} as const satisfies Record<Role, string>;
 
 export function InviteForm({
   members,
@@ -64,14 +74,14 @@ export function InviteForm({
   const { profile, can } = useAuth();
   const { show } = useToast();
   const serverText = useServerText();
-  const gatherings = useInvitableGatherings();
-  const chainTitles = useChainTitles();
+  const placeName = usePlaceName();
   const isAdmin = can('admin');
 
   const [door, setDoor] = useState<Door>('link');
   const [label, setLabel] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('counselor');
+  const offered = usePlacesToGive(role === 'admin' ? 'core' : role);
   const [note, setNote] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -94,20 +104,36 @@ export function InviteForm({
   };
 
   /*
-   * The ticks that are still on screen. A gathering can be reopened, or the
-   * inviter taken off it, between the tick and the press; sending it anyway is
+   * The ticks that are still on screen. Choosing a higher role, or being taken
+   * off something, can take a box away after it was ticked; sending it anyway is
    * refused over a box that is no longer there to untick.
    */
-  const ticked = gatherings.filter((one) => chosen.has(one.key));
+  const isTicked = (place: Place) => role !== 'admin' && chosen.has(place.key);
+  const groups = offered.groups.filter(isTicked);
+  const events = offered.events.filter(isTicked);
+  const ticked = [...groups, ...events];
+  const sent = {
+    groups: groups.map(({ key }) => key),
+    gatherings: events.map(({ key }) => chainOfPlace(key)!),
+  };
 
-  const toggle = (key: string) => {
+  const toggle = (key: string) =>
     setChosen((current) => {
-      const next = new Set(gatherings.map((one) => one.key).filter((one) => current.has(one)));
-      if (next.has(key)) next.delete(key);
-      else if (next.size < MAX_GATHERINGS) next.add(key);
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
-  };
+
+  const box = (place: Place, atCap: boolean) => (
+    <CheckboxField
+      key={place.key}
+      label={place.title}
+      checked={chosen.has(place.key)}
+      disabled={atCap && !chosen.has(place.key)}
+      onChange={() => toggle(place.key)}
+    />
+  );
+  const full = groups.length >= MAX_PLACES || events.length >= MAX_PLACES;
 
   const clear = () => {
     setChosen(new Set());
@@ -122,11 +148,9 @@ export function InviteForm({
     try {
       const { data } = await createInvitationLink({
         label: named,
-        gatherings: ticked.map((one) => one.key),
+        ...sent,
         life: 'link',
-        // Only an admin may send anything but counselor, and only an admin
-        // sees the select; a core member's link says nothing and gets counselor.
-        ...(isAdmin ? { role } : {}),
+        role,
       });
       setLabel('');
       setRole('counselor');
@@ -135,7 +159,7 @@ export function InviteForm({
         ...data,
         label: named,
         life: 'link',
-        role: isAdmin ? role : 'counselor',
+        role,
         // Titles rather than keys: the panel says this back to the person who
         // ticked them, and a chain key is not a gathering anybody recognises.
         gatherings: ticked.map((one) => one.title),
@@ -189,7 +213,7 @@ export function InviteForm({
     setBusy(true);
     setRefusal(null);
     try {
-      await inviteToTally(address, role, profile.id, note.trim() || undefined, ticked.map((one) => one.key));
+      await inviteToTally(address, role, profile.id, note.trim() || undefined, sent.gatherings, sent.groups);
       setEmail('');
       setNote('');
       setRole('counselor');
@@ -208,11 +232,7 @@ export function InviteForm({
     void (door === 'link' ? createLink() : inviteAddress());
   };
 
-  const waitingFor = (waiting?.gatherings ?? [])
-    .map((chain) => chainTitles.get(chain))
-    .filter((title): title is string => title !== undefined);
-
-  const atCap = ticked.length >= MAX_GATHERINGS;
+  const waitingFor = waiting ? invitedPlaces(waiting, placeName) : [];
 
   return (
     <form className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3" onSubmit={submit}>
@@ -268,56 +288,51 @@ export function InviteForm({
 
       {/* Under both doors, like the gatherings below: what rank this person
           arrives at is the same question whichever way they were let in. */}
-      {isAdmin ? (
-        <SelectField
-          label={tCommon('role')}
-          value={role}
-          onChange={(event) => setRole(event.target.value as Role)}
-        >
-          {ROLE_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {t(ROLE_LABEL[option])}
-            </option>
-          ))}
-        </SelectField>
-      ) : (
-        <p className="text-xs text-ink-400">{t('roleFixedToCounselor')}</p>
-      )}
+      <SelectField
+        label={tCommon('role')}
+        value={role}
+        onChange={(event) => setRole(event.target.value as Role)}
+        hint={t(ROLE_HINT[role])}
+      >
+        {[...PLACE_ROLE_OPTIONS, ...(isAdmin ? (['admin'] as const) : [])].map((option) => (
+          <option key={option} value={option}>
+            {t(ROLE_LABEL[option])}
+          </option>
+        ))}
+      </SelectField>
 
-      {/* Under both doors, because "what is this person for" is the same
-          question whichever way they were let in. */}
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="text-sm font-medium text-ink-200">{t('putThemOn')}</legend>
-        {gatherings.length === 0 ? (
-          <p className="text-xs leading-snug text-ink-400">{t('nothingNarrowed')}</p>
-        ) : (
-          <>
-            {gatherings.map((gathering) => (
-              <CheckboxField
-                key={gathering.key}
-                label={gathering.title}
-                checked={chosen.has(gathering.key)}
-                disabled={atCap && !chosen.has(gathering.key)}
-                onChange={() => toggle(gathering.key)}
-              />
-            ))}
-            {atCap ? <p className="text-xs text-warn-400">{t('gatheringsCapped')}</p> : null}
-            {/*
-              * What an untouched fieldset means, said before the press rather
-              * than discovered on Sunday.
-              *
-              * This is a one-field form with a submit button, so the keyboard's
-              * Go key mints the link — and on a phone the ticks sit at the
-              * keyboard line with Create link underneath it. Pressing Go was
-              * silent, and the volunteer found out the next weekend, standing
-              * in front of a door reading "Nothing you're on today".
-              */}
-            {ticked.length === 0 ? (
-              <p className="text-xs leading-snug text-ink-500">{t('nothingTicked')}</p>
-            ) : null}
-          </>
-        )}
-      </fieldset>
+      {role === 'admin' ? null : (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium text-ink-200">{t('putThemOn')}</legend>
+          {offered.groups.map((place) => box(place, groups.length >= MAX_PLACES))}
+          {/* Shut, because a group is the usual answer and there can be thirty
+              of these. Its count is outside, so a tick is never out of sight. */}
+          {offered.events.length > 0 ? (
+            <details open={offered.groups.length === 0 ? true : undefined}>
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink-300 pointer-fine:min-h-9">
+                {t('orOneEvent')}
+                {events.length > 0 ? (
+                  <span className="text-xs text-ink-400">
+                    {t('chosenCount', { count: events.length })}
+                  </span>
+                ) : null}
+              </summary>
+              <div className="flex flex-col gap-1.5 pt-1">
+                {offered.events.map((place) => box(place, events.length >= MAX_PLACES))}
+              </div>
+            </details>
+          ) : null}
+          {full ? <p className="text-xs text-warn-400">{t('gatheringsCapped')}</p> : null}
+          {/*
+            * What an untouched fieldset means, said before the press rather than
+            * discovered on Sunday: this is a one-field form with a submit
+            * button, so the keyboard's Go key mints the link.
+            */}
+          {ticked.length === 0 ? (
+            <p className="text-xs leading-snug text-warn-400">{t('nothingTicked')}</p>
+          ) : null}
+        </fieldset>
+      )}
 
       {refusal ? <ErrorBanner message={refusal} /> : null}
 
@@ -352,9 +367,9 @@ export function InviteForm({
               ? ` ${t('putsThemOn', { gatherings: waitingFor.join(', ') })}`
               : null}
           </p>
-          {/* The rules refuse a core member's write over anything but a
-              counselor invitation, so they are told who to ask instead. */}
-          {isAdmin || waiting.role === 'counselor' ? (
+          {/* Nobody but an admin may write over an admin's invitation, so
+              anybody else is told who to ask instead. */}
+          {isAdmin || waiting.role !== 'admin' ? (
             <>
               <p className="text-xs leading-snug text-ink-400">{t('replaceInviteExplain')}</p>
               <Button variant="secondary" loading={busy} onClick={() => void inviteAddress(true)}>

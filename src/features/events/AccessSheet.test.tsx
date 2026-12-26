@@ -17,31 +17,24 @@
  * whatever the ticks say, and the switch cannot be pressed past a preview that
  * has not finished.
  */
-import type { ReactElement } from 'react';
-import { act, render, screen, waitFor, within } from '@/test/rtl';
+import { render, screen, waitFor, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { AccessSheet } from '@/features/events/AccessSheet';
-import type { EventAccess, TallyEvent, UserProfile } from '@/types';
-import { makeEvent, makeUser, NOW } from '../../../tests/factories';
+import { roleOnChain } from '@/features/events/whoIsOn';
+import { CHURCH_WIDE, eventPlace, meets, type PlaceRole } from '@/lib/eventAccess';
+import { chainKey } from '@/lib/materialize';
+import type { EventAccess, Group, TallyEvent, UserProfile } from '@/types';
+import { holding, makeEvent, makeUser, NOW, onlyOn } from '../../../tests/factories';
 
 type Write = (...args: unknown[]) => Promise<void>;
 
-const restrictChain = vi.fn<Write>(async () => {});
-const reopenChain = vi.fn<Write>(async () => {});
-const addChainMembers = vi.fn<Write>(async () => {});
-const removeChainMember = vi.fn<Write>(async () => {});
-
-/**
- * Two of the four have taken the register lately, and so has an import.
- *
- * `planning-center` is in here because a real register carries it, and the
- * sheet has to drop anything that is not a person before it counts anybody.
- */
-const recentRegisterTakers = vi.fn(async () => new Set(['sam', 'dana', 'planning-center']));
+const addChainGroups = vi.fn<Write>(async () => {});
+const removeChainGroup = vi.fn<Write>(async () => {});
+const setRoleIn = vi.fn<Write>(async () => {});
 
 /*
  * Asking to be added reaches Firestore, and every screen that draws a locked
@@ -60,20 +53,33 @@ vi.mock('@/services/accessRequests', () => ({
 }));
 
 vi.mock('@/services/eventAccess', () => ({
-  restrictChain: (...args: unknown[]) => restrictChain(...args),
-  reopenChain: (...args: unknown[]) => reopenChain(...args),
-  addChainMembers: (...args: unknown[]) => addChainMembers(...args),
-  removeChainMember: (...args: unknown[]) => removeChainMember(...args),
-  recentRegisterTakers: () => recentRegisterTakers(),
+  addChainGroups: (...args: unknown[]) => addChainGroups(...args),
+  removeChainGroup: (...args: unknown[]) => removeChainGroup(...args),
+}));
+vi.mock('@/services/groups', () => ({
+  setRoleIn: (...args: unknown[]) => setRoleIn(...args),
 }));
 
+const SUNDAY = 'sunday-school';
+const HERE = eventPlace(SUNDAY);
+
+/** Miriam leads Sunday School and Sam helps, both by name. Nobody else is on it. */
 const team: UserProfile[] = [
-  makeUser({ id: 'miriam', displayName: 'Miriam Achebe', role: 'core' }),
-  makeUser({ id: 'sam', displayName: 'Sam Okafor' }),
-  makeUser({ id: 'dana', displayName: 'Dana Brooks' }),
-  makeUser({ id: 'jo', displayName: 'Jo Whitfield' }),
-  makeUser({ id: 'priya', displayName: 'Priya Raman' }),
+  onlyOn(makeUser({ id: 'miriam', displayName: 'Miriam Achebe', role: 'core' }), SUNDAY),
+  onlyOn(makeUser({ id: 'sam', displayName: 'Sam Okafor' }), SUNDAY),
+  onlyOn(makeUser({ id: 'dana', displayName: 'Dana Brooks' })),
+  onlyOn(makeUser({ id: 'jo', displayName: 'Jo Whitfield' })),
+  onlyOn(makeUser({ id: 'priya', displayName: 'Priya Raman' })),
 ];
+
+const NURSERY: Group = { id: 'nursery', name: 'Nursery team' };
+const YOUTH: Group = { id: 'youth', name: 'Youth team' };
+
+/** Somebody on the team who is `role` in `place`, and nowhere else. */
+const placed = (id: string, role: PlaceRole, place: string) =>
+  team.map((member) =>
+    member.id === id ? { ...member, role, memberOf: holding(role, place) } : member,
+  );
 
 /** The directory the sheet is handed. Tests that need a variation swap it in. */
 let roster: UserProfile[] = team;
@@ -102,26 +108,29 @@ const sunday: TallyEvent = makeEvent({
   mode: 'recurring',
 });
 
-/** A reader: who they are, and what their role lets them do. */
-interface Reader {
-  profile: UserProfile;
-  can: (role: string) => boolean;
-}
+/** Which groups are on Sunday School. */
+const withGroups = (...groups: string[]): Map<string, EventAccess> =>
+  new Map([
+    [SUNDAY, { id: SUNDAY, chainKey: SUNDAY, groups, updatedAt: NOW, updatedBy: 'miriam' }],
+  ]);
+const NOTHING_ADDED = new Map<string, EventAccess>();
 
-const miriam: Reader = { profile: team[0]!, can: () => true };
-
-function show(access: Map<string, EventAccess> = new Map(), reader: Reader = miriam) {
+function show(readerId = 'miriam', access = NOTHING_ADDED) {
   const toast: ToastContextValue = { toasts: [], show: vi.fn(), dismiss: vi.fn() };
+  const reader = roster.find((member) => member.id === readerId) ?? team[0]!;
 
-  const tree = (
-    current: Map<string, EventAccess>,
-    { open = true, event = sunday }: { open?: boolean; event?: TallyEvent } = {},
-  ): ReactElement => {
-    const data = { access: current, events: [sunday] } as unknown as DataContextValue;
+  const tree = ({ open = true, event = sunday }: { open?: boolean; event?: TallyEvent } = {}) => {
+    const role = roleOnChain(reader, chainKey(event), access.get(chainKey(event)));
+    const data = {
+      access,
+      events: [sunday],
+      groups: new Map([NURSERY, YOUTH].map((group) => [group.id, group])),
+      canOn: (_event: TallyEvent, needed: PlaceRole) => meets(role, needed),
+    } as unknown as DataContextValue;
     const auth = {
-      user: { uid: reader.profile.id },
-      profile: reader.profile,
-      can: reader.can,
+      user: { uid: reader.id },
+      profile: reader,
+      can: (needed: string) => needed !== 'admin' || reader.role === 'admin',
     } as unknown as AuthContextValue;
 
     return (
@@ -135,424 +144,118 @@ function show(access: Map<string, EventAccess> = new Map(), reader: Reader = mir
     );
   };
 
-  const rendered = render(tree(access));
+  const rendered = render(tree());
   return {
     toast,
     ...rendered,
-    /** The live access map changing under an open sheet. */
-    update: (next: Map<string, EventAccess>) => rendered.rerender(tree(next)),
-    /** The sheet shut, reopened or handed another gathering, still mounted. */
-    turn: (next: Map<string, EventAccess>, to: { open?: boolean; event?: TallyEvent }) =>
-      rendered.rerender(tree(next, to)),
+    /** The sheet shut, reopened or handed another event, still mounted. */
+    turn: (to: { open?: boolean; event?: TallyEvent }) => rendered.rerender(tree(to)),
   };
 }
 
-/** An access document for Sunday School, closed or reopened. */
-function document(members: string[], restricted = true): Map<string, EventAccess> {
-  return new Map<string, EventAccess>([
-    [
-      'sunday-school',
-      {
-        id: 'sunday-school',
-        chainKey: 'sunday-school',
-        restricted,
-        members: new Set(members),
-        updatedAt: NOW,
-        updatedBy: 'miriam',
-      },
-    ],
-  ]);
-}
-
-/** The gathering closed to Miriam and Sam. */
-const restricted = () => document(['miriam', 'sam']);
-
-const option = (name: string) => screen.getByRole('button', { name: new RegExp(name) });
-const tick = (name: string) => screen.getByRole('checkbox', { name: new RegExp(name) });
-
-/** The list the last `restrictChain` call was handed, and the members it saw at open. */
-function lastWrite() {
-  const call = restrictChain.mock.calls.at(-1) as unknown[] | undefined;
-  return {
-    chain: call?.[0],
-    members: call?.[1] as string[],
-    uid: call?.[2],
-    seenAtOpen: [...(call?.[3] as Iterable<string>)],
-  };
-}
+const row = (name: string) => screen.getByText(name).closest('li')!;
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  subscribeChainRequests.mockImplementation(() => () => {});
   roster = team;
   delivery = 'delivered';
 });
 
 describe('a sheet nobody has opened', () => {
   it('lays nothing out, so a header can carry one all night', () => {
-    const data = { access: restricted(), events: [sunday] } as unknown as DataContextValue;
-    const auth = { profile: miriam.profile, can: miriam.can } as unknown as AuthContextValue;
-    const toast: ToastContextValue = { toasts: [], show: vi.fn(), dismiss: vi.fn() };
-    const sheet = (open: boolean) => (
-      <AuthContext.Provider value={auth}>
-        <DataContext.Provider value={data}>
-          <ToastContext.Provider value={toast}>
-            <AccessSheet open={open} onClose={() => {}} event={sunday} now={NOW} />
-          </ToastContext.Provider>
-        </DataContext.Provider>
-      </AuthContext.Provider>
-    );
-
-    const { container, rerender } = render(sheet(false));
-    expect(container.querySelector('dialog')).toBeNull();
-
-    rerender(sheet(true));
+    const { container, turn } = show();
     expect(screen.getByText('Sam Okafor')).toBeInTheDocument();
+
+    // Shut again it stays laid out, which is what lets it animate away.
+    turn({ open: false });
+    expect(container.querySelector('dialog')).not.toBeNull();
   });
 });
 
-describe('which state looks like the current one', () => {
-  it('marks the live setting as pressed and leaves both options pressable', async () => {
+describe('the groups on it', () => {
+  it('always has Church-wide, which nobody can take off', () => {
+    roster = placed('priya', 'viewer', CHURCH_WIDE);
     show();
-    // Once the preview has worked out what the press would do — see below.
-    await screen.findByText(/Keeps/);
 
-    expect(option('Everyone on the team')).toHaveAttribute('aria-pressed', 'true');
-    // The whole bug: "current" used to mean `disabled`, which reads as
-    // "unavailable" and made the state that fires the write the bright one.
-    expect(option('Everyone on the team')).toBeEnabled();
-    expect(option('Only people I add')).toHaveAttribute('aria-pressed', 'false');
-    expect(option('Only people I add')).toBeEnabled();
+    const churchWide = row('Church-wide');
+    expect(within(churchWide).getByText('Priya Raman')).toBeInTheDocument();
+    expect(within(churchWide).getByText('Always')).toBeInTheDocument();
+    expect(within(churchWide).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('says "Now" on the live one, so the state survives a glance across a room', () => {
-    show();
-    expect(option('Everyone on the team')).toHaveTextContent('Now');
-    expect(option('Only people I add')).not.toHaveTextContent('Now');
+  it('names who each one puts on it, and lets a leader take it off', async () => {
+    const user = userEvent.setup();
+    roster = placed('priya', 'counselor', 'nursery');
+    show('miriam', withGroups('nursery'));
+
+    expect(within(row('Nursery team')).getByText('Priya Raman')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Nursery team from this event' }));
+
+    expect(removeChainGroup).toHaveBeenCalledWith(SUNDAY, 'nursery', 'miriam');
   });
 
-  it('moves the mark with the state', () => {
-    show(restricted());
-    expect(option('Only people I add')).toHaveAttribute('aria-pressed', 'true');
-    expect(option('Only people I add')).toHaveTextContent('Now');
-    expect(option('Everyone on the team')).toBeEnabled();
+  it('offers a leader the ones that are not on it yet', async () => {
+    const user = userEvent.setup();
+    show('miriam', withGroups('nursery'));
+
+    expect(screen.queryByRole('button', { name: 'Add Nursery team' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add Youth team' }));
+
+    expect(addChainGroups).toHaveBeenCalledWith(SUNDAY, ['youth'], 'miriam');
   });
 });
 
-describe('opening a narrowed gathering back up', () => {
-  it('asks first, and says the list is kept', async () => {
-    const user = userEvent.setup();
-    show(restricted());
-
-    await user.click(option('Everyone on the team'));
-
-    // Nothing written on the first press: this shows every register in the
-    // repeat to the whole team. What it does not do is lose the list, and the
-    // sentence used to say it did.
-    expect(reopenChain).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Opens Sunday School to everyone on the team. The 2 people currently on it will be remembered if you limit it again.',
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Yes, open it to everyone' }));
-    expect(reopenChain).toHaveBeenCalled();
-  });
-
-  it('leaves the fence standing when the arm step is answered no', async () => {
-    const user = userEvent.setup();
-    show(restricted());
-
-    await user.click(option('Everyone on the team'));
-    await user.click(screen.getByRole('button', { name: 'Leave it' }));
-
-    expect(reopenChain).not.toHaveBeenCalled();
-    expect(option('Only people I add')).toHaveAttribute('aria-pressed', 'true');
-  });
-});
-
-describe('an armed reopening, once the sheet has moved on', () => {
-  it('is disarmed by shutting the sheet', async () => {
-    const user = userEvent.setup();
-    const { turn } = show(restricted());
-    await user.click(option('Everyone on the team'));
-    expect(screen.getByRole('button', { name: 'Yes, open it to everyone' })).toBeInTheDocument();
-
-    turn(restricted(), { open: false });
-    turn(restricted(), { open: true });
-
-    expect(screen.queryByRole('button', { name: 'Yes, open it to everyone' })).toBeNull();
-  });
-
-  it('does not follow the sheet to another gathering', async () => {
-    const user = userEvent.setup();
-    const friday = makeEvent({ id: 'fri', title: 'Friday', seriesId: 'friday', mode: 'recurring' });
-    const both = new Map(restricted());
-    both.set('friday', { ...both.get('sunday-school')!, id: 'friday', chainKey: 'friday' });
-    const { turn } = show(both);
-    await user.click(option('Everyone on the team'));
-
-    turn(both, { event: friday });
-
-    expect(screen.queryByRole('button', { name: 'Yes, open it to everyone' })).toBeNull();
-  });
-});
-
-describe('what the sheet says before it writes', () => {
-  it('counts the team on the option that is currently true', () => {
-    show();
-    expect(screen.getByText('5 people can take attendance here.')).toBeInTheDocument();
-  });
-
-  it('cannot be pressed while it is still working out what the press would do', () => {
-    // The sentence is load-bearing, so pressing past it is not free.
-    recentRegisterTakers.mockImplementationOnce(() => new Promise(() => {}));
-    show();
-
-    expect(screen.getAllByText('Working out who has been taking attendance here…').length)
-      .toBeGreaterThan(0);
-    expect(option('Only people I add')).toBeDisabled();
-    expect(option('Everyone on the team')).toBeEnabled();
-  });
-
-  it('counts who a restriction would keep, and how many would lose it', async () => {
-    show();
-
-    // Read when the sheet opened, not when the switch is pressed — this is on
-    // screen with nothing pressed.
-    await waitFor(() => expect(recentRegisterTakers).toHaveBeenCalled());
-    // Dana and Sam took the register; Miriam is written regardless. Jo and
-    // Priya are the two who would lose it.
-    await screen.findByText(
-      /Keeps 3 people who took attendance recently \(2 would lose access\)\./,
-    );
-    expect(restrictChain).not.toHaveBeenCalled();
-  });
-
-  it('does not count an admin among the people who would lose it', async () => {
-    roster = team.map((member) =>
-      member.id === 'jo' ? { ...member, role: 'admin' as const } : member,
-    );
-    show();
-
-    // Priya loses it. Jo is an admin and passes every gathering.
-    expect(await screen.findByText(/Keeps 3 people .* \(1 would lose access\)/)).toBeInTheDocument();
-  });
-
-  it('does not count a viewer among the people who can take attendance', () => {
-    roster = team.map((member) =>
-      member.id === 'jo' ? { ...member, role: 'viewer' as const } : member,
-    );
-    show();
-    expect(option('Everyone on the team')).toHaveTextContent('4 people can take attendance here.');
-  });
-
-  it('says when the registers could not be read, rather than posing as "nobody"', async () => {
-    recentRegisterTakers.mockRejectedValueOnce(new Error('refused'));
+describe('the people added by name', () => {
+  it('can be given another role, or taken off, by somebody who leads it', async () => {
     const user = userEvent.setup();
     show();
 
-    await screen.findByText('Couldn’t check recent attendance, so only you would be kept.');
-    expect(option('Only people I add')).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText('What Sam Okafor is here'), 'core');
+    expect(setRoleIn).toHaveBeenLastCalledWith('sam', HERE, 'core');
 
-    await user.click(option('Only people I add'));
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    expect(lastWrite().members).toEqual([]);
-    expect(lastWrite().uid).toBe('miriam');
+    await user.click(screen.getByRole('button', { name: 'Remove Sam Okafor' }));
+    expect(setRoleIn).toHaveBeenLastCalledWith('sam', HERE, null);
   });
 
-  it('restricts to the people it named, and says how many that was', async () => {
-    const user = userEvent.setup();
-    const { toast } = show();
-
-    await screen.findByText(/Keeps/);
-    await user.click(option('Only people I add'));
-
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    // `planning-center` is not a person and is not on the list; nobody was on
-    // the document when the sheet opened.
-    expect(lastWrite().chain).toBe('sunday-school');
-    expect(lastWrite().members).toHaveLength(2);
-    expect(lastWrite().members).toEqual(expect.arrayContaining(['sam', 'dana']));
-    expect(lastWrite().uid).toBe('miriam');
-    expect(lastWrite().seenAtOpen).toEqual([]);
-    expect(toast.show).toHaveBeenCalledWith('Sunday School is now limited to 3 people.', {
-      tone: 'success',
-    });
-  });
-});
-
-describe('the kept list, while the gathering is open', () => {
-  it('draws the register-takers as ticks, all on, and the reader as a fact', async () => {
+  it('does not offer the reader their own role to change', () => {
     show();
-    await screen.findByText(/Keeps/);
 
-    expect(screen.getByText('Kept when you limit it')).toBeInTheDocument();
-    expect(tick('Dana Brooks')).toBeChecked();
-    expect(tick('Sam Okafor')).toBeChecked();
-    // Her row has no box: `restrictChain` adds the writer whatever the ticks
-    // say, so a box would be a control that does nothing.
-    expect(screen.queryByRole('checkbox', { name: /Miriam/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Miriam Achebe')).toBeInTheDocument();
-    expect(screen.getByText('You')).toBeInTheDocument();
+    expect(within(row('Miriam Achebe')).getByText('You')).toBeInTheDocument();
+    expect(within(row('Miriam Achebe')).getByText('Leader')).toBeInTheDocument();
+    expect(within(row('Miriam Achebe')).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('names the option the sentence points at, rather than spelling it twice', async () => {
-    show();
-    await screen.findByText(/Keeps/);
-
-    expect(
-      screen.getByText(/Nobody’s access changes until you choose/).textContent,
-    ).toContain('Only people I add');
-  });
-
-  it('leaves an unticked name off the list, and counts it as lost', async () => {
-    const user = userEvent.setup();
-    show();
-    await screen.findByText(/Keeps/);
-
-    await user.click(tick('Sam Okafor'));
-
-    expect(tick('Sam Okafor')).not.toBeChecked();
-    expect(
-      screen.getByText(
-        /Keeps 2 people who took attendance recently \(3 would lose access\)\./,
-      ),
-    ).toBeInTheDocument();
-    // Nothing written yet: unticking is local until the press.
-    expect(restrictChain).not.toHaveBeenCalled();
-
-    await user.click(option('Only people I add'));
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    expect(lastWrite().members).toEqual(['dana']);
-  });
-
-  it('writes the reader whatever the ticks say', async () => {
-    const user = userEvent.setup();
-    const { toast } = show();
-    await screen.findByText(/Keeps/);
-
-    await user.click(tick('Sam Okafor'));
-    await user.click(tick('Dana Brooks'));
-    await user.click(option('Only people I add'));
-
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    expect(lastWrite().members).toEqual([]);
-    expect(lastWrite().uid).toBe('miriam');
-    expect(toast.show).toHaveBeenCalledWith('Sunday School is now limited to 1 person.', {
-      tone: 'success',
-    });
-  });
-
-  it('shows the kept list of a reopened gathering beside the register-takers', async () => {
-    const user = userEvent.setup();
-    // Narrowed once to Miriam and Jo, then reopened: the document is still there.
-    show(document(['miriam', 'jo'], false));
-
-    await screen.findByText(
-      /Keeps 2 people from last time and 2 people who took attendance since \(1 would lose access\)\./,
-    );
-    expect(tick('Jo Whitfield')).toBeChecked();
-    expect(tick('Dana Brooks')).toBeChecked();
-    expect(tick('Sam Okafor')).toBeChecked();
-
-    await user.click(option('Only people I add'));
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    expect(lastWrite().members).toHaveLength(3);
-    expect(lastWrite().members).toEqual(expect.arrayContaining(['jo', 'dana', 'sam']));
-    // What the sheet saw at open, so the write can tell an untick from a
-    // name it was never shown.
-    expect(lastWrite().seenAtOpen.sort()).toEqual(['jo', 'miriam']);
-  });
-
-  it('keeps somebody added while the sheet was open, and says so', async () => {
-    const user = userEvent.setup();
-    const { update } = show(document(['miriam', 'jo'], false));
-    await screen.findByText(/Keeps/);
-
-    // Priya, at the door, added by somebody else sixty seconds later.
-    update(document(['miriam', 'jo', 'priya'], false));
-
-    const row = tick('Priya Raman');
-    expect(row).toBeChecked();
-    // A fixed tick: the write keeps her whatever this box said, so the box
-    // does not pretend otherwise.
-    expect(row).toBeDisabled();
-    expect(screen.getByText('added just now')).toBeInTheDocument();
-    expect(screen.getByText(/Keeps 3 people from last time/)).toBeInTheDocument();
-
-    await user.click(option('Only people I add'));
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    expect(lastWrite().seenAtOpen.sort()).toEqual(['jo', 'miriam']);
-  });
-
-  /*
-   * The ticks are resolved through the directory, and the directory is a
-   * separate read from the registers. A sheet whose registers had landed but
-   * whose names had not drew Jo's reopened gathering with no row for Jo, read
-   * "would keep 0 people from last time", and let the press through — handing
-   * `restrictChain` every uid on the document as "shown", which it reads as a
-   * deliberate untick. Jo was erased without a tick ever being drawn.
-   */
-  it('cannot be pressed before the directory has said who would be kept', async () => {
-    delivery = 'pending';
-    show(document(['miriam', 'jo'], false));
-    await waitFor(() => expect(recentRegisterTakers).toHaveBeenCalled());
-    // The registers are in; the names are not.
-    await act(async () => {});
-
-    // No row for Jo yet, so there is nothing to untick — and nothing to decide on.
-    expect(screen.queryByRole('checkbox', { name: /Jo/ })).not.toBeInTheDocument();
-    expect(option('Only people I add')).toBeDisabled();
-    expect(
-      screen.getAllByText('Working out who has been taking attendance here…').length,
-    ).toBeGreaterThan(0);
-  });
-
-  it('says so, and stays unpressable, when the directory could not be read', async () => {
-    delivery = 'failed';
-    show(document(['miriam', 'jo'], false));
-    await waitFor(() => expect(recentRegisterTakers).toHaveBeenCalled());
-    await act(async () => {});
-
-    expect(screen.queryByRole('checkbox', { name: /Jo/ })).not.toBeInTheDocument();
-    expect(option('Only people I add')).toBeDisabled();
-    // Not "would keep nobody": the sheet does not know who it would keep.
-    expect(screen.getAllByText(/Couldn’t load the team/).length).toBeGreaterThan(0);
-  });
-
-  it('hands the write only the names it could draw, so one it never showed is kept', async () => {
-    const user = userEvent.setup();
-    // A uid on the document with no profile behind it is never a row here.
-    show(document(['miriam', 'jo', 'ghost'], false));
-    await screen.findByText(/Keeps/);
-    expect(screen.queryByRole('checkbox', { name: /ghost/i })).not.toBeInTheDocument();
-
-    await user.click(option('Only people I add'));
-    await waitFor(() => expect(restrictChain).toHaveBeenCalled());
-    // `restrictChain` keeps whoever is on the document and not in this list,
-    // so a name the sheet never resolved belongs in that set, not in this one.
-    expect(lastWrite().seenAtOpen.sort()).toEqual(['jo', 'miriam']);
-  });
-});
-
-describe('suspended members', () => {
-  beforeEach(() => {
+  it('are marked when suspended, not hidden, and can still be taken off', () => {
     roster = team.map((member) => (member.id === 'sam' ? { ...member, active: false } : member));
+    show();
+
+    expect(within(row('Sam Okafor')).getByText('Suspended')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Sam Okafor' })).toBeInTheDocument();
+  });
+});
+
+describe('what each role on it may change', () => {
+  it('is adding people, for a counselor, and nothing else', async () => {
+    const user = userEvent.setup();
+    show('sam', withGroups('nursery'));
+
+    expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Youth team' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/is here/)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
+    await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
+    expect(setRoleIn).toHaveBeenCalledWith('jo', HERE, 'counselor');
   });
 
-  it('are marked on the list, not hidden from it', () => {
-    show(restricted());
+  it('is nothing at all for a viewer, who still sees who is on it', () => {
+    roster = placed('priya', 'viewer', HERE);
+    show('priya');
 
-    const row = screen.getByText('Sam Okafor').closest('li')!;
-    expect(within(row).getByText('Suspended')).toBeInTheDocument();
-  });
-
-  it('are left out of every count', () => {
-    show(restricted());
-
-    // Two on the list, one of whom cannot take attendance.
-    expect(
-      screen.getByText('1 person. Everyone else sees it as locked.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('4 people can take attendance here.')).toBeInTheDocument();
+    expect(screen.getByText('Sam Okafor')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Add someone')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove|Add/ })).not.toBeInTheDocument();
   });
 });
 
@@ -573,54 +276,37 @@ function asking(rows: Record<string, unknown>[]) {
   );
 }
 
-describe('a suspended admin on the list', () => {
-  it('is not said to be always in, and can be taken off', async () => {
-    const user = userEvent.setup();
-    roster = team.map((member) =>
-      member.id === 'sam' ? { ...member, role: 'admin' as const, active: false } : member,
-    );
-    show(restricted());
-
-    expect(screen.queryByText('Always')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
-    await waitFor(() =>
-      expect(removeChainMember).toHaveBeenCalledWith('sunday-school', 'sam', 'miriam'),
-    );
-  });
-});
-
-describe('a reader the gathering refuses', () => {
-  const jo: Reader = { profile: team[3]!, can: (role) => role === 'counselor' };
-
-  it('opens on who can add them, in full, with an admin whatever the list says', () => {
+describe('a reader the event refuses', () => {
+  it('opens on who can add them, in full, with an admin after', () => {
     roster = team.map((member) =>
       member.id === 'dana' ? { ...member, role: 'admin' as const } : member,
     );
-    show(restricted(), jo);
+    show('jo');
 
     expect(screen.getByText('Ask one of these to add you')).toBeInTheDocument();
-    // Full names and translated roles, core before counselor.
+    // Full names and translated roles, a leader before a counselor.
     const names = screen.getAllByRole('listitem').map((item) => item.textContent);
     expect(names[0]).toContain('Miriam Achebe');
-    expect(names[0]).toContain('Core team');
+    expect(names[0]).toContain('Leader');
     expect(names[1]).toContain('Sam Okafor');
     expect(names[1]).toContain('Counselor');
     expect(screen.getByText('or any admin: Dana Brooks')).toBeInTheDocument();
     // No verbs: nothing to search, nothing to remove.
     expect(screen.queryByLabelText('Add someone')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Only people I add/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Church-wide')).not.toBeInTheDocument();
   });
 
   it('never names a suspended member as the way in', () => {
     roster = team.map((member) => (member.id === 'sam' ? { ...member, active: false } : member));
-    show(restricted(), jo);
+    show('jo');
 
     expect(screen.getByText('Miriam Achebe')).toBeInTheDocument();
     expect(screen.queryByText('Sam Okafor')).not.toBeInTheDocument();
   });
 
-  it('says to find an admin when the list names nobody it can', () => {
-    show(document(['ghost']), jo);
+  it('says to find an admin when nobody else is on it', () => {
+    roster = team.map((member) => onlyOn(member));
+    show('jo');
 
     expect(screen.getByText('Ask an admin to add you to this gathering.')).toBeInTheDocument();
   });
@@ -628,11 +314,11 @@ describe('a reader the gathering refuses', () => {
   it('offers the ask, under the names rather than instead of them', async () => {
     const user = userEvent.setup();
     asking([]);
-    show(restricted(), jo);
+    show('jo');
 
     await user.click(screen.getByRole('button', { name: 'Ask to be added' }));
 
-    expect(askToBeAdded).toHaveBeenCalledWith('sunday-school', jo.profile.id, expect.any(String));
+    expect(askToBeAdded).toHaveBeenCalledWith(SUNDAY, 'jo', expect.any(String));
     // The names are still the answer; the ask is only the shortcut to them.
     expect(screen.getByText('Ask one of these to add you')).toBeInTheDocument();
   });
@@ -667,14 +353,14 @@ describe('an ask, on the roster of somebody who can answer it', () => {
         earlier: { clearedBy: 'miriam', clearedAt: new Date(Date.now() - 9 * 3_600_000) },
       },
     ]);
-    show(restricted());
+    show();
 
     expect(await screen.findByText(/cleared an earlier ask 9 hours ago/)).toBeInTheDocument();
   });
 
   it('does not call it a no when they took the last one back themselves', async () => {
     asking([{ ...waiting[0], earlier: { clearedBy: 'jo', clearedAt: new Date() } }]);
-    show(restricted());
+    show();
 
     expect(await screen.findByText('Jo Whitfield')).toBeInTheDocument();
     expect(screen.queryByText(/earlier ask/)).not.toBeInTheDocument();
@@ -683,12 +369,12 @@ describe('an ask, on the roster of somebody who can answer it', () => {
   it('names who is asking, and adds them in one press', async () => {
     const user = userEvent.setup();
     asking(waiting);
-    show(restricted());
+    show();
 
     expect(await screen.findByText('Asking to be added')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
-    expect(addChainMembers).toHaveBeenCalledWith('sunday-school', ['jo'], 'miriam');
+    expect(setRoleIn).toHaveBeenCalledWith('jo', HERE, 'counselor');
     // Answered with a yes, which nobody may later read as a no.
     expect(markAskAdded).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam');
   });
@@ -696,7 +382,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
   it('clears without adding, which is also an answer — on the second press', async () => {
     const user = userEvent.setup();
     asking(waiting);
-    show(restricted());
+    show();
 
     // The first press only arms it. A clear is a write the asker reads as
     // "somebody looked and said no", so it is not something a thumb does by
@@ -707,14 +393,14 @@ describe('an ask, on the roster of somebody who can answer it', () => {
 
     await user.click(screen.getByRole('button', { name: 'Yes, clear it' }));
 
-    expect(addChainMembers).not.toHaveBeenCalled();
+    expect(setRoleIn).not.toHaveBeenCalled();
     expect(clearAccessRequest).toHaveBeenCalledWith('sunday-school', 'jo', 'miriam');
   });
 
   it('leaves the ask alone when the arm step is answered no', async () => {
     const user = userEvent.setup();
     asking(waiting);
-    show(restricted());
+    show();
 
     await user.click(await screen.findByRole('button', { name: 'Clear' }));
     await user.click(screen.getByRole('button', { name: 'Leave it' }));
@@ -726,7 +412,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
   it('is answered by adding the asker from the search, too', async () => {
     const user = userEvent.setup();
     asking(waiting);
-    show(restricted());
+    show();
 
     await user.type(await screen.findByLabelText('Add someone'), 'Jo');
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
@@ -740,7 +426,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     const user = userEvent.setup();
     asking(waiting);
     markAskAdded.mockRejectedValueOnce(new Error('offline'));
-    const { toast } = show(restricted());
+    const { toast } = show();
 
     await user.click(await screen.findByRole('button', { name: 'Add' }));
 
@@ -753,7 +439,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
 
   it('says nothing at all when nobody is asking', async () => {
     asking([]);
-    show(restricted());
+    show();
 
     expect(screen.queryByText('Asking to be added')).not.toBeInTheDocument();
   });
@@ -762,7 +448,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
 describe('searching the team for somebody to add', () => {
   it('says so when nobody matches, instead of rendering nothing at all', async () => {
     const user = userEvent.setup();
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'zebedee');
 
@@ -771,21 +457,21 @@ describe('searching the team for somebody to add', () => {
     expect(screen.getByText(/must sign in to Tally once/)).toBeInTheDocument();
   });
 
-  it('tells "already on this gathering" apart from "no such person"', async () => {
+  it('tells "already on it" apart from "no such person"', async () => {
     const user = userEvent.setup();
-    show(restricted());
+    show();
 
     // Sam is on the list, so he is filtered out of the matches — which used to
     // look exactly like typing a name that does not exist.
     await user.type(screen.getByLabelText('Add someone'), 'Sam');
 
-    expect(screen.getByText(/Sam Okafor is already on this gathering\./)).toBeInTheDocument();
+    expect(screen.getByText(/Sam Okafor is already on it\./)).toBeInTheDocument();
     expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
   });
 
   it('offers the people who are not on it yet, with their role in words', async () => {
     const user = userEvent.setup();
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
@@ -793,7 +479,7 @@ describe('searching the team for somebody to add', () => {
     expect(match).toHaveTextContent('Counselor');
     await user.click(match);
     await waitFor(() =>
-      expect(addChainMembers).toHaveBeenCalledWith('sunday-school', ['jo'], 'miriam'),
+      expect(setRoleIn).toHaveBeenCalledWith('jo', HERE, 'counselor'),
     );
   });
 
@@ -803,15 +489,13 @@ describe('searching the team for somebody to add', () => {
   ] as const)('does not say nobody matches while the team is %s', async (state, sentence) => {
     const user = userEvent.setup();
     delivery = state;
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
     expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
-    // Under the search, and again where the list would be.
+    // Under the search, and again where Church-wide's names would be.
     expect(screen.getAllByText(sentence)).toHaveLength(2);
-    // And the count is the document's, not nought.
-    expect(option('Only people I add')).toHaveTextContent('2 people. Everyone else');
   });
 
   it.each([
@@ -826,7 +510,7 @@ describe('searching the team for somebody to add', () => {
       makeUser({ id: 'jose', displayName: 'José García', email: 'pepe.g@example.org' }),
       makeUser({ id: 'wang', displayName: '王小明', email: 'wxm88@gmail.com' }),
     ];
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), typed);
 
@@ -835,7 +519,7 @@ describe('searching the team for somebody to add', () => {
 
   it('does not find the whole ministry by the part of an address they share', async () => {
     const user = userEvent.setup();
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'example');
 
@@ -845,7 +529,7 @@ describe('searching the team for somebody to add', () => {
   it('says somebody is suspended, rather than that they do not exist', async () => {
     const user = userEvent.setup();
     roster = team.map((member) => (member.id === 'jo' ? { ...member, active: false } : member));
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
@@ -857,7 +541,7 @@ describe('searching the team for somebody to add', () => {
 
   it('goes back to an empty field after an add, ready for the next name', async () => {
     const user = userEvent.setup();
-    show(restricted());
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'Jo');
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
@@ -866,29 +550,37 @@ describe('searching the team for somebody to add', () => {
     expect(screen.getByLabelText('Add someone')).toHaveValue('');
   });
 
-  it('does not tell anybody that a viewer it added can take attendance', async () => {
+  it('adds somebody who only ever looks as somebody who looks', async () => {
     const user = userEvent.setup();
-    roster = team.map((member) =>
-      member.id === 'jo' ? { ...member, role: 'viewer' as const } : member,
-    );
-    const { toast } = show(restricted());
+    roster = placed('jo', 'viewer', 'nursery');
+    show();
 
     await user.type(screen.getByLabelText('Add someone'), 'Jo');
-    await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
+    const match = screen.getByRole('button', { name: /Jo Whitfield/ });
+    expect(match).toHaveTextContent('Add as Viewer');
+    await user.click(match);
 
-    await waitFor(() =>
-      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield added to this gathering', {
-        tone: 'success',
-      }),
-    );
+    await waitFor(() => expect(setRoleIn).toHaveBeenCalledWith('jo', HERE, 'viewer'));
   });
 
-  it('prints the role as a word on the list too, and marks the reader', () => {
-    show(restricted());
+  it('lets a leader make somebody more here than their group makes them', async () => {
+    const user = userEvent.setup();
+    roster = placed('jo', 'viewer', 'nursery');
+    show('miriam', withGroups('nursery'));
 
-    const row = screen.getByText('Miriam Achebe').closest('li')!;
-    expect(within(row).getByText('You')).toBeInTheDocument();
-    expect(within(row).getByText('Core team')).toBeInTheDocument();
-    expect(within(row).queryByText('core')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
+    await user.click(screen.getByRole('button', { name: /Jo Whitfield.*Add as Counselor/ }));
+
+    await waitFor(() => expect(setRoleIn).toHaveBeenCalledWith('jo', HERE, 'counselor'));
+  });
+
+  it('says which group somebody is already on it through', async () => {
+    const user = userEvent.setup();
+    roster = placed('jo', 'counselor', 'nursery');
+    show('sam', withGroups('nursery'));
+
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
+
+    expect(screen.getByText('Jo Whitfield is already on it through Nursery team.')).toBeInTheDocument();
   });
 });

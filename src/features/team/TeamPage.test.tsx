@@ -49,20 +49,20 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { TeamPage } from '@/features/team/TeamPage';
-import { makeUser } from '../../../tests/factories';
+import { eventPlace } from '@/lib/eventAccess';
+import { holding, makeUser } from '../../../tests/factories';
 
 import type { AccessRequest, Invitation, Role, UserProfile, KioskDevice} from '@/types';
 
 const useAuth = vi.hoisted(() => vi.fn());
 const subscribeUsers = vi.hoisted(() => vi.fn());
 const setAccessActive = vi.hoisted(() => vi.fn());
-const setRole = vi.hoisted(() => vi.fn());
 const subscribeInvitations = vi.hoisted(() => vi.fn());
 const inviteToTally = vi.hoisted(() => vi.fn());
 const withdrawInvitation = vi.hoisted(() => vi.fn());
 const listPinnedAdmins = vi.hoisted(() => vi.fn());
-const addChainMembers = vi.hoisted(() => vi.fn());
-const removeChainMember = vi.hoisted(() => vi.fn());
+const setRoleIn = vi.hoisted(() => vi.fn());
+const setAdmin = vi.hoisted(() => vi.fn());
 const subscribeKioskDevices = vi.hoisted(() => vi.fn());
 const retireKioskDevice = vi.hoisted(() => vi.fn());
 const subscribeChainRequests = vi.hoisted(() => vi.fn());
@@ -75,15 +75,29 @@ vi.mock('@/context/authContext', () => ({
     return (required: 'viewer' | 'counselor' | 'core' | 'admin') =>
       auth.can?.(required) === true || (auth.profile?.role === 'viewer' && required !== 'admin');
   },
+  useChurchLeader: () => {
+    const auth = useAuth() as { can?: (r: string) => boolean; profile?: UserProfile | null };
+    return (
+      auth.can?.('admin') === true || auth.profile?.memberOf?.core.includes('church-wide') === true
+    );
+  },
   useReadOnly: () =>
     (useAuth() as { profile?: { role?: string; active?: boolean } | null }).profile?.role === 'viewer',
 }));
 /*
- * Two writes rather than one merged profile write. Suspension leaves the
- * stamps a safeguarding question is asked of, and a role change leaves none —
- * so the tests below assert which call was made as much as that one was.
+ * Two writes, in two services. Suspension leaves the stamps a safeguarding
+ * question is asked of, and a role change leaves none — so the tests below
+ * assert which call was made as much as that one was.
  */
-vi.mock('@/services/users', () => ({ subscribeUsers, setAccessActive, setRole }));
+vi.mock('@/services/users', () => ({ subscribeUsers, setAccessActive }));
+vi.mock('@/services/groups', () => ({
+  setRoleIn,
+  setAdmin,
+  createGroup: vi.fn(),
+  renameGroup: vi.fn(),
+  deleteGroup: vi.fn(),
+  GROUP_NAME_MAX: 60,
+}));
 vi.mock('@/services/access', () => ({
   subscribeInvitations,
   inviteToTally,
@@ -100,11 +114,6 @@ vi.mock('@/services/functions', () => ({
   listPinnedAdmins,
   createInvitationLink,
   refreshInvitationLink: vi.fn(),
-}));
-vi.mock('@/services/eventAccess', () => ({
-  addChainMembers,
-  removeChainMember,
-  subscribeEventAccess: vi.fn(() => () => {}),
 }));
 /*
  * Firebase is never initialised in this suite, and the two modules below are
@@ -130,21 +139,20 @@ vi.mock('@/services/accessRequests', async () => {
   return { ...real, subscribeChainRequests };
 });
 /*
- * The calendar the app already holds, which the invite card and the person
- * panel both name gatherings out of. Most of this file's tests are about the
- * roster and get an empty one — with nothing narrowed the card draws its
- * "nothing is narrowed yet" line and no tick-boxes, which is out of the way —
- * and the ones that are about gatherings push a calendar into `narrowed`.
+ * The calendar the app already holds, which the groups card, the invite card and
+ * the person panel all name places out of. Most of this file's tests are about
+ * the roster and get an empty one; the ones about places call `church()`.
  */
-const narrowed = vi.hoisted(
-  () => ({ events: [], series: [], access: new Map() }) as {
+const calendar = vi.hoisted(
+  () => ({ events: [], series: [], access: new Map(), groups: new Map() }) as {
     events: unknown[];
     series: { id: string; title: string }[];
-    access: Map<string, { id: string; restricted: boolean; members: Set<string> }>;
+    access: Map<string, { id: string; groups: string[] }>;
+    groups: Map<string, { id: string; name: string }>;
   },
 );
 vi.mock('@/context/dataContext', () => ({
-  useData: () => narrowed,
+  useData: () => calendar,
 }));
 
 type UsersListener = (users: UserProfile[]) => void;
@@ -219,9 +227,8 @@ beforeEach(() => {
   });
 
   setAccessActive.mockResolvedValue(undefined);
-  setRole.mockResolvedValue(undefined);
-  addChainMembers.mockResolvedValue(undefined);
-  removeChainMember.mockResolvedValue(undefined);
+  setRoleIn.mockReset().mockResolvedValue(undefined);
+  setAdmin.mockReset().mockResolvedValue(undefined);
   retireKioskDevice.mockResolvedValue(undefined);
   inviteToTally.mockResolvedValue(undefined);
   withdrawInvitation.mockResolvedValue(undefined);
@@ -241,9 +248,10 @@ beforeEach(() => {
     },
   );
 
-  narrowed.events = [];
-  narrowed.series = [];
-  narrowed.access = new Map();
+  calendar.events = [];
+  calendar.series = [];
+  calendar.access = new Map();
+  calendar.groups = new Map();
 
   useAuth.mockReturnValue({ profile: ADMIN, can: () => true });
 });
@@ -406,20 +414,22 @@ describe('TeamPage — the rows the deployment pins', () => {
     return within(item);
   }
 
-  it('takes the select and the toggle off a pinned row, and says why', async () => {
+  it('takes the toggle off a pinned row, and says why', async () => {
     listPinnedAdmins.mockResolvedValue({ data: { emails: ['jo.smith@gmail.com'] } });
     renderTeam();
     act(() => usersListener([ADMIN, MATE, JO]));
 
     expect(await screen.findByText('Set during installation')).toBeInTheDocument();
     expect(screen.getByText('Managed by whoever hosts Tally, not here.')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Role for Jo Smith' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('checkbox', { name: 'Jo Smith can sign in' }),
     ).not.toBeInTheDocument();
     // The role still reads: between a deploy and the next sign-in it can be
     // something other than admin, and the row says what it is.
     expect(row('Jo Smith').getByText('Admin')).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /Jo Smith/ }));
+    expect(screen.queryByRole('button', { name: 'Stop being admin' })).not.toBeInTheDocument();
   });
 
   it('leaves every other row editable', async () => {
@@ -428,7 +438,6 @@ describe('TeamPage — the rows the deployment pins', () => {
     act(() => usersListener([ADMIN, MATE, JO]));
     await screen.findByText('Set during installation');
 
-    expect(screen.getByRole('combobox', { name: 'Role for Sam Counselor' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Sam Counselor can sign in' })).toBeInTheDocument();
   });
 
@@ -446,7 +455,6 @@ describe('TeamPage — the rows the deployment pins', () => {
     settleUsers();
     await waitFor(() => expect(listPinnedAdmins).toHaveBeenCalled());
 
-    expect(screen.getByRole('combobox', { name: 'Role for Sam Counselor' })).toBeInTheDocument();
     expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
   });
 
@@ -456,7 +464,7 @@ describe('TeamPage — the rows the deployment pins', () => {
     renderTeam();
     act(() => usersListener([ADMIN, JO]));
 
-    expect(screen.getByRole('combobox', { name: 'Role for Jo Smith' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Jo Smith can sign in' })).toBeInTheDocument();
     expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
   });
 
@@ -472,7 +480,7 @@ describe('TeamPage — the rows the deployment pins', () => {
       ),
     ).toBeInTheDocument();
     // The failure is the line, not a missing row or a missing control.
-    expect(screen.getByRole('combobox', { name: 'Role for Jo Smith' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Jo Smith can sign in' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Jo Smith can sign in' })).toBeInTheDocument();
 
     listPinnedAdmins.mockResolvedValue({ data: { emails: ['jo.smith@gmail.com'] } });
@@ -629,7 +637,7 @@ describe('TeamPage — the way back from a delete', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() =>
-      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, [], ADMIN.id),
+      expect(inviteToTally).toHaveBeenCalledWith(invitation.email, 'core', ADMIN.id, undefined, [], [], ADMIN.id),
     );
     expect(await screen.findByText(`${invitation.email} invited again`)).toBeInTheDocument();
   });
@@ -659,13 +667,12 @@ describe('TeamPage — the way back from a delete', () => {
 });
 
 /*
- * A core member's screen, which is now two screens' worth of difference rather
- * than one. The roster is still read-only to them — roles and the Active
- * toggle are an admin's — but the invite card is *theirs*, because a children's
+ * A leader's screen. Ending somebody's access is still an admin's, and roles are
+ * changed in the groups or under a name — but the invite card is *theirs*, because a children's
  * director recruiting her own nursery team used to need an admin over
  * everyone's access to a roster of minors to add one nineteen-year-old.
  */
-describe('TeamPage — what a core member may do', () => {
+describe('TeamPage — what a leader may do', () => {
   beforeEach(() => {
     const core = makeUser({
       id: 'core-1',
@@ -685,9 +692,8 @@ describe('TeamPage — what a core member may do', () => {
     // question the server would refuse: this view never asks it.
     expect(listPinnedAdmins).not.toHaveBeenCalled();
     expect(screen.queryByText('Set during installation')).not.toBeInTheDocument();
-    // The roster's own controls: a role select and an Active toggle per row.
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    // The roster's own control: an Active toggle per row.
+    expect(screen.queryByRole('checkbox', { name: /can sign in/ })).not.toBeInTheDocument();
   });
 
   it('gives them the invite card', async () => {
@@ -700,37 +706,20 @@ describe('TeamPage — what a core member may do', () => {
     expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
   });
 
-  it('fixes the role to counselor on the address door, and says so', async () => {
-    const user = userEvent.setup();
-    renderTeam();
-    settleUsers();
-
-    await user.click(await screen.findByRole('button', { name: 'By email address' }));
-
-    expect(
-      screen.getByText(/Invitations you create add people as counselors/),
-    ).toBeInTheDocument();
-    // Not a select they can put 'Admin' into: the rules would refuse it, and a
-    // control that produces a permission error is worse than no control.
-    expect(screen.queryByLabelText('Role')).not.toBeInTheDocument();
-  });
-
-  it('mints a counselor link without offering a role', async () => {
-    const user = userEvent.setup();
+  it('lets them invite as anything but an admin', async () => {
     renderTeam();
     settleUsers();
 
     const create = await screen.findByRole('button', { name: 'Create link' });
-    expect(
-      screen.getByText(/Invitations you create add people as counselors/),
-    ).toBeInTheDocument();
-    expect(within(create.closest('form')!).queryByRole('combobox')).not.toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/Who is this for/), 'Jo, nursery');
-    await user.click(create);
-
-    await waitFor(() => expect(createInvitationLink).toHaveBeenCalled());
-    expect(createInvitationLink.mock.calls[0][0]).not.toHaveProperty('role');
+    const role = within(create.closest('form')!).getByLabelText('Role');
+    expect(role).toHaveValue('counselor');
+    // The server would refuse it, and a control that produces a permission
+    // error is worse than no control.
+    expect(within(role).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Viewer',
+      'Counselor',
+      'Leader',
+    ]);
   });
 
   it('still announces the roster\u2019s own loading region', () => {
@@ -794,6 +783,7 @@ describe('TeamPage — an admin picks the role an invitation grants', () => {
         'viewer',
         ADMIN.id,
         undefined,
+        [],
         [],
       ),
     );
@@ -1071,22 +1061,19 @@ describe('TeamPage — ending and restoring access', () => {
     id: 'user-9',
     email: 'marcus@example.org',
     displayName: 'Marcus Webb',
+    memberOf: {
+      ...holding('core', eventPlace('sunday-school'), eventPlace('nursery')),
+      counselor: ['youth'],
+    },
     role: 'core',
   });
 
-  /** Two narrowed gatherings, and Marcus is the last person on one of them. */
-  function narrowTwo() {
-    narrowed.series = [
+  function church() {
+    calendar.series = [
       { id: 'sunday-school', title: 'Sunday School' },
       { id: 'nursery', title: 'Nursery' },
     ];
-    narrowed.access = new Map([
-      [
-        'sunday-school',
-        { id: 'sunday-school', restricted: true, members: new Set([MARCUS.id, MATE.id]) },
-      ],
-      ['nursery', { id: 'nursery', restricted: true, members: new Set([MARCUS.id]) }],
-    ]);
+    calendar.groups = new Map([['youth', { id: 'youth', name: 'Youth team' }]]);
   }
 
   function arrive(member: UserProfile = MARCUS) {
@@ -1098,7 +1085,7 @@ describe('TeamPage — ending and restoring access', () => {
   }
 
   it('writes nothing on the first press, and says what the second would do', async () => {
-    narrowTwo();
+    church();
     const user = arrive();
 
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
@@ -1110,12 +1097,7 @@ describe('TeamPage — ending and restoring access', () => {
     expect(
       screen.getByText(/Ends Marcus Webb’s access now, on every phone they have signed in on\./),
     ).toBeInTheDocument();
-    expect(screen.getByText(/They are on Nursery and Sunday School\./)).toBeInTheDocument();
-    // The consequence nobody holds in their head: after this, only an admin can
-    // put anybody on Nursery.
-    expect(
-      screen.getByText(/only person left on Nursery, so afterward only an admin/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/They have a role in Youth team, Nursery, and Sunday School\./)).toBeInTheDocument();
   });
 
   it('names the invitation links that stop with them, and only those that still open', async () => {
@@ -1202,40 +1184,22 @@ describe('TeamPage — ending and restoring access', () => {
     ).toBeInTheDocument();
   });
 
-  it('never reads out a document id for a gathering that has left the calendar', async () => {
-    narrowTwo();
-    for (const id of ['8f2c1ade', '03bb77e1']) {
-      narrowed.access.set(id, { id, restricted: true, members: new Set([MARCUS.id, MATE.id]) });
-    }
-    const user = arrive();
+  it('never reads out a document id for events that have left the calendar', async () => {
+    church();
+    const user = arrive({
+      ...MARCUS,
+      memberOf: holding('core', ...['nursery', '8f2c1ade', '03bb77e1'].map(eventPlace)),
+    });
 
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
-    expect(
-      screen.getByText(/They are on Nursery, Sunday School, and a gathering\./),
-    ).toBeInTheDocument();
+    // Two of them, said once.
+    expect(screen.getByText(/They have a role in a gathering and Nursery\./)).toBeInTheDocument();
     expect(screen.queryByText(/8f2c1ade|03bb77e1/)).not.toBeInTheDocument();
   });
 
-  it('does not call one unnamed gathering \u201cthem\u201d when it stands for two', async () => {
-    narrowTwo();
-    narrowed.access = new Map(
-      ['8f2c1ade', '03bb77e1'].map((id) => [
-        id,
-        { id, restricted: true, members: new Set([MARCUS.id]) },
-      ]),
-    );
-    const user = arrive();
-
-    await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
-
-    expect(
-      screen.getByText(/left on a gathering, so afterward only an admin can add anyone to it\./),
-    ).toBeInTheDocument();
-  });
-
   it('says nothing about kiosks, because suspending stops none of them', async () => {
-    narrowTwo();
+    church();
     const user = arrive();
 
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
@@ -1281,16 +1245,18 @@ describe('TeamPage — ending and restoring access', () => {
   });
 
   it('arms the way back too, with the mirror sentence', async () => {
-    // Membership survives suspension, so one tap on a folded row would return a
+    // Roles survive suspension, so one tap on a folded row would return a
     // former leader to Nursery with nothing on screen saying so.
-    narrowTwo();
+    church();
     const user = arrive({ ...MARCUS, active: false });
 
     await user.click(screen.getByRole('checkbox', { name: 'Marcus Webb can sign in' }));
 
     expect(setAccessActive).not.toHaveBeenCalled();
     expect(
-      screen.getByText('Restores Marcus Webb as Core team, on Nursery and Sunday School.'),
+      screen.getByText(
+        'Restores Marcus Webb’s access, with the roles they had in Youth team, Nursery, and Sunday School.',
+      ),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Yes, restore' }));
@@ -1336,55 +1302,49 @@ describe('TeamPage — ending and restoring access', () => {
 });
 
 /*
- * A role is reversible and takes nothing away that a second tap cannot return,
- * so it costs one press and the toast carries the way back. Arming it as well
- * would teach an admin to confirm without reading, which is the one thing the
- * suspension's arm step cannot afford.
+ * A role is changed under the name, or in the group, and not on the row: the row
+ * says the most they are anywhere, and there is no one place to change that.
  */
-describe('TeamPage — changing a role', () => {
-  it('writes on the first press, with no sentence to confirm', async () => {
-    const user = userEvent.setup();
-    renderTeam();
-    settleUsers();
+describe('TeamPage — the role a row says', () => {
+  const tagOf = (name: string) =>
+    within(screen.getByRole('button', { name: new RegExp(name) }).closest('li')!);
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Role for Sam Counselor' }),
-      'core',
+  it('is the highest they hold anywhere', () => {
+    renderTeam();
+    act(() =>
+      usersListener([
+        ADMIN,
+        { ...MATE, role: 'core', memberOf: { ...holding('core', 'youth'), viewer: ['church-wide'] } },
+      ]),
     );
 
-    await waitFor(() => expect(setRole).toHaveBeenCalledWith(MATE.id, 'core'));
-    expect(screen.queryByRole('button', { name: 'Yes, end access' })).not.toBeInTheDocument();
+    expect(tagOf('Sam Counselor').getByText('Leader')).toBeInTheDocument();
+    expect(tagOf('Sam Counselor').queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('offers Undo, which puts back the role they had', async () => {
-    const user = userEvent.setup();
+  it('is said to be missing for somebody in nothing, who can see no event', () => {
     renderTeam();
-    settleUsers();
+    act(() => usersListener([ADMIN, { ...MATE, memberOf: holding('counselor') }]));
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Role for Sam Counselor' }),
-      'admin',
-    );
-    await screen.findByText('Sam Counselor is now Admin');
-
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
-
-    await waitFor(() => expect(setRole).toHaveBeenLastCalledWith(MATE.id, 'counselor'));
+    expect(tagOf('Sam Counselor').getByText('No role yet')).toBeInTheDocument();
   });
 
-  it('keeps one Undo per person, for the change just made', async () => {
+  it('keeps one Undo per person and place, for the change just made', async () => {
+    calendar.groups = new Map([['youth', { id: 'youth', name: 'Youth team' }]]);
     const user = userEvent.setup();
+    const sam = (role: 'counselor' | 'viewer') => ({ ...MATE, role, memberOf: holding(role, 'youth') });
     renderTeam();
-    settleUsers();
-    const select = () => screen.getByRole('combobox', { name: 'Role for Sam Counselor' });
+    act(() => usersListener([ADMIN, sam('counselor')]));
+    await user.click(screen.getByRole('button', { name: /Sam Counselor/ }));
+    const select = () => screen.getByLabelText('What Sam Counselor is in Youth team');
 
-    await user.selectOptions(select(), 'admin');
-    await screen.findByText('Sam Counselor is now Admin');
-    act(() => usersListener([ADMIN, { ...MATE, role: 'admin' }]));
+    await user.selectOptions(select(), 'viewer');
+    await screen.findByText('Sam Counselor is now Viewer in Youth team');
+    act(() => usersListener([ADMIN, sam('viewer')]));
     await user.selectOptions(select(), 'core');
-    await screen.findByText('Sam Counselor is now Core team');
+    await screen.findByText('Sam Counselor is now Leader in Youth team');
 
-    expect(screen.queryByText('Sam Counselor is now Admin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sam Counselor is now Viewer in Youth team')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
   });
 });
@@ -1400,17 +1360,17 @@ describe('TeamPage — a row opens into the person', () => {
     renderTeam();
     settleUsers();
 
-    const name = screen.getByRole('button', { name: /Sam Counselor/ });
+    const name = screen.getByRole('button', { name: /^▸?\s*Sam Counselor/ });
     expect(name).toHaveAttribute('aria-expanded', 'false');
 
     await user.click(name);
-    expect(screen.getByRole('button', { name: /Sam Counselor/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^▸?\s*Sam Counselor/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
     expect(screen.getByText('Invited by')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Sam Counselor/ }));
+    await user.click(screen.getByRole('button', { name: /^▸?\s*Sam Counselor/ }));
     expect(screen.queryByText('Invited by')).not.toBeInTheDocument();
   });
 
@@ -1419,10 +1379,10 @@ describe('TeamPage — a row opens into the person', () => {
     renderTeam();
     settleUsers();
 
-    await user.click(screen.getByRole('button', { name: /Sam Counselor/ }));
-    await user.click(screen.getByRole('button', { name: /Ada Admin/ }));
+    await user.click(screen.getByRole('button', { name: /^▸?\s*Sam Counselor/ }));
+    await user.click(screen.getByRole('button', { name: /^▸?\s*Ada Admin/ }));
 
-    expect(screen.getByRole('button', { name: /Sam Counselor/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^▸?\s*Sam Counselor/ })).toHaveAttribute(
       'aria-expanded',
       'false',
     );

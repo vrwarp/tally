@@ -29,6 +29,7 @@ vi.mock('@/context/authContext', () => ({
     return (required: 'viewer' | 'counselor' | 'core' | 'admin') =>
       auth.can?.(required) === true || (auth.profile?.role === 'viewer' && required !== 'admin');
   },
+  useChurchLeader: () => (useAuth() as { churchLeader?: boolean }).churchLeader === true,
   useReadOnly: () =>
     (useAuth() as { profile?: { role?: string; active?: boolean } | null }).profile?.role === 'viewer',
 }));
@@ -358,7 +359,7 @@ describe('a screen that stops being yours while you are on it', () => {
   /*
    * The profile is a live subscription, so an admin changing somebody's role on
    * a Tuesday replaces whatever they were looking at with this refusal,
-   * mid-edit. "Core team only" is true and is the wrong sentence there: it
+   * mid-edit. "Leaders only" is true and is the wrong sentence there: it
    * reads as though they had wandered somewhere they never belonged, when what
    * happened is that their access changed under them a second ago.
    */
@@ -366,7 +367,7 @@ describe('a screen that stops being yours while you are on it', () => {
     useAuth.mockReturnValue({ can: () => allowed });
   }
 
-  it('says "core team only" to somebody who was never let in', () => {
+  it('says "leaders only" to somebody who was never let in', () => {
     allow(false);
     render(
       <MemoryRouter>
@@ -376,7 +377,7 @@ describe('a screen that stops being yours while you are on it', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Core team only')).toBeInTheDocument();
+    expect(screen.getByText('Leaders only')).toBeInTheDocument();
   });
 
   it('opens a reading screen to a viewer, and keeps every other one shut', () => {
@@ -398,7 +399,7 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.getByText('The register')).toBeInTheDocument();
     expect(screen.queryByText('The settings')).not.toBeInTheDocument();
     // Refused without promising the one thing a viewer cannot do.
-    expect(screen.getByText('This part of Tally is for the core team.')).toBeInTheDocument();
+    expect(screen.getByText('This part of Tally is for leaders.')).toBeInTheDocument();
     expect(screen.queryByText(/You can still check students in/)).not.toBeInTheDocument();
   });
 
@@ -438,7 +439,7 @@ describe('a screen that stops being yours while you are on it', () => {
       screen.getByText('This account is view-only.'),
     ).toBeInTheDocument();
     // Not true of this screen: every counselor may open it.
-    expect(screen.queryByText(/core team/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/leaders/i)).not.toBeInTheDocument();
   });
 
   it('says the role changed to somebody who had the screen open', () => {
@@ -463,7 +464,7 @@ describe('a screen that stops being yours while you are on it', () => {
 
     expect(screen.getByText('You no longer have access to this page')).toBeInTheDocument();
     expect(screen.getByText(/Your role changed\./)).toBeInTheDocument();
-    expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
+    expect(screen.queryByText('Leaders only')).not.toBeInTheDocument();
   });
 
   const settings = () => (
@@ -482,7 +483,7 @@ describe('a screen that stops being yours while you are on it', () => {
     view.rerender(settings());
 
     expect(screen.getByText('You no longer have access to this page')).toBeInTheDocument();
-    expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
+    expect(screen.queryByText('Leaders only')).not.toBeInTheDocument();
   });
 
   it('does not claim a change when they walk on to a screen they never had', async () => {
@@ -514,7 +515,7 @@ describe('a screen that stops being yours while you are on it', () => {
 
     await userEvent.click(screen.getByRole('link', { name: 'Review' }));
 
-    expect(screen.getByText('Core team only')).toBeInTheDocument();
+    expect(screen.getByText('Leaders only')).toBeInTheDocument();
     expect(screen.queryByText('You no longer have access to this page')).not.toBeInTheDocument();
   });
 });

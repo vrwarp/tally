@@ -66,6 +66,8 @@ const RANK: Record<Role, number> = { viewer: -1, counselor: 0, core: 1, admin: 2
 
 vi.mock('@/context/authContext', () => ({
   useAuth: () => ({ can: (needed: Role) => RANK[role] >= RANK[needed] }),
+  // Everybody in these tests is Church-wide.
+  useChurchLeader: () => RANK[role] >= RANK.core,
 }));
 
 const { KioskPage } = await import('@/features/kiosk/KioskPage');

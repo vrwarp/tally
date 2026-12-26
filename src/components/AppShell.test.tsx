@@ -18,6 +18,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@/types';
 
 let role: Role = 'counselor';
+/** Whether that role is only in a group, and not Church-wide. */
+let groupOnly = false;
 /** Whatever `DataProvider` is currently saying about its streams. */
 let dataError: string | null = null;
 const RANK: Record<Role, number> = { viewer: -1, counselor: 0, core: 1, admin: 2 };
@@ -31,6 +33,8 @@ vi.mock('@/context/authContext', () => ({
   useCanSee: () => (needed: Role) =>
     RANK[role] >= RANK[needed] || (role === 'viewer' && needed !== 'admin'),
   useReadOnly: () => role === 'viewer',
+  // Church-wide, unless a test says their role is in a group.
+  useChurchLeader: () => RANK[role] >= RANK.core && !groupOnly,
 }));
 
 vi.mock('@/context/dataContext', () => ({
@@ -89,6 +93,19 @@ describe('the account menu', () => {
 
     for (const label of ['Kiosk', 'Team', 'Settings']) {
       expect(screen.getAllByRole('menuitem', { name: label }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('leaves Settings out for a leader who leads one group and not the church', async () => {
+    groupOnly = true;
+    try {
+      await openAccountMenu('core');
+
+      expect(screen.getAllByRole('menuitem', { name: 'Team' }).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('menuitem', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Review/ })).not.toBeInTheDocument();
+    } finally {
+      groupOnly = false;
     }
   });
 

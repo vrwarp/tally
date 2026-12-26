@@ -69,6 +69,11 @@ describe('useServerText', () => {
     expect(say(undefined, 'Check your connection.')).toBe('Check your connection.');
   });
 
+  it('takes it over the SDK’s own code, which is all it says with no connection', () => {
+    const offline = Object.assign(new Error('internal'), { code: 'functions/internal' });
+    expect(say(offline, 'Check your connection.')).toBe('Check your connection.');
+  });
+
   it('answers empty rather than undefined when even that is missing', () => {
     // Rendered into a paragraph, so the empty string is a blank line and
     // `undefined` is the word "undefined" on a screen.

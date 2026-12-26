@@ -1,9 +1,8 @@
 /**
  * Derives the `events-locked` scene from the frozen `events` scene.
  *
- * The capture spec cannot produce this one. `scripts/seed.ts` never writes an
- * `eventAccess` document, so the seeded ministry has nothing restricted in it
- * and a freeze of the live app shows a calendar where every gathering is the
+ * The capture spec cannot produce this one. The freeze is signed
+ * in as an admin, who is on everything, so it shows a calendar where every gathering is the
  * reader's. The screen this loop is about is the opposite: a core member who
  * has been added to almost nothing, whose Events tab is a column of padlocks.
  *

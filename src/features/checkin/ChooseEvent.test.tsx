@@ -84,8 +84,12 @@ function auth(role: Who): AuthContextValue {
  * Everything is, unless a test says otherwise — that is the state Tally ships
  * in, and the thing most of this file is about.
  */
-function data(canWork: (event: TallyEvent) => boolean = () => true): DataContextValue {
-  return { access: new Map(), students: [], canWork } as unknown as DataContextValue;
+function data(
+  role: Who,
+  canWork: (event: TallyEvent) => boolean = () => true,
+): DataContextValue {
+  const canOn = (event: TallyEvent) => role !== 'viewer' && canWork(event);
+  return { access: new Map(), students: [], canWork, canOn } as unknown as DataContextValue;
 }
 
 function wrap(
@@ -95,7 +99,7 @@ function wrap(
 ) {
   return (
     <AuthContext.Provider value={auth(role)}>
-      <DataContext.Provider value={data(canWork)}>
+      <DataContext.Provider value={data(role, canWork)}>
         <MemoryRouter>{children}</MemoryRouter>
       </DataContext.Provider>
     </AuthContext.Provider>
@@ -368,7 +372,7 @@ describe('when nothing is on', () => {
       render(
         <AuthContext.Provider value={auth(role)}>
           <DataContext.Provider
-            value={{ ...data(), streamErrors: { events: 'Could not load events: refused' } }}
+            value={{ ...data(role), streamErrors: { events: 'Could not load events: refused' } }}
           >
             <MemoryRouter>
               <ChooseEvent events={[]} now={NOW} />
@@ -413,7 +417,7 @@ describe('when nothing is on', () => {
     expect(screen.getByRole('link', { name: /go to events/i })).toBeInTheDocument();
   });
 
-  it('points the core team of a ministry between seasons at the calendar', async () => {
+  it('points a leader of a ministry between seasons at the calendar', async () => {
     fetchPastEvents.mockResolvedValue({
       events: [event({ startAt: at(1, 19), endAt: at(1, 21) })],
       cursor: null,
@@ -430,7 +434,7 @@ describe('when nothing is on', () => {
   it('tells a counselor who to ask, since they have no events tab', async () => {
     show([], 'counselor');
 
-    expect(screen.getByText(/ask the core team/i)).toBeInTheDocument();
+    expect(screen.getByText(/ask a leader/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /go to events/i })).not.toBeInTheDocument();
     await settle();
   });

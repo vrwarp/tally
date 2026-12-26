@@ -162,7 +162,7 @@
   },
   "Common.role": {
     "source": "Role",
-    "context": "Field label for what a team member is allowed to do (counselor, core team, admin).",
+    "context": "Field label for what a team member is allowed to do (counselor, leader, admin).",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -730,7 +730,7 @@
     "zh-Hant": "machine"
   },
   "Errors.contactDetailsDenied": {
-    "source": "Only the core team can see contact details.",
+    "source": "Only leaders can see contact details.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -742,7 +742,7 @@
     "zh-Hant": "machine"
   },
   "Errors.incompleteDenied": {
-    "source": "Only the core team can see which profiles are incomplete.",
+    "source": "Only leaders can see which profiles are incomplete.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -802,15 +802,15 @@
     "zh-Hant": "machine"
   },
   "Errors.auth.coreOnly": {
-    "source": "Only the core team can do that.",
-    "context": "Refusal: this action needs the core team, and the reader is a counselor. \"Core team\" is the app's own role name. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "source": "Only leaders can do that.",
+    "context": "Refusal: this action needs leaders, and the reader is a counselor. \"Leader\" is the app's own role name. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.auth.adminOnly": {
     "source": "Only an admin can do that.",
-    "context": "Refusal: this action needs an admin, a narrower role than core team. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Refusal: this action needs an admin, a narrower role than leader. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -841,6 +841,12 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Errors.auth.churchLeaderOnly": {
+    "source": "Only Church-wide leaders and admins can do that.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Errors.notFound.student": {
     "source": "That student couldn’t be found.",
@@ -1056,154 +1062,166 @@
   },
   "Errors.field.childFirst.required": {
     "source": "The child’s first name is required.",
-    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childFirst.tooLong": {
     "source": "The child’s first name is too long.",
-    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childFirst.hasNumbers": {
     "source": "The child’s first name can’t contain numbers.",
-    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childFirst.needsLetter": {
     "source": "The child’s first name needs at least one letter.",
-    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childLast.required": {
     "source": "The child’s last name is required.",
-    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childLast.tooLong": {
     "source": "The child’s last name is too long.",
-    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childLast.hasNumbers": {
     "source": "The child’s last name can’t contain numbers.",
-    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.childLast.needsLetter": {
     "source": "The child’s last name needs at least one letter.",
-    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the child's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the child being registered, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultFirst.required": {
     "source": "The adult’s first name is required.",
-    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultFirst.tooLong": {
     "source": "The adult’s first name is too long.",
-    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultFirst.hasNumbers": {
     "source": "The adult’s first name can’t contain numbers.",
-    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultFirst.needsLetter": {
     "source": "The adult’s first name needs at least one letter.",
-    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's first name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultLast.required": {
     "source": "The adult’s last name is required.",
-    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultLast.tooLong": {
     "source": "The adult’s last name is too long.",
-    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultLast.hasNumbers": {
     "source": "The adult’s last name can’t contain numbers.",
-    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.adultLast.needsLetter": {
     "source": "The adult’s last name needs at least one letter.",
-    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the adult's last name box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Refers to the parent or guardian being recorded, not the person reading. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.gradeRange": {
     "source": "Choose a grade from Pre-K to 12th grade, or “No grade”.",
-    "context": "Validation message painted directly under the grade box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. The -1 is Tally's internal encoding for Pre-K and appears on no screen; the picker offers a \"No grade\" option rather than a blank. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the grade box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. The -1 is Tally's internal encoding for Pre-K and appears on no screen; the picker offers a \"No grade\" option rather than a blank. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.phoneRequired": {
     "source": "A phone number is required.",
-    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. The number is how the family finds themselves at the kiosk next time. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. The number is how the family finds themselves at the kiosk next time. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.phoneDigits": {
     "source": "Enter a 10-digit phone number.",
-    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Ten digits is the rule the code enforces. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Ten digits is the rule the code enforces. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.phoneShape": {
     "source": "That doesn’t look like a phone number.",
-    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Right number of digits, wrong shape. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the phone box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Right number of digits, wrong shape. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.field.allergyText": {
     "source": "Allergies must be text.",
-    "context": "Validation message painted directly under the allergies box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. Reachable only from a malformed request, not from anything a person can type. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the allergies box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. Reachable only from a malformed request, not from anything a person can type. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Errors.field.allergyTooLong": {
     "source": "That allergy note is too long.",
-    "context": "Validation message painted directly under the allergies box on the review-queue correction form (registrationFields.ts), where a core-team member is fixing what a family typed at the lobby kiosk. The note is free text and there is a length cap. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "context": "Validation message painted directly under the allergies box on the review-queue correction form (registrationFields.ts), where a leader is fixing what a family typed at the lobby kiosk. The note is free text and there is a length cap. Also a wire contract: this exact code is thrown by a Cloud Function and translated on the client, so the code name must never change even if the wording does.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.access.notYoursToGive": {
+    "source": "You can’t give someone a role above your own there.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.access.gone": {
+    "source": "That person, group or event no longer exists.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1494,7 +1512,7 @@
   },
   "Account.roleViewer": {
     "source": "viewer",
-    "context": "The reader's own role, as a small uppercase caption beside their email in the account menu. The read-only role: may open the core team's screens and change nothing. Lowercase like the other three role captions.",
+    "context": "The reader's own role, as a small uppercase caption beside their email in the account menu. The read-only role: may open leaders's screens and change nothing. Lowercase like the other three role captions.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1513,7 +1531,7 @@
     "zh-Hant": "machine"
   },
   "Account.roleCore": {
-    "source": "core",
+    "source": "leader",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1562,20 +1580,20 @@
     "zh-Hant": "machine"
   },
   "Auth.coreOnlyTitle": {
-    "source": "Core team only",
+    "source": "Leaders only",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Auth.coreOnlyBody": {
-    "source": "This part of Tally is for the core team. You can still check students in.",
+    "source": "This part of Tally is for leaders. You can still check students in.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Auth.coreOnlyBodyViewer": {
-    "source": "This part of Tally is for the core team.",
-    "context": "Body of the refusal card a Viewer (the read-only role) sees on a screen only the core team may open, such as Review or Settings. Replaces the version that ends 'Checking students in is all yours', which is untrue for a viewer: they cannot check anybody in.",
+    "source": "This part of Tally is for leaders.",
+    "context": "Body of the refusal card a Viewer (the read-only role) sees on a screen only leaders may open, such as Review or Settings. Replaces the version that ends 'Checking students in is all yours', which is untrue for a viewer: they cannot check anybody in.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1713,7 +1731,7 @@
     "zh-Hant": "reviewed"
   },
   "Auth.notFoundHelp": {
-    "source": "Ask an admin or core team member to add this address on the Team page.",
+    "source": "Ask an admin or a leader to add this address on the Team page.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -1798,6 +1816,18 @@
   },
   "Auth.signInFailed": {
     "source": "Sign-in failed. Try again.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Auth.churchLeadersOnlyTitle": {
+    "source": "Church-wide leaders only",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Auth.churchLeadersOnlyBody": {
+    "source": "This part of Tally covers every event, so it’s for Church-wide leaders and admins.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1974,7 +2004,7 @@
     "zh-Hant": "machine"
   },
   "Join.stoppedBody": {
-    "source": "Ask an admin or someone on the core team for a new one.",
+    "source": "Ask an admin or a leader for a new one.",
     "context": "Whom a newcomer holding a dead link should ask, when Tally has nobody to name. The reader has never used the app. Do not point to whoever sent the link.",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -2748,7 +2778,7 @@
     "zh-Hant": "machine"
   },
   "CheckIn.frozen": {
-    "source": "Can’t check {name} in because Planning Center no longer has an entry for them. Keep checking everyone else in, and ask the core team to restore {name}’s profile.",
+    "source": "Can’t check {name} in because Planning Center no longer has an entry for them. Keep checking everyone else in, and ask a leader to restore {name}’s profile.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3308,7 +3338,7 @@
     "zh-Hant": "machine"
   },
   "QuickAdd.description": {
-    "source": "Their name is all Tally needs. A parent’s details are optional and go to the core team to file.",
+    "source": "Their name is all Tally needs. A parent’s details are optional and go to a leader to file.",
     "es-MX": "reviewed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3344,7 +3374,7 @@
     "zh-Hant": "reviewed"
   },
   "QuickAdd.contactFailed": {
-    "source": "{name} is checked in, but the adult’s details didn’t save. Give the number to the core team instead.",
+    "source": "{name} is checked in, but the adult’s details didn’t save. Give the number to a leader instead.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3374,7 +3404,7 @@
     "zh-Hant": "machine"
   },
   "QuickAdd.contactHint": {
-    "source": "Held for the core team to add. Tally keeps no contact details on a student.",
+    "source": "Held for a leader to add. Tally keeps no contact details on a student.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3473,7 +3503,7 @@
   },
   "ChooseEvent.startBody": {
     "source": "Tally has no gatherings yet. Start with these.",
-    "context": "Check-in chooser on a brand new install, core team and admins only: no gathering has ever been held or scheduled. Followed by the list of set-up steps.",
+    "context": "Check-in chooser on a brand new install, leader and admins only: no gathering has ever been held or scheduled. Followed by the list of set-up steps.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3514,7 +3544,7 @@
     "zh-Hant": "machine"
   },
   "ChooseEvent.emptyBody": {
-    "source": "Nothing is scheduled for today. Ask the core team if a gathering is missing.",
+    "source": "Nothing is scheduled for today. Ask a leader if a gathering is missing.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3573,30 +3603,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "EventHeader.whoCount": {
-    "source": "Who’s on this gathering — {count, plural, one {# person} other {# people}}",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "EventHeader.whoEveryone": {
-    "source": "Who’s on this gathering — everyone on the team",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "EventHeader.whosOnCount": {
-    "source": "Who’s on · {count, number}",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "EventHeader.whosOnEveryone": {
-    "source": "Who’s on · everyone",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "EventHeader.switchEvent": {
     "source": "Go to another date or gathering",
     "es-MX": "machine",
@@ -3645,6 +3651,13 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "EventHeader.whoHasAccess": {
+    "source": "Who has access",
+    "context": "Menu row that opens the list of groups and people who can open this event. Must match the title of the sheet it opens.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Breakdown.summary": {
     "source": "{boys, plural, one {# boy} other {# boys}} · {girls, plural, one {# girl} other {# girls}}",
@@ -4802,7 +4815,7 @@
     "zh-Hant": "machine"
   },
   "Team.howBody": {
-    "source": "Invite team members by Google address and choose their role. Ending someone’s access signs them out without losing past attendance.",
+    "source": "Invite team members by Google address or with a link. What someone can do comes from their role in each group and event, and the highest one wins. Ending someone’s access signs them out without losing past attendance.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -4814,7 +4827,7 @@
     "zh-Hant": "machine"
   },
   "Team.roleCore": {
-    "source": "Core team",
+    "source": "Leader",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4827,7 +4840,7 @@
   },
   "Team.roleViewer": {
     "source": "Viewer",
-    "context": "Role name on the Team screen: in the role select, as a badge on a person's row, and in 'X is now {role}'. The read-only role — a pastor or board member who may see registers and insights and change nothing, not even check a child in. Sits beside Counselor, Core team and Admin.",
+    "context": "Role name on the Team screen: in the role select, as a badge on a person's row, and in 'X is now {role}'. The read-only role — a pastor or board member who may see registers and insights and change nothing, not even check a child in. Sits beside Counselor, Leader and Admin.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4927,12 +4940,6 @@
   },
   "Team.neverSignedIn": {
     "source": "Never signed in",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.roleFor": {
-    "source": "Role for {name}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5082,12 +5089,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Team.roleFixedToCounselor": {
-    "source": "Invitations you create add people as counselors. An admin can change their role once they join.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "Team.linkFor": {
     "source": "Who is this for?",
     "es-MX": "machine",
@@ -5101,7 +5102,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkForHint": {
-    "source": "Use a name the core team and admins will recognize. Since links don’t have an email address, this is how the row is labeled.",
+    "source": "Use a name other leaders and admins will recognize. Since links don’t have an email address, this is how the row is labeled.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5131,7 +5132,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.linkPutsOnNothing": {
-    "source": "Doesn’t add them to any limited gatherings. They can take attendance for all open gatherings.",
+    "source": "Doesn’t add them to any group or event. Every event is locked for them until someone does.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5311,7 +5312,7 @@
     "zh-Hant": "machine"
   },
   "Team.replaceInviteExplain": {
-    "source": "Replacing it gives them the role and gatherings chosen here instead.",
+    "source": "Replacing it gives them the role, groups and events chosen here instead.",
     "context": "Follows Team.alreadyInvited, above the button Team.replaceInvite. \"Here\" is the invite form on the same card, with its role select and gathering tick-boxes.",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -5326,31 +5327,25 @@
   },
   "Team.replaceInviteAdminOnly": {
     "source": "Only an admin can change this invitation.",
-    "context": "Shown to a core member in place of Team.replaceInvite, when the existing invitation grants more than counselor and they may not change it.",
+    "context": "Shown to a leader in place of Team.replaceInvite, when the existing invitation grants more than counselor and they may not change it.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.putThemOn": {
-    "source": "Put them on",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.nothingNarrowed": {
-    "source": "No gatherings are limited yet, so everyone invited can take attendance at any gathering.",
+    "source": "Add them to",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Team.gatheringsCapped": {
-    "source": "An invitation can include up to 20 gatherings. Uncheck one to add another.",
+    "source": "An invitation can include up to 20 groups and 20 events. Uncheck one to add another.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Team.nothingTicked": {
-    "source": "None selected. They’ll be able to take attendance at open gatherings, but not any listed here.",
+    "source": "None selected. Every event will be locked for them until someone adds them.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5419,7 +5414,7 @@
   },
   "Team.linkExpiredNotYours": {
     "source": "Expired {when}. Whoever created it, or an admin, can extend it.",
-    "context": "On an invite link's row, where the reader may not extend it: a core member looking at a link somebody else created. {when} is a day. Only the person who made the link, or an admin, can extend it. Counterpart of Team.linkExpired.",
+    "context": "On an invite link's row, where the reader may not extend it: a leader looking at a link somebody else created. {when} is a day. Only the person who made the link, or an admin, can extend it. Counterpart of Team.linkExpired.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5433,7 +5428,7 @@
   },
   "Team.linkStoppedNotYours": {
     "source": "Stopped working when {name}’s access ended. Create a new one above, or ask an admin to extend it.",
-    "context": "As Team.linkStopped, for a core member who may not extend this link but can make a new one with the form above the list.",
+    "context": "As Team.linkStopped, for a leader who may not extend this link but can make a new one with the form above the list.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5447,7 +5442,7 @@
   },
   "Team.addressStoppedNotYours": {
     "source": "Stopped working when {name}’s access ended. Ask an admin to invite them again.",
-    "context": "As Team.addressStopped, for a core member looking at a core or admin invitation, which only an admin may send.",
+    "context": "As Team.addressStopped, for a leader looking at a core or admin invitation, which only an admin may send.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5567,12 +5562,6 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Team.roleChanged": {
-    "source": "{name} is now {role}",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "Team.accessEnded": {
     "source": "{name}’s access has ended",
     "es-MX": "machine",
@@ -5592,14 +5581,8 @@
     "zh-Hant": "reviewed"
   },
   "Team.armSuspendOn": {
-    "source": "They are on {gatherings}.",
+    "source": "They have a role in {gatherings}.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.armSuspendSole": {
-    "source": "{count, plural, one {They’re the only person left on {gatherings}, so afterward only an admin can add anyone to it.} other {They’re the only person left on {gatherings}, so afterward only an admin can add anyone to them.}}",
-    "es-MX": "reviewed",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
@@ -5660,13 +5643,13 @@
     "zh-Hant": "machine"
   },
   "Team.armRestore": {
-    "source": "Restores {name} as {role}.",
+    "source": "Restores {name}’s access.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Team.armRestoreOn": {
-    "source": "Restores {name} as {role}, on {gatherings}.",
+    "source": "Restores {name}’s access, with the roles they had in {gatherings}.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5769,85 +5752,8 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Team.gatheringsHeading": {
-    "source": "Gatherings",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.gatheringsScope": {
-    "source": "Only limited gatherings are listed. {name} can take attendance at all other gatherings.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.gatheringsScopeViewer": {
-    "source": "Only limited gatherings are listed. {name} is a viewer, so they can view all other gatherings without editing.",
-    "context": "Under the Gatherings heading on one person's panel on Team, when that person's role is Viewer. Replaces gatheringsScope, which says they can work every other gathering.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.gatheringsSuspended": {
-    "source": "{name}’s access has ended, so they can’t take attendance at any gathering. Their gathering access returns if you restore their account.",
-    "context": "Under the Gatherings heading on one person's panel on Team, when their access has been ended (suspended). 'Lists' are the lists of who may work a limited gathering.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.panelNothingNarrowed": {
-    "source": "No gatherings are limited, so everyone on the team can take attendance at every gathering.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.nothingNarrowedViewer": {
-    "source": "No gatherings are limited. {name} is a viewer, so they can view every gathering without editing.",
-    "context": "On one person's panel on Team when no gathering is limited and that person's role is Viewer. Replaces panelNothingNarrowed.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.gatheringsNotLoaded": {
-    "source": "Couldn’t check which gatherings are limited.",
-    "context": "On one person's panel on Team, under Gatherings, when the lists of who may work each limited gathering could not be read. Said instead of 'Nothing is limited'.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.onGathering": {
-    "source": "On it",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.notOnGathering": {
-    "source": "Not on it",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.alwaysOn": {
-    "source": "Always",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "Team.addToGathering": {
     "source": "Add",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Team.addNamed": {
-    "source": "Add {name} to {gathering}",
-    "context": "Accessible name of the Add button (addToGathering) beside one gathering on a person's panel on Team. Starts with the same word the button shows.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.removedFromGathering": {
-    "source": "{name} removed from {gathering}",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -5858,12 +5764,6 @@
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
-  },
-  "Team.removeFromGatheringFailed": {
-    "source": "Couldn’t remove them. Try again in a moment.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
   },
   "Team.kiosksHeading": {
     "source": "Kiosks they paired",
@@ -5960,14 +5860,14 @@
   },
   "Team.nameKiosk": {
     "source": "Name it",
-    "context": "Button under a lobby kiosk that has no name yet (core team only). Opens a name field in place.",
+    "context": "Button under a lobby kiosk that has no name yet (leader only). Opens a name field in place.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.renameKiosk": {
     "source": "Rename",
-    "context": "Button under a lobby kiosk that already has a name (core team only). Opens the name field in place.",
+    "context": "Button under a lobby kiosk that already has a name (leader only). Opens the name field in place.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6077,7 +5977,7 @@
     "zh-Hant": "reviewed"
   },
   "Team.noHistoryNote": {
-    "source": "Tally records only when access began and ended, not past gathering assignments.",
+    "source": "Tally records only when access began and ended, not past roles.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -6099,6 +5999,165 @@
   "Team.retireWaitingWarning": {
     "source": "{count, plural, one {1 check-in is} other {# check-ins are}} still on it. Retiring shows a pairing code; {count, plural, one {it waits} other {they wait}} until it’s paired again.",
     "context": "Confirmation under a lobby kiosk's Retire button on the Team page, for a kiosk that told Tally it still holds check-ins it could not send (for example a pickup waiting for another device's check-in). {count} is how many. Same consequences as Team.retireLiveWarning.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleViewerHint": {
+    "source": "Can look, but not change anything.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleCounselorHint": {
+    "source": "Can check students in.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleCoreHint": {
+    "source": "Can check students in, change events, and decide who has access.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleAdminHint": {
+    "source": "Can do everything, everywhere.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.noRole": {
+    "source": "No role yet",
+    "context": "In place of a role, on somebody in no group and on no event. A warning: every event is locked for them.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.rolesHeading": {
+    "source": "Roles",
+    "context": "Heading over the places one person has a role in: Church-wide, their groups, and events they were added to by name.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.rolesSuspended": {
+    "source": "{name}’s access has ended, so none of this applies. It all returns if you restore their access.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.noRolesYet": {
+    "source": "{name} isn’t in any group or on any event yet, so every event is locked for them.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.adminEverywhere": {
+    "source": "Every event, and who’s on the team",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.placeEveryEvent": {
+    "source": "On every event",
+    "context": "Under “Church-wide” in one person’s list of roles.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.placeGroup": {
+    "source": "Group",
+    "context": "Under a group’s name in one person’s list of roles, saying what kind of place it is.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.placeEvent": {
+    "source": "Added by name",
+    "context": "Under an event’s name in one person’s list of roles: they are on it by name, not through a group.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleIn": {
+    "source": "What {name} is in {place}",
+    "context": "Screen-reader label of a role picker. {place} is a group or an event.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addTo": {
+    "source": "Add {name} to",
+    "context": "Label of a picker of groups and events; the button beside it is “Add”.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.addToChoose": {
+    "source": "Choose a group or event",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.groupsLabel": {
+    "source": "Groups",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.eventsLabel": {
+    "source": "Events",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.makeAdmin": {
+    "source": "Make admin",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.stopAdmin": {
+    "source": "Stop being admin",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.nowAdmin": {
+    "source": "{name} is now an admin",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.noLongerAdmin": {
+    "source": "{name} is no longer an admin",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.roleInPlace": {
+    "source": "{name} is now {role} in {place}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.removedFromPlace": {
+    "source": "{name} removed from {place}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.orOneEvent": {
+    "source": "Or just one event",
+    "context": "Opens a list of single events, under the tick-boxes for groups on the invitation form.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.chosenCount": {
+    "source": "{count} chosen",
+    "context": "How many single events are ticked in a list that is shut.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6142,15 +6201,15 @@
     "zh-Hant": "machine"
   },
   "KioskPair.retire": {
-    "source": "The core team retires kiosks on the Team page. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
-    "context": "Footnote on the Kiosk page for a member who is not on the core team. Retiring a kiosk is done in Tally, never by wiping the tablet: the tablet may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
+    "source": "A Church-wide leader or an admin retires kiosks on the Team page. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
+    "context": "Footnote on the Kiosk page for a member who is not on leaders. Retiring a kiosk is done in Tally, never by wiping the tablet: the tablet may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.retireCore": {
     "source": "Retire a kiosk from the list above. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
-    "context": "Footnote on the Kiosk page for the core team, under the list of kiosks, each of which has its own Retire button (Team.retireKiosk). Never retire by wiping the tablet: it may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
+    "context": "Footnote on the Kiosk page for leaders, under the list of kiosks, each of which has its own Retire button (Team.retireKiosk). Never retire by wiping the tablet: it may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6187,14 +6246,14 @@
   },
   "KioskPair.nameLabel": {
     "source": "Name it (optional)",
-    "context": "Optional field beside the pairing-code field on the Kiosk page: what to call the tablet being approved. Whoever pairs a kiosk may name it; the core team can rename it later.",
+    "context": "Optional field beside the pairing-code field on the Kiosk page: what to call the tablet being approved. Whoever pairs a kiosk may name it; leaders can rename it later.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.nameHint": {
-    "source": "E.g. Lobby, Nursery door. The core team can rename it.",
-    "context": "Hint under the optional name field when pairing a kiosk: example names, and that the core team can rename it later. The name is what the event page and the counselors' list call the kiosk.",
+    "source": "E.g. Lobby, Nursery door. A Church-wide leader can rename it.",
+    "context": "Hint under the optional name field when pairing a kiosk: example names, and that leaders can rename it later. The name is what the event page and the counselors' list call the kiosk.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6375,7 +6434,7 @@
   },
   "KioskPair.stagingHeading": {
     "source": "Set up a tablet with no code",
-    "context": "Heading of a section on the kiosk page, visible to core team and admins only. \"Code\" means the six-character pairing code a kiosk normally displays.",
+    "context": "Heading of a section on the kiosk page, visible to leader and admins only. \"Code\" means the six-character pairing code a kiosk normally displays.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6452,7 +6511,7 @@
   },
   "KioskPair.kiosksHeading": {
     "source": "Kiosks",
-    "context": "Heading of the core team's list of every lobby kiosk on the Kiosk page.",
+    "context": "Heading of leaders's list of every lobby kiosk on the Kiosk page.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6732,7 +6791,7 @@
     "zh-Hant": "machine"
   },
   "EventEditor.notesHint": {
-    "source": "For the core team. Only shown on the event page.",
+    "source": "For leaders. Only shown on the event page.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6939,6 +6998,24 @@
   "EventEditor.extraSuggestionAction": {
     "source": "Make it an extra date",
     "context": "Button in that callout; converts the form into an extra date of the named gathering.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventEditor.whoHasAccess": {
+    "source": "Who has access",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventEditor.whoHasAccessHint": {
+    "source": "Church-wide and admins always have access. Pick the groups that work this event.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventEditor.pickYourGroup": {
+    "source": "Pick at least one group you lead, or you won’t be able to open this event.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7449,31 +7526,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Access.openDetail": {
-    "source": "{count, plural, one {# person} other {# people}} can take attendance here.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.counting": {
-    "source": "Counting the team…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.openToAnyone": {
-    "source": "Anyone with a Tally account can take attendance here.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.nowBadge": {
-    "source": "Now",
-    "context": "Badge marking which of the two access options is the one currently in force.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Access.always": {
     "source": "Always",
     "context": "Shown where a Remove button would be, against an admin: admins can always take attendance, so there is nothing to remove.",
@@ -7481,59 +7533,11 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Access.restrictedDetail": {
-    "source": "{count, plural, one {# person} other {# people}}. Everyone else sees it as locked.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "reviewed"
-  },
   "Access.workingOut": {
     "source": "Working out who has been taking attendance here…",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
-  },
-  "Access.wouldKeepGroups": {
-    "source": "Keeps {kept, plural, one {# person} other {# people}} from last time and {takers, plural, one {# person} other {# people}} who took attendance since ({count, plural, =0 {nobody} other {#}} would lose access).",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.wouldKeepTakers": {
-    "source": "Keeps {takers, plural, one {# person} other {# people}} who took attendance recently ({count, plural, =0 {nobody} other {#}} would lose access).",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.couldNotReadRegisters": {
-    "source": "Couldn’t check recent attendance, so only you would be kept.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.couldNotReadRegistersKept": {
-    "source": "Couldn’t check recent attendance, so only you and {kept, plural, one {# person} other {# people}} from last time would be kept.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.keptHeading": {
-    "source": "Kept when you limit it",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.keptExplain": {
-    "source": "These people keep access when you limit it. Nobody’s access changes until you choose <em>{option}</em>.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.addedJustNow": {
-    "source": "added just now",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
   },
   "Access.you": {
     "source": "You",
@@ -7559,20 +7563,8 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Access.nowLimited": {
-    "source": "{title} is now limited to {count, plural, one {# person} other {# people}}.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.nowOpen": {
-    "source": "{title} is open to the whole team again.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Access.memberAdded": {
-    "source": "{name} can now take attendance here.",
+    "source": "{name} added to this gathering",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7589,30 +7581,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Access.everyoneOnTeam": {
-    "source": "Everyone on the team",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.onlyPeopleIAdd": {
-    "source": "Only people I add",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.hintRestricted": {
-    "source": "Only people added to this gathering can take attendance for it.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.hintOpen": {
-    "source": "Everyone on the team can take attendance here.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Access.addSomebody": {
     "source": "Add someone",
     "es-MX": "machine",
@@ -7621,12 +7589,6 @@
   },
   "Access.searchTeam": {
     "source": "Search the team…",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.onThisGathering": {
-    "source": "On this gathering",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7644,13 +7606,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Access.teamUnreadKept": {
-    "source": "Couldn’t load the team to see who would be kept. Close this and open it again.",
-    "context": "Under the option that limits a gathering, when the team list could not be read, so the app cannot say who would keep access.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Access.appliesToThis": {
     "source": "This applies to this gathering only.",
     "es-MX": "machine",
@@ -7664,7 +7619,7 @@
     "zh-Hant": "machine"
   },
   "Access.alreadyOn": {
-    "source": "{count, plural, one {{names} is already on this gathering.} other {{names} are already on this gathering.}}",
+    "source": "{name} is already on it.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7676,7 +7631,7 @@
     "zh-Hant": "reviewed"
   },
   "Access.noTeamMatchNext": {
-    "source": "Invited team members must sign in to Tally once before you can add them. If they haven’t been invited yet, the core team or an admin can invite them on the Team screen.",
+    "source": "Invited team members must sign in to Tally once before you can add them. If they haven’t been invited yet, a leader or an admin can invite them on the Team screen.",
     "context": "Second line under 'Nobody on the team matches', in the search for somebody to add to a gathering. An invited person only appears in the search after their first sign-in. 'Team' is the name of the screen.",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -7797,26 +7752,8 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
-  "Access.armReopen": {
-    "source": "Opens {title} to everyone on the team. {count, plural, one {The # person currently on it} other {The # people currently on it}} will be remembered if you limit it again.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Access.armReopenYes": {
-    "source": "Yes, open it to everyone",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
   "Access.cleared": {
     "source": "Cleared {name}’s request",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Access.addedFromAsk": {
-    "source": "{name} added to this gathering",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -7826,6 +7763,72 @@
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
+  },
+  "Access.groupsHeading": {
+    "source": "Groups",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.removeGroup": {
+    "source": "Remove {group} from this event",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.addGroup": {
+    "source": "Add a group",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.addNamedGroup": {
+    "source": "Add {group}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.byNameHeading": {
+    "source": "People added by name",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.roleHere": {
+    "source": "What {name} is here",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.removePerson": {
+    "source": "Remove {name}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.nobodyByName": {
+    "source": "Nobody has been added by name.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.addAs": {
+    "source": "Add as {role}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.alreadyAdmin": {
+    "source": "{name} is an admin, so they’re already on every event.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Access.alreadyThrough": {
+    "source": "{name} is already on it through {group}.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "EventDetail.notFoundTitle": {
     "source": "Event not found",
@@ -8045,38 +8048,20 @@
     "zh-Hant": "machine"
   },
   "EventDetail.whoHeading": {
-    "source": "Who’s on this gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "EventDetail.whoRestricted": {
-    "source": "{count, plural, one {# person} other {# people}} · everyone else sees it as locked",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "EventDetail.whoOpen": {
-    "source": "Everyone on the team can take attendance here",
+    "source": "Who has access",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "EventDetail.change": {
-    "source": "Change who is on it",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "EventDetail.limit": {
-    "source": "Limit who is on it",
+    "source": "Change who has access",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "EventDetail.kioskQuiet": {
     "source": "No update from {named, select, yes {{kiosk}} other {the lobby kiosk}} since {when}. Any check-ins since then are still on the tablet.",
-    "context": "Line on the event page (core team) when a kiosk set to this gathering has stopped reporting. {kiosk} is its name (named = yes) or, unnamed, 'the lobby kiosk'; {when} is a clock time. Check-ins and pickups tapped there since are still on the tablet, so the count below is short.",
+    "context": "Line on the event page (leader) when a kiosk set to this gathering has stopped reporting. {kiosk} is its name (named = yes) or, unnamed, 'the lobby kiosk'; {when} is a clock time. Check-ins and pickups tapped there since are still on the tablet, so the count below is short.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8137,6 +8122,12 @@
   },
   "EventDetail.exportDates": {
     "source": "Export past dates",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "EventDetail.see": {
+    "source": "See who has access",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8887,12 +8878,12 @@
   },
   "Events.lockedRestricted": {
     "source": "Only people added to this gathering can take attendance for it.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
+    "es-MX": "todo",
+    "zh-Hans": "todo",
+    "zh-Hant": "todo"
   },
   "Events.lockedExplain": {
-    "source": "You haven’t been added to this gathering, which is limited to specific team members. You’re still signed in to Tally.",
+    "source": "You haven’t been added to this gathering. You’re still signed in to Tally.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -9013,20 +9004,6 @@
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
-  },
-  "Events.limitedTag": {
-    "source": "🔐 {count, number}",
-    "context": "The whole of what an admin sees on a gathering somebody has fenced: a padlock and how many people are on it. Admin-only, and there are two or three per church, so it is a mark to learn rather than a sentence to read. The padlock-with-key is deliberately not the plain 🔒 the rest of the app uses for a gathering you cannot take — an admin passes this one. Nothing here to translate but the number's formatting; the sentence a screen reader gets is `narrowedTagLabel`.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
-  },
-  "Events.limitedTagLabel": {
-    "source": "Limited to {count, plural, one {# person} other {# people}}; everyone else sees it as locked",
-    "context": "What the padlock tag above says out loud — spoken to a screen reader, and shown on hover to an admin who did not set this fence. Same fact as the access sheet's `restrictedDetail`; keep the two in the same words.",
-    "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
   },
   "Events.chainCount": {
     "source": "{count, plural, one {# gathering} other {# gatherings}}",
@@ -12697,7 +12674,7 @@
     "zh-Hant": "machine"
   },
   "StudentEditor.notesHint": {
-    "source": "Visible to the core team. Keep it to what a leader needs to know.",
+    "source": "Visible to leaders. Keep it to what someone taking attendance needs to know.",
     "es-MX": "machine",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
@@ -15757,7 +15734,7 @@
   },
   "Printer.adviceKeyInSettings": {
     "source": "Paste the print server’s current token into Tally’s Settings.",
-    "context": "Advice: the core team pastes a new token in the main app’s Settings.",
+    "context": "Advice: leaders pastes a new token in the main app’s Settings.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -16293,7 +16270,7 @@
     "zh-Hant": "machine"
   },
   "Pairing.full": {
-    "source": "Too many kiosks are requesting codes right now, so this one is waiting. To pair it sooner, someone on the core team can open Tally, tap their name, choose “Kiosk”, and create a pairing link.",
+    "source": "Too many kiosks are requesting codes right now, so this one is waiting. To pair it sooner, a Church-wide leader can open Tally, tap their name, choose “Kiosk”, and create a pairing link.",
     "context": "On an unpaired lobby tablet, in place of the code, when too many tablets hold one. Read by whoever is setting it up. Tally is reachable: do not suggest a connection problem.",
     "es-MX": "machine",
     "zh-Hans": "machine",
@@ -16552,6 +16529,130 @@
   },
   "GradeRange.withNoGrade": {
     "source": "{grades}, and no grade",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.churchWide": {
+    "source": "Church-wide",
+    "context": "The name of the one group every church has: the people in it are on every event. Used as a name in lists beside group names a church typed itself.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.title": {
+    "source": "Groups",
+    "context": "Heading of the card of groups (named lists of people such as “Nursery team”) on the Team screen.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.description": {
+    "source": "Everyone in a group has a role. Put the group on an event, and they have that role there.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.people": {
+    "source": "{count, plural, =0 {Nobody yet} one {# person} other {# people}}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.onEveryEvent": {
+    "source": "on every event",
+    "context": "After a head-count and a dot, under the name Church-wide: “4 people · on every event”. Lower case because it continues a line.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.nobodyYet": {
+    "source": "Nobody is in this group yet.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.peopleIn": {
+    "source": "People in {group}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.addSomebody": {
+    "source": "Add someone to {group}",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.noMatch": {
+    "source": "Nobody else on the team matches that. Invite them first if they’re new.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.newGroup": {
+    "source": "New group",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.newGroupPlaceholder": {
+    "source": "Nursery volunteers",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.create": {
+    "source": "Create",
+    "context": "Button beside the “New group” box.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.rename": {
+    "source": "Rename",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.nameLabel": {
+    "source": "Group name",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.saveName": {
+    "source": "Save",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.delete": {
+    "source": "Delete group",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.deleteWarning": {
+    "source": "{count, plural, =0 {Deletes {group}. It isn’t on any event.} one {Deletes {group}. The people in it lose the access it gave them to # event.} other {Deletes {group}. The people in it lose the access it gave them to # events.}} They stay on the team.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.keepIt": {
+    "source": "Keep it",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.yesDelete": {
+    "source": "Yes, delete",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.saveFailed": {
+    "source": "Couldn’t save that. Try again.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

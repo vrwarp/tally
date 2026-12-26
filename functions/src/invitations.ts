@@ -607,8 +607,8 @@ async function answerAgain(
     linkStatus: 'ok',
     placed: placed.map(named),
     skipped: skipped.map(named),
-    placedGroups: placedGroups.map((id) => groups[id] ?? id),
-    skippedGroups: skippedGroups.map((id) => groups[id] ?? id),
+    placedGroups: sayGroups(placedGroups, groups),
+    skippedGroups: sayGroups(skippedGroups, groups),
   };
 }
 
@@ -686,6 +686,17 @@ export function withGrants(held: MemberOf, grants: readonly Grant[]): MemberOf {
     (now, { place, role }) => withPlace(now, place, higherRole(roleIn(now, place), role)),
     held,
   );
+}
+
+/**
+ * Groups as a screen is told of them: a name, or `church-wide`, which the
+ * screen names itself. One deleted since is left out, not said as its id.
+ */
+export function sayGroups(
+  ids: readonly string[],
+  names: Readonly<Record<string, string>>,
+): string[] {
+  return ids.flatMap((id) => (id === CHURCH_WIDE ? [id] : (names[id] ?? [])));
 }
 
 /** Group ids as the names they go by. One that has been deleted has none. */

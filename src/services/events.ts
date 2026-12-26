@@ -19,6 +19,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { addChainGroups } from '@/services/eventAccess';
 import { paths } from '@/lib/paths';
 import { findEventIcon } from '@/lib/eventIcons';
 import { sanitizeGatheringGrades, type GatheringGrades } from '@/lib/gatheringGrades';
@@ -292,8 +293,17 @@ function buildEventPayload(draft: EventDraft, uid: string, isNew: boolean) {
   return payload;
 }
 
-export async function createEvent(draft: EventDraft, uid: string): Promise<string> {
+/**
+ * `groups` go on first. The rules let somebody make an event only where they
+ * lead, and for a leader who is not Church-wide that is what these say.
+ */
+export async function createEvent(
+  draft: EventDraft,
+  uid: string,
+  groups: readonly string[] = [],
+): Promise<string> {
   const ref = doc(collection(db, paths.events()));
+  await addChainGroups(ref.id, groups, uid);
   await setDoc(ref, buildEventPayload(draft, uid, true));
   return ref.id;
 }

@@ -137,7 +137,7 @@
     "howTo": "In Tally, tap your name and choose <kiosk>Kiosk</kiosk>, then enter this code.",
     "gettingCode": "Getting a code…",
     "noCode": "Can’t reach Tally right now. Trying again shortly…",
-    "full": "Too many kiosks are requesting codes right now, so this one is waiting. To pair it sooner, someone on the core team can open Tally, tap their name, choose “Kiosk”, and create a pairing link.",
+    "full": "Too many kiosks are requesting codes right now, so this one is waiting. To pair it sooner, a Church-wide leader can open Tally, tap their name, choose “Kiosk”, and create a pairing link.",
     "stuck": "This kiosk has a code, but pairing isn’t finishing. If a leader already approved it, they can open Tally, tap their name, and choose “Kiosk” to check for setup issues.",
     "updated": "Tally was updated, so this kiosk needs pairing once more. Any leader can do it.",
     "retired": "This kiosk was retired in Tally at {time} and hasn’t recorded any check-ins since. Use a leader’s phone for check-in until it’s paired again.",

@@ -51,6 +51,20 @@ describe('setMembership', () => {
     expect(await set(db, 'ruth', 'jo', NURSERY, null)).toBe('ok');
   });
 
+  it('lets whoever leads a repeat start the people of a night that is leaving it', async () => {
+    // Making one night a one-off gives it its own list first, while the night
+    // still belongs to the repeat.
+    const db = church();
+    db.seed('events/night-1', { seriesId: 'nursery', recurrenceRootId: null });
+    db.seed('events/night-2', { seriesId: 'youth', recurrenceRootId: null });
+
+    expect(await set(db, 'ruth', 'jo', eventPlace('night-1'), 'counselor')).toBe('ok');
+    expect(await set(db, 'ruth', 'jo', eventPlace('night-2'), 'counselor')).toBe('refused');
+    // And once it has left, the repeat has no say.
+    db.seed('events/night-1', { seriesId: null, recurrenceRootId: null });
+    expect(await set(db, 'ruth', 'jo', eventPlace('night-1'), null)).toBe('refused');
+  });
+
   it('keeps the highest role up to date, both ways', async () => {
     const db = church();
     await set(db, 'ada', 'jo', CREW, 'viewer');

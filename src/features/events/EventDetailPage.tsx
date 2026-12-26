@@ -41,12 +41,14 @@ import {
   StatTile,
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
-import { useAuth, useReadOnly } from '@/context/authContext';
+import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useEvent } from '@/hooks/useEvent';
 import { LockedGathering } from '@/features/events/LockedGathering';
 import { AccessSheet } from '@/features/events/AccessSheet';
 import { AttendanceGridModal } from '@/features/events/AttendanceGridModal';
+import { CHURCH_WIDE } from '@/lib/eventAccess';
+import { useGroupName } from '@/hooks/useGroupName';
 import { chainKey } from '@/lib/materialize';
 import { useToast } from '@/context/toastContext';
 import { EventDangerZone } from '@/features/events/EventDangerZone';
@@ -146,15 +148,9 @@ export function EventDetailPage() {
   const tErrors = useTranslations('Errors');
   const recurrenceStrings = useRecurrenceStrings();
   const { eventId } = useParams();
-  const { events, series, students, loading, canWork, access, rosterBackends } = useData();
+  const { events, series, students, loading, canOn, canWork, access, rosterBackends } = useData();
   const { user } = useAuth();
-  /*
-   * A viewer reads the gathering, its register and who is on it, and changes
-   * none of it: no edit, no cancel, no fence, no delete, no RSVP. "Take
-   * attendance" becomes "See the register", which opens the same check-in
-   * screen with its taps withheld.
-   */
-  const readOnly = useReadOnly();
+  const groupName = useGroupName();
   const { show } = useToast();
   const navigate = useNavigate();
   const now = useNow(60_000);
@@ -289,7 +285,12 @@ export function EventDetailPage() {
     return <LockedGathering event={event} now={now} backTo="/events" backLabel={tEvents('title')} />;
   }
 
-  const accessList = access.get(chainKey(event));
+  const leads = canOn(event, 'core');
+  const readOnly = !canOn(event, 'counselor');
+  // The groups, not the people added by name: the sheet has those.
+  const onIt = [CHURCH_WIDE, ...(access.get(chainKey(event))?.groups ?? [])]
+    .map(groupName)
+    .filter((name): name is string => name !== null);
   const cancelled = event.status === 'cancelled';
   const seriesTitle = series.find((candidate) => candidate.id === event.seriesId)?.title ?? null;
   // Said out loud, because a trip with a predicted roster looks identical to one
@@ -465,7 +466,7 @@ export function EventDetailPage() {
                 >
                   {readOnly ? t('seeRegister') : t('takeAttendance')}
                 </Link>
-                {readOnly ? null : (
+                {!leads ? null : (
                   <div className="flex gap-2">
                     <Button variant="secondary" className="flex-1" onClick={() => setEditorOpen(true)}>
                       {t('edit')}
@@ -525,7 +526,7 @@ export function EventDetailPage() {
                   * ordinary nights and never from an extra date itself, whose
                   * page is about that one night.
                   */}
-                {readOnly || locked || event.mode !== 'recurring' || event.extra ? null : (
+                {!leads || event.mode !== 'recurring' || event.extra ? null : (
                   <Button variant="ghost" className="w-full" onClick={() => setExtraOpen(true)}>
                     {t('addExtraDate')}
                   </Button>
@@ -650,7 +651,7 @@ export function EventDetailPage() {
           {rsvpFirst ? null : rsvpCard}
 
           {/*
-            Who's on this gathering.
+            Who has access.
             Above the danger zone and below the register, because it is an ordinary
             setting rather than something destructive — but it is the one setting on
             this page that changes what other people can see, so it is not buried in
@@ -661,20 +662,16 @@ export function EventDetailPage() {
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-ink-100">{t('whoHeading')}</h2>
                 <p className="truncate text-xs text-ink-500">
-                  {accessList?.restricted
-                    ? t('whoRestricted', { count: accessList.members.size })
-                    : t('whoOpen')}
+                  {onIt.join(', ')}
                 </p>
               </div>
-              {readOnly ? null : (
-                <Button variant="secondary" onClick={() => setAccessOpen(true)}>
-                  {accessList?.restricted ? t('change') : t('limit')}
-                </Button>
-              )}
+              <Button variant="secondary" onClick={() => setAccessOpen(true)}>
+                {leads ? t('change') : t('see')}
+              </Button>
             </div>
           </Card>
 
-          {readOnly ? null : (
+          {!leads ? null : (
             <EventDangerZone
               event={event}
               checkedIn={registerRead ? attendance.length : null}

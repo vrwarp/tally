@@ -81,7 +81,7 @@ const DATA = {
   applyRosterPerson: () => {},
   upstreamEdits: [],
   access: new Map(),
-  canWork: () => true,
+  canWork: () => true, canOn: () => true, groups: new Map(),
 };
 export function useData() {
   return DATA;

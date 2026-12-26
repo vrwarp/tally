@@ -243,6 +243,8 @@ const data = {
   rosterLoading: false,
   refreshRoster: () => {},
   canWork: () => true,
+  // What they are here; a viewer is one everywhere in these tests.
+  canOn: () => auth.profile?.role !== 'viewer',
 } as unknown as DataContextValue;
 
 const auth = {

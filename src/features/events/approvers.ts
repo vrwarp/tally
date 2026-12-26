@@ -15,24 +15,24 @@
  *
  * ## The ranking
  *
- * Somebody who opened Tally today first, then the core team, then admins, then
- * everybody else. Presence before rank, because the sentence is read in a lobby
- * by somebody who needs a person, not a title: the counselor who signed in an
+ * Somebody who opened Tally today first, then leaders, then counselors. Presence before
+ * rank, because the sentence is read in a lobby by somebody who needs a person,
+ * not a title: the counselor who signed in an
  * hour ago is standing at the next door, and the admin who set the gathering up
  * in March may be on leave. `lastSeenAt` is stamped once per session by design,
  * so what it actually says is "opened Tally today", and the ranking claims no
- * more than that. Core before admin, because an admin passes every gate
- * whatever the list says and is named separately as the fallback anyway.
+ * more than that. Admins are named separately, as the fallback: one passes every
+ * gate whatever the list says.
  *
- * Suspended profiles are never named. Membership survives suspension on
- * purpose — un-suspending somebody restores them to every gathering they were
- * on — so the filtering happens here, at read time, rather than as a cleanup.
+ * Suspended profiles are never named. Roles survive suspension on purpose —
+ * un-suspending somebody restores every one they had — so the filtering happens here, at read time, rather than as a cleanup.
  *
  * Two names at most. A list of eight is not more actionable than a list of two,
  * and this is one line under a row on a phone; the page the row opens carries
  * the full list.
  */
 import { fullName, shortName } from '@/features/events/useTeam';
+import { peopleOn, type PersonOn } from '@/features/events/whoIsOn';
 import { chainKey } from '@/lib/materialize';
 import { startOfDay } from '@/lib/time';
 import type { EventAccess, TallyEvent, UserProfile } from '@/types';
@@ -53,8 +53,6 @@ export interface ApproverOptions {
 export interface FallbackOptions {
   /** The clock "today" is measured against. Defaults to the wall clock. */
   now?: Date;
-  /** The people the screen has already named, who are no fallback for themselves. */
-  named?: readonly UserProfile[];
 }
 
 /**
@@ -69,34 +67,23 @@ export function openedTallyToday(profile: Pick<UserProfile, 'lastSeenAt'>, now: 
   return startOfDay(profile.lastSeenAt).getTime() === startOfDay(now).getTime();
 }
 
-function rank(profile: UserProfile, now: Date): number {
-  if (openedTallyToday(profile, now)) return 0;
-  if (profile.role === 'core') return 1;
-  if (profile.role === 'admin') return 2;
-  return 3;
+function rank({ member, role }: PersonOn, now: Date): number {
+  if (openedTallyToday(member, now)) return 0;
+  return role === 'core' ? 1 : 2;
 }
 
 /**
- * The people on a list who could actually add somebody, best first.
+ * The people on an event who could add somebody to it, best first.
  *
- * Resolved against the directory, suspended profiles and viewers dropped, and
- * sorted by the ranking above. A viewer on a gathering can read its register
- * and add nobody — the rules rank the role below every write — so naming one
- * as the way in sends the reader to the one person on the list who cannot
- * help. The sort is stable, so two people of the same rank keep the order the
- * document holds them in.
+ * Judged by what they are *here*, not by the most they are anywhere: a leader
+ * of the youth group who only looks in on the nursery can add nobody to it.
+ * Suspended people and viewers are dropped, since neither can help, and so are
+ * admins, who are named separately as the fallback. The sort is stable, so two
+ * people of the same rank keep the team's order.
  */
-export function rankApprovers(
-  uids: Iterable<string>,
-  byUid: ReadonlyMap<string, UserProfile>,
-  now: Date,
-): UserProfile[] {
-  return [...uids]
-    .map((uid) => byUid.get(uid))
-    .filter(
-      (profile): profile is UserProfile =>
-        profile !== undefined && profile.active && profile.role !== 'viewer',
-    )
+export function rankApprovers(people: readonly PersonOn[], now: Date): PersonOn[] {
+  return people
+    .filter(({ member, role }) => member.active && (role === 'core' || role === 'counselor'))
     .sort((a, b) => rank(a, now) - rank(b, now));
 }
 
@@ -104,14 +91,12 @@ export function approvers(
   t: ApproverTranslator,
   event: Pick<TallyEvent, 'id' | 'seriesId' | 'recurrenceRootId'>,
   access: ReadonlyMap<string, EventAccess>,
-  byUid: ReadonlyMap<string, UserProfile>,
+  team: readonly UserProfile[],
   { now = new Date(), limit = 2 }: ApproverOptions = {},
 ): string | null {
-  const list = access.get(chainKey(event));
-  if (!list) return null;
-
-  const names = rankApprovers(list.members, byUid, now)
-    .map(shortName)
+  const chain = chainKey(event);
+  const names = rankApprovers(peopleOn(chain, access.get(chain), team), now)
+    .map(({ member }) => shortName(member))
     .filter((name): name is string => name !== null)
     .slice(0, Math.max(1, limit));
 
@@ -155,16 +140,11 @@ export function approversFallback(
  * An admin who opened Tally today before one who did not, for the reason the
  * ranking above gives: the directory is in email order, and the first address
  * in it may belong to somebody who has not been in the building since March.
- * And never somebody in `named`. "Dana can add you, or any admin: Dana Ruiz"
- * is one way in printed twice, while the second admin goes unmentioned.
  */
 export function fallbackAdmin(
   team: readonly UserProfile[],
-  { now = new Date(), named = [] }: FallbackOptions = {},
+  { now = new Date() }: FallbackOptions = {},
 ): UserProfile | null {
-  const taken = new Set(named.map((profile) => profile.id));
-  const admins = team.filter(
-    (member) => member.active && member.role === 'admin' && !taken.has(member.id),
-  );
+  const admins = team.filter((member) => member.active && member.role === 'admin');
   return admins.find((admin) => openedTallyToday(admin, now)) ?? admins[0] ?? null;
 }

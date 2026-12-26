@@ -79,13 +79,14 @@
  * left.
  *
  * **Ending access is armed; changing a role is not.** Suspension is the one act
- * here that takes something away from somebody who may be standing at a door,
- * so it costs a second tap over a sentence computed from what the app actually
- * knows — which gatherings they are on, and where they are the last person on
- * one. Un-suspending is armed for the mirror reason: membership survives
- * suspension by design, so one tap on a folded row would otherwise put a former
- * leader back on Nursery with nothing on screen saying so. A role change is
- * reversible in a tap and gets a toast with Undo instead.
+ * here that takes everything away from somebody who may be standing at a door,
+ * so it costs a second tap over a sentence that says where they have a role.
+ * Un-suspending is armed for the mirror reason: roles survive suspension by
+ * design. A role is changed in the panel under the row, or in the group, and
+ * gets a toast with Undo instead — see `useSetRole`.
+ *
+ * **Groups are on this screen, above the people.** What somebody may do comes
+ * from the groups they are in, so the two are read together.
  *
  * **A row opens rather than navigating.** Everything the app knows about a
  * person is a disclosure under their row — see `PersonPanel` — because the
@@ -104,25 +105,25 @@ import {
   TextField,
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
-import { Identity, ROLE_LABEL, ROLE_OPTIONS } from '@/features/team/Identity';
+import { Identity, ROLE_LABEL, RoleTag } from '@/features/team/Identity';
 import { openAddressesBy, openLinksBy } from '@/features/team/standing';
 import { InviteCard } from '@/features/team/InviteCard';
 import { PersonPanel } from '@/features/team/PersonPanel';
-import { useChainTitles } from '@/features/team/gatherings';
+import { GroupsCard } from '@/features/team/GroupsCard';
+import { heldPlaces, usePlaceName } from '@/features/team/gatherings';
 import { useAuth } from '@/context/authContext';
-import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
+import { highestRole } from '@/lib/eventAccess';
 import { createSearchMatcher } from '@/lib/utils';
 import { cn } from '@/lib/cn';
 import { listPinnedAdmins } from '@/services/functions';
 import { subscribeInvitations } from '@/services/access';
-import { setAccessActive, setRole, subscribeUsers } from '@/services/users';
+import { setAccessActive, subscribeUsers } from '@/services/users';
 import { kioskLabel, subscribeKioskDevices } from '@/services/kioskDevices';
 import {
   canonicalEmail,
   type Invitation,
   type KioskDevice,
-  type Role,
   type UserProfile,
 } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
@@ -146,12 +147,13 @@ interface PinnedAdmins {
 }
 
 const NO_PINNED: ReadonlySet<string> = new Set();
+const NOBODY: readonly UserProfile[] = [];
 
 /**
  * The row, as columns, once there is room for columns.
  *
  * Two templates because the two permission levels hold different numbers of
- * things: an admin's row ends in a role control and a toggle, a core member's
+ * things: an admin's row ends in a role and a toggle, a core member's
  * ends at the role. The read-only one caps its identity track rather than
  * letting it stretch — the freed width belongs at the end of the row, not
  * between somebody's name and the facts about them.
@@ -215,17 +217,10 @@ function AccessToggle({
  * sentence, computed from what the app already knows.
  *
  * The sentence is the whole of the arm step. A confirmation that says "are you
- * sure?" asks the reader to remember which gatherings Marcus works and whether
- * anybody else on Nursery can add a volunteer; this says it. Two facts earn
- * their place:
- *
- * - **Which gatherings they are on**, because membership survives suspension by
- *   design and comes back untouched — which is exactly why un-suspending is
- *   armed as well. One tap on a folded row otherwise returns a former leader to
- *   Nursery in silence.
- * - **Where they are the last person on a narrowed list**, because that is the
- *   consequence nobody holds in their head: after this, only an admin can put
- *   anybody on that gathering.
+ * sure?" asks the reader to remember where Marcus has a role; this says it.
+ * Roles survive suspension by design and come back untouched — which is exactly
+ * why un-suspending is armed as well. One tap on a folded row otherwise returns
+ * a former leader to Nursery in silence.
  *
  * And, where there are any, the unused invitation links they made, which
  * stop with them and come back with them: the people holding those links are
@@ -255,45 +250,17 @@ function useConsequence(
 ) {
   const t = useTranslations('Team');
   const locale = useLocale();
-  const { access } = useData();
-  const titles = useChainTitles();
+  const placeName = usePlaceName();
 
   return (member: UserProfile, active: boolean): string => {
     const name = member.displayName || member.email;
-    const on: string[] = [];
-    const sole: string[] = [];
-    /*
-     * A list outlives its gathering: last winter's one-off has left the
-     * calendar and nothing else knows its name. Its key is not one, so those
-     * are "a gathering", once and at the end, however many there are.
-     */
-    const unknown = t('unknownGathering');
-    const named = (titlesOn: string[]) =>
-      [...new Set(titlesOn)].sort((a, b) =>
-        a === unknown ? 1 : b === unknown ? -1 : a.localeCompare(b),
-      );
-
-    for (const list of access.values()) {
-      if (!list.restricted || !list.members.has(member.id)) continue;
-      const title = titles.get(list.id) ?? unknown;
-      on.push(title);
-      /*
-       * "The only person left on it" counts the gathering's own list, which is
-       * what the sentence claims and what a director reads — an admin passes
-       * every fence whatever a list says, which is why the clause ends by
-       * naming them rather than pretending the gathering becomes unreachable.
-       * Suspended members are not a way in either, so they do not count.
-       */
-      const others = [...list.members].filter((uid) => {
-        if (uid === member.id) return false;
-        return byUid.get(uid)?.active === true;
-      });
-      if (others.length === 0) sole.push(title);
-    }
-
-    const names = (list: string[]) =>
-      new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(named(list));
-    const role = t(ROLE_LABEL[member.role]);
+    const places = heldPlaces(member.memberOf, placeName).map(
+      ({ place }) => placeName(place) ?? t('unknownGathering'),
+    );
+    // Several events nothing knows the names of are one "an event".
+    const names = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format([
+      ...new Set(places),
+    ]);
 
     const links = openLinksBy(invitations ?? [], member.id, Date.now());
     /*
@@ -321,9 +288,9 @@ function useConsequence(
 
     if (active) {
       const restored = [
-        on.length > 0
-          ? t('armRestoreOn', { name, role, gatherings: names(on) })
-          : t('armRestore', { name, role }),
+        places.length > 0
+          ? t('armRestoreOn', { name, gatherings: names })
+          : t('armRestore', { name }),
       ];
       if (links.length > 0) restored.push(t('armRestoreLinks', linksSaid));
       if (byAddress.length > 0) restored.push(t('armRestoreByAddress', addressesSaid));
@@ -331,7 +298,7 @@ function useConsequence(
     }
 
     const parts = [t('armSuspend', { name })];
-    if (on.length > 0) parts.push(t('armSuspendOn', { gatherings: names(on) }));
+    if (places.length > 0) parts.push(t('armSuspendOn', { gatherings: names }));
     if (links.length > 0) parts.push(t('armSuspendLinks', linksSaid));
     if (byAddress.length > 0) parts.push(t('armSuspendByAddress', addressesSaid));
     // Or its silence would read as there being none.
@@ -356,11 +323,6 @@ function useConsequence(
         }),
       );
     }
-    if (sole.length > 0) {
-      // Counted as named: several unknown gatherings are one "a gathering",
-      // and the sentence cannot then go on to call it "them".
-      parts.push(t('armSuspendSole', { count: named(sole).length, gatherings: names(sole) }));
-    }
     return parts.join(' ');
   };
 }
@@ -379,11 +341,8 @@ export function TeamPage() {
   const { profile, can } = useAuth();
   const { show, dismiss } = useToast();
   /**
-   * The toast still offering to undo each person's last role or access change.
-   *
-   * One at a time. Two Undos about the same select each hold the value before
-   * their own change, so pressing both gave back the very role the second
-   * change had just corrected.
+   * The toast still offering to undo each person's last access change. One at a
+   * time: two of them each hold the value before their own change.
    */
   const undoToasts = useRef(new Map<string, string>());
   const dropUndo = (key: string) => {
@@ -547,44 +506,6 @@ export function TeamPage() {
     }
   };
 
-  /**
-   * Changes what somebody may do, with no arm step and a way back.
-   *
-   * A role is reversible and takes nothing away that a second tap cannot
-   * return, so making somebody confirm it would teach them to confirm without
-   * reading — which is the one thing the suspension's arm step cannot afford.
-   */
-  const changeRole = async (member: UserProfile, role: Role, undoing = false) => {
-    const previous = member.role;
-    setBusyId(member.id);
-    dropUndo(`role:${member.id}`);
-    try {
-      await setRole(member.id, role);
-      const toast = show(
-        t('roleChanged', {
-          name: member.displayName || member.email,
-          role: t(ROLE_LABEL[role]),
-        }),
-        {
-          tone: 'success',
-          ...(undoing
-            ? {}
-            : {
-                action: {
-                  label: tCommon('undo'),
-                  onPress: () => void changeRole(member, previous, true),
-                },
-              }),
-        },
-      );
-      undoToasts.current.set(`role:${member.id}`, toast);
-    } catch {
-      show(t('saveChangeFailed'), { tone: 'error' });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   /*
    * A–Z, with the reader first.
    *
@@ -647,6 +568,16 @@ export function TeamPage() {
     foldChosen || query.trim().length > 0 || (working !== null && working.length === 0);
 
   const columns = isAdmin ? COLUMNS_EDITABLE : COLUMNS_READ_ONLY;
+
+  /** The most they are anywhere. Where, and changing it, is in the panel below. */
+  const roleTag = (member: UserProfile) =>
+    member.role !== 'admin' && highestRole(member.memberOf) === null ? (
+      <span className="text-xs text-warn-400">{t('noRole')}</span>
+    ) : (
+      <span className="text-xs text-ink-400">
+        <RoleTag role={member.role} />
+      </span>
+    );
 
   /**
    * One person's row, drawn the same in both lists.
@@ -759,18 +690,7 @@ export function TeamPage() {
                   role and its explanation onto a second line. */}
               {explained ? null : (
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {member.role === 'counselor' ? (
-                    <span className="text-xs text-ink-400">
-                      {t(ROLE_LABEL[member.role])}
-                    </span>
-                  ) : (
-                    <Badge
-                      tone={member.role === 'viewer' ? 'neutral' : 'brand'}
-                      className="-mx-1.5"
-                    >
-                      {t(ROLE_LABEL[member.role])}
-                    </Badge>
-                  )}
+                  {roleTag(member)}
                 </div>
               )}
             </div>
@@ -779,31 +699,7 @@ export function TeamPage() {
 
         {editable ? (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 @2xl:contents">
-            <select
-              aria-label={t('roleFor', { name })}
-              value={member.role}
-              disabled={busyId === member.id}
-              onChange={(changed) => void changeRole(member, changed.target.value as Role)}
-              // One ink and one weight, whatever the value. Marking elevation
-              // on the control made one of four identical selects pop, so a
-              // column of four equal settings read as one selected item among
-              // three quiet ones — first in brand, then in contrast. The
-              // select already says "Core team"; the word is the mark.
-              className={cn(
-                'min-h-11 rounded-xl bg-ink-950 px-2 text-sm ring-1 ring-ink-700 focus:outline-none focus:ring-2 focus:ring-brand-400 disabled:opacity-50 pointer-fine:min-h-9',
-                // Quiet at rest where there is a pointer to firm it
-                // up; a phone keeps the field, because a control
-                // with no resting affordance is one nobody finds.
-                '@2xl:bg-transparent @2xl:ring-transparent @2xl:hover:bg-ink-950 @2xl:hover:ring-ink-700',
-                'text-ink-100',
-              )}
-            >
-              {ROLE_OPTIONS.map((role) => (
-                <option key={role} value={role}>
-                  {t(ROLE_LABEL[role])}
-                </option>
-              ))}
-            </select>
+            {roleTag(member)}
 
             {/* The toggle arms rather than writes, so it goes on reading the
                 truth — `checked` is what the profile says, not what the press
@@ -905,7 +801,7 @@ export function TeamPage() {
 
         {open ? (
           <div id={panelId} className="w-full basis-full @2xl:col-span-full">
-            <PersonPanel member={member} byUid={byUid} />
+            <PersonPanel member={member} byUid={byUid} pinned={isPinned} />
           </div>
         ) : null}
       </li>
@@ -1137,14 +1033,17 @@ export function TeamPage() {
           * own nursery team used to need an admin over everyone's access to a
           * roster of minors, because she had one nineteen-year-old to add.
           */}
-        {canInvite ? (
-          <InviteCard
-            members={users}
-            membersError={usersError}
-            invitations={invitations}
-            invitationsError={invitationsError}
-          />
-        ) : null}
+        <div className="contents lg:flex lg:flex-col lg:gap-6">
+          <GroupsCard members={users ?? NOBODY} />
+          {canInvite ? (
+            <InviteCard
+              members={users}
+              membersError={usersError}
+              invitations={invitations}
+              invitationsError={invitationsError}
+            />
+          ) : null}
+        </div>
       </div>
     </PageFrame>
   );

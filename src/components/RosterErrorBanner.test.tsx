@@ -67,7 +67,7 @@ function harness(overrides: Partial<DataContextValue> = {}) {
     rosterBackends: [],
     // Nothing restricted, which is the state every screen has to keep working in.
     access: new Map(),
-    canWork: () => true,
+    canWork: () => true, canOn: () => true, groups: new Map(),
     refreshRoster,
     applyRosterPerson: () => {},
     upstreamEdits: [],

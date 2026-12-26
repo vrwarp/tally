@@ -1208,6 +1208,9 @@ service cloud.firestore {
        * A new gathering's list, written just before the gathering. A leader
        * starts it with a group they lead, and only where there is nothing yet:
        * otherwise naming a gathering that has no list would be a way onto it.
+       * Whoever already leads the gathering may start its list with anything,
+       * and so may whoever leads the repeat a night is about to leave: a night
+       * made into a one-off gets its own list first.
        */
       function startsOne() {
         return isCore()
@@ -1219,7 +1222,7 @@ service cloud.firestore {
       // The whole team reads these: it is how the locked screen can say
       // "Miriam or Dana can add you" rather than just refusing.
       allow get, list: if isActive();
-      allow create: if validAccess() && (isChurchLeader() || startsOne());
+      allow create: if validAccess() && (canOn(chainKey, 'core') || canOnNight(chainKey, 'core') || startsOne());
       allow update: if validAccess()
                     && touchesOnly(['groups', 'updatedAt', 'updatedBy'])
                     && canOn(chainKey, 'core');

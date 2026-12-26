@@ -423,15 +423,25 @@ describe('readInvitation', () => {
       status: 'ok',
       invitedByName: 'Ruth',
       gatherings: [{ title: 'Nursery', oneOffAt: null }],
+      groups: [],
     });
     // The link itself, then the two together. Three before.
     expect(store.waits).toBe(2);
   });
 
+  it('names the groups it puts them in, and leaves out one deleted since', async () => {
+    const token = seedLink({ groups: ['church-wide', 'NurseryCrew1', 'DeletedGroup'] });
+    store.documents.set('groups/NurseryCrew1', { name: 'Nursery crew' });
+
+    // Church-wide has no name of its own here: the screen says it in the
+    // reader's language.
+    expect(await open(token)).toMatchObject({ groups: ['church-wide', 'Nursery crew'] });
+  });
+
   it('still reads no gathering for a link that no longer opens', async () => {
     const token = seedLink({ tokenExpiresAt: Timestamp.fromMillis(Date.now() - 1) });
 
-    expect(await open(token)).toEqual({ status: 'expired', invitedByName: 'Ruth', gatherings: [] });
+    expect(await open(token)).toEqual({ status: 'expired', invitedByName: 'Ruth', gatherings: [], groups: [] });
     expect(tripsTo('eventSeries/')).toEqual([]);
   });
 
@@ -442,11 +452,11 @@ describe('readInvitation', () => {
     store.waits = 0;
 
     // Neither who sent it, nor what it was for, nor that anybody was suspended.
-    expect(await open(live)).toEqual({ status: 'stopped', invitedByName: null, gatherings: [] });
+    expect(await open(live)).toEqual({ status: 'stopped', invitedByName: null, gatherings: [], groups: [] });
     expect(store.waits).toBe(2);
     // A used one still says so, without sending its holder to somebody who
     // cannot make another.
-    expect(await open(used)).toEqual({ status: 'spent', invitedByName: null, gatherings: [] });
+    expect(await open(used)).toEqual({ status: 'spent', invitedByName: null, gatherings: [], groups: [] });
   });
 
   it('names the inviter on a link somebody else has extended, while they are on the team', async () => {

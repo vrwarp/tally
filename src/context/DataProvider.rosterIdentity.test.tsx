@@ -42,6 +42,7 @@ vi.mock('@/services/students', () => ({
   },
 }));
 vi.mock('@/services/upstreamEdits', () => ({ subscribeUpstreamEdits: quiet }));
+vi.mock('@/services/groups', () => ({ subscribeGroups: () => () => {} }));
 vi.mock('@/services/eventAccess', () => ({
   subscribeEventAccess: (next: (value: Map<string, never>) => void) => {
     next(new Map<string, never>());

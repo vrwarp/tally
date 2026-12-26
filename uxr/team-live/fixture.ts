@@ -20,7 +20,7 @@
  *
  * The screen then grew a person under every row, a fold for the people who have
  * left, and a find field over both — so the fixture grew the things those draw:
- * two narrowed gatherings and who is on them, two lobby kiosks (one recording
+ * two groups, two events and who is on them, two lobby kiosks (one recording
  * right now, one long retired), a volunteer's unanswered ask from Thursday, and
  * three profiles carrying the stamps that say how access began and ended. Two
  * of those are deliberately *missing* the `invitedBy` stamp, because most of a
@@ -31,11 +31,13 @@ import type {
   AccessRequest,
   EventAccess,
   EventSeries,
+  Group,
   Invitation,
   KioskDevice,
   Role,
   UserProfile,
 } from '@/types';
+import { highestRole, NOWHERE, type MemberOf } from '@/lib/eventAccess';
 
 
 const MINUTE = 60_000;
@@ -121,11 +123,42 @@ const MEMBERS: readonly SeedMember[] = [
 /** The signed-in admin: Dana, the ministry's director, and row one of the list. */
 export const SELF_ID = 'user-0';
 
+/**
+ * Church-wide, two groups, and one event with somebody on it by name: every
+ * kind of place the person page can list.
+ *
+ * Marcus is suspended and still in the nursery team, because roles survive
+ * suspension and restoring somebody has to be able to say so.
+ */
+const CHAINS = {
+  sundaySchool: 'series-sunday-school',
+  nursery: 'series-nursery',
+} as const;
+
+export const GROUPS: Map<string, Group> = new Map([
+  ['nursery-team', { id: 'nursery-team', name: 'Nursery team' }],
+  ['volunteers', { id: 'volunteers', name: 'Volunteers' }],
+]);
+
+const IN: Record<string, Partial<MemberOf>> = {
+  'Miriam Achebe': { core: ['church-wide', 'nursery-team'] },
+  'Sam Whitfield': { counselor: ['volunteers'], viewer: [`event:${CHAINS.nursery}`] },
+  'Grace Kim': { core: ['volunteers'], viewer: ['church-wide'] },
+  'Marcus Webb': { counselor: ['nursery-team', 'volunteers'] },
+  'Hannah Boateng': {},
+};
+
+const memberOf = (name: string): MemberOf => ({
+  ...NOWHERE,
+  ...(IN[name] ?? { counselor: ['volunteers'] }),
+});
+
 export const USERS: UserProfile[] = MEMBERS.map((member, index) => ({
   id: `user-${index}`,
   email: member.email,
   displayName: member.name,
-  role: member.role,
+  role: member.role === 'admin' ? 'admin' : (highestRole(memberOf(member.name)) ?? 'counselor'),
+  memberOf: memberOf(member.name),
   active: member.active ?? true,
   pcoPersonId: null,
   createdAt: new Date(NOW - 200 * DAY),
@@ -150,19 +183,6 @@ export const USERS: UserProfile[] = MEMBERS.map((member, index) => ({
 /* What the person under a row is drawn from                                   */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Two narrowed gatherings, which is the smallest number that shows the
- * distinction the person page is about: one this person is on and one they are
- * not, side by side, each with its own controls.
- *
- * Nursery is Miriam's and Marcus's, and Marcus is suspended — so ending
- * Miriam's access is the sentence that has to say she is the last person left
- * on it, since a suspended member is never a way in.
- */
-const CHAINS = {
-  sundaySchool: 'series-sunday-school',
-  nursery: 'series-nursery',
-} as const;
 
 export const SERIES: EventSeries[] = [
   {
@@ -195,9 +215,7 @@ export const ACCESS: Map<string, EventAccess> = new Map([
     {
       id: CHAINS.sundaySchool,
       chainKey: CHAINS.sundaySchool,
-      restricted: true,
-      // Dana, Miriam, Sam, Grace.
-      members: new Set(['user-0', 'user-1', 'user-2', 'user-4']),
+      groups: ['volunteers'],
       updatedAt: new Date(NOW - 9 * DAY),
       updatedBy: SELF_ID,
     },
@@ -207,9 +225,7 @@ export const ACCESS: Map<string, EventAccess> = new Map([
     {
       id: CHAINS.nursery,
       chainKey: CHAINS.nursery,
-      restricted: true,
-      // Miriam, and Marcus — who is suspended, and therefore not a way in.
-      members: new Set(['user-1', 'user-7']),
+      groups: ['nursery-team'],
       updatedAt: new Date(NOW - 40 * DAY),
       updatedBy: 'user-1',
     },
