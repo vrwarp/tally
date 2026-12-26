@@ -65,7 +65,7 @@
     "walkthrough:registration:build": "tsx scripts/build-registration-walkthrough.ts",
     "walkthrough:registration:review": "tsx scripts/build-registration-review.ts",
     "walkthrough:registration": "npm run walkthrough:registration:capture && npm run walkthrough:registration:build && npm run walkthrough:registration:review",
-    "walkthrough:cujs:capture": "WALKTHROUGH=1 playwright test --project=chromium-desktop e2e/cujs.spec.ts && WALKTHROUGH=1 playwright test --project=chromium-mobile e2e/cujs.spec.ts",
+    "walkthrough:cujs:capture": "WALKTHROUGH=1 playwright test --project=chromium-desktop e2e/cujs.spec.ts e2e/kiosk-permissions.spec.ts && WALKTHROUGH=1 playwright test --project=chromium-mobile e2e/cujs.spec.ts e2e/kiosk-permissions.spec.ts",
     "walkthrough:cujs:build": "tsx scripts/build-cujs-walkthrough.ts",
     "walkthrough:cujs": "npm run walkthrough:cujs:capture && npm run walkthrough:cujs:build",
     "walkthrough:edit-queue:capture": "node scripts/capture-edit-queue-walkthrough.mjs",

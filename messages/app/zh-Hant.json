@@ -2478,6 +2478,7 @@
     "saveFailed": "無法儲存。請再試一次。"
   },
   "BreakGlass": {
+    "unnamed": "一台未命名的簽到台",
     "letThrough": "{kiosk} 被 Tally 的權限拒絕，已透過應急通道放行。最近一次：{time}。",
     "refused": "{kiosk} 正被 Tally 的權限拒絕，而應急通道已關閉。最近一次：{time}。",
     "what": "查看被拒絕的內容",

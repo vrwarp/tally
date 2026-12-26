@@ -2842,6 +2842,7 @@
     "saveFailed": "Couldn’t save that. Try again."
   },
   "BreakGlass": {
+    "unnamed": "A kiosk with no name",
     "letThrough": "{kiosk} was refused by Tally’s permissions and got through on break glass. Last: {time}.",
     "refused": "{kiosk} is being refused by Tally’s permissions, and break glass is off. Last: {time}.",
     "what": "What was refused",

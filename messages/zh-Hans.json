@@ -2842,6 +2842,7 @@
     "saveFailed": "无法保存。请重试。"
   },
   "BreakGlass": {
+    "unnamed": "一台未命名的签到台",
     "letThrough": "{kiosk} 被 Tally 的权限拒绝，已通过应急通道放行。最近一次：{time}。",
     "refused": "{kiosk} 正被 Tally 的权限拒绝，而应急通道已关闭。最近一次：{time}。",
     "what": "查看被拒绝的内容",

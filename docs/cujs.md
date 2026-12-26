@@ -95,3 +95,20 @@ that they lead, or they would be locked out of what they had just made.
   gives back exactly what they had.
 - **CUJ 30.** Settings and Review are for Church-wide Leaders and Admins. Insights counts the events
   each person is on, and says which it has left out.
+
+## The kiosk
+
+`e2e/kiosk-permissions.spec.ts` checks these. A kiosk belongs to the church, not to whoever paired
+it, so nothing about a person or a group should ever stop one.
+
+- **CUJ 31.** Permissions go wrong and every kiosk is refused. For the day break glass is on it takes
+  check-ins and pickups anyway, and every Admin is told on every page until they say they have seen it.
+- It takes arrivals and pickups whoever paired it: an Admin, a Church-wide Leader, or a Counselor in a
+  group or by name.
+- It works at an event its pairer is locked out of, and at one with nothing added.
+- It carries on when its pairer is demoted, taken out of every group or has their access ended, and
+  when the groups on its event change.
+- It keeps what it took offline and sends it when the internet is back.
+- With break glass off, a refusal loses nothing: it stays paired, keeps its records, and an Admin is
+  offered a button to turn break glass on.
+- A kiosk an Admin has retired stays out, break glass or not.

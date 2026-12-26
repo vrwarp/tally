@@ -9,8 +9,8 @@
  * The faults are real ones. The rules the emulator is running are swapped for
  * a copy that turns every kiosk away, or the kiosk's row is taken from under it.
  */
-import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Page, TestInfo } from '@playwright/test';
 import { E2E } from '../playwright.config';
 import { gotoReady, signIn } from './support/auth';
 import {
@@ -66,6 +66,32 @@ const BROKEN = RULES.replace(
   /function isKioskSession\(\) \{\s*return /,
   (start) => `${start}false && `,
 );
+
+/* The last pages of the walkthrough `e2e/cujs.spec.ts` takes the rest of. */
+const TAKING_PICTURES = Boolean(process.env.WALKTHROUGH);
+const PICTURES = 'docs/walkthrough/cujs';
+const shots: { file: string; cuj: string; who: string; caption: string }[] = [];
+
+async function picture(page: Page, info: TestInfo, caption: string): Promise<void> {
+  if (!TAKING_PICTURES) return;
+  const size = info.project.name.includes('mobile') ? 'phone' : 'desktop';
+  const file = `kiosk-${size}-${shots.length + 1}.jpg`;
+  mkdirSync(`${PICTURES}/shots`, { recursive: true });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${PICTURES}/shots/${file}`, type: 'jpeg', quality: 80 });
+  const cuj = 'CUJ 31: a kiosk is refused, takes the check-in anyway, and tells every Admin';
+  shots.push({ file, cuj, who: CAST.dana.name, caption });
+  writeFileSync(`${PICTURES}/kiosk-${size}.json`, `${JSON.stringify(shots, null, 2)}\n`);
+}
+
+// Sharp enough to be looked at. A phone project already has its own.
+if (TAKING_PICTURES) {
+  test.use({
+    deviceScaleFactor: async ({ deviceScaleFactor }, use, info) => {
+      await use(info.project.name.includes('mobile') ? deviceScaleFactor : 2);
+    },
+  });
+}
 
 /** Finds a child on the glass and presses them in or out. */
 async function tap(kiosk: Page, name: string, verb: 'Check in' | 'Check out'): Promise<void> {
@@ -250,10 +276,10 @@ test.describe('the kiosk and permissions', () => {
       await gotoReady(page, '/events');
       const notice = page.getByRole('alert').filter({ hasText: 'break glass' });
       await expect(notice).toContainText('got through on break glass');
-      await page.screenshot({ path: info.outputPath('notice.png') });
+      await picture(page, info, 'A kiosk was refused, and got through on break glass. Every admin is told, on every page.');
       await notice.getByRole('link', { name: 'What was refused' }).click();
-      await expect(page.getByText(/Reading who is here: \d+ time/)).toBeVisible();
-      await page.screenshot({ path: info.outputPath('list.png'), fullPage: true });
+      await expect(page.getByText(/Reading who is here: \d+ time/)).toBeInViewport();
+      await picture(page, info, 'On the Kiosk page: how long break glass stays on, and what was refused.');
 
       await useRules(RULES);
       await page.waitForTimeout(1_000);

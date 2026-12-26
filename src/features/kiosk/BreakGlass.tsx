@@ -54,7 +54,8 @@ export function BreakGlassNotice() {
       {[...latest.values()].map((row) => (
         <p key={row.deviceId} className="font-semibold">
           {t(row.letThrough ? 'letThrough' : 'refused', {
-            kiosk: labelOf(row),
+            // An id is no use to somebody in a lobby. The list has it.
+            kiosk: row.name ?? t('unnamed'),
             time: dateTime(row.lastAt),
           })}
         </p>

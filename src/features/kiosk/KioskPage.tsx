@@ -128,8 +128,9 @@ export function KioskPage() {
 
       {pairs ? <PairForm blocked={signing.status?.state === 'denied'} /> : null}
 
-      {core ? <KioskList /> : null}
+      {/* Above the list: that arrives late, and would push it off the screen. */}
       {core ? <BreakGlassSection /> : null}
+      {core ? <KioskList /> : null}
 
       {/* The shell draws neither a rail nor a tab bar for a role with one
           destination, so this page is a dead end without its own way out — and

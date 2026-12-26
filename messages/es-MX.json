@@ -2842,6 +2842,7 @@
     "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
   },
   "BreakGlass": {
+    "unnamed": "un kiosco sin nombre",
     "letThrough": "Los permisos de Tally rechazaron a {kiosk}, y pasó con el acceso de emergencia. Última vez: {time}.",
     "refused": "Los permisos de Tally están rechazando a {kiosk}, y el acceso de emergencia está apagado. Última vez: {time}.",
     "what": "Qué se rechazó",

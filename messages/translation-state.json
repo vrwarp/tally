@@ -16657,6 +16657,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "BreakGlass.unnamed": {
+    "source": "A kiosk with no name",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "BreakGlass.letThrough": {
     "source": "{kiosk} was refused by Tally’s permissions and got through on break glass. Last: {time}.",
     "es-MX": "machine",

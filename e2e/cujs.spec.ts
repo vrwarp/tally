@@ -48,7 +48,7 @@ const viewport = () => (test.info().project.name.includes('mobile') ? 'phone' : 
 const shots: { file: string; cuj: string; who: string; caption: string }[] = [];
 
 /** `who` is whose screen it is. The journey is the test's own title. */
-async function shot(page: Page, who: CastName, caption: string, on?: Locator): Promise<void> {
+async function shot(page: Page, who: CastName | { name: string }, caption: string, on?: Locator): Promise<void> {
   if (!TAKING_PICTURES) return;
   if (on) await on.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(600);
@@ -56,7 +56,7 @@ async function shot(page: Page, who: CastName, caption: string, on?: Locator): P
   const file = `${viewport()}-${String(shots.length + 1).padStart(2, '0')}.jpg`;
   await mkdir(join(OUT_DIR, 'shots'), { recursive: true });
   await page.screenshot({ path: join(OUT_DIR, 'shots', file), type: 'jpeg', quality: 80 });
-  shots.push({ file, cuj, who: CAST[who].name, caption });
+  shots.push({ file, cuj, who: typeof who === 'string' ? CAST[who].name : who.name, caption });
 }
 
 // Sharp enough to be looked at. A phone project already has its own.
@@ -183,7 +183,7 @@ test.describe('roles and groups', () => {
       friday: 'viewer',
       church: false,
       makesEvents: false,
-      caption: 'Ken can read every roster. There is nothing on it to check anybody in with.',
+      caption: 'Ken can read every roster, and check nobody in.',
     },
     {
       cuj: 2,
@@ -779,7 +779,7 @@ test.describe('roles and groups', () => {
       await signInThrough(theirs, link, email, name);
       await openEvent(theirs, nursery);
       await expectLevel(theirs, level);
-      await shot(theirs, 'tess', `Whoever used the link, a minute later: ${role} at Nursery.`);
+      await shot(theirs, { name }, `Whoever used the link, a minute later: ${role} at Nursery.`);
       await openEvent(theirs, friday);
       await expectLevel(theirs, 'locked');
       await context.close();

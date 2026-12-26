@@ -28,7 +28,12 @@ async function manifest(name: string): Promise<Shot[]> {
   }
 }
 
-const [desktop, phone] = await Promise.all([manifest('desktop.json'), manifest('phone.json')]);
+/** The kiosk's own are from `e2e/kiosk-permissions.spec.ts`, and follow the rest. */
+const [desktop, phone] = await Promise.all(
+  ['desktop', 'phone'].map(async (size) =>
+    (await Promise.all([manifest(`${size}.json`), manifest(`kiosk-${size}.json`)])).flat(),
+  ),
+);
 
 /** One picture of each size. By what they say, since the numbering may differ. */
 const onPhone = new Map(phone.map((shot) => [`${shot.cuj}|${shot.caption}`, shot]));
@@ -49,6 +54,7 @@ const PARTS: readonly { from: number; title: string; lead: string }[] = [
   { from: 23, title: 'Making an event', lead: 'You say who it is for as you make it.' },
   { from: 25, title: 'Inviting', lead: 'Straight into a group, with a role.' },
   { from: 29, title: 'Everything else', lead: 'Ending access, and what covers the whole church.' },
+  { from: 31, title: 'The kiosk, if permissions go wrong', lead: 'For the first day only. It goes through anyway, and says so.' },
 ];
 
 const numberOf = (cuj: string) => Number(/^CUJ (\d+)/.exec(cuj)![1]);

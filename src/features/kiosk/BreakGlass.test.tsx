@@ -46,6 +46,13 @@ beforeEach(() => {
 });
 
 describe('the notice', () => {
+  it('does not read out the id of a kiosk nobody has named', () => {
+    say([row({ name: null, deviceId: 'kiosk-d5a2f6a5c3' })], inAnHour());
+    show('notice');
+    expect(screen.getByRole('alert')).toHaveTextContent('A kiosk with no name was refused');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('d5a2');
+  });
+
   it('names each kiosk once, and goes when an admin has seen it', async () => {
     say([row(), row({ id: 'd__register', use: 'register' })], inAnHour());
     show('notice');
