@@ -169,7 +169,7 @@ export async function amendRegistration(options: {
       status: 'not-found',
       possibleDuplicates: null,
       last4Changed: false,
-      message: 'That registration has already been dealt with.',
+      message: 'That registration has already been handled.',
     };
   }
   const record = readRegistration(snapshot.data() ?? {});
