@@ -287,9 +287,9 @@ describe('a stream that fails', () => {
     act(() => streams.events.fail(new Error('Missing or insufficient permissions.')));
 
     expect(latest?.streamErrors?.events).toBe(
-      'Could not load events: Missing or insufficient permissions.',
+      'Couldn’t load events: Missing or insufficient permissions.',
     );
-    expect(latest?.error).toBe('Could not load events: Missing or insufficient permissions.');
+    expect(latest?.error).toBe('Couldn’t load events: Missing or insufficient permissions.');
   });
 
   it('joins several failures rather than letting the newest replace the rest', async () => {
@@ -305,7 +305,7 @@ describe('a stream that fails', () => {
 
     // In the fixed order the streams are declared in, not the order the
     // network happened to answer in.
-    expect(latest?.error).toBe('Could not load students: nope · Could not load settings: no');
+    expect(latest?.error).toBe('Couldn’t load students: nope · Couldn’t load settings: no');
   });
 
   it('comes down again when a snapshot lands', async () => {
@@ -331,7 +331,7 @@ describe('a stream that fails', () => {
     });
     act(() => streams.series.deliver([]));
 
-    expect(latest?.streamErrors).toEqual({ students: 'Could not load students: still gone' });
+    expect(latest?.streamErrors).toEqual({ students: 'Couldn’t load students: still gone' });
   });
 
   it('does not republish for the same sentence twice', async () => {
@@ -364,8 +364,8 @@ describe('a stream that fails', () => {
     act(() => streams.access.fail(new Error('Missing or insufficient permissions.')));
 
     expect(latest?.streamErrors?.access).toBe(
-      'Could not load access: Missing or insufficient permissions. ' +
-        "Who's on tonight's gatherings couldn't be checked — if one refuses you, ask a leader to add you.",
+      'Couldn’t load access: Missing or insufficient permissions. ' +
+        'Couldn’t check who’s on today’s gatherings. If one is locked, ask a leader to add you.',
     );
   });
 
@@ -378,7 +378,7 @@ describe('a stream that fails', () => {
 
       act(() => streams.access.fail(new Error('refused')));
 
-      expect(latest?.streamErrors?.access).toBe('Could not load access: refused');
+      expect(latest?.streamErrors?.access).toBe('Couldn’t load access: refused');
     } finally {
       auth.can = before;
     }
@@ -394,9 +394,9 @@ describe('a stream that fails', () => {
       streams.settings.fail(new Error('refused'));
     });
 
-    expect(latest?.streamErrors?.students).toBe('Could not load students: refused');
-    expect(latest?.streamErrors?.series).toBe('Could not load series: refused');
-    expect(latest?.streamErrors?.settings).toBe('Could not load settings: refused');
+    expect(latest?.streamErrors?.students).toBe('Couldn’t load students: refused');
+    expect(latest?.streamErrors?.series).toBe('Couldn’t load series: refused');
+    expect(latest?.streamErrors?.settings).toBe('Couldn’t load settings: refused');
   });
 
   it('holds the same errors object when a quiet stream delivers again', async () => {

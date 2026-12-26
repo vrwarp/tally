@@ -178,7 +178,7 @@ describe('the roster while the deferred search catches up', () => {
 
     const search = screen.getByRole('searchbox', { name: /search/i });
     await user.type(search, 'zzz');
-    expect(screen.getByText('Nobody matches those filters.')).toBeInTheDocument();
+    expect(screen.getByText('Nobody matches those filters')).toBeInTheDocument();
 
     // Only the clearing matters: up to here the box and the rows agree about
     // there being a search, whichever copy of the query the card reads.
@@ -190,12 +190,12 @@ describe('the roster while the deferred search catches up', () => {
     // `isFiltered` from the live query it decided the roster itself was empty
     // here, and said so over three students.
     expect(shown.emptyTitles.length).toBeGreaterThan(0);
-    expect(shown.emptyTitles).not.toContain('No students on the roster yet.');
-    expect(new Set(shown.emptyTitles)).toEqual(new Set(['Nobody matches those filters.']));
+    expect(shown.emptyTitles).not.toContain('No students on the roster yet');
+    expect(new Set(shown.emptyTitles)).toEqual(new Set(['Nobody matches those filters']));
 
     // And the settled screen is the roster again, with no empty state at all.
     expect(screen.getByRole('link', { name: /Marcus Bell/ })).toBeInTheDocument();
-    expect(screen.queryByText('Nobody matches those filters.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nobody matches those filters')).not.toBeInTheDocument();
   });
 
   it('does not draw the closed dialogs again for every letter', async () => {

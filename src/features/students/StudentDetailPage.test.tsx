@@ -275,14 +275,14 @@ describe('a gathering the reader is not on', () => {
     // The series title, not the occurrence's own, so it reads the same here as
     // in the gathering headers below it.
     expect(
-      screen.getByText(/Sunday School is not shown because you are not assigned to it/),
+      screen.getByText(/Sunday School isn’t shown because you’re not on it/),
     ).toBeInTheDocument();
   });
 
   it('says nothing at all when the whole history was theirs to see', () => {
     openProfile(linked(), { events: [friday, sunday], series } as Partial<DataContextValue>);
 
-    expect(screen.queryByText(/not shown/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/isn’t shown|aren’t shown/)).not.toBeInTheDocument();
   });
 });
 
@@ -323,7 +323,7 @@ describe('the birthday on a student profile', () => {
     personDetails.current = details({ birthdate: '08-22' });
     openProfile(linked({ birthday: '08-22' }));
 
-    expect(await screen.findByText(/holds no year for them/)).toBeInTheDocument();
+    expect(await screen.findByText(/without a birth year/)).toBeInTheDocument();
   });
 
   /** The sentence names whichever backend holds the date, not always Planning Center. */
@@ -423,7 +423,7 @@ describe('the birthday on a student profile', () => {
 
     expect(screen.getByText('Not on file')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a birthday' })).toBeNull();
-    expect(screen.getByText(/Tally keeps no birthday of its own/)).toBeInTheDocument();
+    expect(screen.getByText(/Tally doesn’t store birthdays/)).toBeInTheDocument();
   });
 });
 

@@ -145,17 +145,17 @@ describe('LabelTemplateField', () => {
     const user = userEvent.setup();
     render(<Harness initial={{ lines: [{ text: '', size: 'md', bold: false, align: 'center', requiresValue: false }], copies: 1 }} />);
 
-    expect(screen.queryByText(/will print each child/i)).toBeNull();
+    expect(screen.queryByText(/allergy note will print/i)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'allergy' }));
 
     expect(stored()?.lines[0]?.text).toBe('{{allergy}}');
-    expect(screen.getByText(/will print each child/i)).toBeTruthy();
+    expect(screen.getByText(/allergy note will print/i)).toBeTruthy();
   });
 
   it('says nothing about allergies on a template that does not print them', () => {
     render(<Harness initial={DEFAULT_LABEL_TEMPLATE} />);
-    expect(screen.queryByText(/will print each child/i)).toBeNull();
+    expect(screen.queryByText(/allergy note will print/i)).toBeNull();
   });
 });
 
@@ -236,7 +236,7 @@ describe('a line that would print its caption alone', () => {
     await user.paste('{{allergies}}');
 
     // It would print as nothing, silently, which is worse than being told.
-    expect(screen.getByText(/does not know \{\{allergies\}\}/)).toBeTruthy();
+    expect(screen.getByText(/doesn’t recognize \{\{allergies\}\}/)).toBeTruthy();
   });
 
   it('adds and removes lines', async () => {
@@ -420,10 +420,10 @@ describe('a line that would print its caption alone', () => {
       render(<Harness initial={DEFAULT_LABEL_TEMPLATE} />);
 
       await user.click(screen.getByLabelText(/Print along the tape/));
-      expect(screen.getByText(/die-cut, so the preview ignores these/)).toBeTruthy();
+      expect(screen.getByText(/die-cut with a fixed size, so the preview ignores these/)).toBeTruthy();
 
       await user.selectOptions(screen.getByLabelText(/Preview on/), '62');
-      expect(screen.queryByText(/die-cut, so the preview ignores these/)).toBeNull();
+      expect(screen.queryByText(/die-cut with a fixed size, so the preview ignores these/)).toBeNull();
     });
 
     it('scales the text, and forgets the factor when it is cleared', async () => {
@@ -492,6 +492,6 @@ describe('a line that would print its caption alone', () => {
     // Because the alternative is a leader believing they set the label size here
     // and wondering why the kiosk ignored it.
     render(<Harness initial={DEFAULT_LABEL_TEMPLATE} />);
-    expect(screen.getByText(/the kiosk knows which roll is loaded/i)).toBeTruthy();
+    expect(screen.getByText(/the kiosk detects which roll is loaded/i)).toBeTruthy();
   });
 });

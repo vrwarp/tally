@@ -958,7 +958,7 @@ describe('a past gathering', () => {
     await user.click(screen.getByRole('button', { name: 'Check in' }));
 
     // The failure has been announced, so the write has run its whole course.
-    expect(await screen.findByText('Could not check in Ada Byron. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t check in Ada Byron. Try again.')).toBeInTheDocument();
     expect(services.checkIn).toHaveBeenCalledTimes(1);
     expect(services.clearSkippedNight).not.toHaveBeenCalled();
   });
@@ -979,7 +979,7 @@ describe('a past gathering', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Check in' }));
 
-    expect(await screen.findByText('Could not check in Ada Byron. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t check in Ada Byron. Try again.')).toBeInTheDocument();
     expect(services.checkIn).not.toHaveBeenCalled();
     expect(services.clearSkippedNight).not.toHaveBeenCalled();
   });
@@ -1036,10 +1036,10 @@ describe('what the page says without being asked', () => {
       await act(async () => handed().onPress(row()));
     }
 
-    expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+    expect(bar().getByRole('status')).toHaveTextContent(/can’t check students in here/);
     // Each of them as it happened as well, for somebody not looking at the bar.
     expect(said).toHaveBeenCalledTimes(3);
-    expect(page().replace('Could not check in Ada Byron. Try again.', '')).toBe(before);
+    expect(page().replace('Couldn’t check in Ada Byron. Try again.', '')).toBe(before);
     said.mockRestore();
   });
 
@@ -1057,7 +1057,7 @@ describe('what the page says without being asked', () => {
     it('stops saying so once a check-in lands', async () => {
       open();
       for (let refused = 0; refused < 3; refused += 1) await tap(refuse);
-      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+      expect(bar().getByRole('status')).toHaveTextContent(/can’t check students in here/);
 
       // Somebody added them, and the next tap works.
       await tap(land);
@@ -1074,7 +1074,7 @@ describe('what the page says without being asked', () => {
       await user.type(screen.getByLabelText(/^first name/i), 'Robin');
       await user.type(screen.getByLabelText(/^last name/i), 'Fields');
       await user.click(screen.getByRole('button', { name: 'Save & check in' }));
-      expect(bar().getByRole('status')).toHaveTextContent(/isn't letting you check in/);
+      expect(bar().getByRole('status')).toHaveTextContent(/can’t check students in here/);
     });
 
     it('does not add up refusals with check-ins landing between them', async () => {

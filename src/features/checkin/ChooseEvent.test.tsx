@@ -377,7 +377,7 @@ describe('when nothing is on', () => {
         </AuthContext.Provider>,
       );
 
-      expect(screen.getByText('The calendar did not load')).toBeInTheDocument();
+      expect(screen.getByText('Couldn’t load the calendar')).toBeInTheDocument();
       expect(screen.queryByText('Nothing on today')).not.toBeInTheDocument();
       expect(screen.queryByText(/nothing is scheduled/i)).not.toBeInTheDocument();
       await settle();
@@ -532,7 +532,7 @@ describe('a viewer', () => {
       'viewer',
     );
 
-    expect(screen.getByText('Open the register')).toBeInTheDocument();
+    expect(screen.getByText('View attendance')).toBeInTheDocument();
     expect(screen.queryByText('Start check-in')).not.toBeInTheDocument();
     expect(screen.queryByText('Take attendance')).not.toBeInTheDocument();
 

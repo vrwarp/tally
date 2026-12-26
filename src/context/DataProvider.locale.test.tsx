@@ -158,7 +158,7 @@ describe('choosing another language', () => {
     mount();
     await waitFor(() => expect(latest?.loading).toBe(false));
     act(() => streams.events.fail(new Error('Missing or insufficient permissions.')));
-    expect(latest?.error).toBe('Could not load events: Missing or insufficient permissions.');
+    expect(latest?.error).toBe('Couldn’t load events: Missing or insufficient permissions.');
 
     chooseChinese();
 
@@ -186,7 +186,7 @@ describe('choosing another language', () => {
 
     expect(latest?.streamErrors?.access).toBe(
       '無法載入access：Missing or insufficient permissions. ' +
-        '無法確認今晚各場聚會的名單——若有聚會無法進入，請輔導將你加入名單。',
+        '無法確認今天聚會的參與同工。若某場聚會已鎖定，請找輔導將你加入。',
     );
   });
 
@@ -195,7 +195,7 @@ describe('choosing another language', () => {
     mount();
     await waitFor(() => expect(latest?.rosterError).not.toBeNull());
     expect(latest?.rosterError?.message).toBe(
-      'Could not reach your church directory to load the roster. Check the wifi, then try again.',
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
     );
 
     chooseChinese();

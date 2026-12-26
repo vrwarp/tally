@@ -136,7 +136,7 @@ describe('a failure the server named', () => {
           'Could not reach Planning Center to load the roster.',
         ),
       ),
-    ).toBe('無法連線 Planning Center 來讀取名單。');
+    ).toBe('無法連線 Planning Center 讀取名單。請稍後再試。');
   });
 
   it('still names the backend, which is the part no catalogue can supply', async () => {
@@ -149,7 +149,7 @@ describe('a failure the server named', () => {
           'Could not reach Attendees to load the roster.',
         ),
       ),
-    ).toBe('Could not reach Attendees to load the roster.');
+    ).toBe('Couldn’t reach Attendees to load the roster. Try again in a moment.');
   });
 
   it('falls back to this module’s wording for a server too old to name anything', async () => {
@@ -157,7 +157,7 @@ describe('a failure the server named', () => {
     // created, so a browser holding the new bundle can be talking to a backend
     // that has never heard of a `ServerCode`.
     expect(await sentenceFor(callableError('functions/unavailable'))).toBe(
-      'Could not reach your church directory to load the roster. Check the wifi, then try again.',
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
     );
   });
 });
@@ -171,7 +171,7 @@ describe('the sentence for a failed roster read', () => {
 
   it('tells a deactivated account what is actually wrong', async () => {
     expect(await sentenceFor(callableError('functions/permission-denied'))).toBe(
-      'Your access to Tally is not active.',
+      'Your access to Tally isn’t active.',
     );
   });
 
@@ -199,7 +199,7 @@ describe('the sentence for a failed roster read', () => {
 
   it('has its own words for a missing backend when the server had none', async () => {
     expect(await sentenceFor(callableError('functions/failed-precondition'))).toBe(
-      'Tally has not been told where to read your people from. An admin can connect it in Settings.',
+      'No church directory is connected yet. An admin can connect one in Settings.',
     );
   });
 
@@ -215,18 +215,20 @@ describe('the sentence for a failed roster read', () => {
     // `unavailable` alone is not more informative than the general case, so it
     // is deliberately not a sentence of its own.
     expect(await sentenceFor(callableError('functions/unavailable'))).toBe(
-      'Could not reach your church directory to load the roster. Check the wifi, then try again.',
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
     );
   });
 
   it('has a sentence for a failure with no code at all', async () => {
     expect(await sentenceFor(new Error('socket hang up'))).toBe(
-      'Could not reach your church directory to load the roster. Check the wifi, then try again.',
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
     );
   });
 
   it('has a sentence for something thrown that was not an error', async () => {
-    expect(await sentenceFor('nope')).toBe('Could not reach your church directory to load the roster. Check the wifi, then try again.');
+    expect(await sentenceFor('nope')).toBe(
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
+    );
   });
 
   it('keeps the underlying message for the details panel', async () => {
@@ -236,7 +238,9 @@ describe('the sentence for a failed roster read', () => {
 
     // The sentence a counselor reads is this side's; the one a developer needs
     // is still on the report.
-    expect(latest?.rosterError?.message).toBe('Could not reach your church directory to load the roster. Check the wifi, then try again.');
+    expect(latest?.rosterError?.message).toBe(
+      'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
+    );
     expect(latest?.rosterError?.code).toBe('functions/internal');
   });
 

@@ -469,7 +469,7 @@ describe('getting into the wizard', () => {
     // And it is the same door, opening the same wizard — one tap from the
     // question to the first question. The wizard names its field against the
     // readout rather than in the header; that label is what identifies the step.
-    expect(screen.getByText("Child's first name")).toBeTruthy();
+    expect(screen.getByText('Child’s first name')).toBeTruthy();
   });
 });
 
@@ -733,11 +733,11 @@ describe('the four things a parent touches', () => {
     // the placeholder is the only thing that says which.
     await mount();
     await tap(/Register your child/);
-    expect(screen.getAllByText("Child's first name").length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Child’s first name').length).toBeGreaterThan(0);
 
     await type('Robin');
     await tap('Next');
-    expect(screen.getAllByText("Child's last name").length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Child’s last name').length).toBeGreaterThan(0);
 
     await tap('Clear');
     await type('Fields');
@@ -973,7 +973,7 @@ describe('the four things a parent touches', () => {
 
     // Three screens back, already committed, and one tap away.
     await tapRow('child-0-child-last');
-    expect(screen.getAllByText("Child's last name").length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Child’s last name').length).toBeGreaterThan(0);
 
     // And the header names the child whose question it is, not the one that
     // would be next: they are fixing their first child, not starting a second.
@@ -1003,7 +1003,7 @@ describe('the four things a parent touches', () => {
     expect(screen.getByText('Check in Robin')).toBeTruthy();
 
     await tapRow('child-0-child-last');
-    expect(screen.getAllByText("Child's last name").length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Child’s last name').length).toBeGreaterThan(0);
     await tap('Clear');
     await type('Fields');
     await tap('Next');
@@ -1090,7 +1090,7 @@ describe('when it does not work', () => {
     await fillInTheFamily();
     await commit('Check in Robin and Sam');
 
-    expect(screen.getByText(/see a leader/)).toBeTruthy();
+    expect(screen.getByText(/ask a leader/)).toBeTruthy();
 
     registerFails = false;
     await tap('Try again');
@@ -1118,8 +1118,8 @@ describe('when it does not work', () => {
     await fillInTheFamily();
     await commit('Check in Robin and Sam');
 
-    expect(screen.getByText(/this is not finished/i)).toBeTruthy();
-    expect(screen.queryByText(/could not finish that/i)).toBeNull();
+    expect(screen.getByText(/registration isn’t finished/i)).toBeTruthy();
+    expect(screen.queryByText(/couldn’t finish right now/i)).toBeNull();
     // Still retryable, and still under the same id — the whole reason giving up
     // early is safe at all.
     registerFails = false;
@@ -1134,7 +1134,7 @@ describe('when it does not work', () => {
     await fillInTheFamily();
     await commit('Check in Robin and Sam');
 
-    expect(screen.getByText(/could not finish that/i)).toBeTruthy();
+    expect(screen.getByText(/couldn’t finish right now/i)).toBeTruthy();
   });
 
   /**
@@ -1160,7 +1160,7 @@ describe('when it does not work', () => {
       releaseRegister();
     });
     await settle();
-    expect(screen.getByText(/this is not finished/i)).toBeTruthy();
+    expect(screen.getByText(/registration isn’t finished/i)).toBeTruthy();
     // The retry hangs the same way, so the five-second window opens again.
     registerFails = false;
   }
@@ -1213,7 +1213,7 @@ describe('the clock', () => {
       await vi.advanceTimersByTimeAsync(70_000);
     });
 
-    expect(screen.getByText(/^Child's first name$/)).toBeTruthy();
+    expect(screen.getByText(/^Child’s first name$/)).toBeTruthy();
   });
 
   it('puts a half-typed registration away when the family walks off', async () => {

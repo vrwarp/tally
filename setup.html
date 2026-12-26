@@ -226,38 +226,37 @@
     <main>
       <h1>Staging a tablet for Tally</h1>
       <p class="lede">
-        Everything below is generated for this deployment. Copy it into the tablet's Chrome managed
-        configuration — do not retype it.
+        Everything below is generated for this deployment. Copy it into the tablet’s Chrome managed
+        configuration instead of retyping it.
       </p>
 
-      <p>This kiosk's origin, which is what the printer rule grants to:</p>
+      <p>This kiosk’s origin, which the printer rule grants access to:</p>
       <p class="origin">…</p>
 
       <h2>1. Make Test DPC the device owner</h2>
       <p>
         Either factory reset the tablet and type <code>afw#testdpc</code> into the Google account
-        field at the setup wizard, or — for a tablet already in service — remove every account in
+        field at the setup wizard, or, for a tablet already in service, remove every account in
         Settings, install Test DPC from Play, and run:
       </p>
       <p class="adb">…</p>
       <p class="note">
-        If the command is refused, an account is still on the device. That is almost always what it
-        means.
+        If the command is refused, an account is usually still signed in on the device.
       </p>
 
-      <h3>Or scan this, and type nothing</h3>
+      <h3>Or scan this without typing</h3>
       <p>
         Factory reset, tap the welcome screen six times, and point the tablet at this code. Android
-        fetches Test DPC and hands it the device — same end state as <code>afw#testdpc</code>, no
-        keyboard involved.
+        downloads Test DPC and hands it the device, giving the same result as
+        <code>afw#testdpc</code> without typing.
       </p>
       <div class="provision">
         <div class="qr">…</div>
         <p class="note">
-          <strong>For the next tablet, not this one.</strong> Whatever is showing this page is past
-          its setup wizard already, so the code has to be read off another screen or off paper. It
-          is the same code on every deployment — print it once and keep it with the tablets, and a
-          dead tablet on a Sunday is a reset and a scan.
+          <strong>Use this for the next tablet.</strong> The tablet showing this page is already
+          past its setup wizard, so scan the code from another screen or a printout. The code is the
+          same for every deployment. Print it once and keep it with the tablets so replacing a
+          tablet on Sunday is just a reset and a scan.
         </p>
       </div>
       <details>
@@ -266,10 +265,9 @@
         <div class="foot">
           <span class="payload-copy"></span>
           <p class="note">
-            Test DPC's own published payload. The checksum pins its signing key and the last value
-            is where Android downloads it from: a tablet that cannot reach that host sits on
-            <em>configuring</em> forever, and the fix is to host the APK somewhere it can reach and
-            regenerate the code.
+            Test DPC’s published payload. The checksum pins its signing key and the last value is
+            where Android downloads it from. If a tablet can’t reach that host, it will stay on
+            <em>configuring</em>; host the APK somewhere reachable and regenerate the code.
           </p>
         </div>
       </details>
@@ -281,10 +279,10 @@
       </p>
       <div id="rows"></div>
 
-      <h2>3. Keep the screen on, and set the update window</h2>
+      <h2>3. Keep the screen on and set the update window</h2>
       <p>
         Turn on <em>Keep the device on while plugged in</em> in Test DPC. If you set a system update
-        window, use the hour the kiosk already reloads itself in:
+        window, use the hour the kiosk already reloads itself:
       </p>
       <p class="window">…</p>
 
@@ -293,16 +291,16 @@
         <li>
           Open <code>chrome://policy</code> on the tablet, tap <em>Reload policies</em>, and confirm
           <code>WebUsbAllowDevicesForUrls</code> is listed with status <strong>OK</strong>. An error
-          here means the value did not parse — that is the whole check on a tablet with no printer
-          attached.
+          here means the value didn’t parse. On a tablet without a printer attached, that’s all you
+          need to check.
         </li>
         <li>
-          On the one tablet that has the printer: revoke its old chooser grant first (Chrome →
-          site settings → USB devices), or the next step passes for the wrong reason.
+          On the tablet with the printer: revoke its old chooser grant first (Chrome → Site settings
+          → USB devices), or the next step will pass for the wrong reason.
         </li>
         <li>
-          Then open the kiosk with the printer plugged in. It should find it with no chooser and no
-          set-up step.
+          Open the kiosk with the printer plugged in. It should connect with no prompt and no setup
+          step.
         </li>
       </ol>
     </main>

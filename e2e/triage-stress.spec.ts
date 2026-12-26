@@ -55,7 +55,7 @@ async function approve(card: ReturnType<typeof cardFor>): Promise<void> {
    * the click lands on nothing. The symptom is silent — the callable is never
    * invoked and the card simply stays armed.
    */
-  const commit = card.getByRole('button', { name: /^Yes — add/i });
+  const commit = card.getByRole('button', { name: /^Yes, add/i });
   await commit.scrollIntoViewIfNeeded();
   await commit.click();
 }
@@ -93,7 +93,7 @@ test.describe('two people, one family', () => {
        * way rather than about what the screen did.
        */
       await card.getByRole('button', { name: /Approve and add|Finish adding them/i }).click();
-      const commit = card.getByRole('button', { name: /^Yes — add/i });
+      const commit = card.getByRole('button', { name: /^Yes, add/i });
       await commit.click();
       await commit.click({ force: true, timeout: 2_000 }).catch(() => {});
 
@@ -139,7 +139,7 @@ test.describe('two people, one family', () => {
 
       await approve(card);
       // An answer, not a crash and not a silent no-op.
-      await expect(page.getByText(/already been dealt with/i)).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(/already been handled/i)).toBeVisible({ timeout: 30_000 });
       await expect(card).toBeHidden({ timeout: 30_000 });
 
       // Nobody was pushed by the dead press.
@@ -182,7 +182,7 @@ test.describe('the guards on the irreversible press', () => {
 
       // Whatever now occupies the arm button's own coordinates must not be the
       // commit — asserted geometrically, because that is the actual claim.
-      const commitBox = await card.getByRole('button', { name: /^Yes — add/i }).boundingBox();
+      const commitBox = await card.getByRole('button', { name: /^Yes, add/i }).boundingBox();
       const overlaps =
         armBox !== null &&
         commitBox !== null &&
@@ -247,7 +247,7 @@ test.describe('the guards on the irreversible press', () => {
       await expect(card.getByRole('button', { name: /Not ours/i })).toBeEnabled();
 
       // Saying the child is new is a settling answer, and it sends nothing.
-      await card.getByRole('button', { name: /is new$/i }).click();
+      await card.getByRole('button', { name: /is new\)$/i }).click();
       await expect(approveButton).toBeEnabled();
       const students2 = await readCollection('students');
       expect(students2.find((doc) => doc.id === `${registrationId}-child-0`)!.data
@@ -420,7 +420,7 @@ test.describe('when the list itself cannot be read', () => {
     // acts on by going home.
     await page.route('**/listPendingRegistrations', (route) => route.abort());
     await gotoReady(page, '/review');
-    await expect(page.getByText(/Could not read the registrations/i)).toBeVisible({
+    await expect(page.getByText(/Couldn’t load registrations/i)).toBeVisible({
       timeout: 30_000,
     });
     await expect(page.getByText(/Nothing waiting/i)).toHaveCount(0);

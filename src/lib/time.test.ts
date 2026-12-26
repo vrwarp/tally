@@ -803,8 +803,8 @@ describe('formatSeenShort', () => {
   });
 
   it('switches to months at thirty days and to years at twelve', () => {
-    expect(formatSeenShort(times, new Date(2026, 0, 14, 19, 30), now)).toBe('1 mth ago');
-    expect(formatSeenShort(times, new Date(2025, 9, 13, 19, 30), now)).toBe('4 mths ago');
+    expect(formatSeenShort(times, new Date(2026, 0, 14, 19, 30), now)).toBe('1 mo ago');
+    expect(formatSeenShort(times, new Date(2025, 9, 13, 19, 30), now)).toBe('4 mos ago');
     expect(formatSeenShort(times, new Date(2025, 1, 13, 19, 30), now)).toBe('1 yr ago');
     expect(formatSeenShort(times, new Date(2023, 1, 13, 19, 30), now)).toBe('3 yrs ago');
   });
@@ -813,11 +813,11 @@ describe('formatSeenShort', () => {
     // 31 Jan -> 2 Mar is two calendar months by date-fns and thirty days by
     // the clock. Thirty days is "1 mth ago", not two.
     expect(formatSeenShort(times, new Date(2026, 0, 31, 19, 30), new Date(2026, 2, 2, 19, 30))).toBe(
-      '1 mth ago',
+      '1 mo ago',
     );
     // 31 Jan 2025 -> 1 Jan 2026 crosses twelve month boundaries in 335 days.
     expect(formatSeenShort(times, new Date(2025, 0, 31, 19, 30), new Date(2026, 0, 1, 19, 30))).toBe(
-      '11 mths ago',
+      '11 mos ago',
     );
   });
 

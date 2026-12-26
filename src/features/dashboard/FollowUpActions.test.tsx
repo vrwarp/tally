@@ -137,7 +137,7 @@ describe('FollowUpActions', () => {
     // Straight into the form — the press that opened it was the question.
     expect(await screen.findByLabelText('Adult’s phone')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save to Planning Center' })).toBeInTheDocument();
-    expect(screen.getByText(/Saved onto Wen Chen in Planning Center/)).toBeInTheDocument();
+    expect(screen.getByText(/Saved to Wen Chen in Planning Center/)).toBeInTheDocument();
   });
 
   it('still points at Planning Center where Tally may not write', async () => {

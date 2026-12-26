@@ -530,7 +530,7 @@ describe('a read that answered oddly', () => {
       const view = mount();
       await waitFor(() => expect(latest?.rosterError).toBeTruthy());
       expect(latest?.rosterError?.message).toBe(
-        'Could not reach your church directory to load the roster. Check the wifi, then try again.',
+        'Couldn’t reach your church directory to load the roster. Check your Wi-Fi and try again.',
       );
       view.unmount();
     }

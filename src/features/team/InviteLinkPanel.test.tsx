@@ -78,7 +78,7 @@ describe('what the link grants', () => {
 
   it('says plainly when it puts them on nothing in particular', () => {
     render(<InviteLinkPanel minted={minted({ gatherings: [] })} onDismiss={() => {}} />);
-    expect(screen.getByText(/every gathering nobody has limited/)).toBeInTheDocument();
+    expect(screen.getByText(/all open gatherings/)).toBeInTheDocument();
   });
 
   it('says what it lets somebody in as, when that is more than counselor', () => {

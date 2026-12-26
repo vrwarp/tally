@@ -91,7 +91,7 @@ export const GatheringRows = memo(function GatheringRows({
                   name in it: the green is what to look at. */}
               <span
                 className={cn(
-                  'block px-5 py-3.5 text-base text-ink-100 lg:flex lg:gap-1.5 lg:px-6',
+                  'flex gap-1.5 px-5 py-3.5 text-base text-ink-100 lg:px-6',
                   faces?.length ? 'bg-present-500/15' : 'bg-ink-800/50',
                 )}
               >
@@ -109,16 +109,16 @@ function Faces({ faces, opened }: { faces: readonly string[] | null; opened: boo
   const t = useTranslations('Insights');
   if (!faces) return '\u00a0';
   if (faces.length === 0) {
-    return <span className="text-ink-400">{t(opened ? 'justStarted' : 'nobodyNew')}</span>;
+    return <span className="truncate text-ink-400">{t(opened ? 'justStarted' : 'nobodyNew')}</span>;
   }
 
   const shown = faces.length > FACES_SHOWN + 1 ? faces.slice(0, FACES_SHOWN) : faces;
   const more = faces.length - shown.length;
   return (
     <>
-      <span className="font-semibold text-present-300">{t('new')}</span>{' '}
-      <span className="lg:truncate">{shown.join(', ')}</span>{' '}
-      {more > 0 ? <span className="lg:shrink-0">{t('newMore', { count: more })}</span> : null}
+      <span className="shrink-0 font-semibold text-present-300">{t('new')}</span>{' '}
+      <span className="min-w-0 truncate">{shown.join(', ')}</span>{' '}
+      {more > 0 ? <span className="shrink-0">{t('newMore', { count: more })}</span> : null}
     </>
   );
 }

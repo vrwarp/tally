@@ -2,7 +2,7 @@
   "id": "/kiosk",
   "name": "Tally Kiosk",
   "short_name": "Kiosk",
-  "description": "Self-serve check-in for the lobby shelf.",
+  "description": "Self-serve check-in for lobby tablets.",
   "lang": "en",
   "start_url": "/kiosk",
   "scope": "/kiosk",

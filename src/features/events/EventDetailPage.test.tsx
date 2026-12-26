@@ -182,7 +182,7 @@ describe('a gathering that has not happened yet', () => {
     show(retreat);
 
     expect(
-      screen.getByText('Nothing recorded yet — this event is still ahead.'),
+      screen.getByText('Nothing recorded yet. This event hasn’t started.'),
     ).toBeInTheDocument();
     // The tile and the bare "Nobody has been checked in." were the second and
     // third copies of the same nothing.
@@ -211,7 +211,7 @@ describe('a gathering that has happened', () => {
     try {
       show(finished);
 
-      expect(screen.queryByText('Counted as a cancelled gathering.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Counted as a canceled gathering.')).not.toBeInTheDocument();
       // The one-tap delete is for a gathering nobody came to, which this may not be.
       expect(screen.queryByText(/Nobody has been checked in/)).not.toBeInTheDocument();
     } finally {
@@ -224,7 +224,7 @@ describe('a gathering that has happened', () => {
 
     // Said once. The tile's hint names what it counts as; the panel under it
     // carries the consequence, and used to open by repeating the tile.
-    expect(screen.getByText('Counted as a cancelled gathering.')).toBeInTheDocument();
+    expect(screen.getByText('Counted as a canceled gathering.')).toBeInTheDocument();
     expect(screen.getByText('Not counted as a miss for anybody.')).toBeInTheDocument();
   });
 });

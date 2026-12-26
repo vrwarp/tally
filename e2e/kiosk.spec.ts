@@ -658,7 +658,7 @@ test.describe('the kiosk', () => {
        * row that was tapped.
        */
       const commit = kiosk.getByRole('button', {
-        name: new RegExp(`Print ${REPRINTED}'s name tag`, 'i'),
+        name: new RegExp(`Print ${REPRINTED}’s name tag`, 'i'),
       });
       await expect(commit).toBeVisible();
       await commit.click();

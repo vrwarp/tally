@@ -283,7 +283,7 @@ describe('EventEditorModal: a one-off borrowing a gathering', () => {
     const picker = typeSelect('Predicted roster');
     const offered = [...picker.options].map((option) => option.textContent);
     expect(offered).toEqual([
-      'No prediction — the whole roster',
+      'No prediction (whole roster)',
       'Friday Fellowship',
       'Saturday Small Group',
     ]);
@@ -333,7 +333,7 @@ describe('EventEditorModal: a one-off borrowing a gathering', () => {
     show();
 
     await user.type(screen.getByLabelText(/^Title/), 'Sunday Nursery');
-    await user.click(screen.getByRole('button', { name: /^Kiosk colours/ }));
+    await user.click(screen.getByRole('button', { name: /^Kiosk colors/ }));
     await user.click(
       within(screen.getByRole('group', { name: 'What you touch' })).getByRole('button', {
         name: 'Ember',
@@ -624,7 +624,7 @@ describe('EventEditorModal: a save that fails', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByText(/You may be off this gathering/)).toBeInTheDocument();
+    expect(await screen.findByText(/You may no longer be on this gathering/)).toBeInTheDocument();
     expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
   });
 
@@ -637,7 +637,7 @@ describe('EventEditorModal: a save that fails', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(
-      await within(dialog).findByText('Could not save this event. Try again.'),
+      await within(dialog).findByText('Couldn’t save this event. Try again.'),
     ).toBeInTheDocument();
   });
 });

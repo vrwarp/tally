@@ -285,7 +285,7 @@ describe('a tap, with the internet gone', () => {
     // Said where the kiosk will sit all week, beside the calendar that failed.
     expect(screen.getByText(/Couldn’t load the calendar/)).toBeTruthy();
     expect(
-      screen.getByText(/^1 check-in from Sunday Kids not sent yet — keep it plugged in/),
+      screen.getByText(/^1 check-in from Sunday Kids not sent yet\. Keep this tablet plugged in/),
     ).toBeTruthy();
 
     // Monday: the internet is back, and nobody has set the kiosk to anything.
@@ -507,8 +507,8 @@ describe('when storage is full — failure 7', () => {
       // The corner mark, and what it opens: the one record a reload would lose.
       await press(screen.getByLabelText('Check-ins need attention'));
       expect(screen.getByText('Not saved yet')).toBeTruthy();
-      expect(screen.getByText(/1 isn’t saved yet — don’t reload or restart/)).toBeTruthy();
-      await press(screen.getByText(/Done — back to check-in/).closest('button')!);
+      expect(screen.getByText(/1 isn’t saved yet\. Don’t reload or restart/)).toBeTruthy();
+      await press(screen.getByText(/Done, back to check-in/).closest('button')!);
 
       // Past four, unbound and untouched: the moment the kiosk reloads itself.
       await wait(40 * 60_000);
@@ -650,7 +650,7 @@ describe('what the kiosk says, while it cannot reach Tally', () => {
 
     await press(screen.getByText(/offline\. Check-ins are saved\./).closest('button')!);
     expect(screen.getByText('All check-ins are in Tally')).toBeTruthy();
-    await press(screen.getByText(/Done — back to check-in/).closest('button')!);
+    await press(screen.getByText(/Done, back to check-in/).closest('button')!);
     // Back at the door, and — once the glass is still again — so is the notice.
     expect(screen.queryByText(/offline\. Check-ins are saved\./)).toBeNull();
     await wait(5_000);
@@ -663,7 +663,7 @@ describe('what the kiosk says, while it cannot reach Tally', () => {
 
     await press(screen.getByText(/Register your child/).closest('button')!);
     expect(screen.getByText('A leader will get you started')).toBeTruthy();
-    expect(screen.getByText(/so it can’t add new families/)).toBeTruthy();
+    expect(screen.getByText(/can’t register new families/)).toBeTruthy();
 
     // And the wizard as usual once Tally answers again.
     await wait(10_000);
@@ -680,6 +680,6 @@ describe('what the kiosk says, while it cannot reach Tally', () => {
     await loseTouch();
     await holdClear();
     await press(screen.getByText('Change gathering').closest('button')!);
-    expect(screen.getByText(/can’t pick another gathering until it’s back online/)).toBeTruthy();
+    expect(screen.getByText(/won’t be able to pick another until this kiosk is back online/)).toBeTruthy();
   });
 });

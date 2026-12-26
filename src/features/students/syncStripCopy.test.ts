@@ -75,7 +75,7 @@ describe('a job that could not be delivered', () => {
   it('does not call an unreachable backend a refusal', () => {
     const words = copy(job({ failure: 'exhausted' }));
 
-    expect(words.heading).toBe('Could not reach Planning Center');
+    expect(words.heading).toBe('Couldn’t reach Planning Center');
     expect(words.heading).not.toMatch(/refused/i);
   });
 

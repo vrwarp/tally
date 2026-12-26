@@ -47,7 +47,7 @@ async function polls(count: number): Promise<void> {
   await tick(POLL_MS * count);
 }
 
-const STUCK = /pairing isn’t completing/;
+const STUCK = /pairing isn’t finishing/;
 const NO_CODE = /Can’t reach Tally right now/;
 
 beforeEach(() => {
@@ -108,7 +108,7 @@ describe('PairingScreen', () => {
     await tick();
     await polls(TROUBLE_AFTER_FAILURES);
 
-    expect(screen.getByText(STUCK).textContent).toContain('choose Kiosk,');
+    expect(screen.getByText(STUCK).textContent).toContain('choose “Kiosk”');
     // The code stays up: it is still the right code, and a leader may be
     // mid-approval.
     expect(screen.getByText('HJ4K2P')).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('PairingScreen', () => {
     render(<PairingScreen services={services} onPaired={vi.fn()} />);
     await tick();
 
-    expect(screen.getByText(/Too many kiosks are asking for a code/)).toBeInTheDocument();
+    expect(screen.getByText(/Too many kiosks are requesting codes/)).toBeInTheDocument();
     expect(screen.queryByText(NO_CODE)).not.toBeInTheDocument();
 
     // And it goes on asking.

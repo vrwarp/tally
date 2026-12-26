@@ -65,13 +65,13 @@ describe('the check-ins slot on the staff menu', () => {
 
   it('sends a server problem to the office rather than letting it wait politely', () => {
     renderMenu({ count: 3, problem: 'server', oldestAtMs: NINE_FORTY_ONE });
-    expect(screen.getByText(/Tally won’t take them — tell the office/)).toBeTruthy();
+    expect(screen.getByText(/Tally couldn’t accept these\. Let the office know/)).toBeTruthy();
   });
 
   it('puts the one urgent instruction first when a record is held only in the page', () => {
     renderMenu({ count: 3, held: 2, problem: 'network', oldestAtMs: NINE_FORTY_ONE });
     expect(
-      screen.getByText(/2 aren’t saved yet — don’t reload or restart/),
+      screen.getByText(/2 aren’t saved yet\. Don’t reload or restart/),
     ).toBeTruthy();
     expect(screen.queryByText(/No internet/)).toBeNull();
   });

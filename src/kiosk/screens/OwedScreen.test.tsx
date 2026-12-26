@@ -114,7 +114,7 @@ describe('the offer’s commit', () => {
     // unticked are not asked about again.
     mount([RECENT, EARLIER], ['a', 'b', 'c']);
 
-    expect(screen.getByText('The 2 unticked are skipped.')).toBeInTheDocument();
+    expect(screen.getByText('The 2 unchecked name tags will be skipped.')).toBeInTheDocument();
   });
 
   it('offers to let the whole list go when nothing is ticked', () => {
@@ -124,7 +124,7 @@ describe('the offer’s commit', () => {
     mount([RECENT, EARLIER], []);
 
     expect(screen.getByText('Skip 5 name tags')).toBeInTheDocument();
-    expect(screen.queryByText(/unticked are skipped/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unchecked name tags? will be skipped/)).not.toBeInTheDocument();
   });
 
   it('hands over both halves, so one press answers every row', () => {
@@ -190,13 +190,13 @@ describe('what the list says about itself', () => {
   it('counts the tags in the question', () => {
     mount([RECENT, EARLIER], ['a']);
 
-    expect(screen.getByText('5 name tags did not print')).toBeInTheDocument();
+    expect(screen.getByText('5 name tags didn’t print')).toBeInTheDocument();
   });
 
   it('marks the child the room has never met', () => {
     mount([{ key: 'recent', rows: [row('a'), row('b', { isNew: true })] }], ['a', 'b']);
 
-    expect(screen.getByText('New tonight')).toBeInTheDocument();
+    expect(screen.getByText('New today')).toBeInTheDocument();
   });
 
   it('says the arrival time rather than the time of the press', () => {

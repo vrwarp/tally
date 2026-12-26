@@ -67,8 +67,8 @@ test.describe('Two backends at once', () => {
      * roster at a church door. (Filtered by its words: the toast rack is a
      * `status` region too, permanently and usually empty.)
      */
-    const partialBanner = page.getByRole('status').filter({ hasText: /could not be reached/ });
-    await expect(partialBanner).toHaveText(/Attendees could not be reached/, { timeout: 30_000 });
+    const partialBanner = page.getByRole('status').filter({ hasText: /Couldn’t reach/ });
+    await expect(partialBanner).toHaveText(/Couldn’t reach Attendees/, { timeout: 30_000 });
     await expect(page.getByText(/Adebayo/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Raghunathan/ })).toBeVisible();
 

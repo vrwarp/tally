@@ -604,7 +604,7 @@ describe('StudentsPage badge actions', () => {
     ]);
 
     await user.click(within(row(/Kylie/)).getByRole('button', { name: /marked as a visitor/i }));
-    await user.click(await screen.findByRole('button', { name: /not a visitor any more/i }));
+    await user.click(await screen.findByRole('button', { name: /not a visitor anymore/i }));
 
     await waitFor(() =>
       expect(updateStudent).toHaveBeenCalledWith(
@@ -729,7 +729,7 @@ describe('StudentsPage export', () => {
     expect(dialog).toHaveTextContent('timed out');
     // The students who are not rows at all get a sentence, since they cannot
     // get a column.
-    expect(dialog).toHaveTextContent(/2 roster entries could not be named/);
+    expect(dialog).toHaveTextContent(/2 roster entries couldn’t be loaded/);
 
     await user.click(within(dialog).getByRole('button', { name: /Export anyway/ }));
 

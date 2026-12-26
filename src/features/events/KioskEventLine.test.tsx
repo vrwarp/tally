@@ -79,7 +79,7 @@ describe('KioskEventLine', () => {
     draw({ kiosks: [kiosk()] });
     expect(
       screen.getByText(
-        'No word from Lobby since 9:41 AM. Anything tapped there since is still on the tablet.',
+        'No update from Lobby since 9:41 AM. Any check-ins since then are still on the tablet.',
         { normalizer: (text) => text.replace(/\s+/g, ' ') },
       ),
     ).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('KioskEventLine', () => {
 
   it('calls a kiosk nobody named the lobby kiosk', () => {
     draw({ kiosks: [kiosk({ name: null })] });
-    expect(screen.getByText(/^No word from the lobby kiosk since/)).toBeInTheDocument();
+    expect(screen.getByText(/^No update from the lobby kiosk since/)).toBeInTheDocument();
   });
 
   it('says nothing about a kiosk reporting, set elsewhere, retired, or quiet since another week', () => {
@@ -99,7 +99,7 @@ describe('KioskEventLine', () => {
         kiosk({ id: 'd', lastSeenAt: new Date(2026, 8, 20, 9, 41) }),
       ],
     });
-    expect(screen.queryByText(/No word from/)).toBeNull();
+    expect(screen.queryByText(/No update from/)).toBeNull();
   });
 
   it('says afterwards how many arrived late, and when the last one did', () => {
@@ -111,7 +111,7 @@ describe('KioskEventLine', () => {
       ],
       now: new Date(2026, 8, 28, 10, 0),
     });
-    expect(screen.getByText(/^2 check-ins from Lobby arrived late — all in Tally since/)).toBeInTheDocument();
+    expect(screen.getByText(/^2 check-ins from Lobby arrived late\. All check-ins are in Tally as of/)).toBeInTheDocument();
   });
 
   it('says "so far" while the kiosk is still sending', () => {
@@ -158,7 +158,7 @@ describe('KioskEventLine', () => {
       parkedAt: TEN_FIFTEEN,
     };
     draw({ cards: [record, { ...record, id: 'other', eventId: 'friday' }] });
-    expect(screen.getByText(/^1 kiosk record needs a decision\./)).toBeInTheDocument();
+    expect(screen.getByText(/^1 kiosk check-in needs review\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Review' })).toHaveAttribute('href', '/review');
   });
 

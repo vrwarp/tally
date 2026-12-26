@@ -213,7 +213,7 @@ describe('which state looks like the current one', () => {
   it('marks the live setting as pressed and leaves both options pressable', async () => {
     show();
     // Once the preview has worked out what the press would do — see below.
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     expect(option('Everyone on the team')).toHaveAttribute('aria-pressed', 'true');
     // The whole bug: "current" used to mean `disabled`, which reads as
@@ -249,7 +249,7 @@ describe('opening a narrowed gathering back up', () => {
     // sentence used to say it did.
     expect(reopenChain).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Opens Sunday School to everybody on the team. The 2 people on it now are kept for when you limit it again.',
+      'Opens Sunday School to everyone on the team. The 2 people currently on it will be remembered if you limit it again.',
     );
 
     await user.click(screen.getByRole('button', { name: 'Yes, open it to everyone' }));
@@ -321,7 +321,7 @@ describe('what the sheet says before it writes', () => {
     // Dana and Sam took the register; Miriam is written regardless. Jo and
     // Priya are the two who would lose it.
     await screen.findByText(
-      /Would keep 3 people who have taken the register recently — 2 would lose it\./,
+      /Keeps 3 people who took attendance recently \(2 would lose access\)\./,
     );
     expect(restrictChain).not.toHaveBeenCalled();
   });
@@ -333,7 +333,7 @@ describe('what the sheet says before it writes', () => {
     show();
 
     // Priya loses it. Jo is an admin and passes every gathering.
-    expect(await screen.findByText(/Would keep 3 people .* — 1 would lose it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Keeps 3 people .* \(1 would lose access\)/)).toBeInTheDocument();
   });
 
   it('does not count a viewer among the people who can take attendance', () => {
@@ -349,7 +349,7 @@ describe('what the sheet says before it writes', () => {
     const user = userEvent.setup();
     show();
 
-    await screen.findByText("Couldn't read recent registers — would keep just you");
+    await screen.findByText('Couldn’t check recent attendance, so only you would be kept.');
     expect(option('Only people I add')).toBeEnabled();
 
     await user.click(option('Only people I add'));
@@ -362,7 +362,7 @@ describe('what the sheet says before it writes', () => {
     const user = userEvent.setup();
     const { toast } = show();
 
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
     await user.click(option('Only people I add'));
 
     await waitFor(() => expect(restrictChain).toHaveBeenCalled());
@@ -382,7 +382,7 @@ describe('what the sheet says before it writes', () => {
 describe('the kept list, while the gathering is open', () => {
   it('draws the register-takers as ticks, all on, and the reader as a fact', async () => {
     show();
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     expect(screen.getByText('Kept when you limit it')).toBeInTheDocument();
     expect(tick('Dana Brooks')).toBeChecked();
@@ -396,24 +396,24 @@ describe('the kept list, while the gathering is open', () => {
 
   it('names the option the sentence points at, rather than spelling it twice', async () => {
     show();
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     expect(
-      screen.getByText(/nobody's access changes until you press/).textContent,
+      screen.getByText(/Nobody’s access changes until you choose/).textContent,
     ).toContain('Only people I add');
   });
 
   it('leaves an unticked name off the list, and counts it as lost', async () => {
     const user = userEvent.setup();
     show();
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     await user.click(tick('Sam Okafor'));
 
     expect(tick('Sam Okafor')).not.toBeChecked();
     expect(
       screen.getByText(
-        /Would keep 2 people who have taken the register recently — 3 would lose it\./,
+        /Keeps 2 people who took attendance recently \(3 would lose access\)\./,
       ),
     ).toBeInTheDocument();
     // Nothing written yet: unticking is local until the press.
@@ -427,7 +427,7 @@ describe('the kept list, while the gathering is open', () => {
   it('writes the reader whatever the ticks say', async () => {
     const user = userEvent.setup();
     const { toast } = show();
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     await user.click(tick('Sam Okafor'));
     await user.click(tick('Dana Brooks'));
@@ -447,7 +447,7 @@ describe('the kept list, while the gathering is open', () => {
     show(document(['miriam', 'jo'], false));
 
     await screen.findByText(
-      /Would keep 2 people from last time and 2 people who have taken the register since — 1 would lose it\./,
+      /Keeps 2 people from last time and 2 people who took attendance since \(1 would lose access\)\./,
     );
     expect(tick('Jo Whitfield')).toBeChecked();
     expect(tick('Dana Brooks')).toBeChecked();
@@ -465,7 +465,7 @@ describe('the kept list, while the gathering is open', () => {
   it('keeps somebody added while the sheet was open, and says so', async () => {
     const user = userEvent.setup();
     const { update } = show(document(['miriam', 'jo'], false));
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
 
     // Priya, at the door, added by somebody else sixty seconds later.
     update(document(['miriam', 'jo', 'priya'], false));
@@ -476,7 +476,7 @@ describe('the kept list, while the gathering is open', () => {
     // does not pretend otherwise.
     expect(row).toBeDisabled();
     expect(screen.getByText('added just now')).toBeInTheDocument();
-    expect(screen.getByText(/Would keep 3 people from last time/)).toBeInTheDocument();
+    expect(screen.getByText(/Keeps 3 people from last time/)).toBeInTheDocument();
 
     await user.click(option('Only people I add'));
     await waitFor(() => expect(restrictChain).toHaveBeenCalled());
@@ -515,14 +515,14 @@ describe('the kept list, while the gathering is open', () => {
     expect(screen.queryByRole('checkbox', { name: /Jo/ })).not.toBeInTheDocument();
     expect(option('Only people I add')).toBeDisabled();
     // Not "would keep nobody": the sheet does not know who it would keep.
-    expect(screen.getAllByText(/Couldn't read the team/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Couldn’t load the team/).length).toBeGreaterThan(0);
   });
 
   it('hands the write only the names it could draw, so one it never showed is kept', async () => {
     const user = userEvent.setup();
     // A uid on the document with no profile behind it is never a row here.
     show(document(['miriam', 'jo', 'ghost'], false));
-    await screen.findByText(/Would keep/);
+    await screen.findByText(/Keeps/);
     expect(screen.queryByRole('checkbox', { name: /ghost/i })).not.toBeInTheDocument();
 
     await user.click(option('Only people I add'));
@@ -550,7 +550,7 @@ describe('suspended members', () => {
 
     // Two on the list, one of whom cannot take attendance.
     expect(
-      screen.getByText('1 person — everybody else sees it locked.'),
+      screen.getByText('1 person. Everyone else sees it as locked.'),
     ).toBeInTheDocument();
     expect(screen.getByText('4 people can take attendance here.')).toBeInTheDocument();
   });
@@ -607,7 +607,7 @@ describe('a reader the gathering refuses', () => {
     expect(names[1]).toContain('Counselor');
     expect(screen.getByText('or any admin: Dana Brooks')).toBeInTheDocument();
     // No verbs: nothing to search, nothing to remove.
-    expect(screen.queryByLabelText('Add somebody')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Add someone')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Only people I add/ })).not.toBeInTheDocument();
   });
 
@@ -703,7 +703,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     // landing thirteen pixels to the right of Add.
     await user.click(await screen.findByRole('button', { name: 'Clear' }));
     expect(clearAccessRequest).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Clear Jo Whitfield’s ask/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Clear Jo Whitfield’s request/);
 
     await user.click(screen.getByRole('button', { name: 'Yes, clear it' }));
 
@@ -728,7 +728,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     asking(waiting);
     show(restricted());
 
-    await user.type(await screen.findByLabelText('Add somebody'), 'Jo');
+    await user.type(await screen.findByLabelText('Add someone'), 'Jo');
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
 
     await waitFor(() =>
@@ -745,7 +745,7 @@ describe('an ask, on the roster of somebody who can answer it', () => {
     await user.click(await screen.findByRole('button', { name: 'Add' }));
 
     await waitFor(() =>
-      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield is on this gathering.', {
+      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield added to this gathering', {
         tone: 'success',
       }),
     );
@@ -764,11 +764,11 @@ describe('searching the team for somebody to add', () => {
     const user = userEvent.setup();
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'zebedee');
+    await user.type(screen.getByLabelText('Add someone'), 'zebedee');
 
     expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
     // And what to do about it: they may be invited and not have arrived.
-    expect(screen.getByText(/has to sign in to Tally once/)).toBeInTheDocument();
+    expect(screen.getByText(/must sign in to Tally once/)).toBeInTheDocument();
   });
 
   it('tells "already on this gathering" apart from "no such person"', async () => {
@@ -777,7 +777,7 @@ describe('searching the team for somebody to add', () => {
 
     // Sam is on the list, so he is filtered out of the matches — which used to
     // look exactly like typing a name that does not exist.
-    await user.type(screen.getByLabelText('Add somebody'), 'Sam');
+    await user.type(screen.getByLabelText('Add someone'), 'Sam');
 
     expect(screen.getByText(/Sam Okafor is already on this gathering\./)).toBeInTheDocument();
     expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
@@ -787,7 +787,7 @@ describe('searching the team for somebody to add', () => {
     const user = userEvent.setup();
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
     const match = screen.getByRole('button', { name: /Jo Whitfield/ });
     expect(match).toHaveTextContent('Counselor');
@@ -799,19 +799,19 @@ describe('searching the team for somebody to add', () => {
 
   it.each([
     ['pending', /Loading the team/],
-    ['failed', /Couldn't read the team\. Close this/],
+    ['failed', /Couldn’t load the team\. Close this/],
   ] as const)('does not say nobody matches while the team is %s', async (state, sentence) => {
     const user = userEvent.setup();
     delivery = state;
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
     expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
     // Under the search, and again where the list would be.
     expect(screen.getAllByText(sentence)).toHaveLength(2);
     // And the count is the document's, not nought.
-    expect(option('Only people I add')).toHaveTextContent('2 people — everybody else');
+    expect(option('Only people I add')).toHaveTextContent('2 people. Everyone else');
   });
 
   it.each([
@@ -828,7 +828,7 @@ describe('searching the team for somebody to add', () => {
     ];
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), typed);
+    await user.type(screen.getByLabelText('Add someone'), typed);
 
     expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
   });
@@ -837,7 +837,7 @@ describe('searching the team for somebody to add', () => {
     const user = userEvent.setup();
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'example');
+    await user.type(screen.getByLabelText('Add someone'), 'example');
 
     expect(screen.getByText(/Nobody on the team matches/)).toBeInTheDocument();
   });
@@ -847,7 +847,7 @@ describe('searching the team for somebody to add', () => {
     roster = team.map((member) => (member.id === 'jo' ? { ...member, active: false } : member));
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
 
     expect(screen.queryByText(/Nobody on the team matches/)).not.toBeInTheDocument();
     const row = screen.getByText('Jo Whitfield').closest('li')!;
@@ -859,11 +859,11 @@ describe('searching the team for somebody to add', () => {
     const user = userEvent.setup();
     show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
 
-    await waitFor(() => expect(screen.getByLabelText('Add somebody')).toHaveFocus());
-    expect(screen.getByLabelText('Add somebody')).toHaveValue('');
+    await waitFor(() => expect(screen.getByLabelText('Add someone')).toHaveFocus());
+    expect(screen.getByLabelText('Add someone')).toHaveValue('');
   });
 
   it('does not tell anybody that a viewer it added can take attendance', async () => {
@@ -873,11 +873,11 @@ describe('searching the team for somebody to add', () => {
     );
     const { toast } = show(restricted());
 
-    await user.type(screen.getByLabelText('Add somebody'), 'Jo');
+    await user.type(screen.getByLabelText('Add someone'), 'Jo');
     await user.click(screen.getByRole('button', { name: /Jo Whitfield/ }));
 
     await waitFor(() =>
-      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield is on this gathering.', {
+      expect(toast.show).toHaveBeenCalledWith('Jo Whitfield added to this gathering', {
         tone: 'success',
       }),
     );

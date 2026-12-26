@@ -980,7 +980,7 @@ export async function approveRegistration(options: {
       pushed: 0,
       failed: 0,
       guardian: 'skipped',
-      message: 'That registration has already been dealt with.',
+      message: 'That registration has already been handled.',
     };
   }
   const record = readRegistration(snapshot.data() ?? {});
@@ -1358,7 +1358,7 @@ export async function discardRegistration(options: {
     return {
       status: 'not-found',
       deactivated: 0,
-      message: 'That registration has already been dealt with.',
+      message: 'That registration has already been handled.',
     };
   }
   const record = readRegistration(snapshot.data() ?? {});

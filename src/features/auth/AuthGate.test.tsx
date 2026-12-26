@@ -100,15 +100,15 @@ describe('AuthGate — not on the team', () => {
     renderPending(NOT_ON_ROSTER);
 
     expect(
-      await screen.findByRole('heading', { name: "This address isn't on the team yet" }),
+      await screen.findByRole('heading', { name: 'This address isn’t on the team yet' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('This Google address has not been added to Tally.'),
+      screen.getByText('This Google address hasn’t been added to Tally.'),
     ).toBeInTheDocument();
     expect(screen.getByText('jo.smith@gmail.com')).toBeInTheDocument();
     expect(screen.getByText(/add this address on the Team page/)).toBeInTheDocument();
     expect(screen.getByText(/open that link instead of signing in here/)).toBeInTheDocument();
-    expect(screen.getByText(/addresses pinned when Tally was set up always can/)).toBeInTheDocument();
+    expect(screen.getByText(/admin addresses set up during installation always can/)).toBeInTheDocument();
 
     // Not the server's sentence: the big text and the small print can never
     // disagree if only one of them is written.
@@ -191,8 +191,8 @@ describe('AuthGate — switched off', () => {
     expect(
       await screen.findByRole('heading', { name: 'Your access has been switched off' }),
     ).toBeInTheDocument();
-    expect(screen.getByText("An admin switched off this account's access.")).toBeInTheDocument();
-    expect(screen.getByText(/Any admin can switch it back on from Team/)).toBeInTheDocument();
+    expect(screen.getByText('An admin turned off this account’s access.')).toBeInTheDocument();
+    expect(screen.getByText(/Any admin can turn it back on from Team/)).toBeInTheDocument();
     expect(screen.queryByText(INACTIVE.message)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
@@ -215,9 +215,9 @@ describe('AuthGate — let in', () => {
   it('names the role and nothing about where the team is kept', async () => {
     renderPending({ status: 'granted', role: 'counselor', message: 'Welcome to Tally.' });
 
-    expect(await screen.findByRole('heading', { name: "You're on the team" })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'You’re on the team' })).toBeInTheDocument();
     expect(
-      screen.getByText("You're on the team as counselor. Your access is set up."),
+      screen.getByText('You’re on the team as counselor. Your access is set up.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Planning Center/)).not.toBeInTheDocument();
   });
@@ -240,7 +240,7 @@ describe('AuthGate — let in', () => {
       skipped: [],
     });
 
-    expect(await screen.findByText("You've been put on Sunday School and Nursery.")).toBeInTheDocument();
+    expect(await screen.findByText('You’ve been added to Sunday School and Nursery.')).toBeInTheDocument();
   });
 
   it('says a gathering it could not add, and what to do about it', async () => {
@@ -252,13 +252,13 @@ describe('AuthGate — let in', () => {
       skipped: [gathering('Sunday School')],
     });
 
-    expect(await screen.findByText("You've been put on Nursery.")).toBeInTheDocument();
+    expect(await screen.findByText('You’ve been added to Nursery.')).toBeInTheDocument();
     // No name here: `provisionAccess` answers an address, not an invitation, so
     // this screen cannot name the inviter the way the join screen can.
     expect(
       screen.getByText(
-        "Sunday School couldn't be added — the leader who invited you can no longer add people to it. " +
-          'Ask an admin, or somebody on it, to add you.',
+        'Couldn’t add you to Sunday School because the leader who invited you can no longer add people to it. ' +
+          'Ask an admin or someone on it to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -274,8 +274,8 @@ describe('AuthGate — let in', () => {
 
     expect(
       await screen.findByText(
-        "Sunday School and Nursery couldn't be added — the leader who invited you can no longer " +
-          'add people to them. Ask an admin, or somebody on them, to add you.',
+        'Couldn’t add you to Sunday School and Nursery because the leader who invited you can no longer ' +
+          'add people to them. Ask an admin or someone on them to add you.',
       ),
     ).toBeInTheDocument();
   });
@@ -283,9 +283,9 @@ describe('AuthGate — let in', () => {
   it('says nothing about gatherings on a sign-in that redeemed nothing', async () => {
     renderPending({ status: 'granted', role: 'counselor', message: 'Welcome to Tally.' });
 
-    await screen.findByRole('heading', { name: "You're on the team" });
-    expect(screen.queryByText(/put on/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/couldn't be added/)).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'You’re on the team' });
+    expect(screen.queryByText(/been added to/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t add you to/)).not.toBeInTheDocument();
   });
 
   it('asks for the profile the grant has just written', async () => {
@@ -334,7 +334,7 @@ describe('AuthGate — let in before the answer arrives', () => {
       data: { status: 'granted', role: 'counselor', message: '', skipped: [gathering('Friday Night')] },
     });
 
-    expect(await screen.findByText(/Friday Night couldn't be added/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn’t add you to Friday Night/)).toBeInTheDocument();
     expect(screen.queryByText('the app')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Open Tally' }));
@@ -399,7 +399,7 @@ describe('a screen that stops being yours while you are on it', () => {
     expect(screen.queryByText('The settings')).not.toBeInTheDocument();
     // Refused without promising the one thing a viewer cannot do.
     expect(screen.getByText('This part of Tally is for the core team.')).toBeInTheDocument();
-    expect(screen.queryByText(/Checking students in is all yours/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You can still check students in/)).not.toBeInTheDocument();
   });
 
   it('does not promise check-in to somebody just made a viewer', () => {
@@ -416,7 +416,7 @@ describe('a screen that stops being yours while you are on it', () => {
     useAuth.mockReturnValue({ can: () => false, profile: { role: 'viewer', active: true } });
     view.rerender(tree());
 
-    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.getByText('You no longer have access to this page')).toBeInTheDocument();
     expect(screen.queryByText(/You can still check students in/)).not.toBeInTheDocument();
   });
 
@@ -435,7 +435,7 @@ describe('a screen that stops being yours while you are on it', () => {
 
     expect(screen.queryByText('The pairing form')).not.toBeInTheDocument();
     expect(
-      screen.getByText('This account can look but not change anything.'),
+      screen.getByText('This account is view-only.'),
     ).toBeInTheDocument();
     // Not true of this screen: every counselor may open it.
     expect(screen.queryByText(/core team/i)).not.toBeInTheDocument();
@@ -461,8 +461,8 @@ describe('a screen that stops being yours while you are on it', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
-    expect(screen.getByText(/Your role changed and you no longer have access/)).toBeInTheDocument();
+    expect(screen.getByText('You no longer have access to this page')).toBeInTheDocument();
+    expect(screen.getByText(/Your role changed\./)).toBeInTheDocument();
     expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
   });
 
@@ -481,7 +481,7 @@ describe('a screen that stops being yours while you are on it', () => {
     view.rerender(settings());
     view.rerender(settings());
 
-    expect(screen.getByText('This was open to you a minute ago')).toBeInTheDocument();
+    expect(screen.getByText('You no longer have access to this page')).toBeInTheDocument();
     expect(screen.queryByText('Core team only')).not.toBeInTheDocument();
   });
 
@@ -515,7 +515,7 @@ describe('a screen that stops being yours while you are on it', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Review' }));
 
     expect(screen.getByText('Core team only')).toBeInTheDocument();
-    expect(screen.queryByText('This was open to you a minute ago')).not.toBeInTheDocument();
+    expect(screen.queryByText('You no longer have access to this page')).not.toBeInTheDocument();
   });
 });
 

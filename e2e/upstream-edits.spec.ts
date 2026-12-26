@@ -106,8 +106,8 @@ async function openProfile(page: Page, studentId: string) {
   await gotoReady(page, `/students/${studentId}`);
 
   const editProfile = page.getByRole('button', { name: 'Edit profile' });
-  const unreadable = page.getByText('This student cannot be read right now.');
-  const absent = page.getByText('No student with that link.');
+  const unreadable = page.getByText('Can’t load this student right now');
+  const absent = page.getByText('Student not found');
 
   for (let attempt = 1; ; attempt += 1) {
     // Racing all three rather than waiting on the button: whichever has
@@ -269,7 +269,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await openProfile(page, studentId);
     await renameTo(page, 'Adebayo-Cole');
 
-    await expect(strip(page)).toContainText('Queued for Planning Center');
+    await expect(strip(page)).toContainText('Waiting to send to Planning Center');
     await expect(strip(page)).toContainText('Nothing has reached Planning Center yet');
     // The typed value is what the record shows, marked as not upstream yet.
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Adebayo-Cole');
@@ -320,7 +320,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Nguyen-Hart');
-    await expect(strip(page)).toContainText('Queued for Planning Center');
+    await expect(strip(page)).toContainText('Waiting to send to Planning Center');
 
     // The lease lapsing is what a worker dying mid-request looks like.
     await releaseEditLease(studentId);
@@ -401,7 +401,7 @@ test.describe('an edit on its way to Planning Center', () => {
      */
     await waitForEditState(studentId, ['waiting'], 30_000);
     await expect(strip(page)).toContainText(
-      /Waiting on Planning Center[\s\S]*resumes on its own/,
+      /Waiting on Planning Center[\s\S]*will resume automatically/,
     );
 
     await clearSimulatorFaults();
@@ -500,7 +500,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await pump(studentId, ['orphaned'], 60_000);
     await expect(strip(page)).toContainText('No longer in Planning Center');
     await expect(
-      page.getByRole('button', { name: /Re-create them in Planning Center/ }),
+      page.getByRole('button', { name: /Recreate them in Planning Center/ }),
     ).toBeVisible();
   });
 
@@ -616,7 +616,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Delgadoo');
-    await expect(strip(page)).toContainText('Queued');
+    await expect(strip(page)).toContainText('Waiting to send');
     await renameTo(page, 'Delgado-Hale');
 
     // Both jobs on the server before anything is allowed to run: folding is
@@ -655,7 +655,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await takeEditLease(studentId);
     await openProfile(page, studentId);
     await renameTo(page, 'Fitzgerald-Ruiz');
-    await expect(strip(page)).toContainText('Queued');
+    await expect(strip(page)).toContainText('Waiting to send');
 
     const second = await browser.newContext();
     try {
@@ -666,7 +666,7 @@ test.describe('an edit on its way to Planning Center', () => {
 
       // The other leader's device shows the pending value, marked, and says
       // whose it is — which is why nothing has to be locked.
-      await expect(other.getByRole('main').getByRole('status')).toContainText('Queued for Planning Center');
+      await expect(other.getByRole('main').getByRole('status')).toContainText('Waiting to send to Planning Center');
       await expect(other.getByRole('heading', { level: 1 })).toContainText('Fitzgerald-Ruiz');
     } finally {
       await second.close();
@@ -733,8 +733,8 @@ test.describe('an edit on its way to Planning Center', () => {
       // The promise has to be about the device, not about a tab: nothing has
       // left the handset, and saying "it goes on its own" would be a lie in the
       // exact moment it is least likely to be true.
-      await expect(strip(page)).toContainText('Held on this phone');
-      await expect(strip(page)).toContainText('has not left the device yet');
+      await expect(strip(page)).toContainText('Waiting on this phone');
+      await expect(strip(page)).toContainText('hasn’t left your device yet');
       // And the record already shows what was typed, marked as not upstream.
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Schmidt-Marek');
     } finally {
@@ -783,7 +783,7 @@ test.describe('an edit on its way to Planning Center', () => {
     await openProfile(page, studentId);
     await expect(strip(page)).toContainText('Taking longer than it should');
     // It must never read as a failure: nothing has failed, and it may still land.
-    await expect(strip(page)).toContainText('may still land');
+    await expect(strip(page)).toContainText('Still trying. Nothing has failed yet.');
 
     await releaseEditLease(studentId);
   });

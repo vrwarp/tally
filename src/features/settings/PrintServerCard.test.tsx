@@ -118,7 +118,7 @@ describe('PrintServerCard', () => {
     await waitFor(() => expect(probePrintServer).toHaveBeenCalledWith('wss://print.church.example/ws', 'bql_abc'));
     expect(await screen.findByText('The print server answered. 2 printers are registered:')).toBeInTheDocument();
     expect(screen.getByText('Shipping desk')).toBeInTheDocument();
-    expect(screen.getByText(/Old QL-700/)).toHaveTextContent('no status path — kiosks will not offer it');
+    expect(screen.getByText(/Old QL-700/)).toHaveTextContent('can’t report status (kiosks won’t offer it)');
     expect(setPrintServer).not.toHaveBeenCalled();
   });
 
@@ -132,7 +132,7 @@ describe('PrintServerCard', () => {
     fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'bql_abc' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test' }));
 
-    expect(await screen.findByText(/Could not reach the print server with these details/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn’t reach the print server/)).toBeInTheDocument();
   });
 
   it('says what the server refused, in the reader’s words', async () => {
@@ -149,7 +149,7 @@ describe('PrintServerCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save print server' }));
 
     expect(
-      await screen.findByText('Paste the token the print server created, with nothing around it.'),
+      await screen.findByText('Paste only the token from the print server, with no extra spaces or text.'),
     ).toBeInTheDocument();
     expect(show).not.toHaveBeenCalled();
   });

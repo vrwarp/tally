@@ -174,7 +174,7 @@ describe('PersonPanel — how access began and ended', () => {
     show({ ...SAM, invitedBy: MIRIAM.id, extendedBy: 'somebody-gone' });
 
     expect(
-      screen.getByText(/^Miriam .* · invited again by somebody no longer on the team$/),
+      screen.getByText(/^Miriam .* · invited again by someone no longer on the team$/),
     ).toBeInTheDocument();
   });
 
@@ -189,7 +189,7 @@ describe('PersonPanel — how access began and ended', () => {
   it('names the deployment for an address nobody could have invited', () => {
     show({ ...SAM, invitedBy: 'deployment' });
 
-    expect(screen.getByText('The deployment')).toBeInTheDocument();
+    expect(screen.getByText('Initial setup')).toBeInTheDocument();
   });
 
   it('draws the ending and the restoration side by side', () => {
@@ -233,7 +233,7 @@ describe('PersonPanel — how access began and ended', () => {
   it('says outright that there is no membership history', () => {
     show(SAM);
 
-    expect(screen.getByText(/keeps no record of which gatherings/)).toBeInTheDocument();
+    expect(screen.getByText(/not past gathering assignments/)).toBeInTheDocument();
   });
 });
 
@@ -270,14 +270,14 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
   it('says so rather than drawing an empty list when nothing is narrowed', () => {
     show(SAM);
 
-    expect(screen.getByText(/Nothing is limited/)).toBeInTheDocument();
+    expect(screen.getByText(/No gatherings are limited/)).toBeInTheDocument();
   });
 
   it('does not say nothing is limited when the lists could not be read', () => {
     calendar.streamErrors = { access: 'Could not load access' };
     show(SAM);
 
-    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No gatherings are limited/)).not.toBeInTheDocument();
     expect(screen.getByText('Couldn’t check which gatherings are limited.')).toBeInTheDocument();
   });
 
@@ -285,7 +285,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     calendar.loading = true;
     show(SAM);
 
-    expect(screen.queryByText(/Nothing is limited/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No gatherings are limited/)).not.toBeInTheDocument();
   });
 
   it('is the 9:22 rescue: one press puts them on the gathering', async () => {
@@ -297,7 +297,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     await waitFor(() =>
       expect(addChainMembers).toHaveBeenCalledWith('nursery', [SAM.id], MIRIAM.id),
     );
-    expect(await screen.findByText('Sam Whitfield is on Nursery.')).toBeInTheDocument();
+    expect(await screen.findByText('Sam Whitfield added to Nursery')).toBeInTheDocument();
   });
 
   it('offers nothing on a gathering the reader is not on themselves', () => {
@@ -308,7 +308,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
 
     expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
     // And says who can, rather than leaving a row with no button and no reason.
-    expect(screen.getByText('Ask somebody on Nursery to add them.')).toBeInTheDocument();
+    expect(screen.getByText('Ask someone on Nursery to add them.')).toBeInTheDocument();
   });
 
   it('does not say to try again when the add was refused', async () => {
@@ -322,7 +322,7 @@ describe('PersonPanel — the gatherings, drawn per chain', () => {
     await user.click(screen.getByRole('button', { name: /^Add/ }));
 
     expect(
-      await screen.findByText('You are not allowed to change who is on this gathering.'),
+      await screen.findByText('You don’t have permission to change who’s on this gathering.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Try again in a moment/)).not.toBeInTheDocument();
   });
@@ -397,8 +397,8 @@ describe('PersonPanel — somebody who cannot work what the lists say', () => {
 
     expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
-    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
-    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
+    expect(screen.queryByText(/can take attendance at all other gatherings/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t take attendance at any gathering/)).toBeInTheDocument();
   });
 
   it('does not say a suspended admin is always on', () => {
@@ -413,15 +413,15 @@ describe('PersonPanel — somebody who cannot work what the lists say', () => {
     narrow({ nursery: [MIRIAM.id] });
     show({ ...SAM, role: 'viewer' });
 
-    expect(screen.queryByText(/can work every other one/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/can take attendance at all other gatherings/)).not.toBeInTheDocument();
     expect(screen.getByText(/is a viewer/)).toBeInTheDocument();
   });
 
   it('says so for a viewer and somebody suspended when nothing is limited too', () => {
     show({ ...SAM, active: false });
 
-    expect(screen.queryByText(/everybody on the team can work/)).not.toBeInTheDocument();
-    expect(screen.getByText(/can’t work any gathering/)).toBeInTheDocument();
+    expect(screen.queryByText(/everyone on the team can take attendance/)).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t take attendance at any gathering/)).toBeInTheDocument();
   });
 });
 
@@ -448,7 +448,7 @@ describe('PersonPanel — the kiosks they paired', () => {
     await user.click(screen.getByRole('button', { name: 'Retire' }));
 
     expect(retireKioskDevice).not.toHaveBeenCalled();
-    expect(screen.getByText(/^It’s recording Sunday School\./)).toBeInTheDocument();
+    expect(screen.getByText(/^This kiosk is currently checking people in for Sunday School\./)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Yes, retire' }));
     await waitFor(() => expect(retireKioskDevice).toHaveBeenCalledWith('lobby-tablet', MIRIAM.id));
@@ -465,7 +465,7 @@ describe('PersonPanel — the kiosks they paired', () => {
 
     expect(
       screen.getByText(
-        /^No word since .+, at Sunday School\. Likely the internet; it keeps recording\.$/,
+        /^No update since .+ at Sunday School\. Probably a connection issue; it’s still saving check-ins locally\.$/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/not recording/)).not.toBeInTheDocument();
@@ -710,7 +710,7 @@ describe('PersonPanel — the week’s unanswered asks', () => {
 
     await user.click(screen.getByRole('button', { name: /^Add/ }));
 
-    expect(await screen.findByText('Sam Whitfield is on Nursery.')).toBeInTheDocument();
+    expect(await screen.findByText('Sam Whitfield added to Nursery')).toBeInTheDocument();
     expect(markAskAdded).not.toHaveBeenCalled();
   });
 
@@ -726,11 +726,11 @@ describe('PersonPanel — the week’s unanswered asks', () => {
 describe('PersonPanel — the shared-mailbox note', () => {
   it('warns where the address is one, and stays quiet where it is not', () => {
     show({ ...SAM, email: 'nursery@example.org' });
-    expect(screen.getByText(/looks like a shared mailbox/)).toBeInTheDocument();
+    expect(screen.getByText(/looks like a shared email address/)).toBeInTheDocument();
   });
 
   it('says nothing about an ordinary address', () => {
     show(SAM);
-    expect(screen.queryByText(/looks like a shared mailbox/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/looks like a shared email address/)).not.toBeInTheDocument();
   });
 });

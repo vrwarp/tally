@@ -68,7 +68,7 @@ describe('EarlierAttendance', () => {
     // Half past three in the morning UTC on the 3rd is still the evening of
     // the 2nd anywhere in the Americas, so either day is this entry.
     expect(screen.getByText(/Feb 2024|2\/[23]\/2024|Feb [23]\b/)).toBeInTheDocument();
-    expect(screen.getByText(/that is everything on record/i)).toBeInTheDocument();
+    expect(screen.getByText(/that’s everything on record/i)).toBeInTheDocument();
   });
 
   it('pages further back on request', async () => {

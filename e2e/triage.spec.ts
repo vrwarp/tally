@@ -77,7 +77,7 @@ async function approve(card: ReturnType<typeof cardFor>): Promise<void> {
    * the click lands on nothing. The symptom is silent — the callable is never
    * invoked and the card simply stays armed.
    */
-  const commit = card.getByRole('button', { name: /^Yes — add/i });
+  const commit = card.getByRole('button', { name: /^Yes, add/i });
   await commit.scrollIntoViewIfNeeded();
   await commit.click();
 }
@@ -140,8 +140,8 @@ test.describe('deciding a family', () => {
       // only action in the app with no undo behind it.
       await card.getByRole('button', { name: /Approve and add/i }).click();
       await expect(card.getByRole('button', { name: /^Cancel$/ })).toBeVisible();
-      await expect(card.getByText(/can be deleted or taken back/i)).toBeVisible();
-      await card.getByRole('button', { name: /^Yes — add/i }).click();
+      await expect(card.getByText(/can be deleted or undone/i)).toBeVisible();
+      await card.getByRole('button', { name: /^Yes, add/i }).click();
 
       await expect
         .poll(
@@ -296,8 +296,8 @@ test.describe('deciding a family', () => {
       await expect(card).toBeVisible({ timeout: 30_000 });
       // A registration with no guardian is not a broken one — it is a parent
       // adding a child to a family the church already has.
-      await expect(card.getByText(/did not finish/i)).toHaveCount(0);
-      await expect(card.getByText(/Approving joins that household/i)).toBeVisible();
+      await expect(card.getByText(/didn’t finish/i)).toHaveCount(0);
+      await expect(card.getByText(/Approving joins that existing household/i)).toBeVisible();
 
       await approve(card);
 
@@ -333,7 +333,7 @@ test.describe('deciding a family', () => {
       await expect(card).toBeVisible({ timeout: 30_000 });
       // The badge carries the number of days; the strip carries what is lost.
       await expect(card.getByText(/days left/i)).toBeVisible();
-      await expect(card.getByText(/the phone number are deleted/i)).toBeVisible();
+      await expect(card.getByText(/phone number are deleted/i)).toBeVisible();
     } finally {
       await removeRegistration(registrationId, 1);
     }
@@ -371,7 +371,7 @@ test.describe('deciding a family', () => {
       // The reason the record survived is on the record, and a child-side
       // failure keeps the ordinary retry — that one usually works, because the
       // usual cause is an outage that has since passed.
-      await expect(card.getByText(/Last attempt did not finish/i)).toBeVisible();
+      await expect(card.getByText(/Last attempt didn’t finish/i)).toBeVisible();
       await approve(card);
 
       await expect

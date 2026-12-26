@@ -255,7 +255,7 @@ describe('AddParentContact', () => {
       await userEvent.type(screen.getByLabelText('Adult’s phone'), '(510) 555-0142');
       await userEvent.click(screen.getByRole('button', { name: 'Save to Planning Center' }));
 
-      expect(await screen.findByText(/Could not reach Planning Center/)).toBeInTheDocument();
+      expect(await screen.findByText(/Couldn’t reach Planning Center/)).toBeInTheDocument();
       // Retyping a number because the wifi dropped is the thing worth avoiding.
       expect(screen.getByLabelText('Adult’s phone')).toHaveValue('510-555-0142');
       expect(onAdded).not.toHaveBeenCalled();

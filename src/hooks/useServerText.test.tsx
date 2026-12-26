@@ -20,7 +20,7 @@ function say(source: unknown, fallback?: string): string {
 describe('useServerText', () => {
   it('says the sentence the code names', () => {
     expect(say({ details: { code: 'auth.notActive' } })).toBe(
-      'Your access to Tally is not active.',
+      'Your access to Tally isn’t active.',
     );
   });
 
@@ -28,7 +28,7 @@ describe('useServerText', () => {
     // `{ status, message, code }` — the shape the write paths answer with.
     expect(
       say({ code: 'backend.notConnected', args: { backend: 'Planning Center' }, status: 'error' }),
-    ).toBe('Planning Center is not connected.');
+    ).toBe('Planning Center isn’t connected.');
   });
 
   /*
@@ -42,7 +42,7 @@ describe('useServerText', () => {
     const said = say({
       details: { code: 'backend.unreachable.roster', args: { backend: 'Attendees' } },
     });
-    expect(said).toBe('Could not reach Attendees to load the roster.');
+    expect(said).toBe('Couldn’t reach Attendees to load the roster. Try again in a moment.');
   });
 
   /*

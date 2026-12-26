@@ -113,7 +113,7 @@ test.describe('the extra dates walkthrough', () => {
       .filter({ hasText: dayOf(friday) })
       .first();
     await fridayRow.click();
-    await expect(page.getByRole('button', { name: '＋ Add an extra date' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '+ Add an extra date' })).toBeVisible();
     await capture(page, 'desktop', {
       journey: 'J9 — the Christmas party',
       title: 'Any night of the gathering offers it',
@@ -123,7 +123,7 @@ test.describe('the extra dates walkthrough', () => {
         'repeating gathering, to the people who could already edit it.',
     });
 
-    await page.getByRole('button', { name: '＋ Add an extra date' }).click();
+    await page.getByRole('button', { name: '+ Add an extra date' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add an extra date' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Type')).toHaveCount(0);
@@ -212,7 +212,7 @@ test.describe('the extra dates walkthrough', () => {
     await fridayRow.click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Edit event' });
-    await expect(editor.getByText(/Doesn't change the extra date on/)).toBeVisible();
+    await expect(editor.getByText(/Doesn’t change the extra date on/)).toBeVisible();
     await capture(page, 'desktop', {
       journey: 'J9g — the gathering changes later',
       title: 'Editing Friday names the extras it will not reach',
@@ -256,7 +256,7 @@ test.describe('the extra dates walkthrough', () => {
     // An extra date tonight, so the chooser has one to show. Added the same
     // way, through the same form — "as well as" whatever the seed put on today.
     await fridayRow.click();
-    await page.getByRole('button', { name: '＋ Add an extra date' }).click();
+    await page.getByRole('button', { name: '+ Add an extra date' }).click();
     const tonight = page.getByRole('dialog', { name: 'Add an extra date' });
     const soon = new Date(now.getTime() + 45 * 60_000);
     soon.setMinutes(Math.ceil(soon.getMinutes() / 5) * 5, 0, 0);

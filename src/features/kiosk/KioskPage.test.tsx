@@ -123,7 +123,7 @@ describe('who the kiosk screen is for', () => {
     renderAs('viewer', OK);
     expect(screen.queryByLabelText('Pairing code')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve this kiosk' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Ask a leader to choose Kiosk in Tally/)).toBeInTheDocument();
+    expect(screen.getByText(/Ask a leader to open “Kiosk” in Tally/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Check in/ })).toHaveAttribute('href', '/');
   });
 
@@ -212,7 +212,7 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
     ).toBeInTheDocument();
     const warning = screen.getByText(/treat it like a password/i);
     // A kiosk holds an identity of its own; it never signs in as whoever made the link.
-    expect(warning).toHaveTextContent('Any device that opens it becomes one of your church’s kiosks');
+    expect(warning).toHaveTextContent('Any device that opens this link becomes one of your church’s kiosks');
     expect(warning).not.toHaveTextContent('as you');
   });
 
@@ -222,7 +222,7 @@ describe('a staging link, for a tablet nobody will be standing at', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Make a link' }));
 
-    expect(await screen.findByText(/Twenty links are already waiting for a tablet/)).toBeInTheDocument();
+    expect(await screen.findByText(/20 links are already waiting/)).toBeInTheDocument();
     expect(screen.queryByText(/pair=/)).not.toBeInTheDocument();
   });
 
@@ -368,7 +368,7 @@ describe('approving a code', () => {
     await userEvent.type(screen.getByLabelText('Pairing code'), 'HJ4K2P');
     await userEvent.click(screen.getByRole('button', { name: 'Approve this kiosk' }));
 
-    expect(await screen.findByText(/under your name/)).toBeInTheDocument();
+    expect(await screen.findByText(/rather than your name/)).toBeInTheDocument();
     // Cleared, because the next thing this person does is pair the second kiosk.
     expect(screen.getByLabelText('Pairing code')).toHaveValue('');
   });
@@ -382,7 +382,7 @@ describe('approving a code', () => {
 
     // Naming the characters that never appear is the whole value of the line:
     // it is read by somebody who has just mistaken a 0 for an O.
-    expect(await screen.findByText(/the letters I, L, O/)).toBeInTheDocument();
+    expect(await screen.findByText(/never use I, L, O, 0, or 1/)).toBeInTheDocument();
   });
 });
 
@@ -417,7 +417,7 @@ describe('the signing status', () => {
     // The exact text, newlines and all — a command retyped from a screenshot
     // is a command with a typo in it.
     expect(writeText).toHaveBeenCalledWith(DENIED.command);
-    expect(await screen.findByText('Command copied.')).toBeInTheDocument();
+    expect(await screen.findByText('Command copied')).toBeInTheDocument();
   });
 
   it('says so when the clipboard is unavailable, rather than doing nothing', async () => {
@@ -428,7 +428,7 @@ describe('the signing status', () => {
     // way, so the reader is told to select it — below the buttons, which is
     // where it now sits: what passes under a phone's tab bar should be the
     // thing you read and copy, not the button you have to press twice.
-    expect(await screen.findByText(/select the command below/)).toBeInTheDocument();
+    expect(await screen.findByText(/Select the command below/)).toBeInTheDocument();
   });
 
   it('does not claim a fault it could not confirm', async () => {

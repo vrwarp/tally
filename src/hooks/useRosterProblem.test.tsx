@@ -37,6 +37,6 @@ describe('useRosterProblem', () => {
     ];
     const found = problem({ rosterError: null, rosterBackends });
     expect(found?.failed).toBe(false);
-    expect(found?.text).toMatch(/^Planning Center and Attendees32 could not be reached\. Students from there/);
+    expect(found?.text).toMatch(/^Couldn’t reach Planning Center and Attendees32\. Students from there/);
   });
 });

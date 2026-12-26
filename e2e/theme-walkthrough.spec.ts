@@ -263,7 +263,7 @@ test('capture the theme walkthrough', async ({ browser, page, signedInAs }) => {
 
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel(/^Title/).fill('Sunday Nursery');
-    const field = dialog.getByRole('button', { name: /^Kiosk colours/ });
+    const field = dialog.getByRole('button', { name: /^Kiosk colors/ });
     await field.scrollIntoViewIfNeeded();
 
     await capture(page, {
