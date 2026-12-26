@@ -497,7 +497,7 @@ export const InviteCard = memo(function InviteCard({
                     a queue of work about people who have already arrived. */}
                 <h3
                   id="team-outstanding"
-                  className="border-y border-ink-800 bg-warn-500/5 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-warn-300"
+                  className="border-y border-ink-800 bg-warn-500/5 px-4 py-1.5 text-xs font-semibold text-warn-300"
                 >
                   {t('outstandingHeading')}
                 </h3>
@@ -561,7 +561,7 @@ export const InviteCard = memo(function InviteCard({
                     of still-to-do work. */}
                 <h3
                   id="team-pending"
-                  className="border-y border-ink-800 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-ink-400"
+                  className="border-y border-ink-800 px-4 py-1.5 text-xs font-semibold text-ink-400"
                 >
                   {t('pendingHeading')}
                 </h3>
@@ -729,7 +729,7 @@ export const InviteCard = memo(function InviteCard({
               <section aria-labelledby="team-arrived">
                 <h3
                   id="team-arrived"
-                  className="border-y border-ink-800 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-ink-400"
+                  className="border-y border-ink-800 px-4 py-1.5 text-xs font-semibold text-ink-400"
                 >
                   {t('arrivedHeading')}
                 </h3>

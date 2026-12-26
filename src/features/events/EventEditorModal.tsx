@@ -400,7 +400,7 @@ function Section({
     // splits in half, and a pair of date pickers that fits the viewport can
     // still be 40px too wide for the pane it landed in.
     <section className={cn('@container flex min-w-0 flex-col gap-4 pointer-fine:gap-3', className)}>
-      <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">{title}</h3>
+      <h3 className="text-xs font-semibold text-ink-400">{title}</h3>
       {children}
     </section>
   );

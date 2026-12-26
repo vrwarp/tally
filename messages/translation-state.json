@@ -6194,22 +6194,19 @@
     "zh-Hant": "reviewed"
   },
   "KioskPair.setupPage": {
-    "source": "See <link>/setup</link> for managed tablet settings, including Chrome printer rules and the setup QR code.",
-    "context": "Small print at the foot of the kiosk pairing screen, pointing at the separate staging page a managed tablet is set up from. A \"managed tablet\" is one the church enrolled and configures centrally, not a tablet somebody brought. The <link> chunk is a URL path and stays exactly as it is.",
+    "source": "Setting up a dedicated church tablet and label printer? Follow the <link>tablet setup guide</link>.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.retire": {
-    "source": "A Church-wide leader or an admin retires kiosks on the Team page. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
-    "context": "Footnote on the Kiosk page for a member who is not on leaders. Retiring a kiosk is done in Tally, never by wiping the tablet: the tablet may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
+    "source": "The core team retires kiosks on the Team page. Don’t wipe a tablet or clear its browser data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.retireCore": {
-    "source": "Retire a kiosk from the list above. Don’t wipe a tablet or clear its site data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
-    "context": "Footnote on the Kiosk page for leaders, under the list of kiosks, each of which has its own Retire button (Team.retireKiosk). Never retire by wiping the tablet: it may still hold check-ins it has not sent. \"Wipe\" means erasing the tablet (a factory reset), not restarting it, which is harmless; translate it so it cannot be read as a restart. The quoted phrase must be exactly the kiosk's all-clear (Staff.checkInsAllIn).",
+    "source": "Retire a kiosk from the list above. Don’t wipe a tablet or clear its browser data until it says “All check-ins are in Tally”. Removing someone’s access doesn’t stop a kiosk they paired.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6283,7 +6280,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.deploymentHeading": {
-    "source": "This deployment",
+    "source": "Kiosk sign-in status",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6307,7 +6304,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.signingOk": {
-    "source": "Tally can sign kiosks in. This check doesn’t verify whether a lobby tablet is online.",
+    "source": "Tally is ready to pair new kiosks.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6391,7 +6388,7 @@
     "zh-Hant": "machine"
   },
   "KioskPair.stuckHomeScreen": {
-    "source": "A kiosk added to the home screen uses separate storage and needs to be paired again.",
+    "source": "After adding the kiosk to the home screen, open the installed app and pair it once more.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6409,13 +6406,13 @@
     "zh-Hant": "machine"
   },
   "KioskPair.phoneSearchNote": {
-    "source": "Tally stores only the last 4 digits of a household’s phone numbers. The search index rebuilds automatically each night; use this if a family’s number changed today.",
+    "source": "Phone lookup updates automatically each night. Refresh it now if a family changed their number today.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "KioskPair.rebuildIndex": {
-    "source": "Rebuild phone search index",
+    "source": "Refresh phone lookup",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7850,12 +7847,6 @@
   },
   "EventDetail.backLink": {
     "source": "‹ Events",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "EventDetail.badgeRecurring": {
-    "source": "Recurring",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -13184,12 +13175,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Review.thatIsAll": {
-    "source": "That’s all {count}. Nothing else is waiting for review.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Review.actionFailed": {
     "source": "Couldn’t reach the server. Try again in a moment.",
     "es-MX": "machine",
@@ -13653,10 +13638,10 @@
     "zh-Hant": "machine"
   },
   "Review.approveCancelCaption": {
-    "source": "Leaves this family in the queue.",
+    "source": "Leaves this family waiting for review.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Review.confirmAdultCaption": {
     "source": "{sentence} Nothing added to your church directory can be deleted or undone.",
@@ -13788,18 +13773,6 @@
     "source": "Deletes {number} permanently. {names} will stay on the roster.",
     "es-MX": "reviewed",
     "zh-Hans": "reviewed",
-    "zh-Hant": "machine"
-  },
-  "Review.discardWithPhoneCaption": {
-    "source": "Removes {names} from the roster and deletes {number} permanently.",
-    "es-MX": "reviewed",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "machine"
-  },
-  "Review.discardNoPhoneCaption": {
-    "source": "Removes {names} from the roster. No phone number was entered.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Review.forgetTheNumber": {
@@ -16653,6 +16626,12 @@
   },
   "Groups.saveFailed": {
     "source": "Couldn’t save that. Try again.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "KioskPair.technicalDetails": {
+    "source": "Technical details",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

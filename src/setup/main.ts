@@ -104,7 +104,10 @@ function qrNode(text: string, label: string): SVGSVGElement {
 function rowNode(row: PolicyRow): HTMLElement {
   const section = el('section', `row ${row.weight}`);
   const head = el('div', 'head');
-  head.append(el('code', 'key', row.key), el('span', `tag ${row.weight}`, row.weight));
+  head.append(el('code', 'key', row.key));
+  if (row.weight !== 'recommended') {
+    head.append(el('span', `tag ${row.weight}`, row.weight));
+  }
   const value = el('pre', 'value', row.value);
   const foot = el('div', 'foot');
   foot.append(copyButton(row.value, value), el('p', 'note', row.note));
@@ -124,7 +127,7 @@ function render(): void {
 
   const window_ = maintenanceWindow();
   main.querySelector('.window')!.textContent =
-    `${window_.label} — startMinutes ${window_.startMinutes}, endMinutes ${window_.endMinutes}`;
+    `${window_.label} (Test DPC values: start ${window_.startMinutes}, end ${window_.endMinutes})`;
 
   const adb = main.querySelector<HTMLElement>('.adb')!;
   adb.textContent = ADB_DEVICE_OWNER;
