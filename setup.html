@@ -90,18 +90,20 @@
         color: var(--ink);
       }
       .row {
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 14px 16px;
-        margin-bottom: 14px;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        padding: 14px 0;
+        margin-bottom: 0;
       }
       .row.required {
-        border-color: var(--required);
-        border-width: 2px;
+        border-left: 3px solid var(--required);
+        padding-left: 12px;
       }
       .row.careful {
-        border-color: var(--careful);
+        border-left: 3px solid var(--careful);
+        padding-left: 12px;
       }
       .head {
         display: flex;
@@ -132,11 +134,11 @@
       .value {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 0.82rem;
-        background: var(--page);
-        border: 1px solid var(--line);
+        background: var(--card);
+        border: 0;
         border-radius: 6px;
-        padding: 10px;
-        margin: 10px 0;
+        padding: 10px 12px;
+        margin: 8px 0 10px;
         white-space: pre-wrap;
         word-break: break-all;
         user-select: all;
@@ -204,10 +206,10 @@
       .payload {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 0.72rem;
-        background: var(--page);
-        border: 1px solid var(--line);
+        background: var(--card);
+        border: 0;
         border-radius: 6px;
-        padding: 10px;
+        padding: 10px 12px;
         margin: 0 0 10px;
         white-space: pre-wrap;
         word-break: break-all;
@@ -226,11 +228,11 @@
     <main>
       <h1>Staging a tablet for Tally</h1>
       <p class="lede">
-        Everything below is generated for this deployment. Copy it into the tablet’s Chrome managed
-        configuration instead of retyping it.
+        These settings are pre-filled for your church. Copy and paste each one into the tablet’s
+        Chrome managed configuration — do not retype them.
       </p>
 
-      <p>This kiosk’s origin, which the printer rule grants access to:</p>
+      <p>This church’s Tally address (granted USB printer access below):</p>
       <p class="origin">…</p>
 
       <h2>1. Make Test DPC the device owner</h2>
@@ -244,7 +246,7 @@
         If the command is refused, an account is usually still signed in on the device.
       </p>
 
-      <h3>Or scan this without typing</h3>
+      <h3>Or scan this QR code</h3>
       <p>
         Factory reset, tap the welcome screen six times, and point the tablet at this code. Android
         downloads Test DPC and hands it the device, giving the same result as
@@ -253,10 +255,9 @@
       <div class="provision">
         <div class="qr">…</div>
         <p class="note">
-          <strong>Use this for the next tablet.</strong> The tablet showing this page is already
-          past its setup wizard, so scan the code from another screen or a printout. The code is the
-          same for every deployment. Print it once and keep it with the tablets so replacing a
-          tablet on Sunday is just a reset and a scan.
+          <strong>Scan from a factory-reset tablet (not this one).</strong> Same code for every
+          church — print it once and keep it with the tablets so replacing a tablet on Sunday is
+          just a reset and a scan.
         </p>
       </div>
       <details>

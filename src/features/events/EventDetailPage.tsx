@@ -417,11 +417,9 @@ export function EventDetailPage() {
                     itself repeat, so "Recurring" would be the wrong word on it. */}
                 {event.extra ? (
                   <Badge tone="brand">{t('badgeExtraDate')}</Badge>
-                ) : (
-                  <Badge tone={event.mode === 'recurring' ? 'neutral' : 'brand'}>
-                    {event.mode === 'recurring' ? t('badgeRecurring') : t('badgeOneOff')}
-                  </Badge>
-                )}
+                ) : event.mode !== 'recurring' ? (
+                  <Badge tone="brand">{t('badgeOneOff')}</Badge>
+                ) : null}
                 {cancelled ? <Badge tone="danger">{t('badgeCancelled')}</Badge> : null}
                 {!cancelled && isCheckInOpen(event, now) ? (
                   <Badge tone="success">{t('badgeCheckInOpen')}</Badge>

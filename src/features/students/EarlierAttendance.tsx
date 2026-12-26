@@ -63,11 +63,11 @@ export function EarlierAttendance({ studentId, alsoStudentIds }: EarlierAttendan
         ) : null}
 
         {started && entries.length > 0 ? (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="divide-y divide-ink-800 border-t border-ink-800">
             {entries.map(({ record, event }) => (
               <li
                 key={`${record.eventId}:${record.id}`}
-                className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-ink-950 px-3 py-2 ring-1 ring-ink-800"
+                className="flex min-h-11 items-center justify-between gap-3 py-2"
               >
                 <span className="min-w-0 truncate text-sm text-ink-200">
                   {/* A record whose event document is gone still happened, and
