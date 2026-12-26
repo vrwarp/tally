@@ -325,6 +325,20 @@ describe('the lists', () => {
     expect(names()).toEqual(['Bea Fell, 7th grade']);
   });
 
+  it('brings the lit tab into sight, which on a phone may be off the side', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const into = vi
+      .spyOn(HTMLElement.prototype, 'scrollIntoView')
+      .mockImplementation(function (this: HTMLElement) {
+        seen.push(this.textContent ?? '');
+      });
+    renderRoster(church(), {}, {}, undefined, { quick: 'incomplete' });
+    await user.click(tab(/^Birthdays/));
+    expect(seen).toEqual(['Missing info 2', expect.stringMatching(/^Birthdays/)]);
+    into.mockRestore();
+  });
+
   it('says so when nobody has a birthday near', async () => {
     const user = userEvent.setup();
     renderRoster([makeStudent({ id: 'pco_1', birthday: '09-02' })]);

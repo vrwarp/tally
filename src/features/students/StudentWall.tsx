@@ -149,6 +149,10 @@ const StudentTile = memo(function StudentTile({
   const name = `${student.firstName} ${student.lastName}`;
   const spokenGrade = gradeSentence(grades, student);
   const seen = student.lastAttendedAt ? time.seenShort(student.lastAttendedAt) : null;
+  const seenHere =
+    seen && !missing && !edit ? (
+      <span className="hidden shrink-0 tabular-nums lg:inline">{seen}</span>
+    ) : null;
   const unsent = backendOfStudent(student) === null;
   const flagged =
     showGrade ||
@@ -218,9 +222,7 @@ const StudentTile = memo(function StudentTile({
           {showGrade ? (
             <span className="shrink-0">{gradeLabel(grades, student) ?? grades('none')}</span>
           ) : null}
-          {seen && !missing && !edit ? (
-            <span className="hidden shrink-0 tabular-nums lg:inline">{seen}</span>
-          ) : null}
+          {showGrade ? null : seenHere}
           {student.hasAllergies ? (
             <WarningBadge
               warning="allergy"
@@ -232,6 +234,8 @@ const StudentTile = memo(function StudentTile({
           {missing ? null : (
             <Birthday student={student} now={now} onPress={() => onBadge(student, 'birthday')} />
           )}
+          {/* With the grade in its place, the date is what there may be no room for. */}
+          {showGrade ? seenHere : null}
           {missing ? (
             <span className="min-w-0 truncate">
               {missing.contact && missing.birthday

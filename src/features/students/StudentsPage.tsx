@@ -21,7 +21,7 @@
  * expensive, a medical note or an adult's phone number, happen for one student
  * when somebody asks. See `RowBadgeModal`.
  */
-import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslations } from 'use-intl';
 import { ExportCsvButton } from '@/components/ExportCsvButton';
@@ -209,6 +209,16 @@ export function StudentsPage() {
   const settling = loading || !rosterSettled;
   const view =
     choice.view ?? (lists.lately.length === 0 && !settling ? 'everyone' : 'lately');
+
+  /*
+   * The last tab runs off the side of a phone, which is how somebody can see
+   * that the row moves. The one that is on is never the one cut short, whether
+   * it was pressed here or opened from Insights.
+   */
+  const litTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    litTab.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [view]);
 
   const matcher = useMemo(() => createSearchMatcher(deferredQuery), [deferredQuery]);
   const searching = !matcher.isEmpty;
@@ -478,7 +488,7 @@ export function StudentsPage() {
           {/* Underlined words on a phone and pills beside the box on anything
               wider, as on check-in. A search leaves all of them unlit, because
               what is on screen then is none of these lists. */}
-          <div className="scroll-touch flex overflow-x-auto [scrollbar-width:none] max-lg:-mx-4 max-lg:border-b max-lg:border-ink-800 max-lg:px-4">
+          <div className="scroll-touch flex overflow-x-auto [scrollbar-width:none] max-lg:scroll-px-4 max-lg:-mx-4 max-lg:border-b max-lg:border-ink-800 max-lg:px-4">
             <div role="group" aria-label={t('lists')} className="flex shrink-0 gap-3 lg:gap-1">
               {TABS.map((tab) => {
                 const on = tab === view && !searching;
@@ -489,11 +499,8 @@ export function StudentsPage() {
                   <button
                     key={tab}
                     type="button"
-                    onClick={(event) => {
-                      show({ view: tab });
-                      // The last of them runs off a phone. Pressed, it is all there.
-                      event.currentTarget.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-                    }}
+                    ref={on ? litTab : undefined}
+                    onClick={() => show({ view: tab })}
                     aria-pressed={on}
                     className={cn(
                       'flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors',
@@ -713,7 +720,7 @@ function Chip({
       aria-pressed={on}
       aria-label={label}
       className={cn(
-        'inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition-colors lg:min-h-9',
+        'inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-colors lg:min-h-9 lg:px-3.5',
         on
           ? 'bg-brand-500/20 text-brand-200'
           : 'bg-ink-900 text-ink-300 hover:bg-ink-800 active:bg-ink-800',
