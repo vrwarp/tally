@@ -120,6 +120,17 @@ describe('provisionAccessForCaller', () => {
     expect(db.get(userPath())).toBeUndefined();
   });
 
+  it('takes an invitation written by hand at its word, in whole', async () => {
+    const db = church();
+    db.seed(invitationPath(CALLER.email), {
+      role: 'core',
+      groups: ['church-wide'],
+      invitedBy: 'typed in the console',
+    });
+    const result = await provisionAccessForCaller(db, CALLER, NOW, []);
+    expect(result).toMatchObject({ status: 'granted', role: 'core', skippedGroups: [] });
+  });
+
   it('grants access on an invitation and creates the profile', async () => {
     const db = church();
     db.seed(invitationPath(CALLER.email), { role: 'core', ...FROM_DANA });

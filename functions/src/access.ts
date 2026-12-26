@@ -100,8 +100,19 @@ async function workOutInvitation(
   record: InvitationRecord,
   role: Role,
 ): Promise<{ grants: Grant[]; placement: Placement }> {
+  const invitedBy = standsOn(record);
   return placeByInvitation(db, {
-    invitedBy: standsOn(record),
+    invitedBy,
+    /*
+     * One nobody on the team wrote was put there by hand, in the console, by
+     * whoever set Tally up: the rules let no browser name somebody who does not
+     * exist. `grantedByAddress` lets its person in on its word, and letting
+     * them in with nothing would be a stranger answer than either yes or no.
+     * A link never gets here without somebody on the team behind it.
+     */
+    trusted:
+      invitedBy === '' ||
+      (!invitedBy.includes('/') && !(await db.doc(`${PATHS.users}/${invitedBy}`).get()).exists),
     // An admin's places say only what they would go back to being.
     role: role === 'admin' ? 'core' : role,
     gatherings: record.gatherings ?? [],

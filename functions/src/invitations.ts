@@ -630,6 +630,8 @@ export async function placeByInvitation(
   db: FirestoreLike,
   input: {
     invitedBy: string;
+    /** Taken at its word, whoever wrote it. See `workOutInvitation`. */
+    trusted?: boolean;
     role: PlaceRole;
     gatherings: readonly string[];
     groups: readonly string[];
@@ -641,10 +643,10 @@ export async function placeByInvitation(
   const standing = readStanding(inviter ?? undefined);
 
   const granted = async (place: string): Promise<PlaceRole | null> => {
-    if (!standing.active) return null;
+    if (!standing.active && !input.trusted) return null;
     const group = chainOfPlace(place) === null && place !== CHURCH_WIDE;
     if (group && !(await db.doc(`${PATHS.groups}/${place}`).get()).exists) return null;
-    const actor = standing.isAdmin
+    const actor = standing.isAdmin || input.trusted
       ? 'core'
       : highestRoleIn(standing.memberOf, await placesOver(db, place));
     if (!meets(actor, 'counselor')) return null;
