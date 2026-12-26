@@ -726,6 +726,11 @@ test.describe('an edit on its way to Planning Center', () => {
     const studentId = `pco_${personId}`;
 
     await openProfile(page, studentId);
+    // The name is locked until Planning Center has answered, and with no signal it never does.
+    await page.getByRole('button', { name: 'Edit profile' }).click();
+    await expect(page.getByRole('dialog').getByLabel(/^Last name/)).toBeEnabled({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
     await context.setOffline(true);
     try {
       await renameTo(page, 'Schmidt-Marek');
