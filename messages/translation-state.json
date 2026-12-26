@@ -11388,24 +11388,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Students.missingAnything": {
-    "source": "Anything",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.missingContact": {
-    "source": "Contact",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Students.missingBirthday": {
-    "source": "Birthday",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Students.gapContact": {
     "source": "No contact",
     "es-MX": "machine",
@@ -11480,6 +11462,42 @@
   },
   "Students.showEveryone": {
     "source": "Show everyone",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.tabBirthdays": {
+    "source": "Birthdays",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysToday": {
+    "source": "Today",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysSoon": {
+    "source": "Next 7 days",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.birthdaysRecent": {
+    "source": "Last 7 days",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.missingAny": {
+    "source": "Any",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Students.emptyBirthdays": {
+    "source": "No birthdays within a week",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

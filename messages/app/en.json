@@ -1944,9 +1944,6 @@
     "showVisitors": "Show visitors ({count})",
     "showInactive": "Show inactive ({count})",
     "all": "All",
-    "missingAnything": "Anything",
-    "missingContact": "Contact",
-    "missingBirthday": "Birthday",
     "gapContact": "No contact",
     "gapBirthday": "No birthday",
     "gapBoth": "No contact or birthday",
@@ -1959,7 +1956,13 @@
     "emptyGrades": "Nobody in these grades",
     "emptyMissing": "Nothing is missing",
     "emptyList": "Nobody on this list",
-    "showEveryone": "Show everyone"
+    "showEveryone": "Show everyone",
+    "tabBirthdays": "Birthdays",
+    "birthdaysToday": "Today",
+    "birthdaysSoon": "Next 7 days",
+    "birthdaysRecent": "Last 7 days",
+    "missingAny": "Any",
+    "emptyBirthdays": "No birthdays within a week"
   },
   "StudentDetail": {
     "loading": "Loading student…",

@@ -1944,9 +1944,6 @@
     "showVisitors": "Ver visitas ({count})",
     "showInactive": "Ver fuera de la lista ({count})",
     "all": "Todos",
-    "missingAnything": "Cualquier dato",
-    "missingContact": "Contacto",
-    "missingBirthday": "Cumpleaños",
     "gapContact": "Sin contacto",
     "gapBirthday": "Sin cumpleaños",
     "gapBoth": "Sin contacto ni cumpleaños",
@@ -1959,7 +1956,13 @@
     "emptyGrades": "No hay nadie en estos grados",
     "emptyMissing": "No falta nada",
     "emptyList": "No hay nadie en esta lista",
-    "showEveryone": "Ver a todos"
+    "showEveryone": "Ver a todos",
+    "tabBirthdays": "Cumpleaños",
+    "birthdaysToday": "Hoy",
+    "birthdaysSoon": "Próximos 7 días",
+    "birthdaysRecent": "Últimos 7 días",
+    "missingAny": "Cualquiera",
+    "emptyBirthdays": "No hay cumpleaños en estos días"
   },
   "StudentDetail": {
     "loading": "Cargando estudiante…",

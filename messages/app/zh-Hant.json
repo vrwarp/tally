@@ -1944,9 +1944,6 @@
     "showVisitors": "顯示新朋友（{count}）",
     "showInactive": "顯示不在冊（{count}）",
     "all": "全部",
-    "missingAnything": "任何一項",
-    "missingContact": "聯絡方式",
-    "missingBirthday": "生日",
     "gapContact": "無聯絡方式",
     "gapBirthday": "無生日",
     "gapBoth": "無聯絡方式和生日",
@@ -1959,7 +1956,13 @@
     "emptyGrades": "這些年級裡沒有人",
     "emptyMissing": "資料都齊了",
     "emptyList": "這份名單上沒有人",
-    "showEveryone": "顯示所有人"
+    "showEveryone": "顯示所有人",
+    "tabBirthdays": "生日",
+    "birthdaysToday": "今天",
+    "birthdaysSoon": "未來 7 天",
+    "birthdaysRecent": "過去 7 天",
+    "missingAny": "任一",
+    "emptyBirthdays": "這幾天沒有人過生日"
   },
   "StudentDetail": {
     "loading": "正在載入學生…",

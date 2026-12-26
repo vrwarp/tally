@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LATELY_WEEKS,
   NOTHING_CHOSEN,
+  birthdaySections,
   gradeCounts,
   gradeSections,
   inGrades,
@@ -80,6 +81,37 @@ describe('rosterLists', () => {
     );
     expect(ids(lists.sending)).toEqual(['a']);
     expect(ids(lists.stuck)).toEqual(['b']);
+  });
+});
+
+describe('birthdays', () => {
+  const born = (id: string, birthday: string | null, status: Student['status'] = 'active') =>
+    makeStudent({ id: `pco_${id}`, birthday, status });
+
+  it('are the week either side of today, across a new year', () => {
+    const newYear = new Date(2026, 11, 29, 10, 0);
+    const students = [
+      born('a', '01-05'),
+      born('b', '12-29'),
+      born('c', '12-22'),
+      born('d', '01-06'),
+      born('e', '12-21'),
+      born('f', null),
+      born('g', '12-29', 'inactive'),
+      born('h', '01-01'),
+      born('i', '12-28'),
+    ];
+    const lists = rosterLists(students, { now: newYear, reachable: new Map(), edits: new Map() });
+    expect(ids(lists.birthdays)).toEqual(['pco_a', 'pco_b', 'pco_c', 'pco_h', 'pco_i']);
+    expect(birthdaySections(lists.birthdays, newYear).map(({ when, students: theirs }) => [when, ids(theirs)])).toEqual([
+      ['today', ['pco_b']],
+      ['soon', ['pco_h', 'pco_a']],
+      ['recent', ['pco_i', 'pco_c']],
+    ]);
+  });
+
+  it('leave out a heading with nobody under it', () => {
+    expect(birthdaySections([born('a', '03-15')], NOW).map(({ when }) => when)).toEqual(['soon']);
   });
 });
 

@@ -81,7 +81,7 @@ test.describe('dashboard', () => {
     );
     const chip = page
       .getByRole('group', { name: /^missing info$/i })
-      .getByRole('button', { name: /^contact/i });
+      .getByRole('button', { name: /^no contact/i });
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(chip).toContainText(String(count), { timeout: 20_000 });
   });

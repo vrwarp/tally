@@ -40,6 +40,7 @@ import { PartialRosterDialog } from '@/features/students/PartialRosterDialog';
 import { buildRosterCsv } from '@/features/students/rosterCsv';
 import {
   NOTHING_CHOSEN,
+  birthdaySections,
   gradeCounts,
   gradeSections,
   inGrades,
@@ -52,7 +53,7 @@ import {
 } from '@/features/students/rosterViews';
 import { RowBadgeModal, type RowBadgeAction } from '@/features/students/RowBadgeModal';
 import { StudentEditorModal } from '@/features/students/StudentEditorModal';
-import { StudentWall } from '@/features/students/StudentWall';
+import { StudentWall, type WallSection } from '@/features/students/StudentWall';
 import { useAdultContact } from '@/hooks/useAdultContact';
 import { useBackClearsSearch } from '@/hooks/useBackClearsSearch';
 import { useGrades } from '@/hooks/usePureStrings';
@@ -63,12 +64,19 @@ import type { Student } from '@/types';
 
 const NO_GRADES: readonly GradeChoice[] = [];
 
-/** The three lists with a tab. The rest are opened from the header. */
-const TABS = ['lately', 'everyone', 'missing'] as const satisfies readonly RosterView[];
+/** The lists with a tab. The rest are opened from the header. */
+const TABS = ['lately', 'everyone', 'birthdays', 'missing'] as const satisfies readonly RosterView[];
 const TAB_LABELS = {
   lately: 'tabLately',
   everyone: 'tabEveryone',
+  birthdays: 'tabBirthdays',
   missing: 'tabMissing',
+} as const;
+
+const BIRTHDAY_HEADINGS = {
+  today: 'birthdaysToday',
+  soon: 'birthdaysSoon',
+  recent: 'birthdaysRecent',
 } as const;
 
 export function StudentsPage() {
@@ -218,15 +226,25 @@ export function StudentsPage() {
       .filter((student) => matcher.matches(student.searchName))
       .sort((a, b) => matcher.rank(a) - matcher.rank(b));
   }, [searching, list, choice.grades, students, matcher]);
-  const sections = useMemo(
-    () =>
-      visible.length === 0
-        ? []
-        : searching
-          ? [{ grade: null, students: visible }]
-          : gradeSections(visible),
-    [visible, searching],
-  );
+  const sections = useMemo<WallSection[]>(() => {
+    if (visible.length === 0) return [];
+    if (searching) {
+      return [{ key: 'found', heading: t('matches', { count: visible.length }), students: visible }];
+    }
+    // When matters more than which grade, on the one list with a clock on it.
+    if (view === 'birthdays') {
+      return birthdaySections(visible, now).map(({ when, students: theirs }) => ({
+        key: when,
+        heading: t(BIRTHDAY_HEADINGS[when]),
+        students: theirs,
+      }));
+    }
+    return gradeSections(visible).map(({ grade, students: inIt }) => ({
+      key: String(grade),
+      heading: gradeChoiceDescription(grades, grade),
+      students: inIt,
+    }));
+  }, [visible, searching, view, now, t, grades]);
 
   /** A tab says how many it will show, so it counts through the grades too. */
   const count = (from: readonly Student[]) => inGrades(from, choice.grades).length;
@@ -471,7 +489,11 @@ export function StudentsPage() {
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => show({ view: tab })}
+                    onClick={(event) => {
+                      show({ view: tab });
+                      // The last of them runs off a phone. Pressed, it is all there.
+                      event.currentTarget.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+                    }}
                     aria-pressed={on}
                     className={cn(
                       'flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors',
@@ -535,9 +557,9 @@ export function StudentsPage() {
           <div role="group" aria-label={t('tabMissing')} className="flex flex-wrap gap-2 pt-3 lg:pt-0">
             {(
               [
-                ['all', t('missingAnything')],
-                ['contact', t('missingContact')],
-                ['birthday', t('missingBirthday')],
+                ['all', t('missingAny')],
+                ['contact', t('gapContact')],
+                ['birthday', t('gapBirthday')],
               ] as const satisfies readonly (readonly [MissingKind, string])[]
             ).map(([kind, label]) => (
               <Chip
@@ -619,7 +641,9 @@ export function StudentsPage() {
                   ? t('emptyGrades')
                   : view === 'missing'
                     ? t('emptyMissing')
-                    : t('emptyList')
+                    : view === 'birthdays'
+                      ? t('emptyBirthdays')
+                      : t('emptyList')
               }
               action={
                 <Button variant="secondary" onClick={showEverybody}>
@@ -632,7 +656,9 @@ export function StudentsPage() {
       ) : (
         <StudentWall
           sections={sections}
-          title={searching ? t('matches', { count: visible.length }) : undefined}
+          counted={!searching}
+          showGrade={searching || view === 'birthdays'}
+          roomy={!searching && (view === 'missing' || view === 'birthdays')}
           gaps={view === 'missing' && !searching ? lists.gaps : undefined}
           filling={choice.missing === 'all' ? undefined : choice.missing}
           edits={edits}

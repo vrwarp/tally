@@ -350,7 +350,8 @@ the friend brought along on the bus, invisible in every other view.
 to work through a list. It opens on **Coming lately**: everybody seen at anything in the last eight
 weeks, a grade at a time, in the tiles the check-in screen uses. A church that brings its records
 along has several times as many names as it has children in the building, and all of them, A to Z, was
-a list to scroll past. **Everyone** is the next tab. **Missing info** is the third, for the children
+a list to scroll past. **Everyone** is the next tab. **Birthdays** has whoever has one today or within a week either way, by day rather
+than by grade, because a ministry usually finds out three weeks late. **Missing info** is the last, for the children
 with no adult to call or no birthday, and it is the only list that says so: on all of them, "No
 birthday" was the most common word on the screen and the allergy was somewhere behind it. The search
 box finds anybody from any tab, inactive or not. Visitors, inactive students and the export are

@@ -1,5 +1,5 @@
 /**
- * The names on the Students screen, a grade at a time.
+ * The names on the Students screen, under headings: a grade at a time, mostly.
  *
  * Lines on a phone and tiles on anything wider, in the shape the check-in
  * screen gives them: somebody who learned to find a child on one of these finds
@@ -16,10 +16,9 @@ import { memo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ProfileLink } from '@/components/ProfileLink';
 import { Badge, WarningBadge } from '@/components/ui';
-import { gradeChoiceDescription } from '@/features/checkin/useGradeSummary';
 import { JobChip } from '@/features/students/JobChip';
 import type { RowBadgeAction } from '@/features/students/RowBadgeModal';
-import type { Gaps, GradeSection } from '@/features/students/rosterViews';
+import type { Gaps } from '@/features/students/rosterViews';
 import { describeFields } from '@/features/students/syncStripCopy';
 import { useGrades, useSyncStripStrings } from '@/hooks/usePureStrings';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -35,13 +34,20 @@ const PLAIN = 'bg-transparent px-0 py-0 text-xs leading-4 ring-0';
 /** And one that only states a fact, which must not be brighter than the allergy. */
 const QUIET = `${PLAIN} font-normal text-ink-400`;
 
+export interface WallSection {
+  key: string;
+  heading: string;
+  students: readonly Student[];
+}
+
 export interface StudentWallProps {
-  sections: readonly GradeSection[];
-  /**
-   * What to call the list instead of dealing it out by grade: "3 matches". The
-   * grade is then on each tile, because no heading says it.
-   */
-  title?: string;
+  sections: readonly WallSection[];
+  /** How many are under each heading. Off where the heading is a number itself. */
+  counted?: boolean;
+  /** The grade, on each tile. For sections that are not grades. */
+  showGrade?: boolean;
+  /** Three across rather than four, for tiles with more to say. */
+  roomy?: boolean;
   /** Given on the list that is about what is missing, and only there. */
   gaps?: ReadonlyMap<string, Gaps>;
   /** Which gap the reader is filling, when they have picked one. */
@@ -58,7 +64,9 @@ export interface StudentWallProps {
 /** Memoised so that typing, or opening a menu, does not walk every name. */
 export const StudentWall = memo(function StudentWall({
   sections,
-  title,
+  counted = true,
+  showGrade = false,
+  roomy = false,
   gaps,
   filling,
   edits,
@@ -68,50 +76,44 @@ export const StudentWall = memo(function StudentWall({
   restore,
   onBadge,
 }: StudentWallProps) {
-  const grades = useGrades();
-
   return (
     <div className="flex flex-col gap-4 lg:gap-5">
-      {sections.map(({ grade, students }) => {
-        const heading = title ?? gradeChoiceDescription(grades, grade);
-        return (
-          <section key={String(grade)} aria-label={heading}>
-            <h2
-              style={{ top: 'var(--app-header-h, 0px)' }}
-              className="sticky z-20 flex items-center gap-2.5 bg-ink-950/95 py-2.5 text-base font-semibold text-ink-50 backdrop-blur lg:text-[17px]"
-            >
-              <span className="shrink-0">{heading}</span>{' '}
-              {title === undefined ? (
-                <span className="shrink-0 text-sm text-brand-300 tabular-nums">{students.length}</span>
-              ) : null}
-              <span aria-hidden="true" className="h-px flex-1 bg-ink-800" />
-            </h2>
-            <ul
-              className={cn(
-                'divide-y divide-ink-800 lg:grid lg:grid-cols-3 lg:gap-3 lg:divide-y-0 lg:pt-1',
-                // A tile with a button on it needs the width of three.
-                !gaps && 'xl:grid-cols-4',
-              )}
-            >
-              {students.map((student) => (
-                <StudentTile
-                  key={student.id}
-                  student={student}
-                  showGrade={title !== undefined}
-                  missing={gaps?.get(student.id)}
-                  filling={filling}
-                  edit={edits.get(student.id)}
-                  now={now}
-                  uid={uid}
-                  readOnly={readOnly}
-                  restore={restore}
-                  onBadge={onBadge}
-                />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {sections.map(({ key, heading, students }) => (
+        <section key={key} aria-label={heading}>
+          <h2
+            style={{ top: 'var(--app-header-h, 0px)' }}
+            className="sticky z-20 flex items-center gap-2.5 bg-ink-950/95 py-2.5 text-base font-semibold text-ink-50 backdrop-blur lg:text-[17px]"
+          >
+            <span className="shrink-0">{heading}</span>{' '}
+            {counted ? (
+              <span className="shrink-0 text-sm text-brand-300 tabular-nums">{students.length}</span>
+            ) : null}
+            <span aria-hidden="true" className="h-px flex-1 bg-ink-800" />
+          </h2>
+          <ul
+            className={cn(
+              'divide-y divide-ink-800 lg:grid lg:grid-cols-3 lg:gap-3 lg:divide-y-0 lg:pt-1',
+              !roomy && 'xl:grid-cols-4',
+            )}
+          >
+            {students.map((student) => (
+              <StudentTile
+                key={student.id}
+                student={student}
+                showGrade={showGrade}
+                missing={gaps?.get(student.id)}
+                filling={filling}
+                edit={edits.get(student.id)}
+                now={now}
+                uid={uid}
+                readOnly={readOnly}
+                restore={restore}
+                onBadge={onBadge}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 });
@@ -227,6 +229,9 @@ const StudentTile = memo(function StudentTile({
               pressLabel={t('allergyPress', { name })}
             />
           ) : null}
+          {missing ? null : (
+            <Birthday student={student} now={now} onPress={() => onBadge(student, 'birthday')} />
+          )}
           {missing ? (
             <span className="min-w-0 truncate">
               {missing.contact && missing.birthday
@@ -268,9 +273,6 @@ const StudentTile = memo(function StudentTile({
               {t('badgeVisitor')}
             </Badge>
           ) : null}
-          {missing ? null : (
-            <Birthday student={student} now={now} onPress={() => onBadge(student, 'birthday')} />
-          )}
         </span>
       </span>
 

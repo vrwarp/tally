@@ -278,7 +278,7 @@ describe('the lists', () => {
 
     // The number first: it is the one somebody needs in a hurry.
     expect(within(row(/Hal/)).getByRole('button', { name: 'Add a contact for Hal Both' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Birthday 2' }));
+    await user.click(screen.getByRole('button', { name: 'No birthday 2' }));
     expect(names()).toEqual(['Cai Lund, 6th grade', 'Hal Both, 8th grade']);
     await user.click(within(row(/Hal/)).getByRole('button', { name: 'Add a birthday for Hal Both' }));
     expect(await screen.findByRole('dialog')).toHaveAccessibleName('Birthday');
@@ -290,11 +290,53 @@ describe('the lists', () => {
     expect(tab(/^Missing info/)).toHaveTextContent(/^Missing info ?$/);
   });
 
+  it('gathers the birthdays around today by when they are, nearest first', async () => {
+    const user = userEvent.setup();
+    const born = (id: string, firstName: string, birthday: string | null, over: Partial<Student> = {}) =>
+      makeStudent({ id: `pco_${id}`, firstName, lastName: 'Fell', birthday, grade: 6, ...over });
+    renderRoster([
+      born('1', 'Ada', '03-21'),
+      born('2', 'Bea', '03-15', { grade: 7 }),
+      born('3', 'Cai', '03-14'),
+      born('4', 'Dov', '03-07'),
+      born('5', 'Eve', '03-13'),
+      born('6', 'Far', '03-22'),
+      born('7', 'Gil', null),
+      born('8', 'Hal', '03-14', { status: 'inactive' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Birthdays 5' }));
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Today 1',
+      'Next 7 days 2',
+      'Last 7 days 2',
+    ]);
+    expect(names()).toEqual([
+      'Cai Fell, 6th grade',
+      'Bea Fell, 7th grade',
+      'Ada Fell, 6th grade',
+      'Eve Fell, 6th grade',
+      'Dov Fell, 6th grade',
+    ]);
+    // No heading says the grade here either.
+    expect(within(row(/Bea/)).getByText('7th')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '7th grade' }));
+    expect(names()).toEqual(['Bea Fell, 7th grade']);
+  });
+
+  it('says so when nobody has a birthday near', async () => {
+    const user = userEvent.setup();
+    renderRoster([makeStudent({ id: 'pco_1', birthday: '09-02' })]);
+    await user.click(screen.getByRole('button', { name: 'Birthdays 0' }));
+    expect(screen.getByText('No birthdays within a week')).toBeInTheDocument();
+  });
+
   it('opens on the students Insights has just counted', () => {
     renderRoster(church(), {}, {}, undefined, { quick: 'incomplete' });
 
     expect(tab(/^Missing info/)).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Contact 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'No contact 1' })).toHaveAttribute('aria-pressed', 'true');
     expect(names()).toEqual(['Dov North, 7th grade']);
   });
 

@@ -8,7 +8,7 @@
  */
 import { NEW_FACES_WEEKS, isUnreachable } from '@/features/dashboard/insights';
 import type { GradeChoice, GradeCount } from '@/features/roster/predictiveRoster';
-import { birthdayState } from '@/lib/birthday';
+import { birthdayState, daysToBirthday, type BirthdayState } from '@/lib/birthday';
 import { backendOfStudent, isInFlight, needsAHuman, type Student, type UpstreamEdit } from '@/types';
 
 export type RosterView =
@@ -18,6 +18,8 @@ export type RosterView =
   | 'everyone'
   /** Active, with no adult to ring or no birthday on file. */
   | 'missing'
+  /** Active, with a birthday today or within a week of it either way. */
+  | 'birthdays'
   | 'visitors'
   | 'inactive'
   /** An edit on its way to the church directory, and one that is stuck. */
@@ -61,6 +63,7 @@ export function rosterLists(
     lately: [],
     everyone: [],
     missing: [],
+    birthdays: [],
     visitors: [],
     inactive: [],
     sending: [],
@@ -85,11 +88,14 @@ export function rosterLists(
     if (student.lastAttendedAt && student.lastAttendedAt.getTime() >= since) lists.lately.push(student);
     if (student.isVisitor) lists.visitors.push(student);
 
+    const birthday = birthdayState(student.birthday, now);
+    if (isNear(birthday)) lists.birthdays.push(student);
+
     const missing: Gaps = {
       contact: isUnreachable(student, reachable),
       // Not of somebody the directory has never heard of. They have no birthday
       // for the reason they have no anything: they have not been sent yet.
-      birthday: birthdayState(student.birthday, now) === 'missing' && backendOfStudent(student) !== null,
+      birthday: birthday === 'missing' && backendOfStudent(student) !== null,
     };
     if (missing.contact || missing.birthday) {
       lists.missing.push(student);
@@ -133,6 +139,33 @@ export function gradeSections(students: readonly Student[]): GradeSection[] {
     .sort((a, b) => (a.grade ?? Infinity) - (b.grade ?? Infinity));
 }
 
+/** Which side of a birthday the week is on. */
+export type BirthdayTiming = Exclude<BirthdayState, 'quiet' | 'missing'>;
+
+function isNear(state: BirthdayState): state is BirthdayTiming {
+  return state !== 'quiet' && state !== 'missing';
+}
+
+/**
+ * The birthdays by when they are rather than by grade: today's, then the next
+ * ones, then the ones somebody may just have missed. The nearest day is first in
+ * each, because that is the one there is least time left to do anything about.
+ */
+export function birthdaySections(
+  students: readonly Student[],
+  now: Date,
+): { when: BirthdayTiming; students: readonly Student[] }[] {
+  const away = (student: Student) => Math.abs(daysToBirthday(student.birthday, now) ?? Infinity);
+  return (['today', 'soon', 'recent'] as const)
+    .map((when) => ({
+      when,
+      students: students
+        .filter((student) => birthdayState(student.birthday, now) === when)
+        .sort((a, b) => away(a) - away(b)),
+    }))
+    .filter((section) => section.students.length > 0);
+}
+
 /**
  * The grades worth offering over a list, with how many are in each.
  *
@@ -164,6 +197,7 @@ const VIEWS: readonly string[] = [
   'lately',
   'everyone',
   'missing',
+  'birthdays',
   'visitors',
   'inactive',
   'sending',
