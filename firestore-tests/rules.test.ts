@@ -29,11 +29,13 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { NOWHERE, type MemberOf } from '@/lib/eventAccess';
 import { kioskUid } from '@/lib/kioskDevice';
 import { DEFAULT_LABEL_TEMPLATE } from '@/lib/labelTemplate';
 import { COLLECTIONS, paths } from '@/lib/paths';
 import {
   DEVICE,
+  GROUP,
   ID,
   UID,
   a32ConfigDoc,
@@ -42,6 +44,7 @@ import {
   asKioskDevice,
   asUser,
   attendanceDoc,
+  eventAccessDoc,
   eventDoc,
   initTestEnv,
   invitationDoc,
@@ -53,6 +56,7 @@ import {
   studentDoc,
   userDoc,
 } from './helpers';
+import type { UserProfileDoc } from '@/types';
 
 let env: RulesTestEnvironment;
 
@@ -192,17 +196,15 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db, paths.user(UID.counselor)), { role: 'core' }));
   });
 
-  it("lets an admin change another user's role", async () => {
+  it('leaves making a profile, and every role, to the server', async () => {
     const db = asUser(env, UID.admin);
-    await assertSucceeds(updateDoc(doc(db, paths.user(UID.counselor)), { role: 'core' }));
-  });
-
-  it('lets an admin invite a new team member', async () => {
-    const db = asUser(env, UID.admin);
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(db, paths.user('uid-new')), userDoc({ email: 'new@example.org' })),
     );
+    await assertFails(updateDoc(doc(db, paths.user(UID.counselor)), { role: 'core' }));
   });
+
+
 
   it('rejects an unknown role value', async () => {
     const db = asUser(env, UID.admin);
@@ -309,16 +311,17 @@ describe('invitations', () => {
       await assertSucceeds(getDocs(collection(db, paths.invitations())));
     });
 
-    it('may not invite core or admin, in either direction', async () => {
+    it('may invite any role but admin, and not touch an admin’s row for one', async () => {
       const core = asUser(env, UID.core);
-      for (const role of ['core', 'admin'] as const) {
-        await assertFails(
-          setDoc(doc(core, paths.invitation(key)), invitationDoc({ role, invitedBy: UID.core })),
-        );
-      }
+      const invite = (role: 'core' | 'viewer' | 'admin') =>
+        setDoc(doc(core, paths.invitation(`${role}@example,org`)), {
+          ...invitationDoc({ role, invitedBy: UID.core }),
+          email: `${role}@example.org`,
+        });
+      await assertSucceeds(invite('core'));
+      await assertSucceeds(invite('viewer'));
+      await assertFails(invite('admin'));
 
-      // Nor edit one that already says so — the row an admin wrote is not a
-      // counselor invitation to be re-pointed.
       await assertSucceeds(
         setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), invitationDoc({ role: 'admin' })),
       );
@@ -453,9 +456,9 @@ describe('invitations', () => {
       );
     });
 
-    it('may be left alone by a browser from before it was kept', async () => {
+    it('is whoever last changed what it gives, even an admin', async () => {
       await seedMiriams();
-      await assertSucceeds(setDoc(at(UID.admin), reinvite(), { merge: true }));
+      await assertFails(setDoc(at(UID.admin), reinvite(), { merge: true }));
     });
   });
 
@@ -498,30 +501,23 @@ describe('invitations', () => {
       );
     });
 
-    it('grow, on somebody else’s invitation, only by what the writer is on', async () => {
-      // The row is placed on its original inviter's standing — here an admin's,
-      // which passes every gathering — so whoever adds a gathering to it has to
-      // be on that gathering themselves.
+    it('cannot be added to somebody else’s invitation in their name', async () => {
+      // What an invitation is worth is judged by its sender when it is used, so
+      // adding to an admin's without becoming the sender would borrow theirs.
       await assertSucceeds(
-        setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), invitationDoc()),
+        setDoc(doc(asUser(env, UID.admin), paths.invitation(key)), {
+          ...invitationDoc(),
+          sentBy: UID.admin,
+        }),
       );
-      const add = (uid: string, gatherings: string[]) =>
-        setDoc(
-          doc(asUser(env, uid), paths.invitation(key)),
-          { email: 'newcomer@example.org', role: 'counselor', gatherings },
-          { merge: true },
-        );
-      await assertFails(add(UID.outsiderCore, [ID.restrictedSeries]));
-      await assertFails(add(UID.outsiderCore, [ID.series, ID.restrictedSeries]));
-      // An open gathering is anybody's to name, and core is on the narrowed one.
-      await assertSucceeds(add(UID.outsiderCore, [ID.series]));
-      // Five at once is the most, and has to fit the rules' expression limit.
-      const five = ['a', 'b', 'c', 'd', ID.restrictedSeries];
-      await assertFails(add(UID.outsiderCore, five));
-      await assertSucceeds(add(UID.core, five));
-      // What is already there is not being handed out again.
-      await assertSucceeds(add(UID.outsiderCore, five));
+      const add = (what: Record<string, unknown>) =>
+        setDoc(doc(asUser(env, UID.outsiderCore), paths.invitation(key)), what, { merge: true });
+      await assertFails(add({ gatherings: [ID.restrictedSeries] }));
+      await assertFails(add({ groups: ['church-wide'] }));
+      await assertFails(add({ role: 'core' }));
+      await assertSucceeds(add({ groups: ['church-wide'], sentBy: UID.outsiderCore }));
     });
+
 
     it('are capped, so one invitation cannot name the whole calendar', async () => {
       await assertFails(
@@ -2530,267 +2526,186 @@ describe('transitions', () => {
   });
 });
 
-/**
- * Who may work one gathering.
- *
- * This block governs the access list itself, not the gatherings it protects —
- * the gates on `events`, `attendance` and `rsvps` are tested where they live.
- * The distinction matters because the interesting failures here are about
- * *changing the fence*, and a fence somebody outside can move is not a fence.
- *
- * `sunday-school` is seeded restricted to `counselor` and `core`. `outsider`
- * and `outsiderCore` are active members in good standing who are simply not on
- * it, which is what separates this fence from the app's front door.
- */
+/* -------------------------------------------------------------------------- */
+/* Who is on a gathering                                                       */
+/* -------------------------------------------------------------------------- */
+
 describe('eventAccess', () => {
   const chain = ID.restrictedSeries;
-  const openChain = ID.series;
-
-  const acl = (over: Record<string, unknown> = {}) => ({
-    chainKey: chain,
-    restricted: true,
-    members: [UID.counselor, UID.core],
+  const at = (uid: string, key: string = chain) => doc(asUser(env, uid), paths.eventAccess(key));
+  const list = (uid: string, groups: unknown = [GROUP], chainKey: string = chain) => ({
+    chainKey,
+    groups,
     updatedAt: serverTimestamp(),
-    updatedBy: UID.core,
-    ...over,
+    updatedBy: uid,
+  });
+  const change = (uid: string, groups: unknown, key: string = chain) =>
+    updateDoc(at(uid, key), {
+      groups,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    } as Record<string, never>);
+
+  it('is readable by the whole team, so a locked screen can say who to ask', async () => {
+    await assertSucceeds(getDoc(at(UID.outsider)));
+    await assertFails(getDoc(at(UID.inactive)));
+    await assertFails(getDoc(doc(asAnonymous(env), paths.eventAccess(chain))));
   });
 
-  describe('reading it', () => {
-    it('is readable by any active member, including one not on the gathering', async () => {
-      // This is what lets the locked screen say "Miriam or Dana can add you"
-      // instead of just refusing. Locked, not hidden.
-      await assertSucceeds(getDoc(doc(asUser(env, UID.outsider), paths.eventAccess(chain))));
-      await assertSucceeds(getDoc(doc(asUser(env, UID.counselor), paths.eventAccess(chain))));
-    });
-
-    it('refuses somebody with no active membership', async () => {
-      await assertFails(getDoc(doc(asUser(env, UID.inactive), paths.eventAccess(chain))));
-      await assertFails(getDoc(doc(asAnonymous(env), paths.eventAccess(chain))));
-    });
+  it('is a leader’s to change, on a gathering they lead', async () => {
+    await assertSucceeds(change(UID.core, [GROUP]));
+    await assertSucceeds(change(UID.admin, []));
+    await assertSucceeds(change(UID.outsiderCore, [], ID.series));
   });
 
-  describe('restricting a gathering that was open', () => {
-    it('lets a core member close one, keeping themselves on it', async () => {
-      const db = asUser(env, UID.core);
-      await assertSucceeds(
-        setDoc(doc(db, paths.eventAccess(openChain)), acl({ chainKey: openChain })),
-      );
-    });
-
-    it('refuses a counselor', async () => {
-      // Adding somebody to a gathering you work hands out access you already
-      // have. Closing one takes access away from everybody else, which is a
-      // decision about the gathering rather than about a person.
-      const db = asUser(env, UID.counselor);
-      await assertFails(
-        setDoc(
-          doc(db, paths.eventAccess(openChain)),
-          acl({ chainKey: openChain, members: [UID.counselor], updatedBy: UID.counselor }),
-        ),
-      );
-    });
-
-    it('refuses closing the door from outside it', async () => {
-      // The lockout this feature makes easiest: restrict Friday Fellowship,
-      // leave yourself off, and nobody below an admin can reopen it — because
-      // reopening requires being on it.
-      const db = asUser(env, UID.core);
-      await assertFails(
-        setDoc(
-          doc(db, paths.eventAccess(openChain)),
-          acl({ chainKey: openChain, members: [UID.counselor] }),
-        ),
-      );
-    });
-
-    it('refuses a document that claims nothing', async () => {
-      // `restricted: false` with no prior document is a no-op that would cost
-      // a billed read on every gated request forever. Absence is how a
-      // gathering says it is open.
-      const db = asUser(env, UID.core);
-      await assertFails(
-        setDoc(
-          doc(db, paths.eventAccess(openChain)),
-          acl({ chainKey: openChain, restricted: false }),
-        ),
-      );
-    });
-
-    it('refuses a document filed under the wrong chain', async () => {
-      const db = asUser(env, UID.core);
-      await assertFails(setDoc(doc(db, paths.eventAccess(openChain)), acl()));
-    });
-
-    it('refuses signing somebody else name to the write', async () => {
-      const db = asUser(env, UID.core);
-      await assertFails(
-        setDoc(
-          doc(db, paths.eventAccess(openChain)),
-          acl({ chainKey: openChain, updatedBy: UID.admin }),
-        ),
-      );
-    });
-
-    it('refuses a malformed list', async () => {
-      const db = asUser(env, UID.core);
-
-      for (const over of [
-        { members: UID.core },
-        { members: Array.from({ length: 201 }, (_, i) => `uid-${i}`).concat(UID.core) },
-        { restricted: 'yes' },
-        { updatedAt: 'now' },
-      ]) {
-        await assertFails(
-          setDoc(doc(db, paths.eventAccess(openChain)), acl({ chainKey: openChain, ...over })),
-        );
-      }
-    });
+  it('is nobody else’s', async () => {
+    await assertFails(change(UID.counselor, [GROUP]));
+    // Leads Volunteers, which is not on this one.
+    await assertFails(change(UID.outsiderCore, [GROUP]));
+    await assertFails(change(UID.viewer, [GROUP], ID.series));
   });
 
-  describe('adding somebody', () => {
-    it('lets a counselor already on it add another', async () => {
-      // Priya is on Friday Fellowship, Jo turns up at the door, and Priya adds
-      // her without finding an admin. The permissive half, working as intended.
-      const db = asUser(env, UID.counselor);
-      await assertSucceeds(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.counselor, UID.core, UID.outsider],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.counselor,
-        }),
-      );
-    });
-
-    it('refuses a counselor who is not on it', async () => {
-      // Otherwise the fence is a door with the handle on the outside.
-      const db = asUser(env, UID.outsider);
-      await assertFails(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.counselor, UID.core, UID.outsider],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.outsider,
-        }),
-      );
-    });
-
-    it('refuses a core member who is not on it', async () => {
-      // Rank is not a way in. Core removes and reopens, but only on the
-      // gatherings they work; the break-glass is admin.
-      const db = asUser(env, UID.outsiderCore);
-      await assertFails(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.counselor, UID.core, UID.outsiderCore],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.outsiderCore,
-        }),
-      );
-    });
+  it('refuses a shape every check-in would then have to read', async () => {
+    await assertFails(change(UID.core, 'volunteers'));
+    await assertFails(change(UID.core, Array.from({ length: 21 }, (_, n) => `g${n}`)));
+    await assertFails(updateDoc(at(UID.core), { ...list(UID.core), updatedBy: UID.admin }));
+    await assertFails(updateDoc(at(UID.core), { ...list(UID.core), restricted: false }));
   });
 
-  describe('removing somebody', () => {
-    it('lets a core member on it remove a helper', async () => {
-      const db = asUser(env, UID.core);
-      await assertSucceeds(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.core],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.core,
-        }),
-      );
-    });
-
-    it('refuses a counselor, who may only add', async () => {
-      // Not symmetric with adding: a counselor handing out the access they
-      // have is one thing, a counselor evicting the person who set the
-      // gathering up is another.
-      const db = asUser(env, UID.counselor);
-      await assertFails(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.counselor],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.counselor,
-        }),
-      );
-    });
-
-    it('refuses removing yourself, whatever your rank', async () => {
-      // Same lockout as closing the door from outside, arrived at one edit
-      // later.
-      const db = asUser(env, UID.core);
-      await assertFails(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.counselor],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.core,
-        }),
-      );
-    });
+  it('starts a new gathering with a group its maker leads', async () => {
+    const fresh = 'brand-new';
+    await assertSucceeds(
+      setDoc(at(UID.outsiderCore, fresh), list(UID.outsiderCore, [GROUP], fresh)),
+    );
+    await assertSucceeds(
+      setDoc(doc(asUser(env, UID.outsiderCore), paths.event(fresh)), eventDoc({ seriesId: null })),
+    );
+    await assertFails(setDoc(at(UID.outsiderCore, 'other'), list(UID.outsiderCore, [], 'other')));
+    await assertFails(setDoc(at(UID.outsider, 'other'), list(UID.outsider, [GROUP], 'other')));
   });
 
-  describe('reopening it', () => {
-    it('lets a core member on it reopen, keeping the list', async () => {
-      // Keeping the list is the point: changing your mind twice should not
-      // mean rebuilding four names from memory.
-      const db = asUser(env, UID.core);
-      await assertSucceeds(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          restricted: false,
-          members: [UID.counselor, UID.core],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.core,
-        }),
+  it('is not a way onto a gathering that has no list', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore() as unknown as Firestore, paths.event('retreat')),
+        eventDoc({ seriesId: null }),
       );
     });
-
-    it('refuses a counselor, who may not flip the switch', async () => {
-      const db = asUser(env, UID.counselor);
-      await assertFails(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          restricted: false,
-          members: [UID.counselor, UID.core],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.counselor,
-        }),
-      );
-    });
-
-    it('refuses deleting the document, even for an admin', async () => {
-      // Deleting reopens the gathering to everybody — the same outcome as
-      // `restricted: false`, reached by a verb the rules would have handed
-      // over for free had this been written `allow write:`.
-      await assertFails(deleteDoc(doc(asUser(env, UID.admin), paths.eventAccess(chain))));
-      await assertFails(deleteDoc(doc(asUser(env, UID.core), paths.eventAccess(chain))));
-    });
+    await assertFails(
+      setDoc(at(UID.outsiderCore, 'retreat'), list(UID.outsiderCore, [GROUP], 'retreat')),
+    );
+    await assertSucceeds(setDoc(at(UID.core, 'retreat'), list(UID.core, [GROUP], 'retreat')));
   });
 
-  describe('the break-glass', () => {
-    it('lets an admin who is not on it fix a lockout', async () => {
-      // The scenario: one core member restricted the gathering the whole
-      // ministry works and left everybody off. Somebody has to be able to undo
-      // that without a database console.
-      const db = asUser(env, UID.admin);
-      await assertSucceeds(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          restricted: false,
-          members: [UID.counselor, UID.core],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.admin,
-        }),
-      );
-    });
+  it('is never deleted', async () => {
+    await assertFails(deleteDoc(at(UID.admin)));
+  });
+});
 
-    it('lets an admin rewrite the list without joining it', async () => {
-      // An admin tidying somebody else's gathering is not locking themselves
-      // out, because they never needed to be on it.
-      const db = asUser(env, UID.admin);
-      await assertSucceeds(
-        updateDoc(doc(db, paths.eventAccess(chain)), {
-          members: [UID.core],
-          updatedAt: serverTimestamp(),
-          updatedBy: UID.admin,
-        }),
+describe('what somebody is on a gathering', () => {
+  const night = ID.restrictedEvent;
+
+  async function holding(memberOf: Partial<MemberOf>, role: UserProfileDoc['role'] = 'counselor') {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore() as unknown as Firestore, paths.user(UID.outsider)),
+        userDoc({ email: 'outsider@example.org', role, memberOf: { ...NOWHERE, ...memberOf } }),
       );
     });
+    return asUser(env, UID.outsider);
+  }
+  const read = (db: Firestore) => getDocs(collection(db, paths.attendanceCollection(night)));
+  const checkIn = (db: Firestore) =>
+    setDoc(
+      doc(db, paths.attendance(night, ID.otherStudent)),
+      attendanceDoc({
+        studentId: ID.otherStudent,
+        eventId: night,
+        seriesId: ID.restrictedSeries,
+        checkedInBy: UID.outsider,
+      }),
+    );
+  const edit = (db: Firestore) =>
+    setDoc(doc(db, paths.event(night)), eventDoc({ seriesId: ID.restrictedSeries, title: 'X' }));
+
+  async function expectOn(db: Firestore, may: { read: boolean; checkIn: boolean; edit: boolean }) {
+    await (may.read ? assertSucceeds : assertFails)(read(db));
+    await (may.edit ? assertSucceeds : assertFails)(edit(db));
+    await (may.checkIn ? assertSucceeds : assertFails)(checkIn(db));
+  }
+  const NOTHING = { read: false, checkIn: false, edit: false };
+  const VIEWER = { read: true, checkIn: false, edit: false };
+  const COUNSELOR = { read: true, checkIn: true, edit: false };
+  const LEADER = { read: true, checkIn: true, edit: true };
+
+  it.each([
+    ['nowhere', {}, NOTHING],
+    ['only in a group that is not on it', { core: [GROUP] }, NOTHING],
+    ['by name on some other gathering', { core: ['event:elsewhere'] }, NOTHING],
+    ['Church-wide, as a viewer', { viewer: ['church-wide'] }, VIEWER],
+    ['Church-wide, as a counselor', { counselor: ['church-wide'] }, COUNSELOR],
+    ['Church-wide, as a leader', { core: ['church-wide'] }, LEADER],
+    ['by name, as a viewer', { viewer: [`event:${ID.restrictedSeries}`] }, VIEWER],
+    ['by name, as a leader', { core: [`event:${ID.restrictedSeries}`] }, LEADER],
+  ])('%s', async (_, memberOf, may) => {
+    await expectOn(await holding(memberOf), may);
+  });
+
+  it('is the highest of the places they hold a role in', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore() as unknown as Firestore, paths.eventAccess(ID.restrictedSeries)),
+        eventAccessDoc({ groups: ['nursery', GROUP] }),
+      );
+    });
+    await expectOn(await holding({ viewer: ['church-wide'], core: ['nursery'] }), LEADER);
+    await expectOn(await holding({ viewer: ['nursery'], counselor: [GROUP] }), COUNSELOR);
+  });
+
+  it('goes by the places, not by the highest role held anywhere', async () => {
+    await expectOn(await holding({ core: [GROUP] }, 'core'), NOTHING);
+    // And an ordinary profile that says it is a leader everywhere is not one.
+    await expectOn(await holding({}, 'core'), NOTHING);
+  });
+
+  it('is nobody’s to write but the server’s', async () => {
+    for (const uid of [UID.outsider, UID.core, UID.admin]) {
+      const db = asUser(env, uid);
+      await assertFails(
+        updateDoc(doc(db, paths.user(UID.outsider)), { 'memberOf.core': ['church-wide'] }),
+      );
+      await assertFails(updateDoc(doc(db, paths.user(UID.outsider)), { role: 'core' }));
+    }
+  });
+});
+
+describe('groups', () => {
+  const at = (uid: string, id = 'NurseryCrew1') => doc(asUser(env, uid), paths.group(id));
+  const group = (uid: string, name: unknown = 'Nursery crew') => ({
+    name,
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  });
+
+  it('are read by the team, and named by Church-wide leaders and admins', async () => {
+    await assertSucceeds(getDoc(at(UID.viewer, GROUP)));
+    await assertFails(getDoc(at(UID.inactive, GROUP)));
+    await assertSucceeds(setDoc(at(UID.core), group(UID.core)));
+    await assertSucceeds(setDoc(at(UID.admin), group(UID.admin, 'Nursery')));
+    await assertFails(setDoc(at(UID.counselor), group(UID.counselor)));
+    // Leads a group, and not the church's.
+    await assertFails(setDoc(at(UID.outsiderCore), group(UID.outsiderCore)));
+  });
+
+  it('need a name, and an id that cannot be taken for another kind of place', async () => {
+    await assertFails(setDoc(at(UID.core), group(UID.core, '')));
+    await assertFails(setDoc(at(UID.core), group(UID.core, 'x'.repeat(61))));
+    await assertFails(setDoc(at(UID.core, 'church-wide'), group(UID.core)));
+    await assertFails(setDoc(at(UID.core, 'event:abcdefgh'), group(UID.core)));
+  });
+
+  it('are deleted by the server, which takes everybody out first', async () => {
+    await assertFails(deleteDoc(at(UID.admin, GROUP)));
   });
 });
 
@@ -4103,22 +4018,12 @@ describe('kiosk', () => {
 describe('the viewer role', () => {
   const viewer = () => asUser(env, UID.viewer);
 
-  it('can be granted by an admin, on a profile and on an invitation', async () => {
+  it('can be given by an admin’s invitation', async () => {
     const admin = asUser(env, UID.admin);
-    await assertSucceeds(updateDoc(doc(admin, paths.user(UID.outsider)), { role: 'viewer' }));
     await assertSucceeds(
       setDoc(
         doc(admin, paths.invitation('pastor@example,org')),
         invitationDoc({ email: 'pastor@example.org', role: 'viewer' }),
-      ),
-    );
-  });
-
-  it('is not a core member\'s to hand out — core invites counselors only', async () => {
-    await assertFails(
-      setDoc(
-        doc(asUser(env, UID.core), paths.invitation('pastor@example,org')),
-        invitationDoc({ email: 'pastor@example.org', role: 'viewer', invitedBy: UID.core }),
       ),
     );
   });

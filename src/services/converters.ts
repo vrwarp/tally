@@ -8,6 +8,7 @@
  * of crashing or showing "Invalid Date".
  */
 import { Timestamp, type DocumentData, type DocumentSnapshot } from 'firebase/firestore';
+import { readMemberOf } from '@/lib/eventAccess';
 import { findEventIcon } from '@/lib/eventIcons';
 import { sanitizeGatheringGrades } from '@/lib/gatheringGrades';
 import { sanitizeKioskBackdropId } from '@/lib/kioskBackdrop';
@@ -459,6 +460,7 @@ export function toUserProfile(snapshot: DocumentSnapshot<DocumentData>): UserPro
     // Unknown or missing role reads as a counselor: the fewest screens. The
     // rules rank an unknown role below every write, so nothing it draws lands.
     role: asRole(role) ?? 'counselor',
+    memberOf: readMemberOf(data.memberOf),
     active: bool(data.active, false),
     createdAt: toDate(data.createdAt, pendingFallback(snapshot)),
     lastSeenAt: toDateOrNull(data.lastSeenAt),

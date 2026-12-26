@@ -21,6 +21,7 @@ import {
   type RulesTestContext,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { CHURCH_WIDE, NOWHERE, withPlace, type PlaceRole } from '@/lib/eventAccess';
 import { kioskUid } from '@/lib/kioskDevice';
 import { paths } from '@/lib/paths';
 import type {
@@ -52,7 +53,7 @@ export const UID = {
   inactive: 'uid-inactive',
   stranger: 'uid-stranger',
   /**
-   * An active counselor in good standing who is on no restricted gathering.
+   * An active counselor in good standing, in Volunteers and not Church-wide.
    *
    * Distinct from `stranger`, who has no profile: every "denied" this uid earns
    * is earned by the access list alone, which is the only way to tell a
@@ -90,13 +91,21 @@ export const ID = {
   event: 'event-1',
   series: 'friday-fellowship',
   /**
-   * The locked gathering. Restricted to `counselor` and `core`; `outsider`,
-   * `outsiderCore` and every other member are off it, and `admin` passes
-   * regardless.
+   * The gathering with no group on it. `counselor` and `core` are on it because
+   * they are Church-wide; `outsider`, `outsiderCore` and `viewer` are in
+   * Volunteers only, which is not; and `admin` passes regardless.
    */
   restrictedSeries: 'sunday-school',
   restrictedEvent: 'event-sunday-1',
 } as const;
+
+/** The group on every seeded gathering but `restrictedSeries`. */
+export const GROUP = 'volunteers';
+
+/** One role in one place, which is all most of the suite's people have. */
+export function inPlace(place: string, role: PlaceRole) {
+  return { role, memberOf: withPlace(NOWHERE, place, role) };
+}
 
 const T0 = Timestamp.fromDate(new Date('2026-02-13T19:00:00Z'));
 const T1 = Timestamp.fromDate(new Date('2026-02-13T21:00:00Z'));
@@ -163,6 +172,7 @@ export function userDoc(overrides: Partial<UserProfileDoc> = {}): UserProfileDoc
     email: 'sam@example.org',
     displayName: 'Sam Counselor',
     role: 'counselor',
+    memberOf: NOWHERE,
     active: true,
     createdAt: T0,
     lastSeenAt: null,
@@ -344,8 +354,7 @@ export function kioskDeviceDoc(overrides: Partial<KioskDeviceDoc> = {}): KioskDe
 export function eventAccessDoc(overrides: Partial<EventAccessDoc> = {}): EventAccessDoc {
   return {
     chainKey: ID.restrictedSeries,
-    restricted: true,
-    members: [UID.counselor, UID.core],
+    groups: [],
     updatedAt: T0,
     updatedBy: UID.core,
     ...overrides,
@@ -362,28 +371,28 @@ export async function seedUsers(env: RulesTestEnvironment): Promise<void> {
     const db = firestoreOf(context);
     await setDoc(
       doc(db, paths.user(UID.counselor)),
-      userDoc({ email: 'counselor@example.org', role: 'counselor' }),
+      userDoc({ email: 'counselor@example.org', ...inPlace(CHURCH_WIDE, 'counselor') }),
     );
-    await setDoc(doc(db, paths.user(UID.core)), userDoc({ email: 'core@example.org', role: 'core' }));
+    await setDoc(doc(db, paths.user(UID.core)), userDoc({ email: 'core@example.org', ...inPlace(CHURCH_WIDE, 'core') }));
     await setDoc(
       doc(db, paths.user(UID.admin)),
       userDoc({ email: 'admin@example.org', role: 'admin' }),
     );
     await setDoc(
       doc(db, paths.user(UID.inactive)),
-      userDoc({ email: 'former@example.org', role: 'core', active: false }),
+      userDoc({ email: 'former@example.org', ...inPlace(CHURCH_WIDE, 'core'), active: false }),
     );
     await setDoc(
       doc(db, paths.user(UID.outsider)),
-      userDoc({ email: 'outsider@example.org', role: 'counselor' }),
+      userDoc({ email: 'outsider@example.org', ...inPlace(GROUP, 'counselor') }),
     );
     await setDoc(
       doc(db, paths.user(UID.outsiderCore)),
-      userDoc({ email: 'outsider-core@example.org', role: 'core' }),
+      userDoc({ email: 'outsider-core@example.org', ...inPlace(GROUP, 'core') }),
     );
     await setDoc(
       doc(db, paths.user(UID.viewer)),
-      userDoc({ email: 'viewer@example.org', role: 'viewer' }),
+      userDoc({ email: 'viewer@example.org', ...inPlace(GROUP, 'viewer') }),
     );
   });
 }
@@ -403,9 +412,7 @@ export async function seedContent(env: RulesTestEnvironment): Promise<void> {
     await setDoc(doc(db, paths.settings()), settingsDoc());
 
     /*
-     * A second gathering, locked. `event-1` above stays open — every existing
-     * assertion in the suite runs against it, and the most important thing this
-     * feature can prove is that an unrestricted gathering did not change.
+     * A second gathering, with no group on it: only Church-wide works it.
      */
     await setDoc(
       doc(db, paths.event(ID.restrictedEvent)),
@@ -420,6 +427,17 @@ export async function seedContent(env: RulesTestEnvironment): Promise<void> {
       rsvpDoc({ eventId: ID.restrictedEvent }),
     );
     await setDoc(doc(db, paths.eventAccess(ID.restrictedSeries)), eventAccessDoc());
+    for (const chainKey of [ID.series, ID.event]) {
+      await setDoc(
+        doc(db, paths.eventAccess(chainKey)),
+        eventAccessDoc({ chainKey, groups: [GROUP] }),
+      );
+    }
+    await setDoc(doc(db, paths.group(GROUP)), {
+      name: 'Volunteers',
+      updatedAt: T0,
+      updatedBy: UID.admin,
+    });
 
     /*
      * The lobby kiosks. The row is the session's standing, so each one the

@@ -11,6 +11,8 @@ import type * as AdminFirestore from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Registry from './backends/registry.js';
 import { FakeFirestore } from './testing/fakeFirestore.js';
+import { holding } from './testing/people.js';
+import { CHURCH_WIDE, NOWHERE, type PlaceRole } from './generated/eventAccess.js';
 
 const held = vi.hoisted(() => ({ db: null as unknown, registry: null as unknown }));
 
@@ -30,9 +32,10 @@ let db: FakeFirestore;
 let people = 0;
 
 /** A fresh uid each time: roles are remembered for ten seconds per uid. */
-function person(role: string, active = true): string {
+function person(role: PlaceRole | 'admin', place = CHURCH_WIDE): string {
   const uid = `${role}-${(people += 1)}`;
-  db.seed(`users/${uid}`, { role, active });
+  const held = role === 'admin' ? { role, memberOf: NOWHERE } : holding(role, place);
+  db.seed(`users/${uid}`, { ...held, active: true });
   return uid;
 }
 
@@ -65,28 +68,26 @@ describe('importCheckInsEvent', () => {
     };
   });
 
-  it('refuses an Attendees import into a narrowed gathering the caller is not on', async () => {
-    db.seed('eventAccess/a32-meet-youth', { restricted: true, members: ['somebody-else'] });
+  it('is for whoever leads the whole church, and nobody who leads one part of it', async () => {
+    db.seed('eventAccess/a32-meet-youth', { groups: ['youth-team'] });
+    const ask = (uid: string) =>
+      call('importCheckInsEvent', uid, { pcoEventId: 'youth', backendId: 'a32' });
 
-    await expect(
-      call('importCheckInsEvent', person('core'), { pcoEventId: 'youth', backendId: 'a32' }),
-    ).rejects.toEqual(refusedAs('auth.notOnGathering'));
+    await expect(ask(person('core', 'youth-team'))).rejects.toEqual(
+      refusedAs('auth.churchLeaderOnly'),
+    );
+    await expect(ask(person('counselor'))).rejects.toEqual(refusedAs('auth.churchLeaderOnly'));
     expect(importHistory).not.toHaveBeenCalled();
-  });
 
-  it('lets somebody on that gathering import into it', async () => {
-    const uid = person('core');
-    db.seed('eventAccess/a32-meet-youth', { restricted: true, members: [uid] });
-
-    await call('importCheckInsEvent', uid, { pcoEventId: 'youth', backendId: 'a32' });
-    expect(importHistory).toHaveBeenCalledOnce();
+    await ask(person('core'));
+    await ask(person('admin'));
+    expect(importHistory).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('deleteEvents', () => {
   it('will not take one check-in out of a narrowed gathering by its path', async () => {
     db.seed('events/nursery', { title: 'Nursery', seriesId: null, recurrenceRootId: null });
-    db.seed('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
     db.seed('events/nursery/attendance/child', { studentId: 'child', seriesId: null });
     const uid = person('core');
 
@@ -127,7 +128,7 @@ describe('getStudentAttendance', () => {
   }
 
   it('pages every night a counselor may see, past the ones held back', async () => {
-    db.seed('eventAccess/locked', { restricted: true, members: ['somebody-else'] });
+    db.seed('eventAccess/open', { groups: ['volunteers'] });
     // The newest two are on a narrowed gathering, so the first page has to
     // read on, and fills partway through the last, short read.
     const nights = ['l1', 'l2', 'o1', 'o2', 'o3', 'o4', 'o5'].map((eventId, index) => {
@@ -135,7 +136,7 @@ describe('getStudentAttendance', () => {
       return { eventId, at: 1_000 - index };
     });
     serveHistory(nights);
-    const uid = person('counselor');
+    const uid = person('counselor', 'volunteers');
 
     const seen: string[] = [];
     let cursor: unknown = null;
@@ -154,7 +155,7 @@ describe('getStudentAttendance', () => {
   });
 
   it('does not hand back where a night held back is', async () => {
-    db.seed('eventAccess/locked', { restricted: true, members: ['somebody-else'] });
+    db.seed('eventAccess/open', { groups: ['volunteers'] });
     db.seed('events/o1', { seriesId: 'open' });
     db.seed('events/l1', { seriesId: 'locked' });
     serveHistory([
@@ -163,7 +164,7 @@ describe('getStudentAttendance', () => {
     ]);
 
     await expect(
-      call('getStudentAttendance', person('counselor'), { studentId: 'child', cursor: null }),
+      call('getStudentAttendance', person('counselor', 'volunteers'), { studentId: 'child', cursor: null }),
     ).resolves.toMatchObject({ hasMore: false, cursor: null, withheld: ['locked'] });
   });
 });
@@ -234,5 +235,38 @@ describe('a kiosk session from before kiosks had identities', () => {
     await expect(
       call('startKioskPairing', person('admin'), undefined, { kiosk: true }),
     ).resolves.toMatchObject({ code: expect.any(String) });
+  });
+});
+
+describe('the groups callables', () => {
+  it('go by what the caller is where they are asking about', async () => {
+    db.seed('groups/NurseryCrew1', { name: 'Nursery crew' });
+    const jo = person('viewer', 'NurseryCrew1');
+    const ask = (uid: string, data: unknown) => call('setMembership', uid, data);
+    const lead = { uid: jo, place: 'NurseryCrew1', role: 'core' };
+
+    await expect(ask(person('core', 'YouthTeam1'), lead)).rejects.toEqual(
+      refusedAs('access.notYoursToGive'),
+    );
+    await ask(person('core', 'NurseryCrew1'), lead);
+    expect(db.get(`users/${jo}`)).toMatchObject({ role: 'core' });
+
+    const admin = { uid: jo, place: 'admins', role: 'admin' };
+    await expect(ask(person('core'), admin)).rejects.toEqual(refusedAs('access.notYoursToGive'));
+    await ask(person('admin'), admin);
+    expect(db.get(`users/${jo}`)).toMatchObject({ role: 'admin' });
+  });
+
+  it('refuse a role, or a place, that is not one', async () => {
+    const jo = person('viewer');
+    for (const wrong of [
+      { place: 'church-wide', role: 'admin' },
+      { place: 'a/b', role: 'viewer' },
+      { place: 'admins', role: 'core' },
+    ]) {
+      await expect(
+        call('setMembership', person('admin'), { uid: jo, ...wrong }),
+      ).rejects.toMatchObject({ code: 'invalid-argument' });
+    }
   });
 });

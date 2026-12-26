@@ -48,18 +48,22 @@ import { emailKey, sameAccount, type Role } from './pco/mapping.js';
 import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import {
   asToken,
-  isChainKey,
   standsOn,
   linkRole,
-  placeOnGatherings,
+  placeByInvitation,
   readLink,
-  recordRedemption,
+  redemptionStamp,
   resolveChainNames,
+  resolveGroupNames,
+  withGrants,
   type GatheringName,
+  type Grant,
   type InvitationRecord,
   type LinkStatus,
   type Placement,
 } from './invitations.js';
+import { readMemberOf } from './generated/eventAccess.js';
+import { storedRole } from './membership.js';
 import type { ServerCode } from './generated/serverCodes.js';
 
 /** Mirrors `ProvisionAccessResult` in src/services/functions.ts. */
@@ -80,6 +84,9 @@ export interface ProvisionAccessResult {
    */
   placed?: GatheringName[];
   skipped?: GatheringName[];
+  /** The groups it asked for, by name — or `church-wide`, which has no stored one. */
+  placedGroups?: string[];
+  skippedGroups?: string[];
 }
 
 /**
@@ -88,50 +95,35 @@ export interface ProvisionAccessResult {
  * On the standing of whoever it stands on now. For an address that is the
  * inviter, and for a link whoever made the token that opened it.
  */
-async function carryOutInvitation(
+async function workOutInvitation(
   db: FirestoreLike,
-  invitation: { id: string; data: InvitationRecord },
-  caller: VerifiedCaller,
-  email: string,
-  now: Date,
-  /** The uid this mailbox used before, when it has had one. */
-  earlierUid?: string,
-): Promise<{ placed: GatheringName[]; skipped: GatheringName[] }> {
-  const asked = Array.isArray(invitation.data.gatherings)
-    ? invitation.data.gatherings.filter((key): key is string => typeof key === 'string')
-    : [];
-  const gatherings =
-    earlierUid && invitation.data.resolvedAt != null
-      ? await stillOn(db, earlierUid, asked)
-      : asked;
-  const invitedBy = standsOn(invitation.data);
-
-  // Started here and collected at the end: what a gathering is called does not
-  // depend on whether it was placed, and nobody should wait for it afterwards.
-  // A failure is held until it is awaited, so it still cannot come before the
-  // placement and the record of it.
-  const naming = resolveChainNames(db, gatherings);
-  naming.catch(() => {});
-
-  const placement: Placement =
-    gatherings.length > 0 && invitedBy
-      ? await placeOnGatherings(db, { uid: caller.uid, invitedBy, gatherings, now })
-      : { placed: [], skipped: gatherings };
-
-  await recordRedemption(db, {
-    id: invitation.id,
-    uid: caller.uid,
-    email,
-    name: caller.displayName,
-    placement,
-    now,
+  record: InvitationRecord,
+  role: Role,
+): Promise<{ grants: Grant[]; placement: Placement }> {
+  return placeByInvitation(db, {
+    invitedBy: standsOn(record),
+    // An admin's places say only what they would go back to being.
+    role: role === 'admin' ? 'core' : role,
+    gatherings: record.gatherings ?? [],
+    groups: record.groups ?? [],
   });
+}
 
-  const names = await naming;
+/** What an invitation did, in names. */
+async function namePlacement(
+  db: FirestoreLike,
+  placement: Placement,
+): Promise<Pick<ProvisionAccessResult, 'placed' | 'skipped' | 'placedGroups' | 'skippedGroups'>> {
+  const [names, groups] = await Promise.all([
+    resolveChainNames(db, [...placement.placed, ...placement.skipped]),
+    resolveGroupNames(db, [...placement.placedGroups, ...placement.skippedGroups]),
+  ]);
   const named = (key: string): GatheringName => names[key] ?? { title: key, oneOffAt: null };
   return {
     placed: placement.placed.map(named),
     skipped: placement.skipped.map(named),
+    placedGroups: placement.placedGroups.map((group) => groups[group] ?? group),
+    skippedGroups: placement.skippedGroups.map((group) => groups[group] ?? group),
   };
 }
 
@@ -161,12 +153,6 @@ function paused(): ProvisionAccessResult {
     role: null,
     message: 'Your access to Tally has been paused. Ask an admin to turn it back on.',
   };
-}
-
-const ROLE_RANK: Record<Role, number> = { viewer: 0, counselor: 1, core: 2, admin: 3 };
-
-function lowerRole(a: Role, b: Role): Role {
-  return ROLE_RANK[a] <= ROLE_RANK[b] ? a : b;
 }
 
 /**
@@ -201,25 +187,6 @@ async function findEarlierProfile(
     if (!latest || lastUsed(data) > lastUsed(latest.data)) latest = { id: entry.id, data };
   }
   return latest;
-}
-
-/**
- * Of the gatherings a spent invitation named, the ones the earlier profile is
- * still allowed on. Being taken off one is a decision a new account must not
- * undo either.
- */
-async function stillOn(
-  db: FirestoreLike,
-  uid: string,
-  gatherings: readonly string[],
-): Promise<string[]> {
-  const kept: string[] = [];
-  for (const chain of gatherings.filter(isChainKey)) {
-    const access = (await db.doc(`${PATHS.eventAccess}/${chain}`).get()).data() ?? {};
-    const members: unknown[] = Array.isArray(access.members) ? access.members : [];
-    if (access.restricted !== true || members.includes(uid)) kept.push(chain);
-  }
-  return kept;
 }
 
 /**
@@ -264,7 +231,6 @@ export async function provisionAccessForCaller(
   const userRef = db.doc(`${PATHS.users}/${caller.uid}`);
   const existingSnapshot = await userRef.get();
   const existing = existingSnapshot.exists ? (existingSnapshot.data() ?? {}) : {};
-  const existingRole = readRole(existing.role);
 
   /*
    * A seeded admin is provisioned before anything else is even read.
@@ -275,18 +241,21 @@ export async function provisionAccessForCaller(
    * else.
    */
   if (seeded) {
-    await writeProfile(userRef, caller, email, 'admin', existing, now, 'deployment');
+    await writeProfile(db, caller, email, now, { admin: true, invitedBy: 'deployment' });
     return { status: 'granted', role: 'admin', message: 'Welcome to Tally.' };
   }
 
   if (existingSnapshot.exists) {
     if (existing.active !== true) return paused();
 
-    // An admin who promoted somebody inside Tally must not be demoted by the
-    // invitation they originally arrived on, so the profile wins over it.
-    const role = existingRole ?? 'counselor';
-    await writeProfile(userRef, caller, email, role, existing, now);
-    return { status: 'granted', role, message: 'Welcome back to Tally.' };
+    // What they hold is decided inside Tally from here on, whatever the
+    // invitation they arrived on said.
+    await writeProfile(db, caller, email, now, {});
+    return {
+      status: 'granted',
+      role: readRole(existing.role) ?? 'counselor',
+      message: 'Welcome back to Tally.',
+    };
   }
 
   const invitation = await findInvitation(db, email);
@@ -304,41 +273,28 @@ export async function provisionAccessForCaller(
   if (earlier && earlier.data.active !== true) return paused();
 
   /*
-   * The role, and nothing else.
-   *
-   * An invitation used to carry an `active` flag an admin could switch off from
-   * the Team screen, and this is where it was honoured. It is gone: the flag
-   * only ever governed a *first* sign-in — the branch above returns before this
-   * one for anybody with a profile — so on the screen it was a switch reading
-   * "may sign in" that did nothing for most of the rows it appeared on. An
-   * address that should not arrive is withdrawn; somebody already here is
-   * deactivated on their profile.
-   *
-   * Documents written before that removal may still carry the field, and it is
-   * deliberately not read: treating a stale `active: false` as a refusal would
-   * turn a flag nobody can see any more into a locked door nobody can explain.
+   * Documents from before an invitation's `active` flag was removed may still
+   * carry it, and it is deliberately not read: a stale `active: false` would be
+   * a locked door nobody can see a reason for.
    */
-  const role = earlier ? lowerRole(invited, readRole(earlier.data.role) ?? 'counselor') : invited;
   /*
-   * The gatherings first, the profile last. The profile is what stops the
-   * invitation being read again, so writing it before a placement that then
-   * failed left somebody on the team, off the gathering they were invited for,
-   * with nothing recorded and no second try. This way round a failure is one
-   * they can press again after, and every step repeats safely.
+   * Somebody back under a new account has what their old one had. Their spent
+   * invitation says only what they started with, and reading it again would put
+   * them back in a group they have since been taken out of.
    */
-  const outcome = await carryOutInvitation(db, invitation, caller, email, now, earlier?.id);
+  const spent = earlier !== null && invitation.data.resolvedAt != null;
+  const worked = spent ? null : await workOutInvitation(db, invitation.data, invited);
   const invitedBy = typeof invitation.data.invitedBy === 'string' ? invitation.data.invitedBy : null;
   const sender = standsOn(invitation.data);
-  await writeProfile(
-    userRef,
-    caller,
-    email,
-    role,
-    existing,
-    now,
+  const role = await writeProfile(db, caller, email, now, {
+    admin: invited === 'admin' && (!earlier || earlier.data.role === 'admin'),
+    from: earlier?.data,
+    grants: worked?.grants,
+    spends: worked ? { id: invitation.id, placement: worked.placement } : undefined,
     invitedBy,
-    sender && sender !== invitedBy ? sender : null,
-  );
+    extendedBy: sender && sender !== invitedBy ? sender : null,
+  });
+  const outcome = worked ? await namePlacement(db, worked.placement) : {};
   return { status: 'granted', role, message: 'Welcome to Tally.', ...outcome };
 }
 
@@ -393,22 +349,20 @@ export async function redeemLinkForCaller(
   /*
    * Somebody already on the team may redeem a link, and it is not a mistake:
    * "Miriam sent me a link for Sunday School" is a counselor being put on a
-   * gathering, which is exactly what the invitation carries. Their role is
-   * left alone — demoting an admin who followed a counselor link, or promoting
-   * somebody through a link minted for a stranger, would be the link deciding
-   * something it has no business deciding. Promoting is one tap on their row.
+   * gathering, which is exactly what the invitation carries. It adds to what
+   * they hold and never takes away, and a link made for a stranger makes no
+   * member an admin. That is one tap on their row.
    */
   const seeded = seededAdmins.some((admin) => sameAccount(admin, email));
-  const existingRole = readRole(existing.role);
   if (existingSnapshot.exists && existing.active !== true && !seeded) {
     return { ...paused(), linkStatus: 'ok' };
   }
-  /** What an earlier account of this mailbox held: the most a new one gets. */
-  let ceiling: Role | null = null;
+  /** What an earlier account of this mailbox held, which this one goes on with. */
+  let earlier: Record<string, unknown> | undefined;
   if (!existingSnapshot.exists && !seeded) {
-    const earlier = await findEarlierProfile(db, caller.uid, email);
-    if (earlier && earlier.data.active !== true) return { ...paused(), linkStatus: 'ok' };
-    if (earlier) ceiling = readRole(earlier.data.role) ?? 'counselor';
+    const found = await findEarlierProfile(db, caller.uid, email);
+    if (found && found.data.active !== true) return { ...paused(), linkStatus: 'ok' };
+    earlier = found?.data;
   }
 
   // A member who follows a link was let in by somebody else, before it existed:
@@ -416,27 +370,19 @@ export async function redeemLinkForCaller(
   const letInBy = existingSnapshot.exists ? null : (lookup.record.invitedBy ?? null);
   const maker = standsOn(lookup.record);
   const extendedBy = seeded || letInBy === null || maker === letInBy ? null : maker;
-  const granted: Role = seeded
-    ? 'admin'
-    : (existingRole ?? grantedByLink(lookup.record, lookup.maker));
-  const role = ceiling ? lowerRole(granted, ceiling) : granted;
-  await writeProfile(
-    userRef,
-    caller,
-    email,
-    role,
-    existing,
-    now,
-    seeded ? 'deployment' : letInBy,
+  const linked = grantedByLink(lookup.record, lookup.maker);
+  const { grants, placement } = await workOutInvitation(db, lookup.record, linked);
+  const role = await writeProfile(db, caller, email, now, {
+    admin:
+      seeded ||
+      (linked === 'admin' && !existingSnapshot.exists && (!earlier || earlier.role === 'admin')),
+    from: earlier,
+    grants,
+    spends: { id: lookup.id, placement },
+    invitedBy: seeded ? 'deployment' : letInBy,
     extendedBy,
-  );
-  const outcome = await carryOutInvitation(
-    db,
-    { id: lookup.id, data: lookup.record },
-    caller,
-    email,
-    now,
-  );
+  });
+  const outcome = await namePlacement(db, placement);
 
   return {
     status: 'granted',
@@ -448,40 +394,33 @@ export async function redeemLinkForCaller(
 }
 
 /**
- * The role a link grants a newcomer, re-checked rather than trusted from Tuesday.
+ * The role on a link, re-checked rather than trusted from Tuesday.
  *
- * Only an admin may mint a link for anything other than counselor, so an
- * elevated link whose maker is no longer an admin grants counselor: the same
- * rule `placeOnGatherings` applies to gatherings — handing out access you no
- * longer hold is the one way a link becomes an escalation. One whose maker has
- * been suspended does not get this far; see `checkMaker`.
- *
- * A viewer link is not elevated: falling back to counselor would hand somebody
- * who may only look the right to check children in.
+ * Only an admin may make an admin, so a link that says so and whose maker is no
+ * longer one is worth leader. What any other role is worth is decided place by
+ * place, against what the maker holds there: see `placeByInvitation`. One whose
+ * maker has been suspended does not get this far; see `checkMaker`.
  */
 function grantedByLink(record: InvitationRecord, maker: Record<string, unknown> | null): Role {
   const role = linkRole(record.role);
-  if (role === 'counselor' || role === 'viewer') return role;
-  return maker?.role === 'admin' ? role : 'counselor';
+  return role === 'admin' && maker?.role !== 'admin' ? 'core' : role;
 }
 
 /**
- * The role an address invitation grants a newcomer, or null for none at all.
+ * The role on an address invitation, or null for one that opens nothing.
  *
  * An unused one stops with whoever it stands on, as a link does, so that
  * suspending somebody cannot leave a door open behind them: they may have
  * invited their own second address. A used one is the record of somebody who
- * did arrive, read again only when they come back under a new account, and it
- * is worth counselor at most once its writer has gone.
+ * did arrive, read again only when they come back under a new account.
  *
- * A core or admin role is an admin's to give, and `sentBy` is whoever gave it,
- * so where the row has one they must be an admin still. An older row may name
- * the core member whose invitation an admin raised, and is taken at its word:
- * the rules already held writing the role to admins.
+ * Making an admin is an admin's to do, and `sentBy` is whoever did it, so where
+ * the row has one they must be an admin still. An older row may name the core
+ * member whose invitation an admin raised, and is taken at its word: the rules
+ * already held writing the role to admins.
  */
 async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Promise<Role | null> {
   const role = readRole(record.role) ?? 'counselor';
-  const elevated = role === 'core' || role === 'admin';
   const writer = standsOn(record);
   // Written by a client, and about to be a document path.
   if (!writer || writer.includes('/')) return role;
@@ -490,9 +429,9 @@ async function grantedByAddress(db: FirestoreLike, record: InvitationRecord): Pr
   const profile = snapshot.exists ? (snapshot.data() ?? {}) : null;
   if (profile && profile.active !== true) {
     if (record.resolvedAt == null) return null;
-    return elevated ? 'counselor' : role;
+    return role === 'admin' ? 'core' : role;
   }
-  return elevated && record.sentBy != null && profile?.role !== 'admin' ? 'counselor' : role;
+  return role === 'admin' && record.sentBy != null && profile?.role !== 'admin' ? 'core' : role;
 }
 
 /**
@@ -541,53 +480,81 @@ async function findInvitation(
   return { id: canonicalRef.id, data: data as InvitationRecord };
 }
 
-/**
- * Writes the authorisation document.
- *
- * `createdAt` is preserved so "member since" does not reset every time somebody
- * signs in. The write merges, so any field a sign-in has no opinion about is
- * left as it was.
- *
- * `role` and `active` are written only when this sign-in changes them. Every
- * open of the app comes through here, and repeating what was read a moment ago
- * would put it back over an admin who suspended or demoted this person in
- * between — undoing the one act that has to stick.
- */
-async function writeProfile(
-  userRef: { set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<unknown> },
-  caller: VerifiedCaller,
-  email: string,
-  role: Role,
-  existing: Record<string, unknown>,
-  now: Date,
+/** What a sign-in has decided about somebody. All absent for an ordinary one. */
+interface Admission {
+  /** Makes them an admin. Never unmakes one. */
+  admin?: boolean;
+  /** An earlier account of the same mailbox, whose places a new one starts with. */
+  from?: Record<string, unknown> | undefined;
+  grants?: readonly Grant[] | undefined;
+  /** The invitation this uses up, and what it did. */
+  spends?: { id: string; placement: Placement } | undefined;
   /**
    * Who let them in, on the sign-in that first admitted them: the inviter's
    * uid, or the literal `'deployment'` for an address pinned in
    * `TALLY_ADMIN_EMAILS`, whom nobody invited because nobody could have.
-   *
-   * Stamped once and never again — `existing.invitedBy` wins — because it is a
-   * fact about a moment, and re-deciding it on every sign-in would let a
-   * withdrawn invitation quietly rewrite how somebody arrived. Absent for
-   * everybody who already had a profile when this arrived; the person page
-   * says "Not recorded" rather than guessing.
+   * Stamped once, because it is a fact about a moment.
    */
-  invitedBy?: string | null,
+  invitedBy?: string | null;
   /** Whose invitation it was by the time they used it, when not the inviter's. */
-  extendedBy?: string | null,
-): Promise<void> {
-  await userRef.set(
-    {
-      email,
-      displayName: caller.displayName ?? existing.displayName ?? null,
-      ...(existing.role === role ? {} : { role }),
-      ...(existing.active === true ? {} : { active: true }),
-      createdAt: existing.createdAt ?? Timestamp.fromDate(now),
-      lastSeenAt: Timestamp.fromDate(now),
-      ...(existing.invitedBy == null && invitedBy != null ? { invitedBy } : {}),
-      ...(existing.invitedBy == null && extendedBy ? { extendedBy } : {}),
-    },
-    { merge: true },
-  );
+  extendedBy?: string | null;
+}
+
+/**
+ * Writes the authorisation document, and answers the role it now holds.
+ *
+ * One transaction, because what somebody holds is a read and then a write: a
+ * leader may be putting them somewhere, or suspending them, at the same moment.
+ * What a sign-in has no opinion about is not written at all. Every open of the
+ * app comes through here, and repeating what was read a moment ago would put it
+ * back over an admin who suspended this person in between.
+ */
+async function writeProfile(
+  db: FirestoreLike,
+  caller: VerifiedCaller,
+  email: string,
+  now: Date,
+  admission: Admission,
+): Promise<Role> {
+  const ref = db.doc(`${PATHS.users}/${caller.uid}`);
+  return db.runTransaction(async (tx) => {
+    const snapshot = await tx.get(ref);
+    const existing = snapshot.exists ? (snapshot.data() ?? {}) : {};
+    const grants = admission.grants ?? [];
+    const decides = !snapshot.exists || admission.admin === true || grants.length > 0;
+
+    const memberOf = withGrants(
+      readMemberOf(snapshot.exists ? existing.memberOf : admission.from?.memberOf),
+      grants,
+    );
+    const role = storedRole(memberOf, admission.admin === true || existing.role === 'admin');
+    const admits = !snapshot.exists || admission.admin === true;
+    const { invitedBy, extendedBy } = admission;
+
+    tx.set(
+      ref,
+      {
+        email,
+        displayName: caller.displayName ?? existing.displayName ?? null,
+        ...(decides ? { memberOf, role } : {}),
+        ...(admits && existing.active !== true ? { active: true } : {}),
+        createdAt: existing.createdAt ?? Timestamp.fromDate(now),
+        lastSeenAt: Timestamp.fromDate(now),
+        ...(existing.invitedBy == null && invitedBy != null ? { invitedBy } : {}),
+        ...(existing.invitedBy == null && extendedBy ? { extendedBy } : {}),
+      },
+      { merge: true },
+    );
+    if (admission.spends) {
+      const { id, placement } = admission.spends;
+      tx.set(
+        db.doc(`${PATHS.invitations}/${id}`),
+        redemptionStamp({ uid: caller.uid, email, name: caller.displayName, placement, now }),
+        { merge: true },
+      );
+    }
+    return (decides ? readRole(role) : readRole(existing.role)) ?? 'counselor';
+  });
 }
 
 /* -------------------------------------------------------------------------- */

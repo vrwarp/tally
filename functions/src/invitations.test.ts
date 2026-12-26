@@ -26,17 +26,20 @@ import {
   MAX_GATHERINGS,
   MAX_LIVE_LINKS,
   mintToken,
-  placeOnGatherings,
+  placeByInvitation,
   QR_LIFE_MS,
   readLink,
-  recordRedemption,
+  redemptionStamp,
   redeemOnce,
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
   sanitizeLabel,
   sweepAccessRequests,
+  withGrants,
 } from './invitations.js';
+import { holding } from './testing/people.js';
+import { NOWHERE, eventPlace } from './generated/eventAccess.js';
 
 const NOW = new Date('2026-09-06T14:00:00Z');
 const MIRIAM = 'uid-miriam';
@@ -45,9 +48,23 @@ const RUTH = 'uid-ruth';
 /** Miriam on the core team and Ruth an admin, since a link stands on its maker. */
 function team(): FakeFirestore {
   const db = new FakeFirestore();
-  db.seed(`users/${MIRIAM}`, { role: 'core', active: true });
+  db.seed(`users/${MIRIAM}`, { ...holding('core'), active: true });
   db.seed(`users/${RUTH}`, { role: 'admin', active: true });
   return db;
+}
+
+/** Marks an invitation used, as a redemption does. */
+function recordRedemption(
+  db: FakeFirestore,
+  used: Omit<Parameters<typeof redemptionStamp>[0], 'placement'> & {
+    id: string;
+    placement: { placed: string[]; skipped: string[] };
+  },
+): Promise<unknown> {
+  const placement = { placedGroups: [], skippedGroups: [], ...used.placement };
+  return db
+    .doc(`invitations/${used.id}`)
+    .set(redemptionStamp({ ...used, placement }), { merge: true });
 }
 
 /** What the Team screen writes: the flag and nothing on their invitations. */
@@ -483,7 +500,7 @@ describe('one link, one person', () => {
 
   async function invited() {
     const db = new FakeFirestore();
-    db.seed(`users/${MIRIAM}`, { role: 'core', active: true });
+    db.seed(`users/${MIRIAM}`, { ...holding('core'), active: true });
     db.seed('eventSeries/sunday-school', { title: 'Sunday School' });
     const link = await createLink(db, {
       invitedBy: MIRIAM,
@@ -604,185 +621,121 @@ describe('extending against the cap', () => {
   });
 });
 
-describe('placing somebody on the gatherings their invitation named', () => {
-  function withInviter(role: string, active = true): FakeFirestore {
+describe('working out what an invitation gives', () => {
+  const CREW = 'NurseryCrew1';
+  const PLACED_NOWHERE = { placed: [], skipped: [], placedGroups: [], skippedGroups: [] };
+
+  function invitedBy(profile: Record<string, unknown>): FakeFirestore {
     const db = new FakeFirestore();
-    db.seed(`users/${MIRIAM}`, { role, active, email: 'miriam@example.org' });
+    db.seed(`users/${MIRIAM}`, { active: true, ...profile });
+    db.seed(`groups/${CREW}`, { name: 'Nursery crew' });
+    db.seed('eventAccess/nursery', { groups: [CREW] });
     return db;
   }
-
-  it('adds them to a restricted chain the inviter is on', async () => {
-    const db = withInviter('core');
-    db.seed('eventAccess/sunday-school', {
-      chainKey: 'sunday-school',
-      restricted: true,
-      members: [MIRIAM],
-    });
-
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
+  const give = (
+    db: FakeFirestore,
+    what: { role?: 'viewer' | 'counselor' | 'core'; gatherings?: string[]; groups?: string[] },
+  ) =>
+    placeByInvitation(db, {
       invitedBy: MIRIAM,
-      gatherings: ['sunday-school'],
-      now: NOW,
+      role: 'counselor',
+      gatherings: [],
+      groups: [],
+      ...what,
     });
 
-    expect(outcome).toEqual({ placed: ['sunday-school'], skipped: [] });
-    expect(db.get('eventAccess/sunday-school')!.members).toEqual([MIRIAM, 'uid-jo']);
-  });
-
-  it('skips a chain the inviter has since been taken off — the one way this could escalate', async () => {
-    const db = withInviter('core');
-    db.seed('eventAccess/sunday-school', {
-      chainKey: 'sunday-school',
-      restricted: true,
-      members: ['uid-dana'],
+  it('gives the role it names, on each gathering and in each group', async () => {
+    const db = invitedBy(holding('core'));
+    expect(await give(db, { role: 'core', gatherings: ['nursery'], groups: [CREW] })).toEqual({
+      grants: [
+        { place: eventPlace('nursery'), role: 'core' },
+        { place: CREW, role: 'core' },
+      ],
+      placement: { ...PLACED_NOWHERE, placed: ['nursery'], placedGroups: [CREW] },
     });
+  });
 
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['sunday-school'],
-      now: NOW,
+  it('reaches a gathering through a group its inviter is in', async () => {
+    const db = invitedBy(holding('counselor', CREW));
+    expect((await give(db, { gatherings: ['nursery'] })).placement.placed).toEqual(['nursery']);
+  });
+
+  it('gives no more than its inviter holds there by now', async () => {
+    const db = invitedBy(holding('counselor', CREW));
+    const { grants } = await give(db, { role: 'core', groups: [CREW] });
+    expect(grants).toEqual([{ place: CREW, role: 'counselor' }]);
+  });
+
+  it('skips a place its inviter has since left — the one way this could escalate', async () => {
+    const db = invitedBy(holding('core', 'SomeOtherCrew'));
+    expect(
+      await give(db, { gatherings: ['nursery'], groups: [CREW, 'church-wide'] }),
+    ).toEqual({
+      grants: [],
+      placement: {
+        ...PLACED_NOWHERE,
+        skipped: ['nursery'],
+        skippedGroups: [CREW, 'church-wide'],
+      },
     });
-
-    expect(outcome).toEqual({ placed: [], skipped: ['sunday-school'] });
-    expect(db.get('eventAccess/sunday-school')!.members).toEqual(['uid-dana']);
   });
 
-  it('skips it for a suspended inviter too, however senior they were', async () => {
-    const db = withInviter('admin', false);
-    db.seed('eventAccess/sunday-school', { restricted: true, members: [] });
-
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['sunday-school'],
-      now: NOW,
-    });
-    expect(outcome.skipped).toEqual(['sunday-school']);
+  it('gives nothing for a viewer, or for anybody suspended, however senior', async () => {
+    for (const profile of [
+      holding('viewer'),
+      { ...holding('core'), active: false },
+      { role: 'admin', active: false },
+    ]) {
+      const { grants } = await give(invitedBy(profile), { gatherings: ['nursery'], groups: [CREW] });
+      expect(grants).toEqual([]);
+    }
   });
 
-  it('skips it for an inviter since made a viewer, who may add nobody', async () => {
-    const seat = { chainKey: 'sunday-school', restricted: true, members: [MIRIAM] };
-    const place = (db: FakeFirestore) =>
-      placeOnGatherings(db, {
-        uid: 'uid-jo',
-        invitedBy: MIRIAM,
-        gatherings: ['sunday-school'],
-        now: NOW,
-      });
-
-    const viewer = withInviter('viewer');
-    viewer.seed('eventAccess/sunday-school', seat);
-    expect(await place(viewer)).toEqual({ placed: [], skipped: ['sunday-school'] });
-    expect(viewer.get('eventAccess/sunday-school')!.members).toEqual([MIRIAM]);
-
-    // A counselor on the gathering may add somebody by hand, so also this way.
-    const counselor = withInviter('counselor');
-    counselor.seed('eventAccess/sunday-school', seat);
-    expect((await place(counselor)).placed).toEqual(['sunday-school']);
+  it('gives anything for an admin, who need not be on it', async () => {
+    const db = invitedBy({ role: 'admin' });
+    const { grants } = await give(db, { role: 'core', gatherings: ['x'], groups: ['church-wide'] });
+    expect(grants).toHaveLength(2);
   });
 
-  it('lets an admin place on a chain they are not on — the break-glass, as everywhere else', async () => {
-    const db = withInviter('admin');
-    db.seed('eventAccess/sunday-school', { restricted: true, members: ['uid-dana'] });
-
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['sunday-school'],
-      now: NOW,
-    });
-    expect(outcome.placed).toEqual(['sunday-school']);
+  it('puts nobody in a group that has been deleted', async () => {
+    const db = invitedBy({ role: 'admin' });
+    expect((await give(db, { groups: ['LongGone1'] })).placement.skippedGroups).toEqual([
+      'LongGone1',
+    ]);
   });
 
-  it('counts an unrestricted gathering as placed, because "you are on it" is true', async () => {
-    const db = withInviter('core');
-    // No document at all, and a document that was reopened: both are open.
-    db.seed('eventAccess/friday', { restricted: false, members: [] });
-
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['nursery', 'friday'],
-      now: NOW,
-    });
-
-    expect(outcome).toEqual({ placed: ['nursery', 'friday'], skipped: [] });
-    // Nothing is written to a fence that is not there.
-    expect(db.writtenPaths('eventAccess')).toEqual([]);
-  });
-
-  it('writes nothing when they are already on it', async () => {
-    const db = withInviter('core');
-    db.seed('eventAccess/sunday-school', { restricted: true, members: [MIRIAM, 'uid-jo'] });
-
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['sunday-school'],
-      now: NOW,
-    });
-
-    expect(outcome.placed).toEqual(['sunday-school']);
-    expect(db.writtenPaths('eventAccess')).toEqual([]);
-  });
-
-  it('keeps everybody when several people redeem for one gathering in the same second', async () => {
-    const db = withInviter('core');
-    db.seed('eventAccess/sunday-school', {
-      chainKey: 'sunday-school',
-      restricted: true,
-      members: [MIRIAM],
-    });
-
-    const arrivals = ['uid-jo', 'uid-sam', 'uid-pat'];
-    const outcomes = await Promise.all(
-      arrivals.map((uid) =>
-        placeOnGatherings(db, {
-          uid,
-          invitedBy: MIRIAM,
-          gatherings: ['sunday-school'],
-          now: NOW,
-        }),
-      ),
-    );
-
-    for (const outcome of outcomes) expect(outcome.placed).toEqual(['sunday-school']);
-    expect([...(db.get('eventAccess/sunday-school')!.members as string[])].sort()).toEqual(
-      [MIRIAM, ...arrivals].sort(),
-    );
-  });
-
-  it('asks about every chain at once and still answers in the order they were named', async () => {
-    const db = withInviter('core');
-    db.seed('eventAccess/a', { restricted: true, members: ['uid-dana'] });
-    db.seed('eventAccess/b', { restricted: true, members: [MIRIAM] });
-    db.seed('eventAccess/d', { restricted: true, members: [] });
+  it('asks about every place at once and still answers in the order they were named', async () => {
+    const db = invitedBy(holding('core', CREW));
     const watched = overlapping(db);
-
-    const outcome = await placeOnGatherings(watched.db, {
-      uid: 'uid-jo',
+    const { placement } = await placeByInvitation(watched.db, {
       invitedBy: MIRIAM,
-      gatherings: ['a', 'b', 'c', 'd'],
-      now: NOW,
+      role: 'counselor',
+      gatherings: ['a', 'nursery', 'c'],
+      groups: [CREW],
     });
-
-    expect(outcome).toEqual({ placed: ['b', 'c'], skipped: ['a', 'd'] });
-    expect(db.writtenPaths('eventAccess')).toEqual(['eventAccess/b']);
+    expect(placement).toMatchObject({ placed: ['nursery'], skipped: ['a', 'c'] });
     expect(watched.peak()).toBe(4);
   });
 
-  it('never turns a chain key into a path', async () => {
-    const db = withInviter('admin');
-    const outcome = await placeOnGatherings(db, {
-      uid: 'uid-jo',
-      invitedBy: MIRIAM,
-      gatherings: ['../users/uid-jo'],
-      now: NOW,
+  it('never turns a key into a path', async () => {
+    const db = invitedBy({ role: 'admin' });
+    expect(await give(db, { gatherings: ['../users/jo'], groups: ['a/b', 'event:x'] })).toEqual({
+      grants: [],
+      placement: PLACED_NOWHERE,
     });
-    expect(outcome).toEqual({ placed: [], skipped: [] });
-    expect(db.writes).toEqual([]);
+  });
+
+  it('leaves nobody with less than they came with', () => {
+    const leads = holding('core', CREW).memberOf;
+    const grants = [
+      { place: CREW, role: 'counselor' as const },
+      { place: 'church-wide', role: 'viewer' as const },
+    ];
+    expect(withGrants(leads, grants)).toEqual({
+      ...NOWHERE,
+      core: [CREW],
+      viewer: ['church-wide'],
+    });
   });
 });
 

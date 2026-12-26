@@ -96,6 +96,7 @@ import {
   refreshLink,
   resolveChainNames,
   sanitizeGatherings,
+  sanitizeGroups,
   sanitizeLabel,
   sweepAccessRequests,
   type GatheringName,
@@ -107,7 +108,28 @@ import { kioskName } from './generated/kioskName.js';
 import type { ServerCode } from './generated/serverCodes.js';
 import { asFirestoreLike, PATHS, type FirestoreLike } from './firestore.js';
 import { ChainAccessReader, partitionStudentHistory } from './eventAccess.js';
-import { checkInsRootEventId } from './pco/checkins.js';
+import {
+  CHURCH_WIDE,
+  chainOfPlace,
+  eventPlace,
+  highestRole,
+  highestRoleIn,
+  maySetRole,
+  meets,
+  readMemberOf,
+  roleIn,
+  type MemberOf,
+  type PlaceRole,
+} from './generated/eventAccess.js';
+import {
+  ADMINS,
+  deleteGroup as removeGroup,
+  isPlace,
+  placesOver,
+  setAdmin as writeAdmin,
+  setMembership as writeMembership,
+  type SetMembershipStatus,
+} from './membership.js';
 import {
   deleteEvents as removeEvents,
   type DeletionSummary,
@@ -188,7 +210,6 @@ import { materializeOccurrence as materializeOne, MINISTRY_TIME_ZONE } from './o
 // Imported for its registration side effect as much as for the name: pulling
 // the adapter package in is what makes the Attendees backend available to the
 // registry, and the entry point is the one place that decides what ships.
-import { a32RootEventId } from './attendees32/backend.js';
 import { createPcoBackend } from './pco/backend.js';
 import { A32ApiError } from './attendees32/client.js';
 import { createPcoClient, PcoApiError } from './pco/client.js';
@@ -427,6 +448,7 @@ const CALLER_MAX_ENTRIES = 200;
 interface Caller {
   active: boolean;
   role: string;
+  memberOf: MemberOf;
 }
 
 const callers = new Map<string, { record: Promise<Caller>; expiresAt: number }>();
@@ -442,6 +464,7 @@ async function readCaller(uid: string): Promise<Caller> {
     return {
       active: data.active === true,
       role: typeof data.role === 'string' ? data.role : '',
+      memberOf: readMemberOf(data.memberOf),
     };
   })();
 
@@ -472,24 +495,23 @@ async function requireMember(uid: string | undefined): Promise<void> {
 }
 
 /**
- * Any active member who may change something — everybody but a viewer.
+ * Somebody who is at least a counselor somewhere.
  *
  * `requireMember` answers "is this somebody on the team", and a viewer is: they
  * read registers and insights. What they may not do is write, and the rules
- * refuse them every direct write by ranking the role below counselor. A callable
- * writes through the Admin SDK and skips the rules, so the ones any member may
- * call and that change something say so here instead.
+ * refuse them every direct write. A callable writes through the Admin SDK and
+ * skips the rules, so the ones that change something say so here instead.
  */
 async function requireWriter(uid: string | undefined): Promise<void> {
   await requireMember(uid);
   const caller = await readCaller(uid!);
-  if (caller.role === 'viewer') {
+  if (caller.role !== 'admin' && !meets(highestRole(caller.memberOf), 'counselor')) {
     throw refuse('permission-denied', 'auth.readOnly', 'This account can look but not change anything.');
   }
 }
 
 /**
- * The gathering gate, for callables.
+ * The gathering gate, for callables: at least `required` on that gathering.
  *
  * The rules cover what a client writes directly. These cover what it asks a
  * server to write on its behalf — and the Admin SDK bypasses rules entirely, so
@@ -499,20 +521,25 @@ async function requireWriter(uid: string | undefined): Promise<void> {
  * because most of these act on a whole chain and looking up an instance to find
  * the chain it belongs to would be a round trip to learn what was passed in.
  */
-async function requireOnChain(uid: string, chain: string): Promise<void> {
+async function requireOnChain(uid: string, chain: string, required: PlaceRole): Promise<void> {
   const caller = await readCaller(uid);
   const reader = new ChainAccessReader(getFirestore(), uid, caller.role === 'admin');
-  if (!(await reader.canWork(chain))) {
+  const role = await reader.roleOn(chain);
+  if (role === null) {
     throw refuse(
       'permission-denied',
       'auth.notOnGathering',
       'Only people added to that gathering can work it.',
     );
   }
+  if (meets(role, required)) return;
+  throw required === 'core'
+    ? refuse('permission-denied', 'auth.coreOnly', 'Only a leader can do that.')
+    : refuse('permission-denied', 'auth.readOnly', 'This account can look but not change anything.');
 }
 
 /** The same, given an event id — reads the parent to find its chain. */
-async function requireOnEvent(uid: string, eventId: string): Promise<void> {
+async function requireOnEvent(uid: string, eventId: string, required: PlaceRole): Promise<void> {
   const snapshot = await getFirestore().doc(`events/${eventId}`).get();
   const data = snapshot.exists ? (snapshot.data() ?? {}) : {};
   const chain =
@@ -521,15 +548,30 @@ async function requireOnEvent(uid: string, eventId: string): Promise<void> {
       : typeof data.recurrenceRootId === 'string' && data.recurrenceRootId.length > 0
         ? data.recurrenceRootId
         : eventId;
-  await requireOnChain(uid, chain);
+  await requireOnChain(uid, chain, required);
 }
 
-/** Core-team gate. The role is read from Firestore, never from the request. */
-async function requireCoreTeam(uid: string | undefined): Promise<void> {
+/**
+ * A leader of something. For students' records, which belong to no gathering:
+ * whoever leads the nursery follows up the children in it.
+ */
+async function requireLeader(uid: string | undefined): Promise<void> {
   if (!uid) throw refuse('unauthenticated', 'auth.signIn', 'Sign in first.');
   const caller = await readCaller(uid);
-  if (!caller.active || (caller.role !== 'core' && caller.role !== 'admin')) {
-    throw refuse('permission-denied', 'auth.coreOnly', 'Only the core team can do that.');
+  if (!caller.active || (caller.role !== 'admin' && highestRole(caller.memberOf) !== 'core')) {
+    throw refuse('permission-denied', 'auth.coreOnly', 'Only a leader can do that.');
+  }
+}
+
+/** A Church-wide leader, for what every gathering shares: settings, kiosks, Review. */
+async function requireChurchLeader(uid: string | undefined): Promise<void> {
+  if (!uid) throw refuse('unauthenticated', 'auth.signIn', 'Sign in first.');
+  const caller = await readCaller(uid);
+  if (
+    !caller.active ||
+    (caller.role !== 'admin' && roleIn(caller.memberOf, CHURCH_WIDE) !== 'core')
+  ) {
+    throw refuse('permission-denied', 'auth.churchLeaderOnly', 'Only a Church-wide leader can do that.');
   }
 }
 
@@ -949,7 +991,7 @@ export const searchPlanningCenterPeople = onCall<
     perBackend: Array<{ backendId: BackendId; displayName: string; ok: boolean; error: string | null }>;
   }>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const query = typeof request.data?.query === 'string' ? request.data.query.trim() : '';
   if (!query) return { people: [], perBackend: [] };
@@ -1119,7 +1161,7 @@ export const getPersonDetails = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' },
   async (request): Promise<PersonDetailsResponse | null> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireLeader(request.auth?.uid);
     return readPersonDetails(createRegistry(db()), db(), request.data);
   },
 );
@@ -1191,7 +1233,7 @@ export const getPersonDetailsBatch = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
   async (request): Promise<PersonDetailsBatchResponse> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireLeader(request.auth?.uid);
 
     const asked = request.data?.students;
     if (!Array.isArray(asked)) {
@@ -1361,7 +1403,7 @@ export const getParentContactStatus = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
   async (request): Promise<AdultContactStatus> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireLeader(request.auth?.uid);
 
     const { registry, enabled, scan } = await connectedRoster(db(), createRegistry(db()));
     const force = request.data?.force === true;
@@ -1475,7 +1517,7 @@ export const getPlanningCenterStatus = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
   async (request): Promise<PcoStatusResult> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
 
     /*
      * The roster is read before the configuration is judged, because "how many
@@ -1605,7 +1647,7 @@ export const getBackendStatuses = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
   async (request): Promise<BackendStatusesResponse> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
 
     const database = db();
     // Side by side: the queue counts are reported whether or not anything is
@@ -1724,7 +1766,7 @@ export const listPlanningCenterLists = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' },
   async (request): Promise<{ lists: PcoListSummary[] }> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
 
     const config = await resolveConfig(db());
     if (!config.appId || !config.secret) {
@@ -1768,7 +1810,7 @@ export const refreshPlanningCenter = onCall<void, Promise<{ status: 'ok' }>>(
   // best-effort call may miss the other instances; it should not miss its own.
   { secrets: BACKEND_SECRETS, timeoutSeconds: 30, memory: '256MiB' },
   async (request) => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
     const registry = await createRegistry(db());
     for (const backendId of registry.ids()) registry.get(backendId)?.resetCache();
     return { status: 'ok' };
@@ -1823,7 +1865,7 @@ export const addRosterMember = onCall<
   { pcoPersonId: string; backendId?: string },
   Promise<{ status: 'added' | 'restored' | 'already-on-roster'; studentId: string }>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const personId = request.data?.pcoPersonId;
   if (typeof personId !== 'string' || personId.trim().length === 0) {
@@ -1961,7 +2003,7 @@ export const addRosterMember = onCall<
 export const removeRosterMember = onCall<{ studentId: string }, Promise<{ status: 'removed' }>>(
   { timeoutSeconds: 30, memory: '256MiB' },
   async (request) => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireLeader(request.auth?.uid);
 
     const studentId = request.data?.studentId;
     if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -1996,7 +2038,7 @@ export const importPlanningCenterList = onCall<
   { listId: string },
   Promise<{ added: number; alreadyOnRoster: number; restored: number; total: number }>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
 
   const listId = request.data?.listId;
   if (typeof listId !== 'string' || listId.trim().length === 0) {
@@ -2093,7 +2135,7 @@ export const listCheckInsEvents = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' },
   async (request) => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
 
     const backendId: BackendId = isBackendId(request.data?.backendId)
       ? request.data.backendId
@@ -2138,7 +2180,7 @@ export const importCheckInsEvent = onCall<
   { pcoEventId: string; backendId?: string },
   Promise<CheckInsImportSummary>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 540, memory: '512MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
 
   const pcoEventId = request.data?.pcoEventId;
   if (typeof pcoEventId !== 'string' || pcoEventId.trim().length === 0) {
@@ -2162,27 +2204,8 @@ export const importCheckInsEvent = onCall<
     );
   }
 
-  /*
-   * An import writes events *and* attendance under a chain derived from the
-   * upstream event id — `pco-checkins-{id}`, deterministic, which is what makes
-   * re-importing the same event idempotent and what makes the chain knowable
-   * here without running the import first.
-   *
-   * Attendees meets land under `a32-meet-{slug}` instead, so the chain asked
-   * about has to follow the backend — the wrong prefix names a gathering that
-   * does not exist, and one that does not exist is open to everybody.
-   *
-   * That determinism is also why this needs a gate: import the same Check-Ins
-   * event twice with a restriction added in between and the second run would
-   * write straight into a gathering the caller is no longer on, through the
-   * Admin SDK, past every rule.
-   */
-  await requireOnChain(
-    request.auth!.uid,
-    backendId === 'a32'
-      ? a32RootEventId(pcoEventId.trim())
-      : checkInsRootEventId(pcoEventId.trim()),
-  );
+  // No gathering to ask about: a Church-wide leader is one on every gathering,
+  // this import's included, whether it exists yet or not.
 
   // Occurrence ids embed the ministry-local calendar day, and this container
   // runs in UTC — same reasoning, same fix as `materializeOccurrence`.
@@ -2235,7 +2258,7 @@ export const pushStudentToPlanningCenter = onCall<
   { studentId: string; backendId?: string },
   Promise<PushStudentResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const studentId = request.data?.studentId;
   if (typeof studentId !== 'string' || studentId.length === 0) {
@@ -2291,7 +2314,7 @@ export const setParentContact = onCall<
   { studentId: string; phone?: string | null; email?: string | null },
   Promise<SetParentContactResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const studentId = request.data?.studentId;
   if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -2363,7 +2386,7 @@ export const updateStudentProfile = onCall<
   { studentId: string } & StudentProfilePatch,
   Promise<UpdateStudentProfileResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const studentId = request.data?.studentId;
   if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -2441,7 +2464,7 @@ export const addParent = onCall<
   },
   Promise<AddParentResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const studentId = request.data?.studentId;
   if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -2507,7 +2530,7 @@ export const recreatePlanningCenterPerson = onCall<
   { studentId: string; firstName?: string | null; lastName?: string | null; grade?: number | null },
   Promise<RecreateStudentResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const studentId = request.data?.studentId;
   if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -2561,7 +2584,7 @@ export const recreatePlanningCenterPerson = onCall<
 export const pushPendingVisitors = onCall<void, Promise<PushPendingResult>>(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 300, memory: '256MiB' },
   async (request): Promise<PushPendingResult> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
 
     const registry = await createRegistry(db());
     const target = registry.defaultPush();
@@ -2942,7 +2965,7 @@ function drainDeps(): DrainDeps {
 export const drainStudentEdits = onCall<{ studentId: string }, Promise<{ states: string[] }>>(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 300, memory: '256MiB' },
   async (request): Promise<{ states: string[] }> => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireLeader(request.auth?.uid);
 
     const studentId = request.data?.studentId;
     if (typeof studentId !== 'string' || studentId.trim().length === 0) {
@@ -3075,8 +3098,7 @@ export const materializeOccurrence = onCall<
    * one gathering is `kioskBoundTo` in the rules, not this.
    */
   if (identity.kind === 'member') {
-    await requireWriter(identity.uid);
-    await requireOnChain(identity.uid, chain);
+    await requireOnChain(identity.uid, chain, 'counselor');
   }
 
   const result = await materializeOne(
@@ -3375,7 +3397,7 @@ export const deleteEvents = onCall<
   { scope?: unknown; eventId?: unknown; chain?: unknown; preview?: unknown },
   Promise<DeletionSummary>
 >({ timeoutSeconds: 300, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
 
   const scope = request.data?.scope;
   let target: DeletionTarget;
@@ -3391,14 +3413,14 @@ export const deleteEvents = onCall<
       throw new HttpsError('invalid-argument', 'eventId is required.');
     }
     target = { scope: 'event', eventId };
-    await requireOnEvent(request.auth!.uid, eventId);
+    await requireOnEvent(request.auth!.uid, eventId, 'core');
   } else if (scope === 'chain') {
     const chain = request.data?.chain;
     if (typeof chain !== 'string' || chain.trim().length === 0) {
       throw new HttpsError('invalid-argument', 'chain is required.');
     }
     target = { scope: 'chain', chain };
-    await requireOnChain(request.auth!.uid, chain);
+    await requireOnChain(request.auth!.uid, chain, 'core');
   } else {
     throw new HttpsError('invalid-argument', "scope must be 'event' or 'chain'.");
   }
@@ -3627,27 +3649,30 @@ function inviteLife(value: unknown): InviteLife {
 }
 
 /**
- * The gatherings an inviter may put somebody on: their own.
+ * Whether an inviter may offer these places at all.
  *
- * Checked here as well as at redemption, and the two checks answer different
- * questions. This one is "may you offer this at all", a question about the
- * form somebody is filling in; the one in `placeOnGatherings` is "may you
- * still", a question about a Tuesday decision being carried out on a Sunday.
- * Dropping either leaves a way to seed people onto a gathering you were taken
- * off.
+ * Checked here as well as when the invitation is used, and the two answer
+ * different questions. This one is about the form somebody is filling in; the
+ * one in `placeByInvitation` is "may you still", about a Tuesday decision being
+ * carried out on a Sunday.
  */
-async function requireOwnGatherings(uid: string, gatherings: readonly string[]): Promise<void> {
-  if (gatherings.length === 0) return;
+async function requireMayGive(
+  uid: string,
+  role: PlaceRole,
+  gatherings: readonly string[],
+  groups: readonly string[],
+): Promise<void> {
   const caller = await readCaller(uid);
   if (caller.role === 'admin') return;
-
-  const reader = new ChainAccessReader(getFirestore(), uid, false);
-  const { denied } = await reader.partition(gatherings);
-  if (denied.size > 0) {
+  const database = db();
+  const over = await Promise.all(
+    [...gatherings.map(eventPlace), ...groups].map((place) => placesOver(database, place)),
+  );
+  if (over.some((places) => !maySetRole(highestRoleIn(caller.memberOf, places), null, role))) {
     throw refuse(
       'permission-denied',
       'invite.gatheringNotYours',
-      'You can only put somebody on a gathering you are on yourself.',
+      'You can only add somebody where you are a leader yourself.',
     );
   }
 }
@@ -3658,14 +3683,14 @@ async function requireOwnGatherings(uid: string, gatherings: readonly string[]):
  * Core and up. See `functions/src/invitations.ts` for why the token is never
  * stored, why the document is keyed by its hash, and what a link may grant.
  *
- * `role` is counselor unless an admin asks for another: a core member may
- * invite counselors and nothing above (P4), by link as by address.
+ * `role` is what they become in each group and on each gathering it names, and
+ * never more than the caller holds there. Only an admin may make an admin.
  */
 export const createInvitationLink = onCall<
-  { label?: unknown; gatherings?: unknown; life?: unknown; role?: unknown },
+  { label?: unknown; gatherings?: unknown; groups?: unknown; life?: unknown; role?: unknown },
   Promise<{ id: string; token: string; expiresAt: number }>
 >({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
   const uid = request.auth!.uid;
 
   const label = sanitizeLabel(request.data?.label);
@@ -3678,12 +3703,8 @@ export const createInvitationLink = onCall<
   }
 
   const asked = request.data?.role ?? 'counselor';
-  if (asked !== 'counselor' && (await readCaller(uid)).role !== 'admin') {
-    throw refuse(
-      'permission-denied',
-      'auth.adminOnly',
-      'Only an admin can invite somebody as anything other than a counselor.',
-    );
+  if (asked === 'admin' && (await readCaller(uid)).role !== 'admin') {
+    throw refuse('permission-denied', 'auth.adminOnly', 'Only an admin can make somebody an admin.');
   }
   const role = linkRole(asked);
   if (role !== asked) {
@@ -3694,13 +3715,14 @@ export const createInvitationLink = onCall<
   }
 
   const gatherings = sanitizeGatherings(request.data?.gatherings);
+  const groups = sanitizeGroups(request.data?.groups);
   const now = new Date();
   const database = db();
   // Counted while the gatherings are checked, since neither read needs the
   // other, and looked at only once they have passed: that refusal comes first.
   const counting = countLiveLinks(database, now);
   counting.catch(() => undefined);
-  await requireOwnGatherings(uid, gatherings);
+  await requireMayGive(uid, role === 'admin' ? 'core' : role, gatherings, groups);
 
   if ((await counting) >= MAX_LIVE_LINKS) {
     throw refuse(
@@ -3714,6 +3736,7 @@ export const createInvitationLink = onCall<
     invitedBy: uid,
     label,
     gatherings,
+    groups,
     life: inviteLife(request.data?.life),
     now,
     role,
@@ -3732,7 +3755,7 @@ export const refreshInvitationLink = onCall<
   { id?: unknown; life?: unknown },
   Promise<{ id: string; token: string; expiresAt: number }>
 >({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireLeader(request.auth?.uid);
   const uid = request.auth!.uid;
 
   const id = typeof request.data?.id === 'string' ? request.data.id : '';
@@ -3774,6 +3797,59 @@ export const refreshInvitationLink = onCall<
   if (!minted) throw refuse('not-found', 'invite.gone', 'That invitation no longer exists.');
   return { id: minted.id, token: minted.token, expiresAt: minted.expiresAt.getTime() };
 });
+
+/* -------------------------------------------------------------------------- */
+/* Groups, and who is where                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Sets one person's role in one place: Church-wide, a group, a gathering, or
+ * the admins. `role` null takes them out. See membership.ts for who may.
+ */
+export const setMembership = onCall<
+  { uid?: unknown; place?: unknown; role?: unknown },
+  Promise<{ status: 'ok' }>
+>({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
+  await requireWriter(request.auth?.uid);
+  const by = request.auth!.uid;
+  const { uid, place, role } = request.data ?? {};
+  if (typeof uid !== 'string' || !uid || uid.includes('/')) {
+    throw new HttpsError('invalid-argument', 'uid is required.');
+  }
+
+  let status: SetMembershipStatus;
+  if (place === ADMINS) {
+    status = await writeAdmin(db(), { by, uid, admin: role === 'admin' });
+  } else {
+    if (!isPlace(place)) throw new HttpsError('invalid-argument', 'place is required.');
+    if (role !== null && role !== 'viewer' && role !== 'counselor' && role !== 'core') {
+      throw new HttpsError('invalid-argument', 'That is not a role Tally knows.');
+    }
+    status = await writeMembership(db(), { by, uid, place, role });
+  }
+
+  callers.delete(uid);
+  if (status === 'refused') {
+    throw refuse('permission-denied', 'access.notYoursToGive', 'You can’t change that person’s role here.');
+  }
+  if (status !== 'ok') throw refuse('not-found', 'access.gone', 'That is no longer here.');
+  return { status };
+});
+
+/** Deletes a group, and takes everybody in it off the gatherings it was on. */
+export const deleteGroup = onCall<{ group?: unknown }, Promise<{ status: 'ok' }>>(
+  { timeoutSeconds: 120, memory: '256MiB' },
+  async (request) => {
+    await requireChurchLeader(request.auth?.uid);
+    const group = request.data?.group;
+    if (!isPlace(group) || group === CHURCH_WIDE || chainOfPlace(group) !== null) {
+      throw new HttpsError('invalid-argument', 'group is required.');
+    }
+    await removeGroup(db(), { by: request.auth!.uid, group });
+    callers.clear();
+    return { status: 'ok' };
+  },
+);
 
 /**
  * What a link says before anybody signs in — who invited you, and for what.
@@ -3975,7 +4051,7 @@ export const setPrintServer = onCall<
   { url?: unknown; token?: unknown } | null | undefined,
   Promise<{ status: 'saved' | 'cleared' }>
 >({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
   const uid = request.auth!.uid;
   try {
     const input = parsePrintServerInput(request.data);
@@ -4098,7 +4174,7 @@ export const settleParkedKioskRecord = onCall<
   { id?: unknown; decision?: unknown },
   Promise<SettleParkedResponse>
 >({ timeoutSeconds: 60, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
 
   const id = request.data?.id;
   if (typeof id !== 'string' || id.length === 0 || id.length > 500 || id.includes('/')) {
@@ -4157,7 +4233,7 @@ export const onKioskDeviceWritten = onDocumentWritten(
  * that is the point rather than an obstacle). So they land on a registration
  * record, held for the Review screen, exactly as a lobby family's do.
  *
- * `requireMember`, not `requireCoreTeam`: a counselor who may put a child on
+ * `requireMember`, not `requireLeader`: a counselor who may put a child on
  * the roster may certainly write down a phone number for somebody else to act
  * on. What they cannot do is the acting — `addParent` decides which David Kim
  * this is, and that stays core team, on a screen, on a Tuesday.
@@ -4226,7 +4302,7 @@ export const listPendingRegistrations = onCall<void, Promise<PendingRegistration
    */
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' },
   async (request) => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
     const database = db();
     const now = new Date();
     /*
@@ -4270,7 +4346,7 @@ export const approveRegistration = onCall<
   },
   Promise<ApproveRegistrationResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 300, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
   const registrationId = request.data?.registrationId;
   if (typeof registrationId !== 'string' || registrationId.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'registrationId is required.');
@@ -4370,7 +4446,7 @@ export const amendRegistration = onCall<
   },
   Promise<AmendRegistrationResult>
 >({ timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
   const registrationId = request.data?.registrationId;
   if (typeof registrationId !== 'string' || registrationId.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'registrationId is required.');
@@ -4403,7 +4479,7 @@ export const discardRegistration = onCall<
   { registrationId: string },
   Promise<DiscardRegistrationResult>
 >({ timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
   const registrationId = request.data?.registrationId;
   if (typeof registrationId !== 'string' || registrationId.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'registrationId is required.');
@@ -4428,7 +4504,7 @@ export const mergeStudents = onCall<
   { keeperId: string; foldId: string; undo?: boolean },
   Promise<MergeStudentsResult>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
-  await requireCoreTeam(request.auth?.uid);
+  await requireChurchLeader(request.auth?.uid);
   const foldId = request.data?.foldId;
   if (typeof foldId !== 'string' || foldId.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'foldId is required.');
@@ -4498,7 +4574,7 @@ export const refreshKioskPhoneIndex = onCall<
 export const getKioskStatus = onCall<undefined, Promise<SigningStatus>>(
   { timeoutSeconds: 30, memory: '256MiB' },
   async (request) => {
-    await requireCoreTeam(request.auth?.uid);
+    await requireChurchLeader(request.auth?.uid);
     // The token is discarded inside `probeSigning` and never returned: this
     // callable answers whether signing works, not with a usable credential.
     return probeSigning((uid) => getAuth().createCustomToken(uid));

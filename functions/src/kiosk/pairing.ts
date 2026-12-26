@@ -307,7 +307,9 @@ export async function claimPairing(
     if (pairing.claimedAt === null) {
       const approver = (await tx.get(db.doc(`${PATHS.users}/${pairing.approvedBy}`))).data();
       // `requireWriter`'s test, which the approval passed when it was given.
-      if (approver?.active !== true || approver.role === 'viewer') return { status: 'expired' };
+      if (approver?.active !== true || !['counselor', 'core', 'admin'].includes(String(approver.role))) {
+        return { status: 'expired' };
+      }
       tx.set(ref, { claimedAt: Timestamp.fromDate(now), claimedBy: deviceId }, { merge: true });
     }
     return {

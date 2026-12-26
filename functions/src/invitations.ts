@@ -25,7 +25,7 @@
  *
  * The cost is that re-minting moves the row: **Extend** and **QR** write a new
  * document and delete the old one in a single batch, carrying `label`,
- * `gatherings`, `invitedBy` and `invitedAt` across. That is the honest shape of
+ * `gatherings`, `groups`, `invitedBy` and `invitedAt` across. That is the honest shape of
  * the act — the old token stops working the moment a new one exists — and the
  * row a person is looking at is identified by who it is for, not by its id.
  *
@@ -46,23 +46,31 @@
  *
  * ## What a link grants
  *
- * Counselor, unless an admin chose otherwise when minting it. A core member's
- * link is always counselor — core may invite counselors and nothing above
- * (P4) — and an admin may mint one for any role, the same choice the address
- * form has always offered. The cost is plain: a core- or admin-role link that
- * leaks in a screenshot opens Insights, Students and Settings to whoever it
- * reaches, which is why the default stays counselor and the redemption
- * re-checks that whoever minted an elevated link is still an admin.
+ * One role, in each group and on each gathering it names. Nobody hands out more
+ * than they hold in that place, which is asked again when the link is used, and
+ * only an admin's link makes an admin.
  *
- * Minting is core and up: handing out the access you already hold on one
- * gathering is not the same act as granting sign-in to a ministry, which is
- * why a counselor cannot mint one.
+ * Minting is for leaders: adding somebody to one gathering you work is not the
+ * same act as granting sign-in to a ministry, which is why a counselor cannot.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { PATHS, type DocumentSnapshotLike, type FirestoreLike } from './firestore.js';
 import { canonicalEmail, type Role } from './pco/mapping.js';
 import type { ProvisionAccessResult } from './access.js';
+import {
+  CHURCH_WIDE,
+  chainOfPlace,
+  eventPlace,
+  higherRole,
+  highestRoleIn,
+  meets,
+  roleIn,
+  withPlace,
+  type MemberOf,
+  type PlaceRole,
+} from './generated/eventAccess.js';
+import { isPlace, placesOver, readStanding } from './membership.js';
 
 /** How long a link a person is meant to *send* lives. */
 export const LINK_LIFE_MS = 14 * 86_400_000;
@@ -103,6 +111,8 @@ export interface InvitationRecord {
   role?: string;
   label?: string;
   gatherings?: string[];
+  /** Groups to put them in, `church-wide` among them. The role is theirs in each. */
+  groups?: string[];
   invitedBy?: string;
   invitedAt?: Timestamp;
   /** Whoever made the token now in circulation. Read through `standsOn`. */
@@ -116,15 +126,25 @@ export interface InvitationRecord {
   resolvedAt?: Timestamp;
   placed?: string[];
   skipped?: string[];
+  placedGroups?: string[];
+  skippedGroups?: string[];
   redeemedBy?: string;
   redeemedEmail?: string;
   redeemedName?: string | null;
 }
 
-/** What a redemption did with the gatherings the invitation named. */
+/** One place an invitation puts somebody in, and what as. */
+export interface Grant {
+  place: string;
+  role: PlaceRole;
+}
+
+/** What a redemption did with the places the invitation named. */
 export interface Placement {
   placed: string[];
   skipped: string[];
+  placedGroups: string[];
+  skippedGroups: string[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -206,6 +226,13 @@ export function isChainKey(value: unknown): value is string {
 export function sanitizeGatherings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter(isChainKey))].slice(0, MAX_GATHERINGS);
+}
+
+/** The groups on an invitation. Whether each still exists is asked when it is used. */
+export function sanitizeGroups(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter((id): id is string => isPlace(id) && chainOfPlace(id) === null);
+  return [...new Set(ids)].slice(0, MAX_GATHERINGS);
 }
 
 /**
@@ -304,6 +331,7 @@ export async function createLink(
     invitedBy: string;
     label: string;
     gatherings: string[];
+    groups?: string[];
     life: InviteLife;
     now: Date;
     /** Counselor when omitted. Whether the caller may grant it is checked before this. */
@@ -319,6 +347,7 @@ export async function createLink(
     role: input.role ?? ('counselor' satisfies Role),
     label: input.label,
     gatherings: input.gatherings,
+    groups: input.groups ?? [],
     invitedBy: input.invitedBy,
     invitedAt: Timestamp.fromDate(input.now),
     mintedBy: input.invitedBy,
@@ -372,6 +401,7 @@ export async function refreshLink(
       role: linkRole(held.role),
       label: held.label ?? '',
       gatherings: held.gatherings ?? [],
+      groups: held.groups ?? [],
       invitedBy: held.invitedBy ?? '',
       // Carried, not restamped: the row says when this person was invited, and
       // extending a link is not inviting them again.
@@ -563,7 +593,12 @@ async function answerAgain(
 
   const placed = sanitizeGatherings(record.placed);
   const skipped = sanitizeGatherings(record.skipped);
-  const names = await resolveChainNames(db, [...placed, ...skipped]);
+  const placedGroups = sanitizeGroups(record.placedGroups);
+  const skippedGroups = sanitizeGroups(record.skippedGroups);
+  const [names, groups] = await Promise.all([
+    resolveChainNames(db, [...placed, ...skipped]),
+    resolveGroupNames(db, [...placedGroups, ...skippedGroups]),
+  ]);
   const named = (key: string): GatheringName => names[key] ?? { title: key, oneOffAt: null };
   return {
     status: 'granted',
@@ -572,6 +607,8 @@ async function answerAgain(
     linkStatus: 'ok',
     placed: placed.map(named),
     skipped: skipped.map(named),
+    placedGroups: placedGroups.map((id) => groups[id] ?? id),
+    skippedGroups: skippedGroups.map((id) => groups[id] ?? id),
   };
 }
 
@@ -580,79 +617,92 @@ async function answerAgain(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Puts a new member on the gatherings their invitation named.
+ * Works out what an invitation gives somebody, on top of what they hold.
  *
- * Re-checked at redemption rather than trusted from Tuesday: the inviter must
- * still be an admin, or still be on that chain themselves and still be allowed to
- * add people to it, which a viewer is not. Handing out access
- * you no longer hold is the one way this could become an escalation — a core
- * member taken off Sunday School in January must not still be seeding people
- * onto it in March through a link minted before.
- *
- * A chain nobody has restricted is `placed` rather than skipped: every active
- * member can work it, so "you're on Sunday School" is true, and telling
- * somebody it could not be added would be a refusal about a fence that is not
- * there.
+ * Re-checked at redemption rather than trusted from Tuesday: whoever the
+ * invitation stands on must still be able to add people there, and what they
+ * hand out is never more than what they hold there themselves by now.
+ * Handing out access you no longer hold is the one way this could become an
+ * escalation, so a leader taken out of Nursery crew in January is not still
+ * seeding people into it in March through a link made before.
  */
-export async function placeOnGatherings(
+export async function placeByInvitation(
   db: FirestoreLike,
-  input: { uid: string; invitedBy: string; gatherings: readonly string[]; now: Date },
-): Promise<Placement> {
-  const chains = input.gatherings.filter(isChainKey).slice(0, MAX_GATHERINGS);
-  if (chains.length === 0) return { placed: [], skipped: [] };
+  input: {
+    invitedBy: string;
+    role: PlaceRole;
+    gatherings: readonly string[];
+    groups: readonly string[];
+  },
+): Promise<{ grants: Grant[]; placement: Placement }> {
+  const gatherings = sanitizeGatherings(input.gatherings);
+  const groups = sanitizeGroups(input.groups);
+  const inviter = input.invitedBy.includes('/') ? null : await onTheTeam(db, input.invitedBy || '');
+  const standing = readStanding(inviter ?? undefined);
 
-  const inviterSnapshot = await db.doc(`${PATHS.users}/${input.invitedBy}`).get();
-  const inviter = inviterSnapshot.exists ? (inviterSnapshot.data() ?? {}) : {};
-  const inviterIsAdmin = inviter.active === true && inviter.role === 'admin';
-  // Counselor and up: the rules let nobody below that add a person to a
-  // gathering, so an inviter since made a viewer may not do it through a link.
-  const inviterMayAdd =
-    inviter.active === true && (inviter.role === 'counselor' || inviter.role === 'core');
-
-  const place = (chain: string): Promise<boolean> => {
-    const ref = db.doc(`${PATHS.eventAccess}/${chain}`);
-    // One transaction per gathering: two people redeeming in the same second,
-    // or a leader editing the list meanwhile, must not write over each other.
-    return db.runTransaction(async (tx) => {
-      const snapshot = await tx.get(ref);
-      const access = snapshot.exists ? (snapshot.data() ?? {}) : {};
-      if (access.restricted !== true) return true;
-
-      const members = Array.isArray(access.members)
-        ? access.members.filter((uid: unknown): uid is string => typeof uid === 'string')
-        : [];
-
-      if (!inviterIsAdmin && !(inviterMayAdd && members.includes(input.invitedBy))) {
-        return false;
-      }
-
-      if (!members.includes(input.uid)) {
-        tx.set(
-          ref,
-          {
-            chainKey: chain,
-            restricted: true,
-            members: [...members, input.uid],
-            updatedAt: Timestamp.fromDate(input.now),
-            // The inviter's decision, carried out at the moment it can be: the
-            // new member did not put themselves on this.
-            updatedBy: input.invitedBy,
-          },
-          { merge: true },
-        );
-      }
-      return true;
-    });
+  const granted = async (place: string): Promise<PlaceRole | null> => {
+    if (!standing.active) return null;
+    const group = chainOfPlace(place) === null && place !== CHURCH_WIDE;
+    if (group && !(await db.doc(`${PATHS.groups}/${place}`).get()).exists) return null;
+    const actor = standing.isAdmin
+      ? 'core'
+      : highestRoleIn(standing.memberOf, await placesOver(db, place));
+    if (!meets(actor, 'counselor')) return null;
+    return meets(actor, input.role) ? input.role : actor;
   };
 
-  // Each chain is its own document and its own decision, so they are asked
-  // about together rather than in a queue the new member waits out.
-  const outcomes = await Promise.all(chains.map(place));
+  const [onGatherings, inGroups] = await Promise.all([
+    Promise.all(gatherings.map((chain) => granted(eventPlace(chain)))),
+    Promise.all(groups.map(granted)),
+  ]);
 
+  const grants: Grant[] = [];
+  gatherings.forEach((chain, at) => {
+    const role = onGatherings[at];
+    if (role) grants.push({ place: eventPlace(chain), role });
+  });
+  groups.forEach((place, at) => {
+    const role = inGroups[at];
+    if (role) grants.push({ place, role });
+  });
   return {
-    placed: chains.filter((_, index) => outcomes[index]),
-    skipped: chains.filter((_, index) => !outcomes[index]),
+    grants,
+    placement: {
+      placed: gatherings.filter((_, at) => onGatherings[at]),
+      skipped: gatherings.filter((_, at) => !onGatherings[at]),
+      placedGroups: groups.filter((_, at) => inGroups[at]),
+      skippedGroups: groups.filter((_, at) => !inGroups[at]),
+    },
   };
+}
+
+/**
+ * What somebody holds once `grants` are added to it. Nobody comes out with
+ * less than they came with: a leader of a group who follows a counselor's link
+ * into it still leads it.
+ */
+export function withGrants(held: MemberOf, grants: readonly Grant[]): MemberOf {
+  return grants.reduce(
+    (now, { place, role }) => withPlace(now, place, higherRole(roleIn(now, place), role)),
+    held,
+  );
+}
+
+/** Group ids as the names they go by. One that has been deleted has none. */
+export async function resolveGroupNames(
+  db: FirestoreLike,
+  ids: readonly string[],
+): Promise<Record<string, string>> {
+  const names: Record<string, string> = {};
+  await Promise.all(
+    ids.map(async (id) => {
+      // Named by the screen in the reader's own language; see `CHURCH_WIDE`.
+      if (id === CHURCH_WIDE) return;
+      const name = (await db.doc(`${PATHS.groups}/${id}`).get()).data()?.name;
+      if (typeof name === 'string' && name.trim()) names[id] = name.trim();
+    }),
+  );
+  return names;
 }
 
 /**
@@ -714,7 +764,8 @@ export async function resolveChainNames(
 }
 
 /**
- * Stamps what a redemption did onto the invitation it spent.
+ * What a redemption writes onto the invitation it spent, in the same transaction
+ * as the profile: either somebody is in and the row says so, or neither.
  *
  * The invitation stops being a credential and becomes the record: who arrived,
  * under which address, when, and what they were put on. The pending card reads
@@ -722,28 +773,20 @@ export async function resolveChainNames(
  * redeemed their link rather than having to go looking for it — and a skipped
  * placement sits there as an outstanding item until somebody resolves it.
  */
-export async function recordRedemption(
-  db: FirestoreLike,
-  input: {
-    id: string;
-    uid: string;
-    email: string;
-    name: string | null;
-    placement: Placement;
-    now: Date;
-  },
-): Promise<void> {
-  await db.doc(`${PATHS.invitations}/${input.id}`).set(
-    {
-      resolvedAt: Timestamp.fromDate(input.now),
-      redeemedBy: input.uid,
-      redeemedEmail: input.email,
-      redeemedName: input.name,
-      placed: input.placement.placed,
-      skipped: input.placement.skipped,
-    },
-    { merge: true },
-  );
+export function redemptionStamp(input: {
+  uid: string;
+  email: string;
+  name: string | null;
+  placement: Placement;
+  now: Date;
+}): Record<string, unknown> {
+  return {
+    resolvedAt: Timestamp.fromDate(input.now),
+    redeemedBy: input.uid,
+    redeemedEmail: input.email,
+    redeemedName: input.name,
+    ...input.placement,
+  };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -16,19 +16,36 @@
  * memo below lives for one call and dies with it.
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { canWorkChain, type ChainAccess } from './generated/eventAccess.js';
+import {
+  highestRoleIn,
+  meets,
+  placesOn,
+  readMemberOf,
+  type MemberOf,
+  type PlaceRole,
+} from './generated/eventAccess.js';
 
 /** Mirrors `COLLECTIONS.eventAccess` in `src/lib/paths.ts`. */
 const EVENT_ACCESS = 'eventAccess';
+
+/** The groups an `eventAccess` document lists. None for a missing one. */
+export function groupsOf(data: Record<string, unknown> | undefined): string[] {
+  return Array.isArray(data?.groups)
+    ? data.groups.filter((id: unknown): id is string => typeof id === 'string')
+    : [];
+}
 
 /**
  * One call's worth of access lookups.
  *
  * A page of history spans a handful of chains and dozens of nights, so the same
- * two or three documents would otherwise be read once per row.
+ * two or three documents would otherwise be read once per row. The person's own
+ * profile is read once, here, rather than taken from `readCaller`: that one may
+ * be ten seconds old, and somebody added at the door is standing there.
  */
 export class ChainAccessReader {
-  private readonly seen = new Map<string, Promise<ChainAccess | undefined>>();
+  private readonly seen = new Map<string, Promise<string[]>>();
+  private held: Promise<MemberOf> | null = null;
 
   constructor(
     private readonly firestore: Firestore,
@@ -36,36 +53,34 @@ export class ChainAccessReader {
     private readonly isAdmin: boolean,
   ) {}
 
-  private read(chain: string): Promise<ChainAccess | undefined> {
-    const held = this.seen.get(chain);
-    if (held) return held;
-
-    const record = this.firestore
-      .doc(`${EVENT_ACCESS}/${chain}`)
+  private memberOf(): Promise<MemberOf> {
+    this.held ??= this.firestore
+      .doc(`users/${this.uid}`)
       .get()
-      .then((snapshot) => {
-        if (!snapshot.exists) return undefined;
-        const data = snapshot.data() ?? {};
-        return {
-          restricted: data.restricted === true,
-          members: Array.isArray(data.members)
-            ? data.members.filter((uid: unknown): uid is string => typeof uid === 'string')
-            : [],
-        };
-      });
-
-    this.seen.set(chain, record);
-    return record;
+      .then((snapshot) => readMemberOf(snapshot.data()?.memberOf));
+    return this.held;
   }
 
-  /**
-   * `access` being undefined means no document, which means nobody has ever
-   * restricted this gathering — the ordinary case, and the one every deployment
-   * starts in.
-   */
-  async canWork(chain: string): Promise<boolean> {
-    if (this.isAdmin) return true;
-    return canWorkChain(await this.read(chain), this.uid, this.isAdmin);
+  private groups(chain: string): Promise<string[]> {
+    const held = this.seen.get(chain);
+    if (held) return held;
+    const groups = this.firestore
+      .doc(`${EVENT_ACCESS}/${chain}`)
+      .get()
+      .then((snapshot) => groupsOf(snapshot.data()));
+    this.seen.set(chain, groups);
+    return groups;
+  }
+
+  /** What they are on one gathering, or null for somebody who is not on it. */
+  async roleOn(chain: string): Promise<PlaceRole | 'admin' | null> {
+    if (this.isAdmin) return 'admin';
+    const [memberOf, groups] = await Promise.all([this.memberOf(), this.groups(chain)]);
+    return highestRoleIn(memberOf, placesOn(chain, groups));
+  }
+
+  async canWork(chain: string, required: PlaceRole = 'viewer'): Promise<boolean> {
+    return meets(await this.roleOn(chain), required);
   }
 
   /** Partitions a set of chains in one pass, for a caller that needs both halves. */

@@ -69,43 +69,60 @@ service cloud.firestore {
       return isActive() && rank(profile().get('role', '')) >= rank(required);
     }
 
+    // `role` is the highest somebody holds anywhere, so these answer for what
+    // belongs to no one gathering: a student's record. For anything on a
+    // gathering the question is `canOn`, below.
     function isCounselor() { return hasRole('counselor'); }
     function isCore() { return hasRole('core'); }
     function isAdmin() { return hasRole('admin'); }
+
+    /** For what every gathering shares: settings, kiosks, groups. */
+    function isChurchLeader() {
+      return isAdmin() || (isActive() && 'church-wide' in placesHeld('core'));
+    }
 
     /* ---------------------------------------------------------------- */
     /* Per-gathering access                                              */
     /* ---------------------------------------------------------------- */
 
     /**
-     * Whether the caller may *work* one gathering.
+     * Whether the caller holds at least `required` on one gathering.
      *
-     * See `match /eventAccess/{chainKey}` below for what that means and why it
-     * is keyed on the chain. This is the restatement of `canWorkChain` in
-     * `src/lib/eventAccess.ts` — rules cannot import, so there are two copies,
-     * and these are the ones an attacker cannot skip.
+     * Somebody is what they are in the highest of three places: Church-wide,
+     * which is on every gathering; a group the gathering lists; or the
+     * gathering itself, for people added by name. This restates `placesOn` and
+     * `highestRoleIn` in `src/lib/eventAccess.ts` — rules cannot import, so
+     * there are two copies, and these are the ones an attacker cannot skip.
      *
-     * **`exists()` before `get()`, and the `||` carries the lookup.** A `get()`
-     * at a path with no document raises rather than returning null, and a
-     * raised lookup denies — so the natural `a == null || …` form would have
-     * denied every gathering nobody had restricted, which is all of them on the
-     * day this deploys. `firestore-tests/getSemantics.test.ts` is that fact,
-     * pinned.
+     * All three are on the caller's own profile, which every rule has read
+     * already, so what this adds is one lookup: the gathering's list of groups.
      *
-     * Repeating the lookup rather than binding it to a `let` is deliberate:
-     * `let` would evaluate it before the `exists()` guard could stop it. Rules
-     * cache accesses by path within a request, so the repetition costs nothing
-     * a `let` would have saved.
+     * **`exists()` before `get()`.** A `get()` at a path with no document
+     * raises rather than returning null, and a raised lookup denies. A
+     * gathering with no list has nobody on it but Church-wide.
      */
     function accessPath(key) {
       return /databases/$(database)/documents/eventAccess/$(key);
     }
 
-    function onChain(key) {
-      return isAdmin()
-        || !exists(accessPath(key))
-        || get(accessPath(key)).data.get('restricted', false) != true
-        || request.auth.uid in get(accessPath(key)).data.get('members', []);
+    function groupsOn(key) {
+      return exists(accessPath(key)) ? get(accessPath(key)).data.get('groups', []) : [];
+    }
+
+    /** Every place the caller holds `required` or better in. */
+    function placesHeld(required) {
+      let held = profile().get('memberOf', {});
+      return required == 'core'
+        ? held.get('core', [])
+        : (required == 'counselor'
+            ? held.get('core', []).concat(held.get('counselor', []))
+            : held.get('core', []).concat(held.get('counselor', [])).concat(held.get('viewer', [])));
+    }
+
+    function canOn(key, required) {
+      return isActive()
+        && (profile().get('role', '') == 'admin'
+            || placesHeld(required).hasAny(['church-wide', 'event:' + key].concat(groupsOn(key))));
     }
 
     /** `chainKey()` from `src/lib/materialize.ts`, over a document's data. */
@@ -120,7 +137,7 @@ service cloud.firestore {
      *
      * The fallback when the parent event has no document is its own id, which
      * is what `chainKey()` would say for a one-off. A person's gate never stops
-     * at that answer — see `onEventChain`. A kiosk's does, and is refused by it:
+     * at that answer — see `canOnNight`. A kiosk's does, and is refused by it:
      * `kioskBoundTo` names a chain, and a night that has no document yet is not
      * one a tablet may write under.
      */
@@ -143,17 +160,18 @@ service cloud.firestore {
     }
 
     /**
-     * Whether the caller is on the gathering one night belongs to.
+     * `canOn`, for the gathering one night belongs to.
      *
      * Most nights of a repeat are projected: they have no document until
      * somebody opens one, so there is no `seriesId` to read. The id still says
-     * whose night it is, and without asking it a person outside a restricted
-     * gathering could fill in next Friday's register before Friday existed.
+     * whose night it is.
      */
-    function onEventChain(eventId) {
-      return exists(/databases/$(database)/documents/events/$(eventId))
-        ? onChain(eventChain(eventId))
-        : onChain(eventId) && onChain(chainOfNightId(eventId));
+    function canOnNight(eventId, required) {
+      return canOn(
+        exists(/databases/$(database)/documents/events/$(eventId))
+          ? eventChain(eventId)
+          : chainOfNightId(eventId),
+        required);
     }
 
     /**
@@ -257,7 +275,7 @@ service cloud.firestore {
         let d = request.resource.data;
         return d.email is string
           && d.email.size() > 0
-          && d.role in ['viewer', 'counselor', 'core', 'admin']
+          && d.role in ['none', 'viewer', 'counselor', 'core', 'admin']
           && d.active is bool;
       }
 
@@ -278,7 +296,7 @@ service cloud.firestore {
        * fields on their own document — not even an admin. Granting a role is
        * always an act performed *on someone else*.
        */
-      allow create: if isAdmin() && request.auth.uid != uid && validUser();
+      allow create: if false;
       /**
        * The one field a person maintains on themselves: the sign-in heartbeat.
        * Everything else on a profile is an authorisation decision, and those
@@ -288,7 +306,8 @@ service cloud.firestore {
        * when this adult last opened Tally, which is not theirs to backdate,
        * post-date or erase.
        */
-      allow update: if (isAdmin() && validUser() && !(request.auth.uid == uid && touches(['role', 'active'])))
+      allow update: if (isAdmin() && validUser() && !touches(['role', 'memberOf'])
+                        && !(request.auth.uid == uid && touches(['active'])))
                     || (isSignedIn() && request.auth.uid == uid
                         && touchesOnly(['lastSeenAt'])
                         && request.resource.data.get('lastSeenAt', null) == request.time);
@@ -341,11 +360,13 @@ service cloud.firestore {
        * in place must not be rejected as a shape nobody validates.
        */
       function clientKeys() {
-        return ['email', 'role', 'active', 'invitedAt', 'invitedBy', 'sentBy', 'note', 'gatherings'];
+        return ['email', 'role', 'active', 'invitedAt', 'invitedBy', 'sentBy', 'note', 'gatherings',
+                'groups'];
       }
 
       function serverKeys() {
         return ['kind', 'label', 'mintedBy', 'tokenExpiresAt', 'resolvedAt', 'placed', 'skipped',
+                'placedGroups', 'skippedGroups',
                 'redeemedBy', 'redeemedEmail', 'redeemedName'];
       }
 
@@ -362,23 +383,22 @@ service cloud.firestore {
            * `isChainKey` in functions/src/invitations.ts.
            */
           && (!('gatherings' in d.keys())
-              || (d.gatherings is list && d.gatherings.size() <= 20));
+              || (d.gatherings is list && d.gatherings.size() <= 20))
+          && (!('groups' in d.keys()) || (d.groups is list && d.groups.size() <= 20));
       }
 
       /**
-       * A core member may invite a counselor, and nothing above one.
+       * Only an admin invites an admin, or changes an invitation that does.
        *
-       * The governance change this is the whole of: a children's director
-       * recruiting her own nursery team needed an admin over everyone's access
-       * to a roster of minors, because she had one nineteen-year-old to add.
-       * Admin-role and core-role invitations stay admin-only in both
-       * directions — writing one, and editing one that already says so.
+       * Any other role is worth, when the invitation is used, no more than
+       * whoever sent it holds in each place it names. That is decided on the
+       * server (`placeByInvitation`), because a rule cannot walk the list.
        */
       function mayWriteRole() {
         return isAdmin()
           || (isCore()
-              && request.resource.data.role == 'counselor'
-              && (resource == null || resource.data.get('role', 'counselor') == 'counselor'));
+              && request.resource.data.role != 'admin'
+              && (resource == null || resource.data.get('role', 'counselor') != 'admin'));
       }
 
       /**
@@ -406,47 +426,21 @@ service cloud.firestore {
       /**
        * `sentBy` is whoever last invited the address, and the invitation stops
        * when their access ends (`standsOn` in functions/src/invitations.ts). So
-       * it is only ever the writer. A browser from before the field may leave
-       * it alone, but not while giving a role above counselor: that is the one
-       * write that must never stand on somebody who did not make it.
+       * it is only ever the writer.
        */
       function sentByWriter() {
         return request.resource.data.get('sentBy', '') == request.auth.uid;
       }
 
+      /**
+       * An invitation is judged by its sender, so whoever changes what it gives
+       * becomes the sender. Otherwise a leader could add a group to an admin's
+       * invitation and have it handed out in the admin's name.
+       */
       function senderStands() {
         return sentByWriter()
           || (request.resource.data.get('sentBy', '') == resource.data.get('sentBy', '')
-              && (request.resource.data.role in ['viewer', 'counselor']
-                  || request.resource.data.role == resource.data.get('role', 'counselor')));
-      }
-
-      /**
-       * Adding a gathering to a row somebody else wrote.
-       *
-       * The person is placed on the *inviter's* standing, so on another
-       * person's row — an admin's above all — a core member may add only what
-       * they are on themselves. Rules cannot walk a list, so five additions
-       * are spelled out: more in one write is refused, and each one costs a
-       * lookup. Your own row needs none of this; redeeming it re-checks you.
-       */
-      function mayAdd(added, i) {
-        // `onChain` without its admin clause: spelled out five times, that
-        // clause alone passes the 1000-expression limit and refuses the write.
-        return added.size() <= i
-          || !exists(accessPath(added[i]))
-          || get(accessPath(added[i])).data.get('restricted', false) != true
-          || request.auth.uid in get(accessPath(added[i])).data.get('members', []);
-      }
-
-      function mayWriteGatherings() {
-        let added = request.resource.data.get('gatherings', [])
-          .removeAll(resource.data.get('gatherings', []));
-        return isAdmin()
-          || resource.data.get('invitedBy', '') == request.auth.uid
-          || (added.size() <= 5
-              && mayAdd(added, 0) && mayAdd(added, 1) && mayAdd(added, 2)
-              && mayAdd(added, 3) && mayAdd(added, 4));
+              && !touches(['role', 'gatherings', 'groups']));
       }
 
       /*
@@ -461,7 +455,7 @@ service cloud.firestore {
       /*
        * `invitedBy` is write-once: on an update it must be what it was. On a
        * create it is the writer, because a redemption hands out gatherings on
-       * the *inviter's* standing (`placeOnGatherings`): a core member who could
+       * the *inviter's* standing (`placeByInvitation`): a core member who could
        * name an admin here could put an account on a gathering they are not on
        * themselves. An admin may name somebody else, because putting a withdrawn
        * invitation back is a create — see the Team screen's Undo — and the row
@@ -483,7 +477,6 @@ service cloud.firestore {
                     && !isLinkId()
                     && validInvitation()
                     && touchesOnly(clientKeys())
-                    && mayWriteGatherings()
                     && inviterStands()
                     && senderStands();
 
@@ -497,7 +490,7 @@ service cloud.firestore {
       allow delete: if isAdmin()
                     || (isCore()
                         && resource.data.get('invitedBy', '') == request.auth.uid
-                        && resource.data.get('role', 'counselor') == 'counselor'
+                        && resource.data.get('role', 'counselor') != 'admin'
                         && resource.data.get('resolvedAt', null) == null);
     }
 
@@ -901,15 +894,17 @@ service cloud.firestore {
        * for the night itself, so a stranger's gathering put at next Friday's id
        * would have the restricted team filing its register under it.
        */
-      allow create: if isCore()
-        && validEvent()
-        && onChain(chainOfNightId(eventId))
-        && onChain(chainOfData(request.resource.data, eventId));
+      //
+      // A new gathering's own list is written first, so its maker is on it by
+      // the time this asks. An id shaped like a night of somebody's repeat is
+      // asked about as one, or it could be put there before the night was.
+      allow create: if validEvent()
+        && (chainOfNightId(eventId) == eventId || canOn(chainOfNightId(eventId), 'core'))
+        && canOn(chainOfData(request.resource.data, eventId), 'core');
 
-      allow update: if isCore()
-        && validEvent()
-        && onChain(chainOfData(resource.data, eventId))
-        && onChain(chainOfData(request.resource.data, eventId));
+      allow update: if validEvent()
+        && canOn(chainOfData(resource.data, eventId), 'core')
+        && canOn(chainOfData(request.resource.data, eventId), 'core');
 
       /**
        * Never from a client, even for the core team who may do everything else
@@ -1077,7 +1072,7 @@ service cloud.firestore {
         }
 
         /*
-         * `onEventChain` never mentions `resource`, so it is constant with respect
+         * `canOnNight` never mentions `resource`, so it is constant with respect
          * to the result set and a `list` over this collection stays statically
          * satisfiable — `eventId` is bound by the query path. That property is
          * exactly what the collection-group wildcard does not have, which is
@@ -1096,10 +1091,10 @@ service cloud.firestore {
          * still running the old one.
          */
         allow get, list: if kioskBoundTo(eventChain(eventId))
-                         || (isActive() && onEventChain(eventId));
+                         || canOnNight(eventId, 'viewer');
         allow create: if validAttendance() && !attendanceFrozen() && serverFieldsUntouched()
                       && ((kioskBoundTo(eventChain(eventId)) && kioskWritesDirectly())
-                          || (isCounselor() && onEventChain(eventId)));
+                          || canOnNight(eventId, 'counselor'));
         /**
          * A kiosk may add a record, and may record a first pickup. It may not
          * overwrite the moment and method a counselor recorded, and it may not
@@ -1111,10 +1106,9 @@ service cloud.firestore {
                       && (isKioskSession()
                             ? (kioskBoundTo(eventChain(eventId)) && kioskWritesDirectly()
                                && kioskCheckOutAllowed())
-                            : (isCounselor() && onEventChain(eventId)
+                            : (canOnNight(eventId, 'counselor')
                                && (validAttendance() || validCheckOut())));
-        allow delete: if isCounselor() && !attendanceFrozen() && !isKioskSession()
-                      && onEventChain(eventId);
+        allow delete: if !attendanceFrozen() && canOnNight(eventId, 'counselor');
       }
 
       /**
@@ -1130,9 +1124,9 @@ service cloud.firestore {
           return d.studentId == studentId && d.eventId == eventId;
         }
 
-        allow get, list: if isActive() && onEventChain(eventId);
-        allow create, update: if isCore() && validRsvp() && onEventChain(eventId);
-        allow delete: if isCore() && onEventChain(eventId);
+        allow get, list: if canOnNight(eventId, 'viewer');
+        allow create, update: if validRsvp() && canOnNight(eventId, 'core');
+        allow delete: if canOnNight(eventId, 'core');
       }
     }
 
@@ -1144,7 +1138,7 @@ service cloud.firestore {
       allow get, list: if isActive();
       // The id is the chain key, and the title is the name an invitation and the
       // quick actions give the gathering — so this is editing the gathering.
-      allow write: if isCore() && onChain(seriesId);
+      allow write: if canOn(seriesId, 'core');
     }
 
     /**
@@ -1182,8 +1176,8 @@ service cloud.firestore {
 
       // The chain *is* the document id here, so no event lookup is needed —
       // one billed read instead of two.
-      allow get, list: if isActive() && onChain(chainKey);
-      allow create, update: if isCounselor() && validSkippedNights() && onChain(chainKey);
+      allow get, list: if canOn(chainKey, 'viewer');
+      allow create, update: if validSkippedNights() && canOn(chainKey, 'counselor');
       allow delete: if false;
     }
 
@@ -1192,124 +1186,64 @@ service cloud.firestore {
     /* ---------------------------------------------------------------- */
 
     /**
-     * Who may work one gathering.
+     * Which groups are on a gathering.
      *
-     * The problem being solved is clutter, not secrecy: the Sunday-morning
-     * nursery team's screen carries Friday's youth night, the retreat and the
-     * Wednesday small group, none of which they will ever stand at. So what
-     * closes is *working* the gathering — check-in, undo, RSVPs, the register,
-     * editing. What stays open is that it exists, what it is called and when it
-     * is on, because a counselor at a door at 6:59pm who sees an empty screen
-     * concludes the app is broken and files check-ins against the wrong thing.
-     *
-     * Chain-keyed, like `skippedNights` above and for the same reason: most
-     * occurrences are projected and have no document to hang an ACL on.
-     *
-     * **An absent document means the gathering is open.** Every rule that reads
-     * this collection has to ask `exists()` before `get()`, because `get()` at
-     * a path with no document raises rather than returning null — see
-     * `firestore-tests/getSemantics.test.ts`. Written the obvious way, every
-     * gathering nobody had restricted would have denied.
-     *
-     * This block governs the ACL itself. The gates that read it live on
-     * `events`, `attendance`, `rsvps` and `skippedNights`.
+     * Keyed on the chain, not the night: most nights of a repeat have no
+     * document to hang a list on, and nobody is going to add a group to
+     * fifty-two Fridays one at a time. Church-wide is on every gathering and is
+     * never in here. People added by name are on their own profiles, and are
+     * put there by the `setMembership` function.
      */
     match /eventAccess/{chainKey} {
-      /**
-       * The permission to change this document is the document.
-       *
-       * `resource`, not a lookup: what is being written *is* the access list,
-       * so the stored version answers "may you touch this" directly. Reading it
-       * through `get()` would be the same document at the cost of a billed
-       * read, and would need the `exists()` dance besides.
-       */
-      function onThisChain() {
-        return isAdmin()
-          || resource.data.get('restricted', false) != true
-          || request.auth.uid in resource.data.get('members', []);
-      }
-
-      /**
-       * `members` is checked for shape and size but not element by element —
-       * rules cannot iterate a list. A non-string in there is inert: it can
-       * never equal `request.auth.uid`, so the worst it does is take up one of
-       * the 200 slots. The cap is what actually matters, because this document
-       * is read on every gated request and an unbounded array would make every
-       * check-in pay for somebody's paste.
-       */
       function validAccess() {
         let d = request.resource.data;
         return d.chainKey == chainKey
-          && d.restricted is bool
-          && d.members is list
-          && d.members.size() <= 200
+          && d.groups is list
+          && d.groups.size() <= 20
           && d.updatedAt is timestamp
           && d.updatedBy == request.auth.uid;
       }
 
       /**
-       * No closing the door from the outside.
-       *
-       * The mistake this feature makes easiest is one core member restricting
-       * *Friday Fellowship* — the gathering the whole ministry works — and
-       * leaving themselves off it. Nobody could then re-open it, because
-       * re-opening requires being on it. So the writer stays on the list.
-       *
-       * Admins are exempt: they pass `onThisChain()` regardless, so they are
-       * never locking themselves out, and they may be tidying somebody else's
-       * list on their behalf.
+       * A new gathering's list, written just before the gathering. A leader
+       * starts it with a group they lead, and only where there is nothing yet:
+       * otherwise naming a gathering that has no list would be a way onto it.
        */
-      function writerStays() {
-        return isAdmin() || request.auth.uid in request.resource.data.members;
+      function startsOne() {
+        return isCore()
+          && placesHeld('core').hasAny(request.resource.data.groups)
+          && !exists(/databases/$(database)/documents/events/$(chainKey))
+          && !exists(/databases/$(database)/documents/eventSeries/$(chainKey));
       }
 
-      /**
-       * The permissive half, and the reason a counselor can be trusted with
-       * it: Priya is already on Friday Fellowship, Jo turns up at the door, and
-       * Priya adds her without finding an admin. Adding somebody to a gathering
-       * you already work is not an escalation — it hands out exactly the access
-       * you have.
-       *
-       * Removing somebody is not symmetric with adding them, so it is not here.
-       * Nor is flipping `restricted`, which is a decision about the gathering
-       * rather than about one person.
-       */
-      function onlyAdds() {
-        return request.resource.data.members.hasAll(resource.data.get('members', []))
-          && request.resource.data.restricted == resource.data.get('restricted', false);
-      }
-
-      /*
-       * Readable to the whole team, which is what makes the locked screen able
-       * to say "Miriam or Dana can add you" rather than just refusing. The
-       * client pre-filters what it shows; this is not where the gathering is
-       * protected.
-       */
+      // The whole team reads these: it is how the locked screen can say
+      // "Miriam or Dana can add you" rather than just refusing.
       allow get, list: if isActive();
+      allow create: if validAccess() && (isChurchLeader() || startsOne());
+      allow update: if validAccess()
+                    && touchesOnly(['groups', 'updatedAt', 'updatedBy'])
+                    && canOn(chainKey, 'core');
+      allow delete: if false;
+    }
 
-      /*
-       * The document only comes into existence by restricting something —
-       * a fresh one saying `restricted: false` would be a no-op that costs a
-       * read on every gated request forever. Re-opening is an update.
-       */
-      allow create: if isCore()
-        && validAccess()
-        && writerStays()
-        && request.resource.data.restricted == true;
+    /**
+     * Named lists of people. What is here is the name; who is in one is on
+     * their profiles. Deleting one is the `deleteGroup` function's, because it
+     * has to come off all of those as well.
+     */
+    match /groups/{groupId} {
+      function validGroup() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'updatedAt', 'updatedBy'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+          && d.updatedAt is timestamp
+          && d.updatedBy == request.auth.uid;
+      }
 
-      allow update: if validAccess() && writerStays() && (
-           isAdmin()
-        || (isCore() && onThisChain())
-        || (isCounselor() && onThisChain() && onlyAdds())
-      );
-
-      /*
-       * Stated rather than left to the default deny at the bottom of the file,
-       * because the distinction is load-bearing: writing `allow write:` in
-       * place of `create, update:` would have silently handed over deletion,
-       * and deleting this document re-opens the gathering to everybody. The way
-       * to re-open is `restricted: false`, which keeps the list.
-       */
+      allow get, list: if isActive();
+      allow create: if isChurchLeader() && validGroup()
+                    && groupId.matches('[A-Za-z0-9]{8,40}');
+      allow update: if isChurchLeader() && validGroup();
       allow delete: if false;
     }
 
@@ -1392,7 +1326,7 @@ service cloud.firestore {
          somebody else's screen. */
       allow create: if isActive()
                     && validRequest()
-                    && !onChain(request.resource.data.chainKey);
+                    && !canOn(request.resource.data.chainKey, 'viewer');
 
       /*
        * Clearing is for somebody who could actually do something about it —
@@ -1404,8 +1338,7 @@ service cloud.firestore {
        */
       allow update: if isActive()
                     && validClear()
-                    && isCounselor()
-                    && onChain(resource.data.chainKey);
+                    && canOn(resource.data.chainKey, 'counselor');
 
       /*
        * Asking again moves the moment of asking past the answer, and leaves the
@@ -1420,7 +1353,7 @@ service cloud.firestore {
                     && request.resource.data.askedAt == request.time
                     && request.resource.data.name is string
                     && request.resource.data.name.size() <= 120
-                    && !onChain(resource.data.chainKey);
+                    && !canOn(resource.data.chainKey, 'viewer');
 
       /* Nobody deletes one from a client. Rows live seven days and the sweep is
          the server's; a delete here would be a clear that leaves no trace,
@@ -1444,7 +1377,7 @@ service cloud.firestore {
      * for a pair it is not about. Idempotent by construction — a repeat of the
      * act replaces rather than duplicates.
      *
-     * Core and up, by rank alone — deliberately not gated on `onChain`. Who a
+     * Core and up, by rank alone — deliberately not gated on `canOn`. Who a
      * gathering *expects* is the call list's own question, owned by the same
      * rank that owns the call list and the event editor; `eventAccess` governs
      * who may *work* a gathering, which is a different thing, and its own text
@@ -1504,7 +1437,7 @@ service cloud.firestore {
       }
 
       allow get: if isActive();
-      allow write: if isCore() && validSettings();
+      allow write: if isChurchLeader() && validSettings();
     }
 
     /*
@@ -1567,8 +1500,8 @@ service cloud.firestore {
           : request.resource.data.get('baseUrl', '') == resource.data.get('baseUrl', '');
       }
 
-      allow get: if isCore();
-      allow write: if isCore() && validPcoConfig() && (isAdmin() || baseUrlUnchanged());
+      allow get: if isChurchLeader();
+      allow write: if isChurchLeader() && validPcoConfig() && (isAdmin() || baseUrlUnchanged());
     }
 
     /**
@@ -1583,7 +1516,7 @@ service cloud.firestore {
      * See functions/src/kiosk/printServer.ts.
      */
     match /config/printServer {
-      allow get: if isCore();
+      allow get: if isChurchLeader();
       allow write: if false;
     }
 
@@ -1636,8 +1569,8 @@ service cloud.firestore {
           : request.resource.data.get('baseUrl', '') == resource.data.get('baseUrl', '');
       }
 
-      allow get: if isCore();
-      allow write: if isCore() && validA32Config() && (isAdmin() || a32BaseUrlUnchanged());
+      allow get: if isChurchLeader();
+      allow write: if isChurchLeader() && validA32Config() && (isAdmin() || a32BaseUrlUnchanged());
     }
 
     /**
@@ -1652,8 +1585,8 @@ service cloud.firestore {
           && (!('defaultPushBackend' in d.keys()) || d.defaultPushBackend in ['pco', 'a32']);
       }
 
-      allow get: if isCore();
-      allow write: if isCore() && validBackendsConfig();
+      allow get: if isChurchLeader();
+      allow write: if isChurchLeader() && validBackendsConfig();
     }
 
     /*
@@ -1678,7 +1611,12 @@ service cloud.firestore {
      * digits answer any student.
      */
     match /kioskIndex/{docId} {
-      allow get: if isLiveKiosk() || isActive();
+      // `participation` says who came to every gathering there is, so it is for
+      // the kiosks it was built for and for whoever is on all of them.
+      allow get: if isLiveKiosk()
+                 || (docId == 'participation'
+                       ? isActive() && (isAdmin() || 'church-wide' in placesHeld('viewer'))
+                       : isActive());
       allow list, write: if false;
     }
 
@@ -1806,7 +1744,7 @@ service cloud.firestore {
           || (d.name is string && d.name.size() > 0 && d.name.size() <= 40);
       }
 
-      allow get, list: if isCore() && !isKioskSession();
+      allow get, list: if isChurchLeader() && !isKioskSession();
       allow create: if false;
       allow update: if (isKioskSession()
                         && request.auth.token.get('deviceId', '') == deviceId
@@ -1816,10 +1754,10 @@ service cloud.firestore {
                                         'batteryLevel', 'charging',
                                         'printerKind', 'printerState', 'printerName'])
                         && validKioskReport())
-                    || (isCore() && !isKioskSession()
+                    || (isChurchLeader() && !isKioskSession()
                         && touchesOnly(['retiredAt', 'retiredBy'])
                         && validRetirement())
-                    || (isCore() && !isKioskSession()
+                    || (isChurchLeader() && !isKioskSession()
                         && touchesOnly(['name'])
                         && validKioskName());
       allow delete: if false;
@@ -1833,7 +1771,7 @@ service cloud.firestore {
      * nobody writes it. If the copy lags or fails, they simply see no line.
      */
     match /kioskPresence/{chain} {
-      allow get: if isActive() && onChain(chain);
+      allow get: if canOn(chain, 'viewer');
       allow list, write: if false;
     }
 
@@ -1846,7 +1784,7 @@ service cloud.firestore {
      * counselor and the lobby's own session may not read it.
      */
     match /kioskParkedRecords/{recordId} {
-      allow get, list: if isCore() && !isKioskSession();
+      allow get, list: if isChurchLeader() && !isKioskSession();
       allow write: if false;
     }
 

@@ -30,6 +30,8 @@ interface FakeSnapshot {
   data(): Data | undefined;
 }
 
+import { holding } from './testing/people.js';
+
 const store = vi.hoisted(() => ({
   documents: new Map<string, Record<string, unknown>>(),
   /** One entry per round trip, each naming the documents it asked for. */
@@ -209,13 +211,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('getStudentAttendance', () => {
-  /** Newest first: night 0 is the latest, and every third one is restricted. */
+  /** Newest first: night 0 is the latest, and every third one is not theirs. */
   const NIGHTS = 50;
   const isNursery = (night: number) => night % 3 === 0;
 
-  function seedHistory(uid: string, role: string): void {
-    store.documents.set(`users/${uid}`, { active: true, role });
-    store.documents.set('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
+  function seedHistory(uid: string, role: 'counselor' | 'admin'): void {
+    store.documents.set(
+      `users/${uid}`,
+      role === 'admin'
+        ? { active: true, role }
+        : { active: true, ...holding(role, 'volunteers') },
+    );
+    store.documents.set('eventAccess/friday', { groups: ['volunteers'] });
     for (let night = 0; night < NIGHTS; night += 1) {
       const eventId = `night-${night}`;
       store.documents.set(`events/${eventId}`, {
@@ -344,13 +351,13 @@ describe('getKioskEvents', () => {
     store.documents.set('config/printServer', { url: 'https://printer.example', rev: 7 });
     store.documents.set('private/printServer', { token: 'key' });
     store.documents.set(`kioskDevices/${deviceId}`, { approvedBy: 'pairer', retiredAt: null });
-    store.documents.set('eventAccess/youth', { restricted: true, members: ['somebody-else'] });
+    store.documents.set('eventAccess/nursery', { groups: ['volunteers'] });
     seedGathering('youth', 2);
     seedGathering('nursery', 3);
   });
 
   it('asks its independent questions together', async () => {
-    store.documents.set('users/pairer', { active: true, role: 'core' });
+    store.documents.set('users/pairer', { active: true, ...holding('core', 'volunteers') });
 
     const answer = await getKioskEvents.run({ auth: kiosk, data: undefined } as never);
 
@@ -380,7 +387,7 @@ describe('getKioskEvents', () => {
   });
 
   it('never reads the print server for a person', async () => {
-    store.documents.set('users/greeter', { active: true, role: 'counselor' });
+    store.documents.set('users/greeter', { active: true, ...holding('counselor') });
 
     const answer = await getKioskEvents.run({
       auth: { uid: 'greeter', token: {} },
@@ -490,7 +497,7 @@ describe('claimKioskToken', () => {
     const database = getFirestore() as unknown as FirestoreLike;
     const started = await startPairing(database, new Date(), 'approver');
     if (started === 'busy') throw new Error('unreachable');
-    store.documents.set('users/approver', { displayName: 'Ruth', active: true, role: 'core' });
+    store.documents.set('users/approver', { displayName: 'Ruth', active: true, ...holding('core') });
     return { code: started.code, secret: started.secret };
   }
 
@@ -526,7 +533,7 @@ describe('claimKioskToken', () => {
 
 describe('listPendingRegistrations', () => {
   it('resolves the backends while it sweeps, and lists only after both', async () => {
-    store.documents.set('users/reviewer', { active: true, role: 'core' });
+    store.documents.set('users/reviewer', { active: true, ...holding('core') });
     // No creation date is the sweep's oldest case, so this one is on its way out.
     store.documents.set('kioskRegistrations/expired', { children: [], studentIds: [] });
 
@@ -557,7 +564,7 @@ describe('createInvitationLink', () => {
     [...store.documents.keys()].filter((path) => path.startsWith('invitations/'));
 
   it('counts the live links while it checks the gatherings', async () => {
-    store.documents.set('users/leader', { active: true, role: 'core' });
+    store.documents.set('users/leader', { active: true, ...holding('core') });
 
     const minted = await invite('leader');
 
@@ -567,8 +574,7 @@ describe('createInvitationLink', () => {
   });
 
   it("refuses somebody else's gathering before it says there are too many links", async () => {
-    store.documents.set('users/outsider', { active: true, role: 'core' });
-    store.documents.set('eventAccess/nursery', { restricted: true, members: ['somebody-else'] });
+    store.documents.set('users/outsider', { active: true, ...holding('core', 'volunteers') });
     for (let index = 0; index < MAX_LIVE_LINKS; index += 1) {
       store.documents.set(`invitations/${linkId(mintToken())}`, {
         kind: 'link',
