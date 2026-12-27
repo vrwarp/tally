@@ -42,7 +42,6 @@ describe('the collection names', () => {
       accessRequests: 'accessRequests',
       kioskDevices: 'kioskDevices',
       kioskParkedRecords: 'kioskParkedRecords',
-      kioskBreakGlassUses: 'kioskBreakGlassUses',
       kioskPresence: 'kioskPresence',
       transitions: 'transitions',
       attendance: 'attendance',

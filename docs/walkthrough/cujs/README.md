@@ -299,19 +299,3 @@ Ending access, and what covers the whole church.
 
 <img src="shots/desktop-42.jpg" width="640" alt="Nadia Farouk’s screen">
 <img src="shots/phone-42.jpg" width="200" alt="The same, on a phone">
-
-## The kiosk, if permissions go wrong
-
-For the first day only. It goes through anyway, and says so.
-
-### 31. A kiosk is refused, takes the check-in anyway, and tells every Admin
-
-**Dana Ruiz.** A kiosk was refused, and got through on break glass. Every admin is told, on every page.
-
-<img src="shots/kiosk-desktop-1.jpg" width="640" alt="Dana Ruiz’s screen">
-<img src="shots/kiosk-phone-1.jpg" width="200" alt="The same, on a phone">
-
-**Dana Ruiz.** On the Kiosk page: how long break glass stays on, and what was refused.
-
-<img src="shots/kiosk-desktop-2.jpg" width="640" alt="Dana Ruiz’s screen">
-<img src="shots/kiosk-phone-2.jpg" width="200" alt="The same, on a phone">

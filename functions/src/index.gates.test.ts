@@ -283,3 +283,32 @@ describe('the groups callables', () => {
     }
   });
 });
+
+describe('kioskStanding', () => {
+  const DEVICE = 'k'.repeat(22);
+  const ask = (uid: string, token: Record<string, unknown>) =>
+    call('kioskStanding', uid, undefined, token);
+  const kiosk = { kiosk: true, deviceId: DEVICE };
+
+  it('tells a kiosk somebody has retired from one that has only been refused', async () => {
+    db.seed(`kioskDevices/${DEVICE}`, { name: 'Lobby', retiredAt: null });
+    await expect(ask(`kiosk_${DEVICE}`, kiosk)).resolves.toEqual({ retired: false });
+
+    db.seed(`kioskDevices/${DEVICE}`, { name: 'Lobby', retiredAt: new Date() });
+    await expect(ask(`kiosk_${DEVICE}`, kiosk)).resolves.toEqual({ retired: true });
+  });
+
+  it('counts a kiosk Tally has no record of as retired', async () => {
+    await expect(ask(`kiosk_${DEVICE}`, kiosk)).resolves.toEqual({ retired: true });
+  });
+
+  it('answers nobody but the kiosk itself', async () => {
+    for (const [uid, token] of [
+      [person('admin'), {}],
+      ['sam', kiosk],
+      [`kiosk_${DEVICE}`, { deviceId: DEVICE }],
+    ] as const) {
+      await expect(ask(uid, token)).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+  });
+});

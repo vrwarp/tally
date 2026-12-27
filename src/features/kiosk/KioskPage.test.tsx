@@ -37,7 +37,6 @@ vi.mock('@/services/functions', () => ({
 }));
 
 /** Its own test is beside it. */
-vi.mock('./BreakGlass', () => ({ BreakGlassSection: () => null }));
 
 vi.mock('@/context/toastContext', () => ({
   useToast: () => ({ show: vi.fn() }),

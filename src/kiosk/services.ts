@@ -279,70 +279,16 @@ const registerFamilyCallable = httpsCallable<RegisterFamilyRequest, RegisterFami
   'registerFamily',
 );
 
-/* -------------------------------------------------------------------------- */
-/* Break glass                                                                 */
-/* -------------------------------------------------------------------------- */
-
-/*
- * Refused on permissions, a kiosk asks once more past them, for as long as an
- * admin has that open. Tally writes down every use and shows it to every admin.
- * See functions/src/kiosk/breakGlass.ts.
- */
-type BreakGlassAsk =
-  | { ask: 'standing'; report: Record<string, unknown> }
-  | { ask: 'register'; eventId: string }
-  | { ask: 'students' | 'phones' | 'participation' | 'pulse' };
-type BreakGlassAnswer =
-  | { status: 'ok'; data: unknown }
-  | { status: 'closed' | 'retired' | 'not-a-kiosk' };
-const kioskBreakGlass = httpsCallable<BreakGlassAsk, BreakGlassAnswer>(
-  functions,
-  'kioskBreakGlass',
-  { timeout: UPLOAD_DEADLINE_MS },
-);
-
-/** `again` runs only after a refusal, and the refusal is what stands if it fails too. */
-async function pastRefusal<T>(first: () => Promise<T>, again: () => Promise<T>): Promise<T> {
-  try {
-    return await first();
-  } catch (refusal) {
-    if (!isRefusal(refusal)) throw refusal;
-    try {
-      return await again();
-    } catch {
-      throw refusal;
-    }
-  }
-}
-
-/** The same for a callable: sent again as it was, saying it is a retry. */
-function callPastRefusal<Req, Res>(
-  call: (data: Req) => Promise<{ data: Res }>,
-  data: Req,
-): Promise<{ data: Res }> {
-  return pastRefusal(
-    () => call(data),
-    () => call({ ...(data as object), breakGlass: true } as Req),
-  );
-}
-
-async function askPastRefusal(ask: BreakGlassAsk): Promise<unknown> {
-  const { data } = await kioskBreakGlass(ask);
-  if (data.status !== 'ok') throw new Error(`Break glass is ${data.status}`);
-  return data.data;
-}
+const kioskStanding = httpsCallable<void, { retired: boolean }>(functions, 'kioskStanding', {
+  timeout: UPLOAD_DEADLINE_MS,
+});
 
 /** One `kioskIndex` document, or null when there is none. */
-function readIndex(
+async function readIndex(
   name: 'phones' | 'participation' | 'pulse',
 ): Promise<Record<string, unknown> | null> {
-  return pastRefusal(
-    async () => {
-      const snapshot = await getDoc(doc(db, `kioskIndex/${name}`));
-      return snapshot.exists() ? snapshot.data() : null;
-    },
-    async () => (await askPastRefusal({ ask: name })) as Record<string, unknown> | null,
-  );
+  const snapshot = await getDoc(doc(db, `kioskIndex/${name}`));
+  return snapshot.exists() ? snapshot.data() : null;
 }
 
 function millisOf(value: unknown): number | null {
@@ -483,8 +429,8 @@ export async function reportStanding(
      * its session down only when Tally says somebody retired it.
      */
     try {
-      const { data } = await kioskBreakGlass({ ask: 'standing', report: { boundTo, boundChain } });
-      return data.status === 'ok' ? 'live' : data.status === 'closed' ? 'unknown' : 'retired';
+      const { data } = await kioskStanding();
+      return data.retired ? 'retired' : 'unknown';
     } catch {
       return 'unknown';
     }
@@ -497,7 +443,7 @@ export async function reportStanding(
 
 export async function listEvents(): Promise<KioskEventEntry[]> {
   try {
-    const { data } = await callPastRefusal(getKioskEvents, {});
+    const { data } = await getKioskEvents({});
     reached();
     rememberPrintServer(data.printServer);
     return data.events;
@@ -528,7 +474,7 @@ function rememberPrintServer(server: KioskPrintServer | null | undefined): void 
  */
 export async function refetchPrintServer(): Promise<void> {
   try {
-    const { data } = await callPastRefusal(getKioskEvents, {});
+    const { data } = await getKioskEvents({});
     reached();
     rememberPrintServer(data.printServer);
   } catch (error) {
@@ -544,7 +490,7 @@ export async function refetchPrintServer(): Promise<void> {
 export async function bindEntry(entry: KioskEventEntry): Promise<KioskBinding> {
   let eventId = entry.id;
   if (!eventId) {
-    const { data } = await callPastRefusal(materializeOccurrence, {
+    const { data } = await materializeOccurrence({
       chain: entry.chain,
       startAt: entry.startAt,
     });
@@ -611,18 +557,15 @@ const ROSTER_REFRESH_MS = 6 * 60 * 60_000;
  * used to draw both.
  */
 async function fetchRosterNow(force = false): Promise<KioskStudent[]> {
-  const [{ data }, docs] = await Promise.all([
-    callPastRefusal(getRoster, { force }),
-    pastRefusal(
-      async () =>
-        (
-          await getDocs(query(collection(db, paths.students()), where('status', '==', 'active')))
-        ).docs.map((snapshot): KioskRosterDocument => ({ id: snapshot.id, data: snapshot.data() })),
-      async () => (await askPastRefusal({ ask: 'students' })) as KioskRosterDocument[],
-    ),
+  const [{ data }, students] = await Promise.all([
+    getRoster({ force }),
+    getDocs(query(collection(db, paths.students()), where('status', '==', 'active'))),
   ]);
 
-  return joinKioskRoster(docs, data.people);
+  return joinKioskRoster(
+    students.docs.map((snapshot): KioskRosterDocument => ({ id: snapshot.id, data: snapshot.data() })),
+    data.people,
+  );
 }
 
 /**
@@ -677,8 +620,7 @@ export async function fetchAllergyNote(studentId: string): Promise<string | null
   // hold allergies either, so there is nothing to have missed.
   if (!key) return null;
 
-  const { data } = await callPastRefusal(
-    getAllergyNotes,
+  const { data } = await getAllergyNotes(
     // Bare ids have always meant Planning Center to this callable and still do;
     // the named shape is for everybody else. Same split as `useAllergyNotes`.
     key.backendId === 'pco' ? { pcoPersonIds: [key.personId] } : { personKeys: [key] },
@@ -727,7 +669,7 @@ export async function loadPhoneIndex(
     let index = await fetchPhoneIndexNow();
     if (index.builtAtMs === null || Date.now() - index.builtAtMs > PHONE_INDEX_STALE_MS) {
       try {
-        await callPastRefusal(refreshKioskPhoneIndex, {});
+        await refreshKioskPhoneIndex({});
         index = await fetchPhoneIndexNow();
       } catch {
         // The backends may be down; the stored index still answers.
@@ -802,7 +744,7 @@ export async function loadParticipation(
     let index = await fetchParticipationNow();
     if (index.builtAtMs === null || Date.now() - index.builtAtMs > PARTICIPATION_STALE_MS) {
       try {
-        await callPastRefusal(refreshKioskParticipation, undefined);
+        await refreshKioskParticipation();
         index = await fetchParticipationNow();
       } catch {
         // Nothing to rebuild from, or no permission. The stored copy still
@@ -1013,7 +955,7 @@ export async function refreshDirectory(
       writeCachedRoster(students);
       onRoster(students);
     }),
-    callPastRefusal(refreshKioskPhoneIndex, { force: true })
+    refreshKioskPhoneIndex({ force: true })
       .then(() => fetchPhoneIndexNow())
       .then((index) => {
         writeJson(KIOSK_KEYS.phoneIndex, index);
@@ -1041,7 +983,7 @@ export async function registerFamily(
   request: RegisterFamilyRequest,
 ): Promise<RegisterFamilyResult> {
   try {
-    const { data } = await callPastRefusal(registerFamilyCallable, request);
+    const { data } = await registerFamilyCallable(request);
     reached();
     return data;
   } catch (error) {
@@ -1145,17 +1087,15 @@ export async function fetchAttendance(eventId: string): Promise<KioskAttendance>
   let rows: RegisterRow[];
   try {
     rows = await withDeadline(
-      pastRefusal(
-        async () =>
-          (await getDocs(collection(db, paths.attendanceCollection(eventId)))).docs.map((row) => {
-            const arrivalId: unknown = row.get('arrivalId');
-            return {
-              id: row.id,
-              arrivalId: typeof arrivalId === 'string' ? arrivalId : null,
-              checkedOut: row.get('checkedOutAt') != null,
-            };
-          }),
-        async () => (await askPastRefusal({ ask: 'register', eventId })) as RegisterRow[],
+      getDocs(collection(db, paths.attendanceCollection(eventId))).then(({ docs }) =>
+        docs.map((row) => {
+          const arrivalId: unknown = row.get('arrivalId');
+          return {
+            id: row.id,
+            arrivalId: typeof arrivalId === 'string' ? arrivalId : null,
+            checkedOut: row.get('checkedOutAt') != null,
+          };
+        }),
       ),
       UPLOAD_DEADLINE_MS,
     );
@@ -1197,7 +1137,7 @@ const landKioskRecordsCallable = httpsCallable<LandKioskRecordsRequest, LandKios
 export async function landRecords(
   request: LandKioskRecordsRequest,
 ): Promise<LandKioskRecordsResponse> {
-  const { data } = await callPastRefusal(landKioskRecordsCallable, request);
+  const { data } = await landKioskRecordsCallable(request);
   return data;
 }
 
