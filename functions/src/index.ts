@@ -105,16 +105,6 @@ import {
   type InviteLife,
   type LinkStatus,
 } from './invitations.js';
-import {
-  BreakGlassInputError,
-  changeBreakGlass,
-  enterBreakGlass,
-  isBreakGlassChange,
-  parseBreakGlassRequest,
-  runBreakGlass,
-  type BreakGlassAnswer,
-  type BreakGlassUse,
-} from './kiosk/breakGlass.js';
 import { isDeviceId, kioskUid, readLiveDevice, recordPairedDevice } from './kiosk/devices.js';
 import { kioskName } from './generated/kioskName.js';
 import type { ServerCode } from './generated/serverCodes.js';
@@ -620,37 +610,21 @@ type CallerIdentity =
 
 interface CallerRequest {
   auth?: { uid: string; token: Record<string, unknown> };
-  data?: unknown;
 }
 
-async function requireMemberOrKiosk(
-  request: CallerRequest,
-  use: BreakGlassUse,
-): Promise<CallerIdentity> {
+async function requireMemberOrKiosk(request: CallerRequest): Promise<CallerIdentity> {
   const { auth } = request;
   if (!auth) throw refuse('unauthenticated', 'auth.signIn', 'Sign in first.');
-  if (auth.token.kiosk === true) return requireLiveKiosk(request, use);
+  if (auth.token.kiosk === true) return requireLiveKiosk(request);
   await requireMember(auth.uid);
   return { kind: 'member', uid: auth.uid };
 }
 
-/**
- * `breakGlass: true` in what was sent is a kiosk that has just been refused
- * this same call asking again. See kiosk/breakGlass.ts.
- */
 async function requireLiveKiosk(
   request: CallerRequest,
-  use: BreakGlassUse,
 ): Promise<Extract<CallerIdentity, { kind: 'kiosk' }>> {
   const { auth } = request;
   if (!auth) throw refuse('unauthenticated', 'auth.signIn', 'Sign in first.');
-  if ((request.data as { breakGlass?: unknown } | null | undefined)?.breakGlass === true) {
-    const entry = await enterBreakGlass(db(), auth, use, new Date(), logger);
-    if (entry.status === 'open') {
-      const { uid, deviceId, approvedBy, boundChain } = entry;
-      return { kind: 'kiosk', uid, deviceId, approvedBy, boundChain };
-    }
-  }
   const deviceId = auth.token.deviceId;
   if (auth.token.kiosk !== true || !isDeviceId(deviceId) || auth.uid !== kioskUid(deviceId)) {
     throw refuse('permission-denied', 'auth.notActive', 'This kiosk needs to be paired again.');
@@ -856,7 +830,7 @@ async function foldAliasPairs(database: FirestoreLike, pairs: readonly AliasPair
 export const getRoster = onCall<{ force?: boolean } | undefined, Promise<RosterResponse>>(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 120, memory: '512MiB' },
   async (request): Promise<RosterResponse> => {
-    await requireMemberOrKiosk(request, 'roster');
+    await requireMemberOrKiosk(request);
 
     const database = db();
     const { registry, enabled, scan } = await connectedRoster(database, createRegistry(database));
@@ -1362,7 +1336,7 @@ export const getAllergyNotes = onCall<
 >(
   { secrets: BACKEND_SECRETS, timeoutSeconds: 60, memory: '256MiB' },
   async (request): Promise<AllergyNotesResponse> => {
-    await requireMemberOrKiosk(request, 'allergies');
+    await requireMemberOrKiosk(request);
 
     const asked = request.data?.pcoPersonIds;
     const keys = request.data?.personKeys;
@@ -3097,7 +3071,7 @@ export const materializeOccurrence = onCall<
   { chain: string; startAt: number },
   Promise<{ id: string; created: boolean }>
 >({ timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
-  const identity = await requireMemberOrKiosk(request, 'gatherings');
+  const identity = await requireMemberOrKiosk(request);
 
   // Safe to set globally because a v2 function is its own service — nothing
   // else shares this container.
@@ -4015,7 +3989,7 @@ export const getKioskEvents = onCall<
   { days?: unknown } | undefined,
   Promise<{ events: KioskEventEntry[]; printServer: KioskPrintServer | null }>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 30, memory: '256MiB' }, async (request) => {
-  const identity = await requireMemberOrKiosk(request, 'gatherings');
+  const identity = await requireMemberOrKiosk(request);
 
   process.env.TZ = MINISTRY_TIME_ZONE;
 
@@ -4135,7 +4109,7 @@ export const registerFamily = onCall<Record<string, unknown>, Promise<RegisterFa
     if (request.auth?.token?.kiosk !== true) {
       throw refuse('permission-denied', 'auth.kioskOnly', 'Registration happens at a kiosk.');
     }
-    await requireLiveKiosk(request, 'registration');
+    await requireLiveKiosk(request);
 
     const eventId = request.data?.eventId;
     if (typeof eventId !== 'string' || eventId.trim().length === 0) {
@@ -4184,7 +4158,7 @@ export const landKioskRecords = onCall<Record<string, unknown>, Promise<LandKios
     if (request.auth?.token?.kiosk !== true) {
       throw refuse('permission-denied', 'auth.kioskOnly', 'Only a lobby kiosk sends these.');
     }
-    const caller = await requireLiveKiosk(request, 'records');
+    const caller = await requireLiveKiosk(request);
 
     let parsed;
     try {
@@ -4205,41 +4179,21 @@ export const landKioskRecords = onCall<Record<string, unknown>, Promise<LandKios
 );
 
 /**
- * What a kiosk otherwise reads from Firestore for itself, asked for after the
- * rules refused it. See kiosk/breakGlass.ts.
+ * Whether somebody has retired the kiosk that is asking.
+ *
+ * The rules refuse a retired kiosk and a kiosk caught by a mistake in the rules
+ * in the same words. Only the first should put its session down, so a refused
+ * kiosk asks here, where the rules have no say.
  */
-export const kioskBreakGlass = onCall<Record<string, unknown>, Promise<BreakGlassAnswer>>(
+export const kioskStanding = onCall<unknown, Promise<{ retired: boolean }>>(
   { timeoutSeconds: 30, memory: '256MiB' },
   async (request) => {
-    try {
-      return await runBreakGlass(
-        db(),
-        request.auth,
-        parseBreakGlassRequest(request.data),
-        new Date(),
-        logger,
-      );
-    } catch (error) {
-      if (error instanceof BreakGlassInputError) {
-        throw new HttpsError('invalid-argument', error.message);
-      }
-      throw error;
+    const { auth } = request;
+    const deviceId = auth?.token.deviceId;
+    if (auth?.token.kiosk !== true || !isDeviceId(deviceId) || auth.uid !== kioskUid(deviceId)) {
+      throw refuse('permission-denied', 'auth.notActive', 'This kiosk needs to be paired again.');
     }
-  },
-);
-
-/** An admin opening break glass for a day, closing it, or having read the notice. */
-export const changeKioskBreakGlass = onCall<{ change?: unknown }, Promise<{ status: 'ok' }>>(
-  { timeoutSeconds: 30, memory: '256MiB' },
-  async (request) => {
-    await requireAdmin(request.auth?.uid);
-    const change = request.data?.change;
-    if (!isBreakGlassChange(change)) {
-      throw new HttpsError('invalid-argument', 'change is open, close or seen.');
-    }
-    await changeBreakGlass(db(), change, request.auth!.uid, new Date());
-    logger.warn('Kiosk break glass changed', { change, by: request.auth!.uid });
-    return { status: 'ok' };
+    return { retired: (await readLiveDevice(db(), deviceId)) === null };
   },
 );
 
@@ -4628,7 +4582,7 @@ export const refreshKioskPhoneIndex = onCall<
   { force?: unknown } | undefined,
   Promise<PhoneIndexSummary>
 >({ secrets: BACKEND_SECRETS, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
-  await requireMemberOrKiosk(request, 'search');
+  await requireMemberOrKiosk(request);
 
   const database = db();
   const registry = await createRegistry(database);
@@ -4726,7 +4680,7 @@ export const rebuildKioskPhoneIndex = onSchedule(
 export const refreshKioskParticipation = onCall<undefined, Promise<ParticipationSummary>>(
   { timeoutSeconds: 300, memory: '512MiB' },
   async (request) => {
-    await requireMemberOrKiosk(request, 'search');
+    await requireMemberOrKiosk(request);
     return buildParticipationIndex(db(), { builtBy: request.auth!.uid, logger: logger });
   },
 );

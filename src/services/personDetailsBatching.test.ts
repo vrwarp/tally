@@ -294,6 +294,64 @@ describe('when a student cannot be read', () => {
   });
 });
 
+describe('answers that are not what they should be', () => {
+  it('fails the row, and says why, when the answer has no body at all', async () => {
+    batch().mockResolvedValue({ data: null });
+
+    const read = getPersonDetails({ studentId: 'pco_1' });
+    await settle();
+
+    await expect(read).rejects.toMatchObject({
+      code: 'internal',
+      message: 'The read came back without an answer for this student.',
+    });
+  });
+
+  it('fails the row when the call fails with nothing to say', async () => {
+    batch().mockRejectedValue(undefined);
+
+    const read = getPersonDetails({ studentId: 'pco_1' });
+    await settle();
+
+    await expect(read).rejects.toBeUndefined();
+    expect(single()).not.toHaveBeenCalled();
+  });
+});
+
+describe('the wait for company', () => {
+  it('is one wait however many rows ask, and none once they have gone', async () => {
+    void getPersonDetails({ studentId: 'pco_1' }).catch(() => {});
+    void getPersonDetails({ studentId: 'pco_2' }).catch(() => {});
+    expect(vi.getTimerCount()).toBe(1);
+
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('starts from nothing after a reset, whatever was queued or in the air', async () => {
+    batch().mockReturnValue(new Promise(() => {}));
+    void getPersonDetails({ studentId: 'pco_1' });
+    await settle();
+    void getPersonDetails({ studentId: 'pco_2' });
+
+    resetPersonDetailsBatching();
+    expect(vi.getTimerCount()).toBe(0);
+
+    void getPersonDetails({ studentId: 'pco_1' });
+    await settle();
+    expect(batch()).toHaveBeenCalledTimes(2);
+    expect(askedFor()).toEqual([{ studentId: 'pco_1' }]);
+  });
+
+  it('takes an id with spaces round it as the same student', async () => {
+    void getPersonDetails({ studentId: ' pco_1 ' }).catch(() => {});
+    void getPersonDetails({ studentId: 'pco_1' }).catch(() => {});
+    await settle();
+
+    expect(askedFor()).toEqual([{ studentId: 'pco_1' }]);
+  });
+});
+
 describe('a deployment whose functions have not caught up', () => {
   /*
    * `firebase deploy` publishes hosting before the new function finishes being
@@ -330,6 +388,19 @@ describe('a deployment whose functions have not caught up', () => {
     await read;
 
     expect(single()).toHaveBeenCalledWith({ studentId: 'pco_1', pcoPersonId: '101' });
+  });
+
+  it('still asks past the held answer after a write, and says when that fails', async () => {
+    batch().mockRejectedValue(Object.assign(new Error('NOT FOUND'), {
+      code: 'functions/not-found',
+    }));
+    single().mockRejectedValue(Object.assign(new Error('down'), { code: 'functions/unavailable' }));
+
+    const read = getPersonDetails({ studentId: 'pco_1', force: true });
+    await settle();
+
+    await expect(read).rejects.toMatchObject({ code: 'functions/unavailable' });
+    expect(single()).toHaveBeenCalledWith({ studentId: 'pco_1', force: true });
   });
 
   it('stops trying the batch once it knows', async () => {

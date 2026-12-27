@@ -57,8 +57,6 @@ config/settings                          tunable thresholds
 config/planningCenter                    the non-secret Planning Center settings
 config/attendees32                       the non-secret Attendees settings
 config/backends                          cross-backend choices (default push target)
-config/kioskBreakGlass                   until when a refused kiosk may go past the refusal
-kioskBreakGlassUses/{deviceId}__{use}    what each kiosk was refused, for admins
 ```
 
 All paths are built from `src/lib/paths.ts`. Nothing constructs a path by string concatenation.

@@ -122,9 +122,11 @@ Three things guard that, and all three are load-bearing:
    privileged credential is only ever exposed to the gated merge job, never to
    the preview deploy that runs on every pull request.
 
-What is still a human action: **deleting** a Cloud Function (the deploy runs
-without `--force`, so a function missing from the source is left running rather
-than torn down by a robot — remove one with `npx firebase functions:delete`),
+**Taking out a Cloud Function** needs its name added to `TAKEN_OUT` in `firebase-backend.yml`, in the same
+change. The deploy never deletes one just because it is missing from the source: it stops with an error
+instead, after the new rules are already out.
+
+What is still a human action:
 anything touching production *data*, except [the changeover to
 groups](team-access.md#the-changeover), which the backend deploy runs, and **granting
 project IAM** — enabling APIs and giving Google's service agents their roles are

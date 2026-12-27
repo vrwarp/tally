@@ -974,24 +974,6 @@ released, and the old version carries on as it was.
 fails with `PERMISSION_DENIED`, give that account the *Cloud Datastore User* role and run the workflow
 again.
 
-**Break glass, for that day.** A kiosk that Tally's permissions refuse asks once more, past them,
-and is answered. It opens for a day when the changeover first runs and then closes itself. An admin
-can open it for another day, or close it, on the Kiosk page: **do that on the first morning the
-kiosks are really used**, if that is more than a day after the deploy.
-
-- Every use is written down (`kioskBreakGlassUses`, and as an error in the function logs) and shown to
-  every admin as a red notice on every screen until one of them says they have seen it. A kiosk that
-  is refused while it is closed shows the same way, with a button to open it.
-- It covers everything a kiosk asks for: check-ins and pickups, who is here, the roster, phone
-  search, the list of gatherings, registering a family, allergies on labels.
-- It works only for a kiosk somebody paired. A retired kiosk stays retired, and nobody's own sign-in
-  gets anything from it.
-- It is `functions/src/kiosk/breakGlass.ts`, and `e2e/kiosk-permissions.spec.ts` proves it by loading
-  broken rules under a kiosk that is in use. Once the changeover is behind you, take it out: that
-  file, `pastRefusal` in `src/kiosk/services.ts`, `src/features/kiosk/BreakGlass.tsx`, and the two
-  rules. Keep the `standing` answer, which is what stops a fault in the rules from being read as a
-  retirement and sending every kiosk back to its pairing code.
-
 **Going back.** The old fields (`users.role` for anybody who has not been changed since,
 `eventAccess.restricted` and `members`) are still there and nothing writes over them. Putting the old
 version back puts the old behaviour back, without whatever was changed in between.

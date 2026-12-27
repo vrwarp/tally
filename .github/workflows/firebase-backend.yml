@@ -215,9 +215,21 @@ jobs:
           GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
         run: npm run groups:changeover -- --apply
 
-      # No --force: a function that has disappeared from the source is left
-      # running rather than deleted by a robot. Removing one is a deliberate
-      # `npx firebase functions:delete` by a human.
+      # The deploy below will not delete a function for being gone from the
+      # source. It stops, and by then the new rules are already out. So taking
+      # one out means naming it here as well. One already gone is passed over.
+      - name: Delete the functions that were taken out
+        env:
+          TAKEN_OUT: kioskBreakGlass changeKioskBreakGlass
+        run: |
+          for name in $TAKEN_OUT; do
+            if ! said=$(npx firebase functions:delete "$name" --region us-central1 --force --project "$FIREBASE_PROJECT" 2>&1); then
+              grep -q 'do not match any existing functions' <<< "$said" || { echo "$said"; exit 1; }
+            fi
+            echo "$name is gone."
+          done
+
+      # No --force, so that nothing is deleted that is not named above.
       - name: Deploy
         run: >-
           npx firebase deploy

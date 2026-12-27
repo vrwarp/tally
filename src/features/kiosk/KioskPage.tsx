@@ -46,7 +46,6 @@ import {
 } from '@/services/functions';
 import { useTranslations } from 'use-intl';
 import { useTimeStrings } from '@/hooks/useTimeFormats';
-import { BreakGlassSection } from './BreakGlass';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
 import {
   isKioskLive,
@@ -129,7 +128,6 @@ export function KioskPage() {
       {pairs ? <PairForm blocked={signing.status?.state === 'denied'} /> : null}
 
       {/* Above the list: that arrives late, and would push it off the screen. */}
-      {core ? <BreakGlassSection /> : null}
       {core ? <KioskList /> : null}
 
       {/* The shell draws neither a rail nor a tab bar for a role with one
