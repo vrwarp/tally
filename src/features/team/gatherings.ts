@@ -1,39 +1,43 @@
 /**
- * Which gatherings an invitation can put somebody on.
+ * The places somebody can hold a role in, as the Team screen names them.
  *
- * An invitation carries a list of chains (`docs/team-access.md`, P5), and
- * first sign-in adds the new person to each of them. The list offered here is
- * deliberately narrow: only chains that are *narrowed* — an open gathering
- * needs nobody added to it, so a tick-box for one would be a control that does
- * nothing — and only the ones the inviter could add somebody to by hand today.
- * `redeemInvitation` re-checks that at redemption time and skips anything the
- * inviter has since come off, so a box ticked in October cannot quietly grant
- * access in March; offering a box that is already doomed would just move the
- * disappointment forward.
- *
- * The titles come from the calendar the whole app already holds — `access` is
- * keyed by `chainKey`, and `chainKey` is derived from the events in it — so
- * nothing here reads Firestore.
+ * A place is Church-wide, a group, or one event — see `@/lib/eventAccess`. What
+ * is offered to give somebody is only what the reader could give by hand today:
+ * the server checks the same thing when an invitation is used, so a box that is
+ * already doomed would only move the disappointment forward.
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
+import { useGroupName } from '@/hooks/useGroupName';
+import {
+  CHURCH_WIDE,
+  chainOfPlace,
+  eventPlace,
+  highestRoleIn,
+  maySetRole,
+  NOWHERE,
+  PLACE_ROLES,
+  placesOn,
+  type MemberOf,
+  type PlaceRole,
+} from '@/lib/eventAccess';
 import { chainKey } from '@/lib/materialize';
+import type { Invitation } from '@/types';
 
-export interface InvitableGathering {
-  /** The `eventAccess` document id, which is what the invitation stores. */
+export interface Place {
+  /** As it is stored on a person: `church-wide`, a group's id, or `event:<chain>`. */
   key: string;
-  /** What the gathering is called. Every event in a chain shares its title. */
   title: string;
 }
 
 /**
- * The most chains one invitation may carry.
+ * The most groups one invitation may carry, and the most events.
  *
- * The server refuses a twenty-first, so the form stops at twenty rather than
+ * The server refuses a twenty-first of either, so the form stops at twenty rather than
  * letting somebody tick a box and meet a refusal on the button.
  */
-export const MAX_GATHERINGS = 20;
+export const MAX_PLACES = 20;
 
 /**
  * What each chain is called, for every chain the calendar knows a name for.
@@ -64,29 +68,91 @@ export function useChainTitles(): ReadonlyMap<string, string> {
   }, [events, series]);
 }
 
-export function useInvitableGatherings(): InvitableGathering[] {
+/** What any place is called: a group, Church-wide, or one event. Null when nothing knows. */
+export function usePlaceName(): (place: string) => string | null {
+  const groupName = useGroupName();
+  const titles = useChainTitles();
+  return useCallback(
+    (place) => {
+      const chain = chainOfPlace(place);
+      return chain === null ? groupName(place) : (titles.get(chain) ?? null);
+    },
+    [groupName, titles],
+  );
+}
+
+/** What the reader holds over a place, which is what they may give out in it. */
+export function useMyRoleOver(): (place: string) => PlaceRole | 'admin' | null {
   const { access } = useData();
   const { profile, can } = useAuth();
+  const memberOf = profile?.memberOf ?? NOWHERE;
+  return useCallback(
+    (place) => {
+      if (can('admin')) return 'admin';
+      const chain = chainOfPlace(place);
+      return highestRoleIn(
+        memberOf,
+        chain === null ? [place, CHURCH_WIDE] : placesOn(chain, access.get(chain)?.groups),
+      );
+    },
+    [access, can, memberOf],
+  );
+}
+
+/**
+ * Everywhere the reader may put somebody as `role`: groups, Church-wide first,
+ * and then events by their names.
+ *
+ * An event nothing on the calendar names is left off rather than labelled with
+ * its key. It can only be one whose every night has fallen out of the loaded
+ * window, which nobody is recruiting for this week.
+ */
+export function usePlacesToGive(role: PlaceRole): { groups: Place[]; events: Place[] } {
+  const { groups } = useData();
   const titles = useChainTitles();
-  const uid = profile?.id ?? '';
-  const isAdmin = can('admin');
+  const name = usePlaceName();
+  const mine = useMyRoleOver();
 
   return useMemo(() => {
-    const offered: InvitableGathering[] = [];
-    for (const list of access.values()) {
-      if (!list.restricted) continue;
-      if (!isAdmin && !list.members.has(uid)) continue;
-      const title = titles.get(list.id);
-      /*
-       * A chain nothing on the calendar names is left off rather than labelled
-       * with its key: the key of a hand-made repeat is a document id, and
-       * "Put them on 8f2c1ade" is a tick-box nobody can answer. It can only
-       * happen to a chain whose every occurrence has fallen out of the loaded
-       * window, which is a gathering nobody is recruiting for this week.
-       */
-      if (!title) continue;
-      offered.push({ key: list.id, title });
-    }
-    return offered.sort((a, b) => a.title.localeCompare(b.title));
-  }, [access, titles, isAdmin, uid]);
+    const may = ({ key }: Place) => maySetRole(mine(key), null, role);
+    return {
+      groups: [CHURCH_WIDE, ...groups.keys()]
+        .map((key) => ({ key, title: name(key) ?? '' }))
+        .filter(may),
+      events: [...titles]
+        .map(([chain, title]) => ({ key: eventPlace(chain), title }))
+        .filter(may)
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    };
+  }, [groups, titles, name, mine, role]);
+}
+
+/** Every place somebody holds a role in: Church-wide, groups by name, then events. */
+export function heldPlaces(
+  memberOf: MemberOf,
+  name: (place: string) => string | null,
+): { place: string; role: PlaceRole }[] {
+  const rank = (place: string) =>
+    place === CHURCH_WIDE ? 0 : chainOfPlace(place) === null ? 1 : 2;
+  return PLACE_ROLES.flatMap((role) => memberOf[role].map((place) => ({ place, role }))).sort(
+    (a, b) =>
+      rank(a.place) - rank(b.place) || (name(a.place) ?? '').localeCompare(name(b.place) ?? ''),
+  );
+}
+
+/**
+ * What an invitation is for, by name, leaving out what nothing knows a name for.
+ *
+ * Unless `unnamed` says what to call that: said once, however many there are,
+ * where leaving it out would read as the invitation being for nothing.
+ */
+export function invitedPlaces(
+  invitation: Pick<Invitation, 'gatherings' | 'groups'>,
+  name: (place: string) => string | null,
+  unnamed: string | null = null,
+): string[] {
+  const titles = [...(invitation.groups ?? []), ...(invitation.gatherings ?? []).map(eventPlace)]
+    .map((place) => name(place) ?? unnamed)
+    .filter((title): title is string => title !== null);
+  return [...new Set(titles)];
 }

@@ -20,8 +20,6 @@ import {
 import { eventStatusLine } from '@/features/events/eventStatus';
 import { cn } from '@/lib/cn';
 import type { TallyEvent } from '@/types';
-import { NarrowedBadge } from '@/features/events/NarrowedBadge';
-import { useNarrowedCount } from '@/hooks/useNarrowedCount';
 import { useTranslations } from 'use-intl';
 import { useTimeFormats, useTimeStrings } from '@/hooks/useTimeFormats';
 
@@ -69,7 +67,6 @@ export function EventHeroCard({
   const time = useTimeFormats();
   const timeStrings = useTimeStrings();
   const t = useTranslations('EventHero');
-  const narrowed = useNarrowedCount(event);
   const tStatus = useTranslations('EventStatus');
   const cancelled = event.status === 'cancelled';
   const open = isCheckInOpen(event, now) && !cancelled;
@@ -135,8 +132,6 @@ export function EventHeroCard({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {/* Admin-only, and only where there is a fence. See `NarrowedBadge`. */}
-        {narrowed !== null ? <NarrowedBadge count={narrowed} /> : null}
         {/* First, because it is what explains everything else about the card:
             a Friday gathering on a Saturday is meant to be there. */}
         {event.extra ? <Badge tone="brand">{t('extraDate')}</Badge> : null}

@@ -113,7 +113,6 @@ export const SAME_VALUE_GROUPS: readonly (readonly string[])[] = [
   ['ChooseEvent.ctaTakeAttendance', 'EventDetail.takeAttendance'],
   ['Errors.accessNotActive', 'Errors.auth.notActive'],
   ['Auth.installedAppDeadEnd', 'Login.googleUnavailable'],
-  ['Access.hintRestricted', 'Events.lockedRestricted'],
   ['EventDetail.backOn', 'Events.backOn'],
   ['StudentDetail.backOnRoster', 'AddStudent.backOnRoster'],
   ['StudentDetail.noGradeIn', 'AddStudent.noGradeIn'],

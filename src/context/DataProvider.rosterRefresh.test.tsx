@@ -89,6 +89,7 @@ vi.mock('@/services/events', async () => {
 });
 vi.mock('@/context/authContext', () => ({ useAuth: () => auth }));
 vi.mock('@/services/functions', () => ({ getRoster }));
+vi.mock('@/services/groups', () => ({ subscribeGroups: () => () => {} }));
 vi.mock('@/services/eventAccess', () => ({
   subscribeEventAccess: (next: (value: Map<string, unknown>) => void) => {
     next(new Map());

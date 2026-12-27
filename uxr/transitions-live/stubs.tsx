@@ -140,7 +140,7 @@ export function useData() {
     rosterError: null,
     rosterBackends: [],
     upstreamEdits: [],
-    canWork: () => true,
+    canWork: () => true, canOn: () => true, groups: new Map(),
     refreshRoster: () => {},
   };
 }

@@ -104,12 +104,15 @@ function toInvitation(snapshot: {
     ...(typeof data.sentBy === 'string' ? { sentBy: data.sentBy } : {}),
     tokenExpiresAt: toDateOrNull(data.tokenExpiresAt),
     gatherings: strings(data.gatherings),
+    groups: strings(data.groups),
     resolvedAt: toDateOrNull(data.resolvedAt),
     ...(typeof data.redeemedBy === 'string' ? { redeemedBy: data.redeemedBy } : {}),
     ...(typeof data.redeemedEmail === 'string' ? { redeemedEmail: data.redeemedEmail } : {}),
     ...(typeof data.redeemedName === 'string' ? { redeemedName: data.redeemedName } : {}),
     placed: strings(data.placed),
     skipped: strings(data.skipped),
+    placedGroups: strings(data.placedGroups),
+    skippedGroups: strings(data.skippedGroups),
   };
 }
 
@@ -182,6 +185,8 @@ export async function inviteToTally(
    * able to take it off again.
    */
   gatherings: readonly string[] = [],
+  /** The groups to put them in, the same way. */
+  groups: readonly string[] = [],
   /**
    * Whoever is pressing the button, where `invitedBy` is somebody else. The
    * invitation stands on them, and the rules take nobody else's name.
@@ -203,15 +208,13 @@ export async function inviteToTally(
     ...(typeof inviter === 'string' && inviter ? {} : { invitedBy }),
     sentBy,
     gatherings: [...gatherings],
+    groups: [...groups],
     ...(note?.trim() ? { note: note.trim() } : {}),
   };
 
   /*
-   * An elevated invitation under an old spelling goes in the same write. The
-   * rules let only an admin delete one, so a core member re-inviting that
-   * mailbox is refused here exactly as they would be had it been written under
-   * today's key, rather than quietly turning a core invitation into a
-   * counselor's.
+   * An invitation above counselor under an old spelling goes in the same write,
+   * so that the mailbox is not left holding two that disagree.
    */
   const elevated = (await otherSpellings(key)).filter(
     (other) => (other.data().role ?? 'counselor') !== 'counselor',

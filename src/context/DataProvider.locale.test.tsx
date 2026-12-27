@@ -59,6 +59,12 @@ function connect<T>(stream: Stream<T>, first: T) {
 }
 
 vi.mock('@/services/students', () => ({ subscribeStudents: connect(streams.students, []) }));
+vi.mock('@/services/groups', () => ({ 
+  subscribeGroups: (next: (groups: Map<string, unknown>) => void) => {
+    next(new Map());
+    return () => {};
+  },
+ }));
 vi.mock('@/services/eventAccess', () => ({
   subscribeEventAccess: connect(streams.access, new Map()),
 }));

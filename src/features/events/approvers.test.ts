@@ -3,7 +3,7 @@
  *
  * The sentence under a locked gathering is the whole of what a counselor can
  * do about it, so the claims here are about who gets named: somebody who
- * opened Tally today before anybody's title, the core team before admins, and
+ * opened Tally today before anybody's title, a leader before a counselor, and
  * never a suspended profile — a name that cannot add you is worse than no name,
  * because the reader walks across the lobby to ask. And the admin fallback is
  * a separate sentence that is always available, not one that appears only when
@@ -11,8 +11,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { approvers, approversFallback, rankApprovers } from '@/features/events/approvers';
+import type { PersonOn } from '@/features/events/whoIsOn';
 import type { EventAccess, UserProfile } from '@/types';
-import { makeEvent, makeUser } from '../../../tests/factories';
+import { makeEvent, makeUser, onlyOn } from '../../../tests/factories';
 
 // `useTeam` is imported for its name helpers; the directory itself is handed
 // in below, so the listener behind it is never opened.
@@ -30,25 +31,16 @@ const t = (key: string, values: Record<string, string> = {}) =>
 
 const friday = makeEvent({ id: 'friday-2026-02-13', seriesId: 'friday-fellowship' });
 
-function directory(...members: UserProfile[]): Map<string, UserProfile> {
-  return new Map(members.map((member) => [member.id, member]));
-}
+/**
+ * The team, of whom only `uids` are on Friday. By name, the simplest of the ways
+ * to be on an event; `whoIsOn.test.ts` has the rest.
+ */
+const team = (uids: string[], ...members: UserProfile[]) =>
+  members.map((member) =>
+    uids.includes(member.id) ? onlyOn(member, 'friday-fellowship') : onlyOn(member),
+  );
 
-function restricted(...uids: string[]): Map<string, EventAccess> {
-  return new Map([
-    [
-      'friday-fellowship',
-      {
-        id: 'friday-fellowship',
-        chainKey: 'friday-fellowship',
-        restricted: true,
-        members: new Set(uids),
-        updatedAt: NOW,
-        updatedBy: 'admin',
-      },
-    ],
-  ]);
-}
+const NO_GROUPS: ReadonlyMap<string, EventAccess> = new Map();
 
 const miriam = makeUser({ id: 'miriam', displayName: 'Miriam Achebe', role: 'admin' });
 const dana = makeUser({ id: 'dana', displayName: 'Dana Ruiz', role: 'core' });
@@ -56,18 +48,28 @@ const sam = makeUser({ id: 'sam', displayName: 'Sam Okafor', role: 'counselor' }
 const jo = makeUser({ id: 'jo', displayName: 'Jo Whitfield', role: 'counselor' });
 
 describe('who is named', () => {
-  it('names nobody for a gathering nobody has restricted', () => {
-    expect(approvers(t, friday, new Map(), directory(miriam), { now: NOW })).toBeNull();
+  it('names nobody when nobody is on it but an admin', () => {
+    expect(approvers(t, friday, NO_GROUPS, [miriam], { now: NOW })).toBeNull();
   });
 
-  it('puts the core team before admins', () => {
-    // An admin passes every gate anyway and is named as the fallback; the
-    // core member is the one who actually works this gathering.
-    const who = approvers(t, friday, restricted('miriam', 'dana'), directory(miriam, dana), {
+  it('names a leader of it before a counselor, and leaves admins to the fallback', () => {
+    const who = approvers(t, friday, NO_GROUPS, team(['sam', 'dana'], miriam, sam, dana), {
       now: NOW,
     });
 
-    expect(who).toBe('Dana or Miriam can add you');
+    expect(who).toBe('Dana or Sam can add you');
+  });
+
+  it('goes by what somebody is here, not by the most they are anywhere', () => {
+    // Dana leads something else, and only looks in on this one.
+    const looksIn = {
+      ...dana,
+      memberOf: { core: ['worship'], counselor: [], viewer: ['event:friday-fellowship'] },
+    };
+
+    expect(
+      approvers(t, friday, NO_GROUPS, [looksIn, ...team(['sam'], sam)], { now: NOW }),
+    ).toBe('Sam can add you');
   });
 
   it('puts somebody who opened Tally today before anybody with a title', () => {
@@ -76,8 +78,8 @@ describe('who is named', () => {
     const who = approvers(
       t,
       friday,
-      restricted('miriam', 'dana', 'sam'),
-      directory(miriam, dana, here),
+      NO_GROUPS,
+      team(['miriam', 'dana', 'sam'], miriam, dana, here),
       { now: NOW },
     );
 
@@ -89,7 +91,7 @@ describe('who is named', () => {
     // clock says about how long ago that was.
     const lastNight = { ...sam, lastSeenAt: new Date(2026, 1, 12, 23, 55) };
 
-    const who = approvers(t, friday, restricted('dana', 'sam'), directory(dana, lastNight), {
+    const who = approvers(t, friday, NO_GROUPS, team(['dana', 'sam'], dana, lastNight), {
       now: NOW,
     });
 
@@ -97,11 +99,10 @@ describe('who is named', () => {
   });
 
   it('never names a suspended profile', () => {
-    // Membership survives suspension on purpose, so the list still holds the
-    // uid. Naming them would send the reader across the lobby for nothing.
+    // Roles survive suspension on purpose, so they still hold one here. Naming them would send the reader across the lobby for nothing.
     const gone = { ...dana, active: false };
 
-    const who = approvers(t, friday, restricted('dana', 'sam'), directory(gone, sam), {
+    const who = approvers(t, friday, NO_GROUPS, team(['dana', 'sam'], gone, sam), {
       now: NOW,
     });
 
@@ -112,8 +113,8 @@ describe('who is named', () => {
     const who = approvers(
       t,
       friday,
-      restricted('dana'),
-      directory({ ...dana, active: false }),
+      NO_GROUPS,
+      team(['dana'], { ...dana, active: false }),
       { now: NOW },
     );
 
@@ -121,17 +122,24 @@ describe('who is named', () => {
   });
 
   it('stops at two names, and at one when the row asks for one', () => {
-    const list = restricted('sam', 'jo', 'dana');
-    const team = directory(sam, jo, dana);
+    const all = team(['sam', 'jo', 'dana'], sam, jo, dana);
 
-    expect(approvers(t, friday, list, team, { now: NOW })).toBe('Dana or Sam can add you');
-    expect(approvers(t, friday, list, team, { now: NOW, limit: 1 })).toBe('Dana can add you');
+    expect(approvers(t, friday, NO_GROUPS, all, { now: NOW })).toBe('Dana or Sam can add you');
+    expect(approvers(t, friday, NO_GROUPS, all, { now: NOW, limit: 1 })).toBe('Dana can add you');
   });
 
-  it('keeps the order the document holds for people of the same rank', () => {
-    expect(
-      rankApprovers(['jo', 'sam'], directory(sam, jo), NOW).map((profile) => profile.id),
-    ).toEqual(['jo', 'sam']);
+  it('keeps the team’s order for people of the same rank', () => {
+    const on = (member: UserProfile): PersonOn => ({
+      member,
+      role: 'counselor',
+      named: 'counselor',
+      through: null,
+    });
+
+    expect(rankApprovers([on(jo), on(sam)], NOW).map(({ member }) => member.id)).toEqual([
+      'jo',
+      'sam',
+    ]);
   });
 
   it('never names a viewer, who can read the gathering and add nobody', () => {
@@ -143,16 +151,10 @@ describe('who is named', () => {
       lastSeenAt: new Date(2026, 1, 13, 18, 5),
     });
 
-    expect(approvers(t, friday, restricted('pat', 'sam'), directory(pat, sam), { now: NOW })).toBe(
+    expect(approvers(t, friday, NO_GROUPS, team(['pat', 'sam'], pat, sam), { now: NOW })).toBe(
       'Sam can add you',
     );
-    expect(approvers(t, friday, restricted('pat'), directory(pat), { now: NOW })).toBeNull();
-  });
-
-  it('skips a uid the directory does not know', () => {
-    const who = approvers(t, friday, restricted('ghost', 'sam'), directory(sam), { now: NOW });
-
-    expect(who).toBe('Sam can add you');
+    expect(approvers(t, friday, NO_GROUPS, team(['pat'], pat), { now: NOW })).toBeNull();
   });
 });
 
@@ -185,16 +187,6 @@ describe('the admin fallback', () => {
     });
 
     expect(approversFallback(t, [miriam, here], { now: NOW })).toBe('or any admin: Ravi Menon');
-  });
-
-  it('is somebody other than the people already named', () => {
-    const second = makeUser({ id: 'ravi', displayName: 'Ravi Menon', role: 'admin' });
-
-    expect(approversFallback(t, [miriam, second], { now: NOW, named: [miriam] })).toBe(
-      'or any admin: Ravi Menon',
-    );
-    // And nothing at all rather than the same person twice on one line.
-    expect(approversFallback(t, [miriam], { now: NOW, named: [miriam] })).toBeNull();
   });
 
   it('has nothing to say when the directory holds no active admin', () => {

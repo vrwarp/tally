@@ -213,8 +213,8 @@ async function renameThen(
 }
 
 
-const strip = (page: Page) =>
-  page.getByRole('main').getByRole('status');
+/** Not the labelled one: that is a profile still looking something up. */
+const strip = (page: Page) => page.getByRole('main').locator('[role="status"]:not([aria-label])');
 
 /**
  * Drives the queue until an edit reaches one of these states.
@@ -666,7 +666,7 @@ test.describe('an edit on its way to Planning Center', () => {
 
       // The other leader's device shows the pending value, marked, and says
       // whose it is — which is why nothing has to be locked.
-      await expect(other.getByRole('main').getByRole('status')).toContainText('Waiting to send to Planning Center');
+      await expect(strip(other)).toContainText('Waiting to send to Planning Center');
       await expect(other.getByRole('heading', { level: 1 })).toContainText('Fitzgerald-Ruiz');
     } finally {
       await second.close();
@@ -726,6 +726,11 @@ test.describe('an edit on its way to Planning Center', () => {
     const studentId = `pco_${personId}`;
 
     await openProfile(page, studentId);
+    // The name is locked until Planning Center has answered, and with no signal it never does.
+    await page.getByRole('button', { name: 'Edit profile' }).click();
+    await expect(page.getByRole('dialog').getByLabel(/^Last name/)).toBeEnabled({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
     await context.setOffline(true);
     try {
       await renameTo(page, 'Schmidt-Marek');

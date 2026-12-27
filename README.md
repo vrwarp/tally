@@ -152,6 +152,7 @@ happens when a family asks to be removed — is **[docs/minors-data.md](docs/min
 | Document | What it covers |
 | --- | --- |
 | [docs/product.md](docs/product.md) | Every journey the app supports, and why each screen works the way it does |
+| [docs/cujs.md](docs/cujs.md) | Roles and groups: who may do what, every journey, and [the pictures](docs/walkthrough/cujs/README.md) |
 | [docs/walkthrough](docs/walkthrough/README.md) | A guided tour of every feature, screenshotted from the running app |
 | [docs/architecture.md](docs/architecture.md) | Repository layout, what is live versus fetched once, what needs a server, the kiosk |
 | [docs/data-model.md](docs/data-model.md) | Every collection, who may write it, and why it is shaped that way |

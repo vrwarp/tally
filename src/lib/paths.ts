@@ -12,7 +12,8 @@
  *   events/{eventId}/attendance/{studentId}  who showed up
  *   events/{eventId}/rsvps/{studentId}       who said they were coming (one-offs)
  *   skippedNights/{chainKey}                 the nights of a repeat chain nobody came to
- *   eventAccess/{chainKey}                   who may work a gathering (absent = open)
+ *   eventAccess/{chainKey}                   which groups are on a gathering
+ *   groups/{groupId}                         a named list of people
  *   kioskDevices/{deviceId}                  a paired lobby kiosk and its standing
  *   kioskParkedRecords/{recordId}            kiosk records no retry can land, awaiting review
  *   kioskPresence/{chainKey}                 when each kiosk bound to a chain was last heard from
@@ -22,6 +23,8 @@
  *   config/planningCenter                    the non-secret Planning Center settings
  *   config/attendees32                       the Attendees (attendees32) counterpart
  *   config/backends                          cross-backend settings
+ *   config/kioskBreakGlass                   until when a refused kiosk may go past the refusal
+ *   kioskBreakGlassUses/{deviceId}__{use}    what each kiosk was refused
  *
  * Attendance and RSVP documents are keyed by student id on purpose: it makes
  * concurrent check-in from multiple counselor devices idempotent (PRD 4.1).
@@ -77,14 +80,10 @@ export const COLLECTIONS = {
    * failure subscribes to a handful of documents.
    */
   upstreamEdits: 'upstreamEdits',
-  /**
-   * One document per repeat chain, recording who may work it.
-   *
-   * Chain-keyed and top-level for the same reason `skippedNights` is: it
-   * answers about a gathering, not about a night, and most nights have no
-   * document to hang it on. An absent document means the gathering is open.
-   */
+  /** Which groups are on one gathering, keyed by `chainKey`. None listed is Church-wide only. */
   eventAccess: 'eventAccess',
+  /** Named lists of people. Who is in one is on their profiles, as `memberOf`. */
+  groups: 'groups',
   /**
    * One document per paired lobby kiosk, and the kiosk's standing: who approved
    * its pairing and when, when it last reported in, what it is bound to, and
@@ -104,6 +103,8 @@ export const COLLECTIONS = {
    * docs/kiosk-offline-recovery.md §5.
    */
   kioskParkedRecords: 'kioskParkedRecords',
+  /** What each kiosk was refused on permissions. See functions/src/kiosk/breakGlass.ts. */
+  kioskBreakGlassUses: 'kioskBreakGlassUses',
   /**
    * One document per chain: when each kiosk bound to it was last heard from,
    * and what it is called. A one-way copy of the device rows, which are
@@ -208,10 +209,15 @@ export const paths = {
   eventAccessCollection: () => COLLECTIONS.eventAccess,
   eventAccess: (chainKey: string) => `${COLLECTIONS.eventAccess}/${chainKey}`,
 
+  groups: () => COLLECTIONS.groups,
+  group: (groupId: string) => `${COLLECTIONS.groups}/${groupId}`,
+
   kioskDevicesCollection: () => COLLECTIONS.kioskDevices,
   kioskDevice: (deviceId: string) => `${COLLECTIONS.kioskDevices}/${deviceId}`,
 
   kioskParkedRecordsCollection: () => COLLECTIONS.kioskParkedRecords,
+  kioskBreakGlass: () => `${COLLECTIONS.config}/kioskBreakGlass`,
+  kioskBreakGlassUsesCollection: () => COLLECTIONS.kioskBreakGlassUses,
   kioskParkedRecord: (recordId: string) => `${COLLECTIONS.kioskParkedRecords}/${recordId}`,
 
   kioskPresence: (chainKey: string) => `${COLLECTIONS.kioskPresence}/${chainKey}`,

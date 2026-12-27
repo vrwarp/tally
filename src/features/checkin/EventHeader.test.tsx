@@ -15,13 +15,13 @@ import { MemoryRouter } from 'react-router-dom';
 import type * as Router from 'react-router-dom';
 import { act, fireEvent, render, screen, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/context/authContext';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventHeader, type EventHeaderProps } from '@/features/checkin/EventHeader';
-import type { EventAccess, TallyEvent, UserProfile } from '@/types';
-import { makeEvent, makeUser, NOW } from '../../../tests/factories';
+import type { TallyEvent, UserProfile } from '@/types';
+import { makeEvent, makeUser, NOW, onlyOn } from '../../../tests/factories';
 
 const navigate = vi.fn();
 
@@ -46,25 +46,39 @@ vi.mock('@/services/accessRequests', () => ({
 }));
 
 vi.mock('@/services/eventAccess', () => ({
-  restrictChain: async () => {},
-  reopenChain: async () => {},
-  addChainMembers: async () => {},
-  removeChainMember: async () => {},
-  recentRegisterTakers: async () => new Set<string>(),
+  addChainGroups: async () => {},
+  removeChainGroup: async () => {},
 }));
+vi.mock('@/services/groups', () => ({ setRoleIn: async () => {} }));
 
-const team: UserProfile[] = [
+const everybody: UserProfile[] = [
   makeUser({ id: 'miriam', displayName: 'Miriam Achebe', role: 'core' }),
   makeUser({ id: 'sam', displayName: 'Sam Okafor' }),
   makeUser({ id: 'dana', displayName: 'Dana Brooks', active: false }),
 ];
+let team = everybody;
+let deliverTeam: ((members: UserProfile[]) => void) | null = null;
 
-const directory = vi.hoisted(() => ({ unreadable: false }));
+/** Leaves each person on the chains that name them, and tells the open screen. */
+function putOn(chains: Record<string, string[]>) {
+  team = everybody.map((member) =>
+    onlyOn(
+      member,
+      ...Object.keys(chains).filter((chain) => chains[chain]!.includes(member.id)),
+    ),
+  );
+  deliverTeam?.(team);
+}
+
+beforeEach(() => {
+  team = everybody;
+  deliverTeam = null;
+});
 
 vi.mock('@/services/users', () => ({
-  subscribeUsers: (onChange: (members: UserProfile[]) => void, onError: () => void) => {
-    if (directory.unreadable) onError();
-    else onChange(team);
+  subscribeUsers: (onChange: (members: UserProfile[]) => void) => {
+    deliverTeam = onChange;
+    onChange(team);
     return () => {};
   },
 }));
@@ -89,20 +103,6 @@ const wednesday: TallyEvent = makeEvent({
   endAt: new Date('2026-02-18T20:30:00'),
 });
 
-function list(chain: string, members: string[]): [string, EventAccess] {
-  return [
-    chain,
-    {
-      id: chain,
-      chainKey: chain,
-      restricted: true,
-      members: new Set(members),
-      updatedAt: NOW,
-      updatedBy: 'admin',
-    },
-  ];
-}
-
 /** The page's half: it owns which gathering the sheet is open for. */
 function Harness({ children }: { children: (sheet: SheetState) => ReactNode }) {
   const [accessSheet, setAccessSheet] = useState<TallyEvent | null>(null);
@@ -116,7 +116,7 @@ interface SheetState {
 
 function show({
   event = friday,
-  access = new Map<string, EventAccess>(),
+  on,
   locked = [] as string[],
   breakdown = {} as Partial<EventHeaderProps>,
   now = NOW,
@@ -125,14 +125,19 @@ function show({
   viewer?: boolean;
   now?: Date;
   event?: TallyEvent;
-  access?: Map<string, EventAccess>;
+  /** Who is on which chain by name. Everybody is Church-wide when not given. */
+  on?: Record<string, string[]>;
   locked?: string[];
   breakdown?: Partial<EventHeaderProps>;
 } = {}) {
+  if (on) putOn(on);
   const data = {
-    access,
+    access: new Map(),
+    groups: new Map(),
     events: [friday, sunday, wednesday],
     canWork: (candidate: TallyEvent) => !locked.includes(candidate.id),
+    canOn: (candidate: TallyEvent, role: string) =>
+      !locked.includes(candidate.id) && (!viewer || role === 'viewer'),
   } as unknown as DataContextValue;
   const auth = {
     user: { uid: 'miriam' },
@@ -167,10 +172,6 @@ function show({
   const view = render(page(now));
   return {
     ...view,
-    withAccess: (next: Map<string, EventAccess>) => {
-      Object.assign(data, { access: next });
-      view.rerender(page(new Date(now.getTime() + 1)));
-    },
     at: (later: Date) => view.rerender(page(later)),
     goTo: (next: TallyEvent) => view.rerender(page(now, next)),
   };
@@ -215,7 +216,7 @@ describe('the menu behind the name', () => {
     show();
 
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Who’s on/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Who has access')).not.toBeInTheDocument();
 
     openMenu();
 
@@ -250,29 +251,12 @@ describe('the line about a shut window', () => {
 });
 
 describe('who is on the gathering', () => {
-  it('names the sheet it opens, and says "everyone" on an open gathering', () => {
-    show();
-    openMenu();
-
-    expect(screen.getByRole('button', { name: /everyone on the team/ })).toHaveTextContent(
-      'Who’s on · everyone',
-    );
-  });
-
-  it('counts the people on a narrowed gathering, leaving the suspended out', () => {
-    // Three on the list; Dana is suspended and cannot take attendance.
-    show({ access: new Map([list('friday-fellowship', ['miriam', 'sam', 'dana'])]) });
-    openMenu();
-
-    expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent('Who’s on · 2');
-  });
-
   it('carries a dot while somebody is asking, and no word and no target', async () => {
     /*
      * Eight pixels after the gathering's name is the whole of how the roster
      * says this. A strip above the first row would push every name down under
      * a thumb already descending, which is the mechanism Journey 1 was rebuilt
-     * to prevent. The menu carries it on to Who's on, where the ask lives.
+     * to prevent. The menu carries it on to Who has access, where the ask lives.
      */
     asking([
       {
@@ -285,15 +269,15 @@ describe('who is on the gathering', () => {
         clearedBy: null,
       },
     ]);
-    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+    show({ on: { 'friday-fellowship': ['miriam'] } });
 
     const name = screen.getByRole('button', { name: /^Friday Fellowship/ });
     expect(within(name).getByTestId('ask-waiting')).toBeInTheDocument();
     expect(name).toHaveAccessibleDescription('Someone is asking to be added');
 
     openMenu();
-    expect(screen.getByRole('button', { name: /asking to be added/ })).toHaveTextContent(
-      'Who’s on · 1',
+    expect(screen.getByRole('button', { name: 'Who has access' })).toHaveAccessibleDescription(
+      'Someone is asking to be added',
     );
   });
 
@@ -310,7 +294,7 @@ describe('who is on the gathering', () => {
       onChange([]);
       return () => {};
     });
-    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+    show({ on: { 'friday-fellowship': ['miriam'] } });
 
     await act(async () => {
       deliver?.([
@@ -341,7 +325,7 @@ describe('who is on the gathering', () => {
       onChange([]);
       return () => {};
     });
-    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+    show({ on: { 'friday-fellowship': ['miriam'] } });
     const asked = (at: string) => ({
       id: 'friday-fellowship__sam',
       chainKey: 'friday-fellowship',
@@ -386,10 +370,7 @@ describe('who is on the gathering', () => {
       },
     );
     const { goTo } = show({
-      access: new Map([
-        list('friday-fellowship', ['miriam']),
-        list('sunday-school', ['miriam']),
-      ]),
+      on: { 'friday-fellowship': ['miriam'], 'sunday-school': ['miriam'] },
     });
 
     goTo(sunday);
@@ -412,12 +393,10 @@ describe('who is on the gathering', () => {
         clearedBy: null,
       },
     ]);
-    const { withAccess } = show({
-      access: new Map([list('friday-fellowship', ['miriam', 'sam'])]),
-    });
+    show({ on: { 'friday-fellowship': ['miriam', 'sam'] } });
     expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
 
-    withAccess(new Map([list('friday-fellowship', ['miriam'])]));
+    act(() => putOn({ 'friday-fellowship': ['miriam'] }));
 
     expect(screen.getByTestId('ask-waiting')).toBeInTheDocument();
     expect(toastShown).not.toHaveBeenCalled();
@@ -439,30 +418,19 @@ describe('who is on the gathering', () => {
 
   it('says nothing to a viewer, who cannot add anybody', () => {
     samAsked('2026-02-13T18:00:00');
-    show({ viewer: true, access: new Map([list('friday-fellowship', ['miriam'])]) });
+    show({ viewer: true, on: { 'friday-fellowship': ['miriam'] } });
 
     expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
   });
 
   it('draws the dot for an ask made today, not one from earlier in the week', () => {
     samAsked('2026-02-10T18:40:00');
-    show({ access: new Map([list('friday-fellowship', ['miriam'])]) });
+    show({ on: { 'friday-fellowship': ['miriam'] } });
 
     expect(screen.queryByTestId('ask-waiting')).not.toBeInTheDocument();
   });
 
-  it('gives the size of the list when the team cannot be read, not nobody', () => {
-    directory.unreadable = true;
-    try {
-      show({ access: new Map([list('friday-fellowship', ['miriam', 'sam'])]) });
-      openMenu();
-      expect(screen.getByRole('button', { name: /2 people/ })).toHaveTextContent('Who’s on · 2');
-    } finally {
-      directory.unreadable = false;
-    }
-  });
-
-  it('draws no dot on an open gathering, where nobody would ask', () => {
+  it('draws no dot when nobody is asking', () => {
     asking([]);
     show();
 
@@ -474,7 +442,7 @@ describe('who is on the gathering', () => {
     show();
     openMenu();
 
-    await user.click(screen.getByRole('button', { name: /everyone on the team/ }));
+    await user.click(screen.getByRole('button', { name: 'Who has access' }));
 
     // The menu has gone, and the sheet it named is the one that is up.
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -516,7 +484,7 @@ describe('the select', () => {
   it('opens the sheet for a demoted gathering instead of going there', () => {
     show({
       locked: [sunday.id],
-      access: new Map([list('sunday-school', ['sam'])]),
+      on: { 'sunday-school': ['sam'] },
     });
     openMenu();
 
@@ -579,9 +547,11 @@ describe('the memo', () => {
   function mountBesideARepaintingParent() {
     const canWork = vi.fn(() => true);
     const data = {
-      access: new Map<string, EventAccess>(),
+      access: new Map(),
+      groups: new Map(),
       events: everyGathering,
       canWork,
+      canOn: () => true,
     } as unknown as DataContextValue;
     const auth = {
       user: { uid: 'miriam' },

@@ -9,10 +9,12 @@ native `Date`. The converters in `src/services/converters.ts` translate between 
 component ever handles a `Timestamp`. Access rules are in `firestore.rules`; the "who may write"
 column below is a summary of them, not a substitute.
 
-Roles rank `counselor` < `core` < `admin`. `viewer` is off that ladder: it ranks below `counselor`
-for every write — so it writes nothing but its own `lastSeenAt` and an `accessRequests` ask — and
-reads what every active member reads. "Active" means a `users/{uid}` document exists and carries
-`active: true` — being signed in is not, by itself, permission to read anything.
+Roles rank `viewer` < `counselor` < `core` < `admin`; `core` is what every screen calls **Leader**. A
+role is held in a place, and what somebody may do at an event is the highest they hold in any of the
+places on it: see `users.memberOf` and `eventAccess` below, and [cujs.md](cujs.md) for what follows
+from it. A `viewer` writes nothing but their own `lastSeenAt` and an `accessRequests` ask. "Active"
+means a `users/{uid}` document exists and carries `active: true` — being signed in is not, by
+itself, permission to read anything.
 
 ---
 
@@ -37,7 +39,9 @@ erDiagram
 ```
 
 ```
-users/{uid}                              counselor & core team profiles
+users/{uid}                              everybody on the team, and where each of them has a role
+groups/{groupId}                         a named list of people
+eventAccess/{chainKey}                   which groups are on a gathering
 invitations/{emailKey | link_hash}       who may sign in: an address, or a link
 eventSeries/{seriesId}                   recurring templates (friday-fellowship, sunday-school)
 students/{studentId}                     the roster itself — a document is a membership
@@ -53,6 +57,8 @@ config/settings                          tunable thresholds
 config/planningCenter                    the non-secret Planning Center settings
 config/attendees32                       the non-secret Attendees settings
 config/backends                          cross-backend choices (default push target)
+config/kioskBreakGlass                   until when a refused kiosk may go past the refusal
+kioskBreakGlassUses/{deviceId}__{use}    what each kiosk was refused, for admins
 ```
 
 All paths are built from `src/lib/paths.ts`. Nothing constructs a path by string concatenation.
@@ -214,7 +220,8 @@ The authorisation table. Document id is the Firebase Auth uid.
 | --- | --- | --- |
 | `email` | string | The verified address the session signed in with. |
 | `displayName` | string \| null | From the auth token, else whatever the profile already held. |
-| `role` | `'viewer' \| 'counselor' \| 'core' \| 'admin'` | Ranked; see above. `viewer` is read-only. |
+| `memberOf` | map | Where they hold a role: `{ core: [place], counselor: [place], viewer: [place] }`. A place is `church-wide`, a group's id, or `event:{chainKey}` for one gathering by name. In each place once. Keyed by role rather than by place because the rules have no loops: "do they lead anything on this gathering?" is one `hasAny`. |
+| `role` | `'viewer' \| 'counselor' \| 'core' \| 'admin' \| 'none'` | The highest role in `memberOf`, kept beside it in the same write, for what belongs to no one gathering. `admin` is the exception: it is not in `memberOf`, and is the whole of what an admin is. `none` is somebody in no place at all. |
 | `active` | boolean | The switch. `false` means signed in but not admitted. |
 | `createdAt` | Timestamp | Preserved across re-provisioning, so "member since" does not reset on every sign-in. |
 | `lastSeenAt` | Timestamp \| null | Bumped by the app itself, always to the server's time — the rules take no other value from the person. |
@@ -224,12 +231,13 @@ The authorisation table. Document id is the Firebase Auth uid.
 | `accessRestoredAt` | Timestamp, or absent | When they were let back in. |
 
 **Who writes:** created by the `provisionAccess` Cloud Function, or by `redeemInvitation` when
-somebody arrives on an invite link (both Admin SDK). An admin changes other people's `role` and
-`active` from the Team screen; the rules would also let one create somebody else's document, and no
-screen does. Nobody deletes one: access ends with `active: false`, because the invitation still
+somebody arrives on an invite link (both Admin SDK). An admin changes other people's
+`active` from the Team screen. `memberOf` and `role` are written only by the `setMembership`
+function (`functions/src/membership.ts`), for admins too: "may this person hand that out?" is
+answered in one place, and the rules refuse both fields to every browser. Nobody deletes one: access ends with `active: false`, because the invitation still
 standing would re-create a deleted profile at the next sign-in. A user may update **only** `lastSeenAt` on their own.
 
-Nobody, not even an admin, may write `role` or `active` on their **own** document. Those two fields
+Nobody, not even an admin, may change their **own** `active` or whether they are an admin. Those
 are all that stand between a signed-in stranger and the whole ministry's data, so granting a role is
 always an act performed on somebody else. Reading your own document is always allowed, even
 unauthorised — the app subscribes to it before it knows whether you are a member, and needs to tell
@@ -399,8 +407,7 @@ partial copy of both was worse than neither. See
 Reference data. Series carry `title`, `dayOfWeek`, `startTime` / `endTime` as local `"HH:mm"`,
 `checkInOpensMinutesBefore` / `checkInClosesMinutesAfter`, `active` and `order`.
 
-**Who writes:** core and up, and on a restricted gathering only core who are on it — the id is the
-chain key. Readable by anyone active.
+**Who writes:** whoever leads the gathering — the id is the chain key. Readable by anyone active.
 
 Nothing in the app writes one, though — `scripts/seed.ts` is the only writer in the repository, so a
 deployment that was never seeded has none of these documents at all, permanently. That is worth
@@ -503,22 +510,35 @@ for one student produce exactly one winner without a transaction. The expiry is
 what makes a worker that died mid-request recoverable rather than a job nothing
 will ever pick up.
 
+### `groups/{groupId}`
+
+A named list of people: `name`, `updatedAt`, `updatedBy`. The people are not in it. Each of them has
+the group's id in their own `memberOf`, under the role they have there, so that one read of one
+profile answers what somebody may do.
+
+**Who writes:** Church-wide leaders and admins make and rename them. Deleting one is the
+`deleteGroup` function's, because it has to come off every profile and every gathering as well.
+
+Church-wide is a place and not a document here. It is on every gathering, always, and nobody can
+rename or delete it.
+
 ### `eventAccess/{chainKey}`
 
-Who may *work* one gathering. Absent for every gathering nobody has restricted, which is the whole
-migration: deploying this changed nothing, and there was no backfill to get wrong.
+Which groups are on one gathering. No document, or an empty list, means Church-wide and admins only.
 
 Chain-keyed for the same reason `skippedNights` is. Most occurrences on the calendar are projected —
 `eventProjection` expands a recurrence rule into occurrences with derived ids and no document until
-somebody checks in — so an ACL on the event document could not cover next Friday, and nobody is going
+somebody checks in — so a list on the event document could not cover next Friday, and nobody is going
 to grant fifty-two Fridays one at a time.
 
 | Field | Meaning |
 | --- | --- |
 | `chainKey` | The chain this governs. Matches the document id, as `skippedNights` does. |
-| `restricted` | False — or no document at all — means every active member. |
-| `members` | Uids. Kept when `restricted` goes false, so re-opening and changing your mind again does not mean rebuilding the list from memory. |
+| `groups` | Group ids, at most twenty. Church-wide is never listed: it is always on. |
 | `updatedAt` / `updatedBy` | Who last changed it. |
+
+People added by name are on their own profiles, as `event:{chainKey}`. Documents from before groups
+may still carry `restricted` and `members`. Nothing reads them.
 
 **Locked, not hidden.** A gathering you are not on still appears on the chooser, below a divider,
 with a lock and the name of somebody who can add you. This is a deliberate limit on how much the
@@ -527,27 +547,15 @@ is broken and files forty check-ins against the wrong thing, which is the worst 
 So what closes is check-in, undo, RSVPs, the register and editing. What stays open is that the
 gathering exists, what it is called and when it is on.
 
-**Who writes:** creating one — restricting a gathering — is core team and up. Adding somebody is
-open to anybody already on the gathering, because handing out access you already hold is not an
-escalation and it is the whole point of the volunteer-at-the-door case. Removing somebody, and
-flipping `restricted`, are core team. The writer must stay on the list: otherwise one core member can
-close *Friday Fellowship* and leave themselves off, and nobody below an admin could reopen it,
-because reopening requires being on it. Admins pass regardless — that is the break-glass. Deletes are
-refused, because deleting the document reopens the gathering; the way to reopen is `restricted:
-false`, which keeps the list.
-
-**Restricting is a union, in a transaction.** `restrictChain` in `src/services/eventAccess.ts` reads
-the document inside `runTransaction` and writes `members` as the sheet's ticks ∪ the writer ∪
-whoever is on the document now and was not on it when the sheet opened. It used to be a merge that
-overwrote the array with the ticks, which is how a volunteer added at the door on Friday was taken
-off again by a core member's Tuesday decision that never saw them. Removing somebody is still a
-deliberate untick of a name the sheet showed; only the names it never showed are kept.
+**Who writes:** whoever leads the gathering adds and removes groups. A new gathering's list is
+written just before the gathering is, and has to have a group on it that its maker leads, unless they
+are a Church-wide leader or an admin. Adding a *person* is not a write here: it is `setMembership`,
+open to any counselor on the gathering for roles up to their own, and to its leaders for the rest.
+Deletes are refused.
 
 **One `get()` note that is not a detail.** Every rule reading this collection asks `exists()` before
 `get()`. A `get()` at a path with no document *raises* rather than returning null, and a raised
-lookup denies — so the natural `a == null || …` form would have denied every gathering nobody had
-restricted, which is all of them on the day it deployed. `firestore-tests/getSemantics.test.ts` pins
-that fact.
+lookup denies. `firestore-tests/getSemantics.test.ts` pins that fact.
 
 ### `accessRequests/{chainKey}__{uid}`
 
@@ -589,20 +597,21 @@ no screen shows it: a leader reads the directory's name for `uid`. **Who reads:*
 That is wider than who may act on one, on purpose: the asker has to be able to read their own row
 back to learn it was answered.
 
-### What restriction does not protect
+### What a lock does not protect
 
 A fence whose gaps are undocumented is worse than none, so:
 
 - **`students.lastAttendedAt` / `firstAttendedAt`.** Every check-in stamps the student document, and
   `students` is readable to any active member. Diffing those dates across the roster before and after
-  a restricted gathering reconstructs most of its register. There is no fix that keeps the dashboard
+  a gathering you are not on reconstructs most of its register. There is no fix that keeps the dashboard
   working, and this is the real boundary of "locked, not hidden": it protects the ledger and the
   working surface, not the fact that a given student was somewhere on a given evening.
 - **Orphan ACLs.** Deleting a one-off leaves `eventAccess/{eventId}` behind. Left deliberately —
   "delete and recreate to unlock" would be worse than an orphan, and a recreated event gets a new id.
-- **A night that leaves its chain takes the list with it.** Turning one night of a limited gathering
-  into a one-off keys it on its own id, so the event editor first writes that id a copy of the
-  chain's list. The rules do not enforce this; a client that skipped it would leave the night open.
+- **A night that leaves its chain takes its people with it.** Turning one night of a repeat into a
+  one-off keys it on its own id, so the event editor first copies the chain's groups, and the people
+  added by name, across. The rules do not enforce this; a client that skipped it would leave the
+  night to Church-wide.
 - **Not a data-protection boundary.** The problem being solved is clutter on a nursery volunteer's
   screen, not secrecy. Anything that genuinely must not be seen by part of the team does not belong
   in Tally.
@@ -1171,25 +1180,25 @@ place like minting does.
 | Field | Meaning |
 | --- | --- |
 | `email` | The address as typed. Absent on a link until somebody redeems it. |
-| `role` | What they arrive as. A link is `counselor` unless an admin chose otherwise. |
+| `role` | What they are in each place the invitation puts them. |
 | `invitedAt`, `invitedBy` | Who invited them, and when. `invitedBy` is write-once in the rules, and is who may withdraw the row. A core member can only write their own; an admin putting a withdrawn invitation back may name the original inviter. |
-| `sentBy` | Who last invited an address, always the person writing. The invitation lets somebody in only while they are on the team, and a core or admin role only while they are an admin. Absent on rows older than the field, which stand on `invitedBy`. |
+| `sentBy` | Who last invited an address, always the person writing. The invitation lets somebody in only while they are on the team, and as an admin only while they are one. Absent on rows older than the field, which stand on `invitedBy`. |
 | `note` | Free text on an address invitation. |
 | `kind` | `'link'`, or absent for the address kind. |
 | `label` | Who a link is for, in the inviter's words — required, because a link row has no address to name it and eight anonymous rows on a Tuesday is how a season roll goes back into a spreadsheet. |
 | `mintedBy` | Who made the token now in circulation: the inviter, or whoever last pressed Extend or QR. The link opens only while they are on the team. Absent on links older than the field, which stand on `invitedBy`. |
 | `tokenExpiresAt` | When the token stops opening it. |
-| `gatherings` | Chain keys to put them on at first sign-in, at most twenty. On a row somebody else wrote, a core member may add only gatherings they can work themselves, five at a time. |
+| `gatherings`, `groups` | Chain keys and group ids (or `church-wide`) to put them in at first sign-in, as `role`. At most twenty of each. |
 | `claimedBy`, `claimedAt` | Whoever is joining on a link at this moment, for a minute at most, so that two phones pressing **Join** together admit one person. Written only by `redeemInvitation`. |
 | `resolvedAt`, `redeemedBy`, `redeemedEmail`, `redeemedName` | Who arrived on it, under which address, and when. |
-| `placed`, `skipped` | Which of `gatherings` the redemption managed, and which it could not. |
+| `placed`, `skipped`, `placedGroups`, `skippedGroups` | Which of those the redemption managed, and which it could not. |
 
 **What an invitation is for, and what it did.** `gatherings` is the inviter's decision on Tuesday;
 carrying it out happens at the one moment Tally can confirm it, which is when the person signs in.
 `provisionAccess` (address) and `redeemInvitation` (link) both re-check that the inviter is *still*
-an admin, or *still* on each chain as counselor or above — handing out access you no longer hold is the one way this could
-become an escalation — and add the new uid to `eventAccess.members`. A chain nobody has restricted
-counts as placed, because "you're on Sunday School" is true. An unused address invitation stops
+an admin, or *still* a counselor or above in each place — handing out access you no longer hold is
+the one way this could become an escalation — and give the new person the role there, or the
+inviter's own if that is lower by now. An unused address invitation stops
 with whoever last sent it, as a link does, and works again if they are restored. Then the outcome is stamped back onto
 the invitation, which stops being a credential and becomes the record: the pending card reads it as
 **Arrived this week**, and a skip sits there as an outstanding item until somebody resolves it.
@@ -1206,12 +1215,12 @@ a uid does not exist until they do. Once they have, `users/{uid}` is the live au
 is only the record of how they arrived — which is why withdrawing an invitation stops somebody
 arriving but does not evict anybody who already has.
 
-**Who writes:** an admin, for any role; a **core member**, for `counselor` invitations only — the
-governance change a children's director asked for in these words, that the only way to let her
-recruit her own nursery team was to make her an admin over everyone's access to a roster of minors,
-because she had one nineteen-year-old to add. Withdrawing is an admin for anything, and a core
-member for the unredeemed counselor rows they created. A redeemed row is never withdrawn by a core
-member: it would evict nobody and would delete the only account of who arrived.
+**Who writes:** a leader, for the places they lead and roles up to Leader; an admin, for anything. A
+children's director asked for the first half in these words: the only way to let her recruit her own
+nursery team was to make her an admin over everyone's access to a roster of minors, because she had
+one nineteen-year-old to add. Withdrawing is an admin for anything, and a leader for the unredeemed
+rows they created. A redeemed row is never withdrawn by a leader: it would evict nobody and would
+delete the only account of who arrived.
 
 **Who reads:** core and up. The line used to be admin-only on the argument that a counselor's phone
 has no business holding staff addresses; `users` is already listable by every active member, so that
@@ -1299,7 +1308,7 @@ a retreat is not evidence about who turns up to a retreat — so the chains them
   These are read by the `getStudentAttendance` callable rather than from a browser, and that is the
   interesting part. A collection-group query is only authorised by a rule at a wildcard path — and a
   wildcard path has no single parent event, so no rule there can ask which gathering a record belongs
-  to. With `seriesId` indexed, one line in a console returned an entire restricted gathering's
+  to. With `seriesId` indexed, one line in a console returned an entire locked gathering's
   register. Worse, a wildcard path also matches an ordinary subcollection query at
   `events/{id}/attendance`, and rules are OR'd across matching paths — so the rule that made a
   profile's history possible was also granting the `list` that the per-gathering gate denies.

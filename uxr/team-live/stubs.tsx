@@ -15,6 +15,7 @@ import type { AccessRequest, Invitation, KioskDevice, Role, UserProfile } from '
 import {
   ACCESS,
   ACCESS_REQUESTS,
+  GROUPS,
   INVITATIONS,
   KIOSK_DEVICES,
   SELF_ID,
@@ -27,9 +28,8 @@ const params = new URLSearchParams(location.search);
 /**
  * Who is looking.
  *
- * `?role=core` is not a cosmetic variation: a core member sees no invite card
- * and no role selects at all, so it is a genuinely different screen — a
- * read-only directory — and it is the one an ideation round is most likely to
+ * `?role=core` is not a cosmetic variation: a leader has no switch that ends
+ * somebody's access, so it is a genuinely different screen — and it is the one an ideation round is most likely to
  * break without noticing, because the admin frame looks fine.
  */
 const role: Role = (params.get('role') as Role | null) ?? 'admin';
@@ -55,6 +55,8 @@ export function useAuth() {
   };
 }
 
+export const useChurchLeader = () => true;
+
 export function useToast() {
   return { show: () => '' };
 }
@@ -66,7 +68,6 @@ export function subscribeUsers(next: (list: UserProfile[]) => void) {
 
 export async function upsertUser() {}
 export async function setAccessActive() {}
-export async function setRole() {}
 
 /**
  * The calendar, as much of it as this screen reads.
@@ -77,11 +78,17 @@ export async function setRole() {}
  * `access`, and `series` is what gives those chains their titles.
  */
 export function useData() {
-  return { events: [], series: SERIES, access: ACCESS };
+  return { events: [], series: SERIES, access: ACCESS, groups: GROUPS };
 }
 
-export async function addChainMembers() {}
-export async function removeChainMember() {}
+export const GROUP_NAME_MAX = 60;
+export async function setRoleIn() {}
+export async function setAdmin() {}
+export async function createGroup() {
+  return 'volunteers';
+}
+export async function renameGroup() {}
+export async function deleteGroup() {}
 
 export function subscribeKioskDevices(next: (list: KioskDevice[]) => void) {
   next(KIOSK_DEVICES);

@@ -36,6 +36,7 @@ const PROFILE: UserProfile = {
   email: 'dana.ruiz@example.org',
   displayName: 'Dana Ruiz',
   role,
+  memberOf: { viewer: [], counselor: [], core: [], ...(role === 'admin' ? {} : { [role]: ['church-wide'] }) },
   active: true,
   pcoPersonId: null,
   createdAt: new Date(),
@@ -56,6 +57,8 @@ export function useAuth() {
     signOut: async () => {},
   };
 }
+
+export const useChurchLeader = () => RANK[role] >= RANK.core;
 
 export function useData() {
   return { error: null };

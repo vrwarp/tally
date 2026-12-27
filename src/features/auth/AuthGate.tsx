@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth, useCanSee, useReadOnly, type AuthStage } from '@/context/authContext';
+import { useAuth, useCanSee, useChurchLeader, useReadOnly, type AuthStage } from '@/context/authContext';
 import { provisionAccess, type ProvisionAccessResult } from '@/services/functions';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
 import { loginPathFor } from '@/features/auth/loginNext';
@@ -141,6 +141,7 @@ export function RestoringSession({ stage, message }: { stage: AuthStage; message
 export function RequireRole({
   role,
   viewers = false,
+  churchWide = false,
   children,
 }: {
   role: Role;
@@ -152,6 +153,8 @@ export function RequireRole({
    * a viewer's.
    */
   viewers?: boolean;
+  /** For what every event shares: a leader of one group is not enough. */
+  churchWide?: boolean;
   children: ReactNode;
 }): ReactNode {
   const t = useTranslations('Auth');
@@ -161,7 +164,8 @@ export function RequireRole({
   const canSee = useCanSee();
   // "Checking students in is all yours" is the one thing untrue of a viewer.
   const readOnly = useReadOnly();
-  const allowed = viewers ? canSee(role) : can(role);
+  const churchLeader = useChurchLeader();
+  const allowed = (viewers ? canSee(role) : can(role)) && (!churchWide || churchLeader);
 
   /*
    * Whether this screen was open to the reader a moment ago.
@@ -198,7 +202,7 @@ export function RequireRole({
             ? t('roleChangedTitle')
             : viewOnly
               ? tAccount('viewOnlyBadge')
-              : t('coreOnlyTitle')}
+              : t(churchWide ? 'churchLeadersOnlyTitle' : 'coreOnlyTitle')}
         </p>
         <p className="text-sm text-ink-500">
           {viewOnly
@@ -207,7 +211,7 @@ export function RequireRole({
               ? t('coreOnlyBodyViewer')
               : demoted
                 ? t('roleChangedBody')
-                : t('coreOnlyBody')}
+                : t(churchWide ? 'churchLeadersOnlyBody' : 'coreOnlyBody')}
         </p>
         <Link
           to="/"
@@ -490,7 +494,12 @@ function PendingScreen({
           {/* What the invitation this sign-in consumed asked for, and what
               became of it. Absent on every sign-in that redeemed nothing,
               which is every sign-in after the first. */}
-          <PlacementNotes placed={phase.result.placed} skipped={phase.result.skipped} />
+          <PlacementNotes
+            placed={phase.result.placed}
+            skipped={phase.result.skipped}
+            placedGroups={phase.result.placedGroups}
+            skippedGroups={phase.result.skippedGroups}
+          />
           {admitted ? (
             <Button fullWidth onClick={() => onHold(false)}>
               {tJoin('openTally')}

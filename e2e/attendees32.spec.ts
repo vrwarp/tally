@@ -153,7 +153,7 @@ test.describe('Attendees (attendees32)', () => {
     await expect(dialog).toBeHidden();
 
     // The same strip, naming the backend that actually holds her.
-    const strip = page.getByRole('main').getByRole('status');
+    const strip = page.getByRole('main').locator('[role="status"]:not([aria-label])');
     await expect(strip).toContainText('Attendees');
 
     await pumpA32(studentId, ['landed'], 60_000);

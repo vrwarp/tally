@@ -36,6 +36,9 @@ vi.mock('@/services/functions', () => ({
   refreshKioskPhoneIndex: vi.fn(),
 }));
 
+/** Its own test is beside it. */
+vi.mock('./BreakGlass', () => ({ BreakGlassSection: () => null }));
+
 vi.mock('@/context/toastContext', () => ({
   useToast: () => ({ show: vi.fn() }),
 }));
@@ -66,6 +69,8 @@ const RANK: Record<Role, number> = { viewer: -1, counselor: 0, core: 1, admin: 2
 
 vi.mock('@/context/authContext', () => ({
   useAuth: () => ({ can: (needed: Role) => RANK[role] >= RANK[needed] }),
+  // Everybody in these tests is Church-wide.
+  useChurchLeader: () => RANK[role] >= RANK.core,
 }));
 
 const { KioskPage } = await import('@/features/kiosk/KioskPage');

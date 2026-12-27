@@ -28,7 +28,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useLocale, useTranslations } from 'use-intl';
+import { useTranslations } from 'use-intl';
 import { useAuth } from '@/context/authContext';
 import {
   readInvitation,
@@ -44,6 +44,7 @@ import { GoogleMark } from '@/components/GoogleMark';
 import { LanguageChoice } from '@/components/LanguageChoice';
 import { Button, ErrorBanner, LoadingScreen, Spinner } from '@/components/ui';
 import { PlacementNotes } from '@/features/auth/placement';
+import { useInvitedTo } from '@/features/auth/useInvitedTo';
 import { forgetJoinToken, rememberJoinToken, rememberedJoinToken } from '@/features/auth/joinToken';
 
 /** What a token is worth right now. The server's word, either call. */
@@ -75,11 +76,11 @@ type Phase =
 
 export function JoinPage() {
   const t = useTranslations('Join');
+  const invitedTo = useInvitedTo();
   const tAuth = useTranslations('Auth');
   const tLogin = useTranslations('Login');
   const tErrors = useTranslations('Errors');
   const tAccount = useTranslations('Account');
-  const locale = useLocale();
   const serverText = useServerText();
   /*
    * Our own sentence unless the server wrote one, which it marks with
@@ -227,7 +228,7 @@ export function JoinPage() {
         if (result.linkStatus === 'spent' || result.linkStatus === 'stopped') await refreshProfile();
         setPhase({
           kind: 'invitation',
-          invitation: { ...invitation, status: result.linkStatus, gatherings: [] },
+          invitation: { ...invitation, status: result.linkStatus, gatherings: [], groups: [] },
         });
         return;
       }
@@ -256,30 +257,15 @@ export function JoinPage() {
      * whole of a thing that repeats — see `PlacementNotes`, which names them
      * the same way after the fact.
      */
-    const gatherings = new Intl.ListFormat(locale, {
-      style: 'long',
-      type: 'conjunction',
-    }).format(
-      invitation.gatherings.map((gathering) =>
-        gathering.oneOffAt === null
-          ? gathering.title
-          : tAuth('oneOffOnly', {
-              title: gathering.title,
-              date: new Date(gathering.oneOffAt).toLocaleDateString(locale, {
-                month: 'short',
-                day: 'numeric',
-              }),
-            }),
-      ),
-    );
+    const gatherings = invitedTo(invitation.gatherings, invitation.groups);
     const name = invitation.invitedByName;
 
     if (name) {
-      return invitation.gatherings.length > 0
+      return gatherings
         ? t('invitedByFor', { name, gatherings })
         : t('invitedBy', { name });
     }
-    return invitation.gatherings.length > 0 ? t('invitedFor', { gatherings }) : t('invited');
+    return gatherings ? t('invitedFor', { gatherings }) : t('invited');
   };
 
   /** Who to ask about a link that opens nothing. */
@@ -367,6 +353,8 @@ export function JoinPage() {
         <PlacementNotes
           placed={result.placed}
           skipped={result.skipped}
+          placedGroups={result.placedGroups}
+          skippedGroups={result.skippedGroups}
           invitedByName={invitation.invitedByName}
         />
         <Button fullWidth onClick={() => navigate('/', { replace: true })}>

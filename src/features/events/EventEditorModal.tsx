@@ -42,7 +42,7 @@ import {
   TextAreaField,
   TextField,
 } from '@/components/ui';
-import { useAuth } from '@/context/authContext';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { CheckInWindowField } from '@/features/events/CheckInWindowField';
@@ -69,7 +69,10 @@ import {
 import { cn } from '@/lib/cn';
 import { isPermissionDenied } from '@/lib/permissionDenied';
 import { addMinutes, fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/time';
-import { restrictChain } from '@/services/eventAccess';
+import { eventPlace, NOWHERE, roleIn } from '@/lib/eventAccess';
+import { addChainGroups } from '@/services/eventAccess';
+import { setRoleIn } from '@/services/groups';
+import { fetchPeopleNamedOn } from '@/services/users';
 import { createEvent, ensureMaterialized, updateEvent, type EventDraft } from '@/services/events';
 import { putKioskBackdrop } from '@/services/kioskBackdrops';
 import type { EventMode, RecurrenceRule, TallyEvent } from '@/types';
@@ -442,13 +445,27 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
   const tErrors = useTranslations('Errors');
   const locale = useLocale();
   const time = useTimeFormats();
-  const { events, series, access, canWork } = useData();
-  const { user } = useAuth();
+  const { events, series, access, groups, canOn } = useData();
+  const { user, profile } = useAuth();
+  const churchLeader = useChurchLeader();
   const { show } = useToast();
 
   const isEditing = Boolean(event);
   const [form, setForm] = useState<EditorForm>(() => buildForm(event ?? null, defaults, new Date()));
   const [errors, setErrors] = useState<EditorErrors>({});
+  /*
+   * Which groups a new event is for. Null until somebody ticks or unticks one,
+   * so that the default can wait for the groups to arrive: the ones they lead,
+   * or the only one there is.
+   */
+  const [picked, setPicked] = useState<readonly string[] | null>(null);
+  const [groupError, setGroupError] = useState(false);
+  const leads = (id: string) => roleIn(profile?.memberOf ?? NOWHERE, id) === 'core';
+  const led = [...groups.keys()].filter(leads);
+  const chosenGroups = picked ?? (led.length === 0 && groups.size === 1 ? [...groups.keys()] : led);
+  // Not for a night of something that already has its own list.
+  const asksGroups =
+    !event && !form.extra && !form.seriesId && !form.recurrenceRootId && groups.size > 0;
   const [saving, setSaving] = useState(false);
   // Said in the footer, not a toast: a modal dialog is drawn over every toast,
   // so a failed save used to look like a button that did nothing.
@@ -483,6 +500,8 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
     if (!open) return;
     setForm(buildForm(event ?? null, defaults, new Date()));
     setErrors({});
+    setPicked(null);
+    setGroupError(false);
     setSaveError(null);
     setRefusals(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -702,8 +721,8 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
         /*
          * A night made into a one-off leaves its repeat, and the list of who is
          * on it is filed under the repeat. Without a list of its own the night
-         * would open, register and all, to the whole team. Written first, so
-         * there is no moment between the two writes when it is open.
+         * would lock out everybody but Church-wide. Written first, so there is
+         * no moment between the two writes when it does.
          */
         const from = chainKey(event);
         const to = chainKey({
@@ -711,13 +730,18 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
           seriesId: draft.seriesId ?? null,
           recurrenceRootId: draft.recurrenceRootId ?? null,
         });
-        const team = access.get(from);
-        if (to !== from && team?.restricted && !access.get(to)?.restricted) {
-          await restrictChain(to, [...team.members], user.uid, access.get(to)?.members);
+        if (to !== from) {
+          const held = access.get(to)?.groups ?? [];
+          const missing = (access.get(from)?.groups ?? []).filter((id) => !held.includes(id));
+          await addChainGroups(to, missing, user.uid);
+          // The reader first: it is what lets them carry the others across.
+          const named = await fetchPeopleNamedOn(from);
+          named.sort((a, b) => Number(b.uid === user.uid) - Number(a.uid === user.uid));
+          for (const { uid, role } of named) await setRoleIn(uid, eventPlace(to), role);
         }
         await updateEvent(eventId, draft, user.uid);
       } else {
-        eventId = await createEvent(draft, user.uid);
+        eventId = await createEvent(draft, user.uid, asksGroups ? chosenGroups : []);
       }
 
       show(event ? t('saved') : t('scheduled', { title: draft.title }), { tone: 'success' });
@@ -733,6 +757,10 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
   const handleSubmit = (submitted: FormEvent<HTMLFormElement>) => {
     submitted.preventDefault();
     const { errors: found, times } = validateForm(form);
+    // Without one, they would be making an event they are not on themselves.
+    const needsOwn = asksGroups && !churchLeader && !chosenGroups.some(leads);
+    setGroupError(needsOwn);
+    if (needsOwn) return;
     setErrors(found);
     if (Object.keys(found).length > 0 || !times) {
       // The press has to land somewhere. See `ERROR_FIELDS` above.
@@ -763,7 +791,7 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
   // is not on never sends their event to a shorter-named one instead. The rules
   // would refuse the night anyway: only somebody on a gathering adds to it.
   const extraSuggestion =
-    suggested && canWork({ id: suggested.key, seriesId: null, recurrenceRootId: null })
+    suggested && canOn({ id: suggested.key, seriesId: null, recurrenceRootId: null }, 'core')
       ? suggested
       : null;
 
@@ -1076,6 +1104,38 @@ function EventEditorForm({ open, onClose, event, defaults, onSaved }: EventEdito
         </Section>
 
         <Section title={t('sectionRosterDetails')} className="lg:border-l lg:border-ink-800 lg:pl-7">
+          {/*
+            * Asked once, while the event is being made. Afterwards it is "Who
+            * has access" on the event's own page, where the people added by
+            * name are too.
+            */}
+          {asksGroups ? (
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="text-sm font-medium text-ink-200">{t('whoHasAccess')}</legend>
+              <p className="text-xs leading-snug text-ink-500">{t('whoHasAccessHint')}</p>
+              {[...groups.values()].map((group) => (
+                <CheckboxField
+                  key={group.id}
+                  label={group.name}
+                  checked={chosenGroups.includes(group.id)}
+                  onChange={(changed) => {
+                    setGroupError(false);
+                    setPicked(
+                      changed.target.checked
+                        ? [...chosenGroups, group.id]
+                        : chosenGroups.filter((id) => id !== group.id),
+                    );
+                  }}
+                />
+              ))}
+              {groupError ? (
+                <p role="alert" className="text-xs font-medium text-danger-400">
+                  {t('pickYourGroup')}
+                </p>
+              ) : null}
+            </fieldset>
+          ) : null}
+
           <CheckInWindowField
             opens={form.checkInOpens}
             closes={form.checkInCloses}

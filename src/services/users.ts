@@ -2,30 +2,32 @@
  * Counselor / core-team profile documents.
  *
  * A Firebase Auth account by itself grants nothing. Access is decided by the
- * `users/{uid}` document, which an admin creates ahead of time (or approves
- * afterwards). Firestore rules read this document on every request, so a
- * revoked counselor loses access on their next operation, not at next login.
+ * `users/{uid}` document, which the server creates when somebody signs in on an
+ * invitation. What they may do is changed in `@/services/groups`. Firestore
+ * rules read this document on every request, so a revoked counselor loses
+ * access on their next operation, not at next login.
  */
 import {
   collection,
   doc,
-  getDoc,
   getDocFromServer,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   snapshotEqual,
   updateDoc,
+  where,
   type DocumentData,
   type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { eventPlace, PLACE_ROLES, type PlaceRole } from '@/lib/eventAccess';
 import { db } from '@/lib/firebase';
 import { paths } from '@/lib/paths';
 import { toUserProfile } from '@/services/converters';
-import type { Role, UserProfile } from '@/types';
+import type { UserProfile } from '@/types';
 
 /** Where a profile snapshot came from. `fromCache` means "nobody has asked the server yet". */
 export interface ProfileSource {
@@ -113,35 +115,6 @@ export async function touchLastSeen(uid: string): Promise<void> {
   }
 }
 
-/** Admin-only: invite or update a team member. */
-export async function upsertUser(
-  uid: string,
-  patch: {
-    email: string;
-    displayName?: string | null;
-    role: Role;
-    active: boolean;
-  },
-): Promise<void> {
-  const ref = doc(db, paths.user(uid));
-  const existing = await getDoc(ref);
-
-  const payload: Record<string, unknown> = {
-    email: patch.email.trim().toLowerCase(),
-    displayName: patch.displayName?.trim() || null,
-    role: patch.role,
-    active: patch.active,
-  };
-  // Never re-stamp `createdAt` on an edit — it is the record of when someone
-  // joined the team.
-  if (!existing.exists()) {
-    payload.createdAt = serverTimestamp();
-    payload.lastSeenAt = null;
-  }
-
-  await setDoc(ref, payload, { merge: true });
-}
-
 /**
  * Ends somebody's access, or gives it back — and records which happened.
  *
@@ -159,7 +132,7 @@ export async function upsertUser(
  * asking the record.
  *
  * Membership of gatherings is deliberately untouched: suspension is about the
- * front door, and `eventAccess` is about rooms. Un-suspending therefore hands
+ * front door, and groups are about rooms. Un-suspending therefore hands
  * back exactly what was held before, which is why the screen has to say so
  * before it happens — see the armed confirm on the Team screen.
  */
@@ -176,12 +149,19 @@ export async function setAccessActive(
   });
 }
 
-/**
- * Changes what somebody may do. No stamp, and no arm step on the screen: a
- * role is reversible and takes nothing away that a second tap cannot return,
- * which is what the toast's Undo is for.
- */
-export async function setRole(uid: string, role: Role): Promise<void> {
-  await updateDoc(doc(db, paths.user(uid)), { role });
+/** Everybody added to one event by name, and as what. */
+export async function fetchPeopleNamedOn(
+  chain: string,
+): Promise<{ uid: string; role: PlaceRole }[]> {
+  const place = eventPlace(chain);
+  const found = await Promise.all(
+    PLACE_ROLES.map((role) =>
+      getDocs(
+        query(collection(db, paths.users()), where(`memberOf.${role}`, 'array-contains', place)),
+      ),
+    ),
+  );
+  return found.flatMap((snapshot, index) =>
+    snapshot.docs.map((held) => ({ uid: held.id, role: PLACE_ROLES[index]! })),
+  );
 }
-

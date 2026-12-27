@@ -45,7 +45,7 @@ import { pageFrameWidth } from '@/components/pageFrameWidth';
 import { PlanningCenterErrorDetails } from '@/components/PlanningCenterErrorDetails';
 import { RosterErrorBanner } from '@/components/RosterErrorBanner';
 import { Button, EmptyState, ErrorBanner, SkeletonRows } from '@/components/ui';
-import { useAuth, useCanSee, useReadOnly } from '@/context/authContext';
+import { useAuth, useCanSee } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { DoorNotices, MovingNotice, type DoorNotice } from '@/features/checkin/BarNotice';
@@ -276,6 +276,7 @@ export function CheckInPage() {
     rosterError,
     rosterLoading,
     refreshRoster,
+    canOn,
     canWork,
   } = useData();
   const rosterProblem = useRosterProblem();
@@ -287,7 +288,7 @@ export function CheckInPage() {
    * The rules refuse every write they could make; this is what stops the
    * screen offering one.
    */
-  const readOnly = useReadOnly();
+  const readOnly = event !== null && event !== undefined && !canOn(event, 'counselor');
   const { show } = useToast();
 
   /*

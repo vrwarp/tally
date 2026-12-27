@@ -25,7 +25,9 @@ vi.mock('@/services/events', () => ({
   updateEvent: vi.fn(),
   ensureMaterialized: vi.fn(),
 }));
-vi.mock('@/services/eventAccess', () => ({ restrictChain: vi.fn() }));
+vi.mock('@/services/eventAccess', () => ({ addChainGroups: vi.fn() }));
+vi.mock('@/services/groups', () => ({ setRoleIn: vi.fn() }));
+vi.mock('@/services/users', () => ({ fetchPeopleNamedOn: vi.fn(async () => []) }));
 vi.mock('@/services/kioskBackdrops', () => ({
   putKioskBackdrop: vi.fn(),
   fetchKioskBackdrop: vi.fn(async () => null),
@@ -58,6 +60,8 @@ const data = {
   events: [friday],
   series: [],
   settings: makeSettings(),
+  access: new Map(),
+  groups: new Map(),
 } as unknown as DataContextValue;
 const auth = { user: { uid: 'core-1' }, can: () => true } as unknown as AuthContextValue;
 const toast: ToastContextValue = { show: vi.fn(), dismiss: vi.fn(), toasts: [] };

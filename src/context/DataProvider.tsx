@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslations } from 'use-intl';
 import { subscribeEventSeries, subscribeEvents, subscribeSettings } from '@/services/events';
 import { subscribeEventAccess } from '@/services/eventAccess';
+import { subscribeGroups } from '@/services/groups';
 import { subscribeStudents } from '@/services/students';
 import { cachedRoster, fetchRoster, mergeRoster, rememberRosterPerson } from '@/services/roster';
 import type { RosterBackendStatus } from '@/services/functions';
@@ -13,7 +14,7 @@ import { subscribeUpstreamEdits } from '@/services/upstreamEdits';
 import { fromRosterPerson } from '@/services/converters';
 import { useNow } from '@/hooks/useNow';
 import { calendarSignature, projectEvents } from '@/lib/eventProjection';
-import { canWorkChain } from '@/lib/eventAccess';
+import { highestRoleIn, meets, NOWHERE, placesOn, type PlaceRole } from '@/lib/eventAccess';
 import { chainKey } from '@/lib/materialize';
 import { accessChanged, endSessionMemory } from '@/lib/sessionMemory';
 import { pcoErrorReport } from '@/lib/pcoErrors';
@@ -24,6 +25,7 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type EventAccess,
+  type Group,
   type EventSeries,
   type PcoErrorReport,
   type PcoRosterPerson,
@@ -68,7 +70,7 @@ export const EVENT_WINDOW_DAYS = 365;
  * sentence rather than two different sentences depending on which listener the
  * network answered first.
  */
-const STREAMS: readonly DataStream[] = ['students', 'events', 'series', 'settings', 'access'];
+const STREAMS: readonly DataStream[] = ['students', 'events', 'series', 'settings', 'access', 'groups'];
 
 /**
  * No edits in flight, as one array rather than a new one each time.
@@ -296,6 +298,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const [access, setAccess] = useState<Map<string, EventAccess>>(() => new Map());
+  const [groups, setGroups] = useState<Map<string, Group>>(() => new Map());
 
   const [ready, setReady] = useState<Record<DataStream, boolean>>({
     students: false,
@@ -303,6 +306,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     series: false,
     settings: false,
     access: false,
+    groups: false,
   });
   /**
    * Which reads are broken, rather than only that something is — and *why*,
@@ -392,6 +396,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setAccess(next);
         land('access');
       }, fail('access')),
+
+      subscribeGroups((next) => {
+        setGroups(
+          new Map([...next].sort(([, a], [, b]) => a.name.localeCompare(b.name))),
+        );
+        land('groups');
+      }, fail('groups')),
     ];
 
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -889,27 +900,42 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * worst. The rules refuse the reads and writes either way, so nothing is
    * protected by guessing here — the client is a courtesy, not the fence.
    */
-  const canWork = useCallback(
-    (event: Pick<TallyEvent, 'id' | 'seriesId' | 'recurrenceRootId'>) =>
-      // Stryker disable next-line StringLiteral: an id nobody holds is an id
-      // nobody holds — `canWorkChain` matches it against a member list, and
-      // every string that is not somebody's uid answers the same.
-      canWorkChain(access.get(chainKey(event)), profile?.id ?? '', can('admin')),
-    [access, profile?.id, can],
+  const memberOf = profile?.memberOf ?? NOWHERE;
+  // An empty map from a read that failed is no answer, and it is not "no groups".
+  const accessUnread = !ready.access || (access.size === 0 && streamFailures.access !== undefined);
+  const holdsOn = useCallback(
+    (chain: string, role: PlaceRole) =>
+      can('admin') ||
+      (accessUnread
+        ? can(role)
+        : meets(highestRoleIn(memberOf, placesOn(chain, access.get(chain)?.groups)), role)),
+    [access, accessUnread, memberOf, can],
+  );
+  const canOn = useCallback<DataContextValue['canOn']>(
+    (event, role) => holdsOn(chainKey(event), role),
+    [holdsOn],
+  );
+  const canWork = useCallback<DataContextValue['canWork']>(
+    (event) => holdsOn(chainKey(event), 'viewer'),
+    [holdsOn],
   );
 
   /**
-   * The gatherings this reader is off, as one string — or null until the list
-   * has been read, because "nothing has answered" is not "nothing is locked".
+   * The events this reader is off, as one string — or null until the lists
+   * have been read, because "nothing has answered" is not "nothing is locked".
    */
   const lockedOut = useMemo(() => {
     if (!ready.access) return null;
-    return [...access]
-      .filter(([, list]) => !canWorkChain(list, profile?.id ?? '', can('admin')))
-      .map(([key]) => key)
+    const chains = new Set([
+      ...access.keys(),
+      ...series.map((one) => one.id),
+      ...storedEvents.map(chainKey),
+    ]);
+    return [...chains]
+      .filter((chain) => !holdsOn(chain, 'viewer'))
       .sort()
       .join('\n');
-  }, [ready.access, access, profile?.id, can]);
+  }, [ready.access, access, series, storedEvents, holdsOn]);
 
   /*
    * Past registers are read once and remembered for the session, refusals
@@ -941,6 +967,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       series,
       settings,
       access,
+      groups,
+      canOn,
       canWork,
       loading,
       error,
@@ -961,6 +989,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       series,
       settings,
       access,
+      groups,
+      canOn,
       canWork,
       loading,
       error,

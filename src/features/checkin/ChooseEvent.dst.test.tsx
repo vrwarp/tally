@@ -66,7 +66,7 @@ function wrap(children: ReactNode) {
     clearError: () => {},
     can: () => true,
   } as unknown as AuthContextValue;
-  const data = { access: new Map(), canWork: () => true } as unknown as DataContextValue;
+  const data = { access: new Map(), canWork: () => true, canOn: () => true } as unknown as DataContextValue;
   return (
     <AuthContext.Provider value={auth}>
       <DataContext.Provider value={data}>

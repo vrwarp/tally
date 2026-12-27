@@ -94,12 +94,10 @@ vi.mock('@/services/kioskBackdrops', () => ({
   fetchKioskBackdrop: vi.fn(async () => null),
 }));
 
+vi.mock('@/services/groups', () => ({ setRoleIn: async () => {} }));
 vi.mock('@/services/eventAccess', () => ({
-  restrictChain: async () => {},
-  reopenChain: async () => {},
-  addChainMembers: async () => {},
-  removeChainMember: async () => {},
-  recentRegisterTakers: async () => new Set<string>(),
+  addChainGroups: async () => {},
+  removeChainGroup: async () => {},
 }));
 
 /** Every name on the register prints one grade, so this counts the names drawn. */
@@ -123,6 +121,8 @@ function show(target: TallyEvent, records: AttendanceRecord[] = []) {
     students: [ada, ben],
     loading: false,
     canWork: () => true,
+    canOn: () => true,
+    groups: new Map(),
     access: new Map(),
     rosterBackends: [],
   } as unknown as DataContextValue;

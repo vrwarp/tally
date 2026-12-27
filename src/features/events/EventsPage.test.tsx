@@ -12,7 +12,7 @@
  * `fetchAttendanceByEvent` are the only reads the history band makes; the rest
  * of the screen renders from the `DataContext` these tests supply directly.
  */
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, within } from '@/test/rtl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,9 +21,9 @@ import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventsPage } from '@/features/events/EventsPage';
 import { invalidateSnapshotCache } from '@/hooks/useEventSnapshots';
-import { makeEvent, makeSettings } from '../../../tests/factories';
-import type * as NarrowedCount from '@/hooks/useNarrowedCount';
-import type { EventAccess, TallyEvent, UserProfile } from '@/types';
+import { makeEvent, makeSettings, makeUser, onlyOn } from '../../../tests/factories';
+import type * as Ui from '@/components/ui';
+import type { TallyEvent, UserProfile } from '@/types';
 
 const fetchPastEvents = vi.fn();
 const fetchAttendanceByEvent = vi.fn();
@@ -39,14 +39,15 @@ vi.mock('@/services/attendance', () => ({
   fetchAttendanceByEvent: (...args: unknown[]) => fetchAttendanceByEvent(...args),
 }));
 
-/** Every row ahead asks this once as it is drawn, so it counts the rows drawn. */
+/** Every row ahead draws one icon, so this counts the rows drawn. */
 const rowDrawn = vi.hoisted(() => vi.fn());
-vi.mock('@/hooks/useNarrowedCount', async (importOriginal) => {
-  const actual = await importOriginal<typeof NarrowedCount>();
+vi.mock('@/components/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof Ui>();
   return {
-    useNarrowedCount: (target: TallyEvent) => {
-      rowDrawn(target.id);
-      return actual.useNarrowedCount(target);
+    ...actual,
+    EventIcon: (props: ComponentProps<typeof actual.EventIcon>) => {
+      rowDrawn();
+      return actual.EventIcon(props);
     },
   };
 });
@@ -121,9 +122,10 @@ function show(events: readonly TallyEvent[], options: ShowOptions = {}) {
     rosterOffline: false,
     rosterFetchedAt: null,
     rosterBackends: [],
-    // Nothing restricted, which is the state every screen has to keep working in.
+    groups: new Map(),
     access: options.access ?? new Map(),
     canWork: options.canWork ?? (() => true),
+    canOn: options.canWork ?? (() => true),
     streamErrors: options.streamErrors ?? {},
     refreshRoster: async () => {},
     applyRosterPerson: () => {},
@@ -134,7 +136,7 @@ function show(events: readonly TallyEvent[], options: ShowOptions = {}) {
     status: 'ready',
     stage: null,
     user: null,
-    profile: null,
+    profile: makeUser({ role: options.admin ? 'admin' : 'core' }),
     error: null,
     signInWithGoogle: async () => {},
     signOut: async () => {},
@@ -160,73 +162,6 @@ function show(events: readonly TallyEvent[], options: ShowOptions = {}) {
   return render(tree, options.locale ? { locale: options.locale } : undefined);
 }
 
-describe('what an admin can see that nobody else needs to', () => {
-  const FRIDAY = 'friday-fellowship';
-
-  /*
-   * An admin passes every fence, so a narrowed gathering looked exactly like an
-   * open one on their calendar — and the one person who can fix a fence was the
-   * one person who could not see it. Everybody else already learns it the way
-   * the app has always said it, under "Not yours", so the tag is theirs alone.
-   */
-  it('tags a narrowed gathering with how many people are on it', async () => {
-    show(
-      [event({ id: 'next-friday', title: 'Friday Fellowship', seriesId: FRIDAY, startAt: at(31, 19), endAt: at(31, 21) })],
-      {
-        admin: true,
-        access: new Map([[FRIDAY, restricted(FRIDAY, ['miriam', 'dana'])]]),
-      },
-    );
-    await settle();
-
-    // A padlock and a count, and nothing to read: this tag is only ever seen
-    // by the two or three people per church who set the fences, and they meet
-    // it the first time they press Limit.
-    expect(screen.getByText('🔐 2')).toBeInTheDocument();
-  });
-
-  /*
-   * What a trained eye does not need, a screen reader still does — the glyph
-   * is `aria-hidden`, so without this sentence the tag would announce as
-   * "closed lock, 2" and the count would have no noun.
-   */
-  it('says the whole sentence to a screen reader', async () => {
-    show(
-      [event({ id: 'next-friday', title: 'Friday Fellowship', seriesId: FRIDAY, startAt: at(31, 19), endAt: at(31, 21) })],
-      {
-        admin: true,
-        access: new Map([[FRIDAY, restricted(FRIDAY, ['miriam', 'dana'])]]),
-      },
-    );
-    await settle();
-
-    expect(
-      screen.getByText('Limited to 2 people; everyone else sees it as locked'),
-    ).toBeInTheDocument();
-  });
-
-  it('says nothing of the kind to anybody else', async () => {
-    show(
-      [event({ id: 'next-friday', title: 'Friday Fellowship', seriesId: FRIDAY, startAt: at(31, 19), endAt: at(31, 21) })],
-      { access: new Map([[FRIDAY, restricted(FRIDAY, ['miriam', 'dana'])]]) },
-    );
-    await settle();
-
-    expect(screen.queryByText(/^🔐 \d+$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Limited to/)).not.toBeInTheDocument();
-  });
-
-  it('tags nothing on a gathering nobody has narrowed', async () => {
-    show([event({ id: 'next-friday', title: 'Friday Fellowship', seriesId: FRIDAY, startAt: at(31, 19), endAt: at(31, 21) })], {
-      admin: true,
-    });
-    await settle();
-
-    expect(screen.queryByText(/^🔐 \d+$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Limited to/)).not.toBeInTheDocument();
-  });
-});
-
 /** The `<section>` a heading names, so assertions can be scoped to one band. */
 function band(name: RegExp) {
   return screen.getByRole('region', { name });
@@ -237,26 +172,14 @@ async function settle() {
   await act(async () => {});
 }
 
-/** A chain closed to everybody but `members`, as `subscribeEventAccess` hydrates it. */
-function restricted(chainKey: string, members: string[] = []): EventAccess {
-  return {
-    id: chainKey,
-    chainKey,
-    restricted: true,
-    members: new Set(members),
-    updatedAt: null,
-    updatedBy: '',
-  };
-}
-
-function profile(id: string, displayName: string, role: UserProfile['role']): UserProfile {
-  return {
-    id,
-    email: `${id}@example.org`,
-    displayName,
-    role,
-    active: true,
-  } as UserProfile;
+/** Somebody on the team, on these events by name and nowhere else. */
+function profile(
+  id: string,
+  displayName: string,
+  role: UserProfile['role'],
+  ...on: string[]
+): UserProfile {
+  return onlyOn(makeUser({ id, email: `${id}@example.org`, displayName, role }), ...on);
 }
 
 beforeEach(() => {
@@ -538,14 +461,13 @@ describe('the history', () => {
 describe('a gathering somebody else owns', () => {
   const FRIDAY = 'friday-fellowship';
 
-  /** Ben is on nothing; Miriam and Dana are on Friday. */
+  /** Ben is on nothing; Sam and Dana are on Friday. */
   function locked() {
     teamMembers.mockReturnValue([
-      profile('miriam', 'Miriam Achebe', 'admin'),
-      profile('dana', 'Dana Whitfield', 'core'),
+      profile('sam', 'Sam Okonjo', 'counselor', FRIDAY),
+      profile('dana', 'Dana Whitfield', 'core', FRIDAY),
     ]);
     return {
-      access: new Map([[FRIDAY, restricted(FRIDAY, ['miriam', 'dana'])]]),
       canWork: (candidate: { seriesId: string | null }) => candidate.seriesId !== FRIDAY,
     };
   }
@@ -566,17 +488,17 @@ describe('a gathering somebody else owns', () => {
     const notice = screen.getByRole('region', { name: /you are not on/i });
     expect(within(notice).getByText(/you are not on friday fellowship/i)).toBeInTheDocument();
     // The move the reader actually has. `approvers()` ranks whoever opened
-    // Tally today first, then core, then admins — the person likeliest to be
+    // Tally today first, then leaders — the person likeliest to be
     // in the building before the person likeliest to be on the list.
-    expect(within(notice).getByText('Dana or Miriam can add you')).toBeInTheDocument();
+    expect(within(notice).getByText('Dana or Sam can add you')).toBeInTheDocument();
 
     await settle();
   });
 
   it('names people per chain, because the answer differs per chain', async () => {
     teamMembers.mockReturnValue([
-      profile('miriam', 'Miriam Achebe', 'admin'),
-      profile('sam', 'Sam Okonjo', 'core'),
+      profile('miriam', 'Miriam Achebe', 'core', FRIDAY),
+      profile('sam', 'Sam Okonjo', 'core', 'sunday-school'),
     ]);
 
     show(
@@ -591,10 +513,6 @@ describe('a gathering somebody else owns', () => {
         }),
       ],
       {
-        access: new Map([
-          [FRIDAY, restricted(FRIDAY, ['miriam'])],
-          ['sunday-school', restricted('sunday-school', ['sam'])],
-        ]),
         canWork: () => false,
       },
     );
@@ -659,7 +577,7 @@ describe('a gathering somebody else owns', () => {
     await settle();
   });
 
-  it('says nothing at all when nothing is restricted', async () => {
+  it('says nothing at all when every gathering is the reader’s', async () => {
     show([friday(31)]);
 
     expect(screen.queryByRole('region', { name: /you are not on/i })).not.toBeInTheDocument();

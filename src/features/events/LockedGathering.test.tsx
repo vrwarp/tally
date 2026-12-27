@@ -14,8 +14,8 @@ import { render, screen } from '@/test/rtl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataContext, type DataContextValue } from '@/context/dataContext';
 import { LockedGathering } from '@/features/events/LockedGathering';
-import type { EventAccess, TallyEvent, UserProfile } from '@/types';
-import { makeEvent, makeUser, NOW } from '../../../tests/factories';
+import type { TallyEvent, UserProfile } from '@/types';
+import { makeEvent, makeUser, NOW, onlyOn } from '../../../tests/factories';
 
 const team: UserProfile[] = [
   makeUser({ id: 'ravi', displayName: 'Ravi Menon', role: 'admin', email: 'a@example.org' }),
@@ -54,24 +54,17 @@ const friday: TallyEvent = makeEvent({
   seriesId: 'friday-fellowship',
 });
 
-function restricted(members: string[]): Map<string, EventAccess> {
-  return new Map([
-    [
-      'friday-fellowship',
-      {
-        id: 'friday-fellowship',
-        chainKey: 'friday-fellowship',
-        restricted: true,
-        members: new Set(members),
-        updatedAt: NOW,
-        updatedBy: 'ravi',
-      },
-    ],
-  ]);
+/** The team, of whom only these are on Friday. By name; how makes no difference here. */
+function putOnFriday(uids: string[]) {
+  roster = roster.map((member) =>
+    uids.includes(member.id) ? onlyOn(member, 'friday-fellowship') : onlyOn(member),
+  );
 }
 
+const NOTHING_ADDED = { access: new Map(), groups: new Map() } as unknown as DataContextValue;
+
 function show(members: string[], justRemoved = false) {
-  const data = { access: restricted(members) } as unknown as DataContextValue;
+  putOnFriday(members);
   render(
     /*
      * The page carries **Ask to be added** now, which needs to know who is
@@ -82,7 +75,7 @@ function show(members: string[], justRemoved = false) {
      */
     <AuthContext.Provider value={authValue}>
       <ToastProvider>
-        <DataContext.Provider value={data}>
+        <DataContext.Provider value={NOTHING_ADDED}>
           <MemoryRouter>
             <LockedGathering event={friday} now={NOW} justRemoved={justRemoved} />
           </MemoryRouter>
@@ -119,11 +112,11 @@ describe('the errand it was reached with', () => {
   });
 
   function showFinished(auth: AuthContextValue, backTo?: string) {
-    const data = { access: restricted(['miriam']) } as unknown as DataContextValue;
+    putOnFriday(['miriam']);
     render(
       <AuthContext.Provider value={auth}>
         <ToastProvider>
-          <DataContext.Provider value={data}>
+          <DataContext.Provider value={NOTHING_ADDED}>
             <MemoryRouter>
               <LockedGathering event={lastFriday} now={NOW} backTo={backTo} />
             </MemoryRouter>
@@ -165,7 +158,7 @@ describe('the lead sentence', () => {
 
     expect(
       screen.getByText(
-        'You haven’t been added to this gathering, which is limited to specific team members. You’re still signed in to Tally.',
+        'You haven’t been added to this gathering. You’re still signed in to Tally.',
       ),
     ).toBeInTheDocument();
   });
@@ -183,13 +176,13 @@ describe('who it names', () => {
     show(['ravi', 'sam', 'miriam']);
 
     const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
-    // Core before admin before the rest; nobody has opened Tally today.
+    // A leader, then the rest, then an admin; nobody has opened Tally today.
     expect(rows[0]).toContain('Miriam Achebe');
-    expect(rows[0]).toContain('Core team');
-    expect(rows[1]).toContain('Ravi Menon');
-    expect(rows[1]).toContain('Admin');
-    expect(rows[2]).toContain('Sam Okafor');
-    expect(rows[2]).toContain('Counselor');
+    expect(rows[0]).toContain('Leader');
+    expect(rows[1]).toContain('Sam Okafor');
+    expect(rows[1]).toContain('Counselor');
+    expect(rows[2]).toContain('Ravi Menon');
+    expect(rows[2]).toContain('Admin');
   });
 
   it('puts whoever opened Tally today first', () => {

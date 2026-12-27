@@ -1,9 +1,10 @@
 # What Tally does, and why
 
 Tally is a check-in and attendance app for a church's ministries. Two audiences, one app.
-**Counselors** get exactly one screen — check-in. **Core team and admins** also get the dashboard,
-the roster, event and RSVP management, and settings. **Viewers** — a pastor, an elder, a board
-member — read what the core team reads and change nothing: see *The read-only role* below.
+**Counselors** get exactly one screen — check-in. **Leaders and admins** also get the dashboard,
+the roster, and event and RSVP management. **Viewers** — a pastor, an elder, a board member — read
+what a leader reads and change nothing: see *The read-only role* below. Each of those is held
+somewhere: everywhere (Church-wide), in a group, or on one event. See Journey 8.
 
 This file is the product's reasoning: what each screen is for, and which alternative was tried and
 rejected. For a screenshotted tour of the same ground, see
@@ -418,8 +419,10 @@ names a gathering is offered the same thing. See
 
 **Journey 8 — five gatherings a week, and only one of them yours.** A ministry running Friday
 Fellowship, Sunday School, a Wednesday small group and a retreat gives its nursery volunteers a
-chooser carrying four gatherings they will never stand at. So a gathering can be narrowed to the
-people who work it: **Who's on this gathering** → *Only people I add*.
+chooser carrying four gatherings they will never stand at. So people are in **groups**, each with a
+role there, and a group is on the gatherings it works: **Who has access**, on the gathering's own
+page. Church-wide is a group that is on all of them. Every journey this makes, one by one, is in
+[cujs.md](cujs.md), and [photographed](walkthrough/cujs/README.md).
 
 The problem is clutter, not secrecy, and everything follows from taking that seriously. A gathering
 you are not on is **demoted, never hidden** — it drops below a divider into a collapsed *Not yours*
@@ -429,20 +432,20 @@ the app is broken, and then they find something else to file forty check-ins aga
 today is theirs the section opens by itself and the heading reads *Nothing you're on today* rather
 than *Nothing on today* — the difference between an app that is empty and one that is refusing.
 
-Adding somebody is open to anybody already on the gathering, which is the case that matters most:
-Priya is on Friday Fellowship, a new volunteer turns up at the door beside her, and she adds them
-from the gathering's name at the top of the roster, without going to find an admin. Handing out access you already
-hold is not an escalation. Removing somebody, and reopening a gathering, are core team.
+Adding somebody is open to any counselor or leader on the gathering, which is the case that matters
+most: Priya is on Friday Fellowship, a new volunteer turns up at the door beside her, and she adds
+them from the gathering's name at the top of the roster, without going to find an admin. Handing out
+access you already hold is not an escalation. Changing what somebody is, removing them, and adding a
+whole group are a leader's.
 
-The mistake this makes easiest is one core member restricting Friday Fellowship — the gathering the
-whole ministry works — and leaving everyone off it. Three things blunt it. Closing a gathering
-pre-fills the list from whoever has recently taken its register, so the default outcome of a mis-tap
-is *no change*. The writer cannot leave themselves off, so there is always somebody who can reopen
-it. And admins pass every gathering regardless, which is the break-glass.
+A gathering with nothing added is for Church-wide and admins. There is no "open to everybody" to turn
+on or off, because it was a second answer to the same question: the group everybody is in says it.
+Making a gathering asks which groups it is for, and a leader who is not Church-wide has to put one of
+their own on it, or they would be locked out of what they had just made.
 
 What closes is *working* the gathering: check-in, undo, RSVPs, the register, editing. What stays open
 is that it exists, what it is called and when it is on. Insights is where this stops being cosmetic
-for the core team — its numbers come from registers, so a gathering you are not on cannot appear in
+for a leader — its numbers come from registers, so a gathering you are not on cannot appear in
 them, and the screen names what it left out rather than quietly showing a shorter MIA list that reads
 as good news.
 
@@ -451,12 +454,12 @@ gathering they are not on sees who can add them — full names, whoever opened T
 and an admin unconditionally, because the person the list names may have been on leave since June.
 Under those names is one button. Pressing it puts their name on the Add list, and the sentence
 afterwards says so and says what to do with their feet: the people named will see it under
-**Who's on** when they open that roster, and if they are not here, go and find them. Nothing is
+**Who has access** when they open that roster, and if they are not here, go and find them. Nothing is
 notified, nothing waits on it, and nobody is obliged to answer — the words never say "request" or
 "pending", because a status is a promise this design does not make.
 
 On the other side it is one dot. While somebody is asking, the gathering's name on the roster
-carries an eight-pixel mark, and so does **Who's on · 3** in the menu behind it; the sheet that opens
+carries an eight-pixel mark, and so does **Who has access** in the menu behind it; the sheet that opens
 leads with the ask and its two verbs, Add and Clear. The dot has no target of its own and cannot push a roster row under a descending thumb,
 which is what ruled out every louder version. Clearing *marks* rather than deletes, so the asker's
 own screen can say "Miriam cleared this at 7:01 — ask her in person": without that they cannot tell
@@ -467,13 +470,7 @@ If nobody looks, the counselor walks over exactly as they do today and the ask h
 That is the point of it: on most Friday evenings the real path is still saying "can you add me" out
 loud, and the ask only makes the last step one tap instead of a search.
 
-**An admin sees the fences they pass.** A narrowed gathering looks exactly like an open one to
-somebody who passes every one of them — so the one person who can fix a fence was the one person
-who could not see it. Their chooser cards and calendar rows carry a quiet `🔐 3` — the
-padlock-with-key, not the 🔒 that means a gathering you cannot take.
-Nothing is demoted and nothing moves; the fact is simply drawn.
-
-Restriction is a scope, not a substitute for membership. Removing somebody from Tally altogether is
+A lock is a scope, not a substitute for membership. Removing somebody from Tally altogether is
 still deactivating them on the Team screen.
 
 ---
@@ -494,25 +491,24 @@ Tally can check is an *account*. **By address**, when the inviter knows which on
 the church's Workspace address, usually. **By link**, when they do not, which is the ordinary case
 for a volunteer whose Google account is a personal Gmail they have never spelled out loud: Tally
 mints a single-use link, good for a fortnight, that the inviter sends — or holds up as a QR, good
-for ten minutes, for the person standing beside them. A link grants counselor unless an
-admin picks another role when minting it, and the screen it opens names the account before it spends anything: a phone's
+for ten minutes, for the person standing beside them. The screen it opens names the account before it spends anything: a phone's
 default Google account is not always the one its owner meant, and a link that granted silently would
 turn a refusal fixed in ten seconds into a wrong identity only an admin can undo. A link opens only
 while whoever made it is on the team, so suspending somebody stops the ones they sent; restoring them
 brings those back, and an admin who extends one takes it over. An unused invitation by address is the
 same, and belongs to whoever sent it last.
 
-Either door can say what the invitation is *for* — the gatherings to put somebody on when they
-arrive — so the Tuesday decision finishes on Tuesday rather than at 9:05 on Sunday with a volunteer
+Either door can say what the invitation is *for* — the groups or gatherings to put somebody in when
+they arrive, and as what — so the Tuesday decision finishes on Tuesday rather than at 9:05 on Sunday with a volunteer
 standing at a door. It is carried out at the one moment Tally can confirm it, and re-checked then:
 somebody who has since come off a gathering cannot still be seeding people onto it. Where that
 happens the invitation says so, and the skip waits on the Team screen as an outstanding item rather
 than being discovered at a door.
 
-**Core team may invite counselors.** The line used to be admin-only, which meant a children's
-director who needed to add one nineteen-year-old to the nursery had to be made an admin over
-everyone's access to a roster of minors. Admin- and core-role invitations are still an admin's
-alone.
+**Leaders invite.** The line used to be admin-only, which meant a children's director who needed to
+add one nineteen-year-old to the nursery had to be made an admin over everyone's access to a roster
+of minors. Now a leader invites into the groups they lead, as anything up to Leader. Only an admin
+invites an admin.
 
 Team is its own route rather than the last card on Settings, which is where it lived until it was
 the one thing on that page anybody came back to and the only one below a colour picker. Four rounds
@@ -545,19 +541,18 @@ Setup, configuration parameters, role mapping and troubleshooting live in
 ## The read-only role
 
 A **viewer** opens Insights, Events and each event's register, Students and each student's page,
-and the Team list — the screens a core member reads — and is offered no control that writes. Not a
+and the Team list — the screens a leader reads — and is offered no control that writes. Not a
 check-in, not an undo, not an RSVP, not an edit, not an invitation, not adding somebody to a
 gathering, not pairing a kiosk. The check-in roster draws for them as a register to read. CSV
 exports stay, because an export changes nothing.
 
-Two core screens stay closed to a viewer, because of what is on them rather than what they do:
+Two screens stay closed to a viewer, because of what is on them rather than what they do:
 **Review**, the only screen that shows a parent's phone number, and **Settings**, the church's
 integration config. For the same reason a viewer's student page leaves out the Planning Center
 contact card, and the Team screen leaves out the pending invitations and the kiosks a person paired.
 
-A viewer is fenced by narrowed gatherings the way a counselor is: a gathering somebody has narrowed
-is read only by the people on it, and an admin — or anybody on it who may write — can add a viewer
-there. A viewer is never offered as "somebody who can add you", because they cannot.
+A viewer is locked out of a gathering the way a counselor is: unless they are Church-wide, they read
+the ones their groups are on, or they were added to by name. A viewer is never offered as "somebody who can add you", because they cannot.
 
 The role is off the ladder rather than a rung on it. It sees more than a counselor and does less,
 so the code asks two different questions: `roleAtLeast` for what a person may *do*, where a viewer

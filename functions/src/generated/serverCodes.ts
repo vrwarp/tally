@@ -52,11 +52,16 @@ export const SERVER_CODES = [
   'auth.notActive',
   'auth.googleOnly',
   'auth.coreOnly',
+  'auth.churchLeaderOnly',
   'auth.adminOnly',
   'auth.readOnly',
   'auth.notOnGathering',
   'auth.kioskOnly',
   'auth.linkNotYours',
+
+  /* ---- Who is where ----------------------------------------------------- */
+  'access.notYoursToGive',
+  'access.gone',
 
   /* ---- Invitations ------------------------------------------------------ */
   'invite.labelRequired',

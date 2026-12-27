@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { User } from 'firebase/auth';
+import { CHURCH_WIDE, roleIn } from '@/lib/eventAccess';
 import { seesAsRole, type Role, type UserProfile } from '@/types';
 
 /**
@@ -51,9 +52,10 @@ export interface AuthContextValue {
   refreshProfile: () => Promise<void>;
   clearError: () => void;
   /**
-   * True when the signed-in user's role meets `required` — may *do* what it
-   * does. A viewer meets no bar but its own. For whether a screen opens at all,
-   * see `useCanSee`.
+   * True when the signed-in user's role *somewhere* meets `required` — may do
+   * what belongs to no one event, such as open a student. For one event, ask
+   * `canWork` in the data context; for what every event shares, ask
+   * `useChurchLeader`; for whether a screen opens at all, `useCanSee`.
    */
   can: (required: Role) => boolean;
 }
@@ -94,4 +96,14 @@ export function useCanSee(): (required: Role) => boolean {
 export function useReadOnly(): boolean {
   const profile = useContext(AuthContext)?.profile;
   return profile?.active === true && profile.role === 'viewer';
+}
+
+/**
+ * Whether the reader looks after what every event shares: groups, settings,
+ * kiosks, registrations from the lobby. A Church-wide leader, or an admin.
+ */
+export function useChurchLeader(): boolean {
+  const profile = useContext(AuthContext)?.profile;
+  if (profile?.active !== true) return false;
+  return profile.role === 'admin' || roleIn(profile.memberOf, CHURCH_WIDE) === 'core';
 }

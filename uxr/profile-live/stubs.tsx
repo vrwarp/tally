@@ -54,7 +54,7 @@ export function useData() {
     refreshRoster: async () => {},
     applyRosterPerson: (_person?: PcoRosterPerson | null) => {},
     access: new Map(),
-    canWork: () => true,
+    canWork: () => true, canOn: () => true, groups: new Map(),
   };
 }
 

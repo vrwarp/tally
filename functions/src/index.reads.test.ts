@@ -101,6 +101,8 @@ class CountingFirestore extends FakeFirestore {
   }
 }
 
+import { holding } from './testing/people.js';
+
 const state = vi.hoisted(() => ({
   firestore: null as unknown,
   backend: {} as Record<string, unknown>,
@@ -125,7 +127,7 @@ let caller = 0;
 async function call(name: keyof typeof entry, data: unknown): Promise<unknown> {
   // A fresh uid each time, because `readCaller` holds the last few.
   const uid = `leader-${(caller += 1)}`;
-  firestore.seed(`users/${uid}`, { active: true, role: 'core' });
+  firestore.seed(`users/${uid}`, { active: true, ...holding('core') });
   const callable = entry[name] as unknown as { run: (request: unknown) => Promise<unknown> };
   return callable.run({ auth: { uid, token: {} }, data });
 }

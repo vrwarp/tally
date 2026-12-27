@@ -16,7 +16,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { Button, TextField } from '@/components/ui';
-import { useAuth } from '@/context/authContext';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { KIOSK_NAME_MAX, kioskName } from '@/lib/kioskName';
@@ -43,7 +43,8 @@ export function KioskDeviceRow({ device, now, showPairedBy = false }: KioskDevic
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
-  const { profile, can } = useAuth();
+  const { profile } = useAuth();
+  const retires = useChurchLeader();
   const { show } = useToast();
 
   const uid = profile?.id ?? '';
@@ -199,7 +200,7 @@ export function KioskDeviceRow({ device, now, showPairedBy = false }: KioskDevic
         </span>
       ) : (
         <span className="flex items-center gap-2">
-          {can('core') ? (
+          {retires ? (
             <Button variant="ghost" disabled={busy} onClick={startRename}>
               {device.name ? t('renameKiosk') : t('nameKiosk')}
             </Button>

@@ -12,6 +12,7 @@
  */
 import type { Timestamp } from 'firebase/firestore';
 import { parseStudentId, type BackendId } from '@/lib/backendIds';
+import type { MemberOf } from '@/lib/eventAccess';
 import type { GatheringGrades } from '@/lib/gatheringGrades';
 import type { KioskTheme } from '@/lib/kioskTheme';
 import type { LabelTemplate } from '@/lib/labelTemplate';
@@ -133,7 +134,15 @@ export function asRole(value: unknown): Role | null {
 export interface UserProfileDoc {
   email: string;
   displayName: string | null;
-  role: Role;
+  /**
+   * The highest role they hold anywhere, or `none` for somebody in no place at
+   * all. Kept by the server beside `memberOf`, never written by the app. On a
+   * profile the app has read, `none` is `counselor`: the fewest screens, and
+   * every write refused.
+   */
+  role: Role | 'none';
+  /** What they are, and where. See `src/lib/eventAccess.ts`. */
+  memberOf: MemberOf;
   active: boolean;
   createdAt: Timestamp;
   lastSeenAt: Timestamp | null;
@@ -170,7 +179,11 @@ export interface UserProfileDoc {
 }
 
 export interface UserProfile
-  extends Omit<UserProfileDoc, 'createdAt' | 'lastSeenAt' | 'accessEndedAt' | 'accessRestoredAt'> {
+  extends Omit<
+    UserProfileDoc,
+    'role' | 'createdAt' | 'lastSeenAt' | 'accessEndedAt' | 'accessRestoredAt'
+  > {
+  role: Role;
   /** Firebase Auth uid. */
   id: string;
   createdAt: Date;
@@ -254,9 +267,11 @@ export interface InvitationDoc {
    * The chains the new member should be put on at first sign-in, at most
    * twenty. Written by the inviter; carried out by `provisionAccess` or
    * `redeemInvitation`, which re-check that the inviter may still offer each
-   * one. Absent means "nothing narrowed", which is most invitations.
+   * one.
    */
   gatherings?: string[];
+  /** The groups to put them in, `church-wide` among them. `role` is theirs in each. */
+  groups?: string[];
 
   /* ---- What it did ------------------------------------------------------ */
   /**
@@ -271,6 +286,8 @@ export interface InvitationDoc {
   /** The chains the redemption put them on, and the ones it could not. */
   placed?: string[];
   skipped?: string[];
+  placedGroups?: string[];
+  skippedGroups?: string[];
 }
 
 export interface Invitation
@@ -1294,53 +1311,36 @@ export interface Rsvp extends Omit<RsvpDoc, 'updatedAt'> {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Who may work one gathering, stored at `eventAccess/{chainKey}`.
+ * Which groups are on one gathering, keyed by `chainKey`.
  *
- * ## Why the chain and not the night
- *
- * Most occurrences on the calendar have no document at all — `eventProjection`
- * expands a recurrence rule into occurrences with derived ids, and one only
- * becomes real when somebody checks in. An ACL on the event document could not
- * cover next Friday, and nobody is going to grant fifty-two Fridays one at a
- * time. The chain is already what the app means by "the same gathering" for
- * prediction, for history, and for `skippedNights` — which this is shaped after
- * for exactly that reason.
- *
- * ## Why absence means open
- *
- * There is no document for a gathering nobody has restricted, and that is the
- * whole migration: deploying this changes nothing, and there is no backfill to
- * get wrong. It is also the reason the rules ask `exists()` before `get()` —
- * see `firestore-tests/getSemantics.test.ts`, which exists because the obvious
- * alternative would have taken every unrestricted gathering offline.
- *
- * ## What it does and does not close
- *
- * It closes *working* the gathering: check-in, undo, RSVPs, the register,
- * editing. It does not hide the gathering — a counselor who is not on it still
- * sees it, locked, because somebody standing at a door at 6:59pm looking at an
- * empty screen concludes the app is broken and files check-ins against the
- * wrong thing. `docs/data-model.md` carries the rest of the ledger.
+ * Church-wide is on every gathering and is never listed. People added by name
+ * are on their own profiles, not here: `memberOf` holds `event:{chainKey}`.
  */
 export interface EventAccessDoc {
   /** Mirrors the document id, as `skippedNights` mirrors its own. */
   chainKey: string;
-  /** False — or no document at all — means every active member. */
-  restricted: boolean;
-  /**
-   * Uids. Kept when `restricted` goes false, so re-opening a gathering and
-   * changing your mind again does not mean rebuilding the list from memory.
-   */
-  members: string[];
+  /** Ids in `groups`. */
+  groups: string[];
   updatedAt: Timestamp;
   updatedBy: string;
 }
 
-export interface EventAccess extends Omit<EventAccessDoc, 'updatedAt' | 'members'> {
+export interface EventAccess extends Omit<EventAccessDoc, 'updatedAt'> {
   /** Equal to `chainKey`. */
   id: string;
-  members: ReadonlySet<string>;
   updatedAt: Date | null;
+}
+
+/** A named list of people. Who is in it is on their profiles. */
+export interface GroupDoc {
+  name: string;
+  updatedAt: Timestamp;
+  updatedBy: string;
+}
+
+export interface Group {
+  id: string;
+  name: string;
 }
 
 /* -------------------------------------------------------------------------- */

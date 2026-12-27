@@ -154,7 +154,7 @@ export default function App() {
                               <Route
                                 path="settings"
                                 element={
-                                  <RequireRole role="core">
+                                  <RequireRole role="core" churchWide>
                                     <SettingsPage />
                                   </RequireRole>
                                 }
@@ -179,7 +179,7 @@ export default function App() {
                               <Route
                                 path="review"
                                 element={
-                                  <RequireRole role="core">
+                                  <RequireRole role="core" churchWide>
                                     <ReviewPage />
                                   </RequireRole>
                                 }

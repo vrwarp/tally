@@ -32,7 +32,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextField } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
-import { useAuth } from '@/context/authContext';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useToast } from '@/context/toastContext';
 import { useNow } from '@/hooks/useNow';
 import { cn } from '@/lib/cn';
@@ -46,6 +46,7 @@ import {
 } from '@/services/functions';
 import { useTranslations } from 'use-intl';
 import { useTimeStrings } from '@/hooks/useTimeFormats';
+import { BreakGlassSection } from './BreakGlass';
 import { KioskDeviceRow } from '@/features/kiosk/KioskDeviceRow';
 import {
   isKioskLive,
@@ -99,7 +100,7 @@ const OUTCOME_LINES = {
 export function KioskPage() {
   const t = useTranslations('KioskPair');
   const { can } = useAuth();
-  const core = can('core');
+  const core = useChurchLeader();
   // Pairing is a write: `approveKioskPairing` refuses a viewer, so the field
   // would only ever answer that the server could not be reached.
   const pairs = can('counselor');
@@ -127,6 +128,8 @@ export function KioskPage() {
 
       {pairs ? <PairForm blocked={signing.status?.state === 'denied'} /> : null}
 
+      {/* Above the list: that arrives late, and would push it off the screen. */}
+      {core ? <BreakGlassSection /> : null}
       {core ? <KioskList /> : null}
 
       {/* The shell draws neither a rail nor a tab bar for a role with one

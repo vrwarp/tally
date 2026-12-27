@@ -37,6 +37,7 @@ import { useData } from '@/context/dataContext';
 import { fallbackAdmin, rankApprovers } from '@/features/events/approvers';
 import { AskToBeAdded } from '@/features/events/AskToBeAdded';
 import { fullName, useTeam } from '@/features/events/useTeam';
+import { peopleOn, type PersonOn } from '@/features/events/whoIsOn';
 import { chainKey } from '@/lib/materialize';
 import type { Role, TallyEvent } from '@/types';
 import { useTranslations } from 'use-intl';
@@ -64,6 +65,11 @@ const ROLE_LABEL = {
   admin: 'roleAdmin',
 } as const satisfies Record<Role, string>;
 
+/** How many people the page names before the admin. */
+const MOST_NAMED = 5;
+
+type Askable = Pick<PersonOn, 'member' | 'role'>;
+
 export function LockedGathering({
   event,
   now,
@@ -77,7 +83,7 @@ export function LockedGathering({
   const tTeam = useTranslations('Team');
   const { access } = useData();
   const { can } = useAuth();
-  const { members: team, byUid } = useTeam(true);
+  const { members: team } = useTeam(true);
 
   /*
    * The errand, read off the clock and the door rather than plumbed through
@@ -92,18 +98,20 @@ export function LockedGathering({
   const finished = (event.endAt ?? event.startAt).getTime() < now.getTime();
   const cameForRegister = finished && backTo === '/' && can('counselor');
   const chain = chainKey(event);
-  const list = access.get(chain);
-  const people = rankApprovers(list?.members ?? [], byUid, now);
+  /*
+   * A few of them. Everybody Church-wide is on every event, and a page of
+   * twenty names is no more help at a door than a page of none.
+   */
+  const people = rankApprovers(peopleOn(chain, access.get(chain), team), now).slice(0, MOST_NAMED);
   /*
    * The admin, as a row rather than as a sentence after the list.
    *
    * They are unconditionally a way in — the point of naming them at all — and
    * under the list as prose that read as the afterthought instead of as the
-   * answer. Somebody the ranking has not already named, or the same person
-   * would appear twice.
+   * answer.
    */
-  const admin = fallbackAdmin(team, { now, named: people });
-  const askable = admin ? [...people, admin] : people;
+  const admin = fallbackAdmin(team, { now });
+  const askable: Askable[] = admin ? [...people, { member: admin, role: 'admin' }] : people;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
@@ -157,34 +165,33 @@ export function LockedGathering({
               {t('askOneOfThese')}
             </h2>
             <ul className="flex flex-col pt-1">
-              {askable.map((profile) => (
-                <li key={profile.id} className="flex min-h-11 items-center gap-2 text-sm">
+              {askable.map(({ member, role }) => (
+                <li key={member.id} className="flex min-h-11 items-center gap-2 text-sm">
                   {/* An address stands in for a name nobody has set, and it is one
                       unbroken word that can be wider than the phone. */}
-                  <span className="min-w-0 wrap-anywhere text-ink-200">{fullName(profile)}</span>
+                  <span className="min-w-0 wrap-anywhere text-ink-200">{fullName(member)}</span>
                   <span className="shrink-0 text-xs uppercase tracking-wider text-ink-600">
-                    {tTeam(ROLE_LABEL[profile.role])}
+                    {tTeam(ROLE_LABEL[role])}
                   </span>
                 </li>
               ))}
             </ul>
             {/* Under the names, because the names are the answer and this is
                 the shortcut to them — not a substitute for walking over. */}
-            <AskToBeAdded chain={chain} approvers={askable} />
+            <AskToBeAdded chain={chain} approvers={askable.map(({ member }) => member)} />
           </>
         ) : (
           /*
            * No names is a real state, not a rendering failure: the directory may
-           * not have loaded, an admin may have restricted the gathering to
-           * nobody at all, or everybody on it may be suspended. Either way "find
-           * an admin" is the true next step and a blank space is not.
+           * not have loaded, or everybody on it may be suspended. Either way
+           * "find an admin" is the true next step and a blank space is not.
            */
           /* `askable` being empty means there is no active admin in the
              directory either, so there is no name to print — the sentence is
              all there is to say, and the button is still worth offering. */
           <>
             <p className="pt-3 text-sm text-ink-500">{t('askAnAdmin')}</p>
-            <AskToBeAdded chain={chain} approvers={askable} />
+            <AskToBeAdded chain={chain} approvers={askable.map(({ member }) => member)} />
           </>
         )}
       </div>

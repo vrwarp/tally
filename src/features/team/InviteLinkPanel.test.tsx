@@ -78,7 +78,7 @@ describe('what the link grants', () => {
 
   it('says plainly when it puts them on nothing in particular', () => {
     render(<InviteLinkPanel minted={minted({ gatherings: [] })} onDismiss={() => {}} />);
-    expect(screen.getByText(/all open gatherings/)).toBeInTheDocument();
+    expect(screen.getByText(/Every event is locked for them/)).toBeInTheDocument();
   });
 
   it('says what it lets somebody in as, when that is more than counselor', () => {
@@ -88,7 +88,7 @@ describe('what the link grants', () => {
     expect(screen.queryByText(/lets them in as/)).not.toBeInTheDocument();
 
     rerender(<InviteLinkPanel minted={minted({ role: 'core' })} onDismiss={() => {}} />);
-    expect(screen.getByText('It lets them in as Core team.')).toBeInTheDocument();
+    expect(screen.getByText('It lets them in as Leader.')).toBeInTheDocument();
   });
 });
 

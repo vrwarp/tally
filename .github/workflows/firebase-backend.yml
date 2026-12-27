@@ -168,6 +168,16 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TALLY_BACKEND }}
 
+      # The version being deployed reads who is in which group, and until this
+      # has run once nobody is in any: only admins could work anything. What it
+      # writes sits beside what the old version reads, so the old one is
+      # unaffected, and a run that has nothing to convert does nothing. If it
+      # fails, nothing has been deployed. See docs/team-access.md#the-changeover.
+      - name: Move everybody into groups
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+        run: npm run groups:changeover -- --apply
+
       # No --force: a function that has disappeared from the source is left
       # running rather than deleted by a robot. Removing one is a deliberate
       # `npx firebase functions:delete` by a human.
@@ -177,6 +187,12 @@ jobs:
           --only functions,firestore:rules,firestore:indexes
           --non-interactive
           --project "$FIREBASE_PROJECT"
+
+      # Whoever the old version let in while the new one was going out.
+      - name: Move anybody who arrived during the deploy
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ env.FIREBASE_PROJECT }}
+        run: npm run groups:changeover -- --apply
 
       # A callable whose Cloud Run service does not allow unauthenticated
       # invocations rejects the CORS preflight — which carries no Authorization

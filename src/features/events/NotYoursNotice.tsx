@@ -28,7 +28,7 @@
 import { useMemo } from 'react';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
-import { approvers, approversFallback, rankApprovers } from '@/features/events/approvers';
+import { approvers, approversFallback } from '@/features/events/approvers';
 import { useTeam } from '@/features/events/useTeam';
 import { chainKey } from '@/lib/materialize';
 import type { TallyEvent } from '@/types';
@@ -62,7 +62,7 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
   const { can } = useAuth();
 
   /*
-   * One entry per restricted chain on the calendar, in the order they were met.
+   * One entry per event on the calendar that the reader is not on, in the order they were met.
    *
    * Over the events rather than over `access`, deliberately: an access document
    * survives its chain, and naming a gathering that is not on this page would be
@@ -78,11 +78,8 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
   }, [events, canWork]);
 
   // Only ask for the directory when a name is actually going to be printed.
-  const { members: team, byUid } = useTeam(chains.length > 0);
+  const { members: team } = useTeam(chains.length > 0);
 
-  // An admin passes `canWorkChain` unconditionally, so this is already empty for
-  // them; the guard is for the ordinary case, which is a ministry with nothing
-  // restricted at all.
   if (chains.length === 0 || can('admin')) return null;
 
   const titles = [...new Set(chains.map(({ event }) => event.title))];
@@ -117,10 +114,8 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
           the demotion mark or with the column divider underneath. */}
       <ul className="flex shrink-0 flex-col gap-1 pl-7 pt-2 text-xs lg:pl-8 lg:pt-0">
         {chains.map(({ key, event }) => {
-          const who = approvers(t, event, access, byUid, { now });
-          // Per chain, because it is whoever this line has not just named.
-          const named = rankApprovers(access.get(key)?.members ?? [], byUid, now).slice(0, 2);
-          const fallback = approversFallback(t, team, { now, named });
+          const who = approvers(t, event, access, team, { now });
+          const fallback = approversFallback(t, team, { now });
           return (
             /*
              * Running text on a phone, a row of two where there is a pointer.

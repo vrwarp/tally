@@ -605,22 +605,24 @@ The two lists do different jobs, and the difference matters when somebody has to
   operation, not at their next sign-in, because the security rules read that document on every
   request.
 
-The invitation list is read by core team and up: it is a list of church staff email addresses, and a
-counselor's phone has no reason to hold one. A core member may withdraw only the counselor
-invitations they sent and nobody has used.
+The invitation list is read by leaders and admins: it is a list of church staff email addresses, and a
+counselor's phone has no reason to hold one. A leader may withdraw only the invitations they sent and
+nobody has used.
 
 ### Role mapping
 
-Roles are set in Tally, by an admin, and no longer derived from Planning Center permissions — the
-people who administer a church database are not necessarily the people who should decide who sees a
-roster of minors.
+Roles are set in Tally, by whoever leads the group or the event, and no longer derived from Planning
+Center permissions — the people who administer a church database are not necessarily the people who
+should decide who sees a roster of minors.
 
-| Role | Gets |
+Each is held in a place: Church-wide, a group, or one event. See [cujs.md](cujs.md).
+
+| Role | Gets, at the events it covers |
 | --- | --- |
-| `viewer` | Reads the core team's screens, except Review and Settings, and changes nothing. |
-| `counselor` | Check-in. The door volunteer. |
-| `core` | Counselor, plus the dashboard, roster management, events, RSVPs, settings, and inviting counselors. |
-| `admin` | Core, plus granting access: invitations, roles, and deactivation. |
+| Viewer (`viewer`) | Reads what a leader reads, except Review and Settings, and changes nothing. |
+| Counselor (`counselor`) | Check-in, and adding people to the event. The door volunteer. |
+| Leader (`core`) | Counselor, plus the dashboard, the roster, editing events and RSVPs, inviting, and what other people are. Church-wide, also Review, Settings, kiosks and the groups. |
+| Admin (`admin`) | Everything, everywhere, plus ending access and making other admins. |
 
 ## 7. What Tally reads, and when
 

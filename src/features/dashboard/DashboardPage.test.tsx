@@ -70,7 +70,7 @@ function emptyMinistry(overrides: Record<string, unknown> = {}) {
     rosterLoading: false,
     rosterSettled: true,
     rosterBackends: [],
-    canWork: () => true,
+    canWork: () => true, canOn: () => true, groups: new Map(),
     ...overrides,
   });
   useAdultContact.mockReturnValue({
@@ -144,7 +144,7 @@ describe('DashboardPage', () => {
   it('sends somebody on none of the gatherings to who can add them', () => {
     emptyMinistry({
       events: [makeEvent({ title: 'Nursery' })],
-      canWork: () => false,
+      canWork: () => false, canOn: () => false, groups: new Map(),
     });
     registers([]);
 

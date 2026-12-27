@@ -1,5 +1,5 @@
 /**
- * What redeeming an invitation did to somebody's gatherings.
+ * What redeeming an invitation put somebody on, and what it could not.
  *
  * Two screens say this and they must say it identically: the grant screen,
  * where an ordinary first sign-in happened to consume an invitation, and the
@@ -19,67 +19,44 @@
  * screen to guess, and the date is formatted here because the server has no
  * idea what language anybody reads.
  */
-import { useLocale, useTranslations } from 'use-intl';
+import { useTranslations } from 'use-intl';
+import { useInvitedTo } from '@/features/auth/useInvitedTo';
 import type { GatheringName } from '@/services/functions';
 
 export function PlacementNotes({
   placed,
   skipped,
+  placedGroups,
+  skippedGroups,
   invitedByName = null,
 }: {
   placed?: GatheringName[];
   skipped?: GatheringName[];
+  placedGroups?: string[];
+  skippedGroups?: string[];
   /** The inviter, where the screen knows them. The grant screen does not. */
   invitedByName?: string | null;
 }) {
   const t = useTranslations('Auth');
-  const locale = useLocale();
-
-  /*
-   * The date rides *inside* the name rather than in a clause after it, so a
-   * list of three gatherings can hold one dated trip among two chains without
-   * the sentence having to be built differently. Day and month only: the year
-   * is noise on something happening this season, and a grant screen is read
-   * once, now.
-   */
-  const name = (gathering: GatheringName) =>
-    gathering.oneOffAt === null
-      ? gathering.title
-      : t('oneOffOnly', {
-          title: gathering.title,
-          date: new Date(gathering.oneOffAt).toLocaleDateString(locale, {
-            month: 'short',
-            day: 'numeric',
-          }),
-        });
-
-  /*
-   * `Intl.ListFormat` rather than a join: the separator and the conjunction
-   * belong to the language — 、 and 和 in Chinese — and these are event titles
-   * a leader typed, which are never translated.
-   */
-  const list = (gatherings: GatheringName[]) =>
-    new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(
-      gatherings.map(name),
-    );
-
-  const put = placed ?? [];
-  const missed = skipped ?? [];
+  const invitedTo = useInvitedTo();
+  const put = invitedTo(placed, placedGroups);
+  const missed = invitedTo(skipped, skippedGroups);
+  const count = (skipped?.length ?? 0) + (skippedGroups?.length ?? 0);
 
   return (
     <>
-      {put.length > 0 ? (
-        <p className="text-sm text-ink-300">{t('placed', { gatherings: list(put) })}</p>
+      {put ? (
+        <p className="text-sm text-ink-300">{t('placed', { gatherings: put })}</p>
       ) : null}
-      {missed.length > 0 ? (
+      {missed ? (
         <p className="text-sm text-warn-400">
           {invitedByName
             ? t('skippedByName', {
-                gatherings: list(missed),
+                gatherings: missed,
                 name: invitedByName,
-                count: missed.length,
+                count,
               })
-            : t('skipped', { gatherings: list(missed), count: missed.length })}
+            : t('skipped', { gatherings: missed, count })}
         </p>
       ) : null}
     </>

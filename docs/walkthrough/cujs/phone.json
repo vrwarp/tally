@@ -1,0 +1,254 @@
+[
+  {
+    "file": "phone-01.jpg",
+    "cuj": "CUJ 1: a Church-wide Viewer sees every event and changes nothing",
+    "who": "Ken Abara",
+    "caption": "Ken can read every roster, and check nobody in."
+  },
+  {
+    "file": "phone-02.jpg",
+    "cuj": "CUJ 2: a Church-wide Counselor takes attendance at every event",
+    "who": "Ruth Lindqvist",
+    "caption": "Ruth works any event, because Church-wide is on all of them."
+  },
+  {
+    "file": "phone-03.jpg",
+    "cuj": "CUJ 3: a Church-wide Leader runs every event, and the church’s settings",
+    "who": "Miriam Achebe",
+    "caption": "Miriam leads every event and looks after the groups and settings."
+  },
+  {
+    "file": "phone-04.jpg",
+    "cuj": "CUJ 4: a group’s Viewer sees that group’s events only",
+    "who": "Vera Santos",
+    "caption": "Vera is a Viewer in Nursery team, so Nursery opens to read."
+  },
+  {
+    "file": "phone-05.jpg",
+    "cuj": "CUJ 4: a group’s Viewer sees that group’s events only",
+    "who": "Vera Santos",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-06.jpg",
+    "cuj": "CUJ 5: a group’s Counselor takes attendance at that group’s events only",
+    "who": "Noah Park",
+    "caption": "Noah is a Counselor in Nursery team, so Nursery is Noah’s to work."
+  },
+  {
+    "file": "phone-07.jpg",
+    "cuj": "CUJ 5: a group’s Counselor takes attendance at that group’s events only",
+    "who": "Noah Park",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-08.jpg",
+    "cuj": "CUJ 6: a group’s Leader runs that group’s events only",
+    "who": "Nadia Farouk",
+    "caption": "Nadia leads Nursery team, and so leads Nursery."
+  },
+  {
+    "file": "phone-09.jpg",
+    "cuj": "CUJ 6: a group’s Leader runs that group’s events only",
+    "who": "Nadia Farouk",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-10.jpg",
+    "cuj": "CUJ 7: a Viewer added by name sees that one event",
+    "who": "Bea Collins",
+    "caption": "Bea is in no group. Being added to Nursery by name is what opens it."
+  },
+  {
+    "file": "phone-11.jpg",
+    "cuj": "CUJ 7: a Viewer added by name sees that one event",
+    "who": "Bea Collins",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-12.jpg",
+    "cuj": "CUJ 8: a Counselor added by name takes attendance at that one event",
+    "who": "Omar Haddad",
+    "caption": "Omar helps with Nursery and nothing else, without joining the team."
+  },
+  {
+    "file": "phone-13.jpg",
+    "cuj": "CUJ 8: a Counselor added by name takes attendance at that one event",
+    "who": "Omar Haddad",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-14.jpg",
+    "cuj": "CUJ 9: a Leader added by name runs that one event",
+    "who": "Lena Brooks",
+    "caption": "Lena leads Nursery by name, and leads no group."
+  },
+  {
+    "file": "phone-15.jpg",
+    "cuj": "CUJ 9: a Leader added by name runs that one event",
+    "who": "Lena Brooks",
+    "caption": "Friday Fellowship is somebody else’s. Its name and time still show."
+  },
+  {
+    "file": "phone-16.jpg",
+    "cuj": "CUJ 10: an Admin does everything, everywhere, from no group at all",
+    "who": "Dana Ruiz",
+    "caption": "Dana is in no group. Admin is separate from all of them."
+  },
+  {
+    "file": "phone-17.jpg",
+    "cuj": "CUJ 11: somebody in no group and on no event is told so, and what to do",
+    "who": "Tess Moran",
+    "caption": "Tess is on the team and in nothing yet. The page says who can help."
+  },
+  {
+    "file": "phone-18.jpg",
+    "cuj": "CUJ 12: a person’s page shows each role, and where it comes from",
+    "who": "Miriam Achebe",
+    "caption": "Tess is a Viewer everywhere, a Counselor in Nursery team, and a Leader of Nursery by name. At Nursery, Leader wins."
+  },
+  {
+    "file": "phone-19.jpg",
+    "cuj": "CUJ 14: a Church-wide Leader makes a group, fills it, renames it and deletes it",
+    "who": "Miriam Achebe",
+    "caption": "A new group, with Tess in it as Leader."
+  },
+  {
+    "file": "phone-20.jpg",
+    "cuj": "CUJ 14: a Church-wide Leader makes a group, fills it, renames it and deletes it",
+    "who": "Miriam Achebe",
+    "caption": "Deleting one asks once, and says what it takes away."
+  },
+  {
+    "file": "phone-21.jpg",
+    "cuj": "CUJ 15: a group’s Leader looks after who is in it, and no other group",
+    "who": "Nadia Farouk",
+    "caption": "Nadia chooses what each person in Nursery team is."
+  },
+  {
+    "file": "phone-22.jpg",
+    "cuj": "CUJ 16: a role changed in a group changes at once, on every event the group is on",
+    "who": "Noah Park",
+    "caption": "Taken out of the group while the roster was open. It closes by itself."
+  },
+  {
+    "file": "phone-23.jpg",
+    "cuj": "CUJ 17: only an Admin makes an Admin, and never of themselves",
+    "who": "Dana Ruiz",
+    "caption": "Admin sits apart from the groups. Noah keeps the role in Nursery team."
+  },
+  {
+    "file": "phone-24.jpg",
+    "cuj": "CUJ 18: a Leader puts a group on an event, and everybody in it is on it",
+    "who": "Nadia Farouk",
+    "caption": "Two groups are on Nursery now. Church-wide is always there."
+  },
+  {
+    "file": "phone-25.jpg",
+    "cuj": "CUJ 18: a Leader puts a group on an event, and everybody in it is on it",
+    "who": "Sam Whitfield",
+    "caption": "Sam is a Counselor in Volunteers, so Nursery has just opened."
+  },
+  {
+    "file": "phone-26.jpg",
+    "cuj": "CUJ 19: a Leader adds one person to an event by name, and chooses their role",
+    "who": "Lena Brooks",
+    "caption": "Tess is on Nursery by name, as Leader, and in no group."
+  },
+  {
+    "file": "phone-27.jpg",
+    "cuj": "CUJ 20: a Counselor can add somebody, but not above Counselor",
+    "who": "Noah Park",
+    "caption": "Noah brought Tess in. Changing roles is a Leader’s to do."
+  },
+  {
+    "file": "phone-28.jpg",
+    "cuj": "CUJ 21: somebody locked out asks, and somebody on the event adds them",
+    "who": "Tess Moran",
+    "caption": "Tess has asked. The page says who will see it."
+  },
+  {
+    "file": "phone-29.jpg",
+    "cuj": "CUJ 21: somebody locked out asks, and somebody on the event adds them",
+    "who": "Noah Park",
+    "caption": "Noah, at the door, sees Tess asking at the top."
+  },
+  {
+    "file": "phone-30.jpg",
+    "cuj": "CUJ 22: an event with nothing added is for Church-wide and Admins",
+    "who": "Miriam Achebe",
+    "caption": "Nothing has been added, so Church-wide is the whole list."
+  },
+  {
+    "file": "phone-31.jpg",
+    "cuj": "CUJ 23: a group’s Leader makes an event for a group they lead",
+    "who": "Nadia Farouk",
+    "caption": "Nadia’s own group is ticked already."
+  },
+  {
+    "file": "phone-32.jpg",
+    "cuj": "CUJ 24: a Church-wide Leader makes an event for nobody else, and others see it locked",
+    "who": "Nadia Farouk",
+    "caption": "Nadia’s calendar: the events that are not Nadia’s are there, locked."
+  },
+  {
+    "file": "phone-33.jpg",
+    "cuj": "CUJ 25: a link puts somebody new straight into a group, as Viewer",
+    "who": "Nadia Farouk",
+    "caption": "An invitation says which group, and as what: here, Viewer."
+  },
+  {
+    "file": "phone-34.jpg",
+    "cuj": "CUJ 25: a link puts somebody new straight into a group, as Viewer",
+    "who": "New Viewer",
+    "caption": "Whoever used the link, a minute later: Viewer at Nursery."
+  },
+  {
+    "file": "phone-35.jpg",
+    "cuj": "CUJ 26: a link puts somebody new straight into a group, as Counselor",
+    "who": "Nadia Farouk",
+    "caption": "An invitation says which group, and as what: here, Counselor."
+  },
+  {
+    "file": "phone-36.jpg",
+    "cuj": "CUJ 26: a link puts somebody new straight into a group, as Counselor",
+    "who": "New Counselor",
+    "caption": "Whoever used the link, a minute later: Counselor at Nursery."
+  },
+  {
+    "file": "phone-37.jpg",
+    "cuj": "CUJ 27: a link puts somebody new straight into a group, as Leader",
+    "who": "Nadia Farouk",
+    "caption": "An invitation says which group, and as what: here, Leader."
+  },
+  {
+    "file": "phone-38.jpg",
+    "cuj": "CUJ 27: a link puts somebody new straight into a group, as Leader",
+    "who": "New Leader",
+    "caption": "Whoever used the link, a minute later: Leader at Nursery."
+  },
+  {
+    "file": "phone-39.jpg",
+    "cuj": "CUJ 29: ending somebody’s access stops everything at once, and gives it all back",
+    "who": "Dana Ruiz",
+    "caption": "Dana ends Nadia’s access. It says what Nadia is in."
+  },
+  {
+    "file": "phone-40.jpg",
+    "cuj": "CUJ 29: ending somebody’s access stops everything at once, and gives it all back",
+    "who": "Nadia Farouk",
+    "caption": "Nadia’s phone, the same moment."
+  },
+  {
+    "file": "phone-41.jpg",
+    "cuj": "CUJ 30: what covers the whole church is for Church-wide Leaders and Admins",
+    "who": "Nadia Farouk",
+    "caption": "Leading a group does not open the church’s settings."
+  },
+  {
+    "file": "phone-42.jpg",
+    "cuj": "CUJ 30: what covers the whole church is for Church-wide Leaders and Admins",
+    "who": "Nadia Farouk",
+    "caption": "Insights counts the events Nadia is on, and no others."
+  }
+]

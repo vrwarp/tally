@@ -121,6 +121,9 @@ export const PATHS = {
    * `kioskDevices` for the counselors on that chain. See kiosk/presence.ts.
    */
   kioskPresence: 'kioskPresence',
+  /** Until when a refused kiosk may go past the refusal, and what it was refused. See kiosk/breakGlass.ts. */
+  kioskBreakGlass: 'config/kioskBreakGlass',
+  kioskBreakGlassUses: 'kioskBreakGlassUses',
   /** Records no retry can land, waiting for a person. See kiosk/landing.ts. */
   kioskParkedRecords: 'kioskParkedRecords',
   /** Connection health for the Settings screen. Written only by functions. */
@@ -150,12 +153,10 @@ export const PATHS = {
   /** Gatherings, and the two other collections an invitation's placement reads. */
   events: 'events',
   eventSeries: 'eventSeries',
-  /**
-   * Who may work one gathering, keyed by chain. Mirrors `EVENT_ACCESS` in
-   * eventAccess.ts, which reads it through the full admin SDK rather than the
-   * narrow surface here.
-   */
+  /** Which groups are on one gathering, keyed by chain. Read through `groupsOf`. */
   eventAccess: 'eventAccess',
+  /** Named lists of people. Who is in one is on their profiles; see membership.ts. */
+  groups: 'groups',
 } as const;
 
 /** Accepts an admin `Timestamp`, a `Date` or epoch millis — whatever a test double stored. */

@@ -44,11 +44,10 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, EmptyState, EventIcon, SkeletonRows } from '@/components/ui';
+import { chainOfPlace } from '@/lib/eventAccess';
 import { PageFrame } from '@/components/PageFrame';
-import { useAuth, useReadOnly } from '@/context/authContext';
+import { useAuth, useChurchLeader } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
-import { NarrowedBadge } from '@/features/events/NarrowedBadge';
-import { useNarrowedCount } from '@/hooks/useNarrowedCount';
 import { useToast } from '@/context/toastContext';
 import { EventEditorModal } from '@/features/events/EventEditorModal';
 import { EventHeroCard } from '@/features/events/EventHeroCard';
@@ -111,11 +110,7 @@ const EventRow = memo(
     const time = useTimeFormats();
     const t = useTranslations('Events');
     const cancelled = event.status === 'cancelled';
-    // Admin-only, and only where there is a fence. See `NarrowedBadge`.
-    const narrowed = useNarrowedCount(event);
-
     const badges = [
-      narrowed !== null ? <NarrowedBadge key="narrowed" count={narrowed} /> : null,
       event.mode === 'oneoff' ? <Badge key="oneoff" tone="brand">{t('badgeOneOff')}</Badge> : null,
       // A Friday gathering on a Saturday reads as a mistake unless it says why.
       event.extra ? <Badge key="extra" tone="brand">{t('badgeExtraDate')}</Badge> : null,
@@ -233,12 +228,12 @@ function RowSection({
   title: string;
   events: readonly TallyEvent[];
   now: Date;
-  onUncancel?: (event: TallyEvent) => void;
+  onUncancel: (event: TallyEvent) => void;
   uncancelling: string | null;
   /** Rendered after the rows, inside the band — the *show more* control. */
   children?: ReactNode;
 }) {
-  const { canWork } = useData();
+  const { canOn, canWork } = useData();
   const { own, locked } = partitionBand(events, canWork, 'asc');
 
   // No rows is not nothing to say. "Later" asks before it lists past the
@@ -262,7 +257,7 @@ function RowSection({
             key={event.id}
             event={event}
             now={now}
-            onUncancel={onUncancel}
+            onUncancel={canOn(event, 'core') ? onUncancel : undefined}
             uncancelling={uncancelling === event.id}
           />
         ))}
@@ -473,7 +468,7 @@ export function EventsPage() {
   const tCommon = useTranslations('Common');
   const tErrors = useTranslations('Errors');
   const t = useTranslations('Events');
-  const { events, series, loading, canWork, streamErrors } = useData();
+  const { events, series, loading, canOn, streamErrors } = useData();
   // A calendar that could not be read is not an empty one.
   const calendarUnread = streamErrors?.events !== undefined;
   const { user } = useAuth();
@@ -482,7 +477,11 @@ export function EventsPage() {
    * none of it: no new event, no import, no next Friday scheduled, nothing
    * un-cancelled. Export stays, because a file changes nothing.
    */
-  const readOnly = useReadOnly();
+  const { profile } = useAuth();
+  const churchLeader = useChurchLeader();
+  // Anywhere but on one event by name, which is nowhere to put a new one.
+  const makesEvents =
+    churchLeader || (profile?.memberOf.core ?? []).some((place) => chainOfPlace(place) === null);
   const { show } = useToast();
   const now = useNow(60_000);
 
@@ -584,7 +583,7 @@ export function EventsPage() {
       series
         .filter((candidate) => candidate.active)
         .filter((candidate) =>
-          canWork({ id: candidate.id, seriesId: candidate.id, recurrenceRootId: null }),
+          canOn({ id: candidate.id, seriesId: candidate.id, recurrenceRootId: null }, 'viewer'),
         )
         .map((candidate) => {
           const occurrence = nextSeriesOccurrence(candidate, now);
@@ -596,8 +595,14 @@ export function EventsPage() {
                 sameDay(event.startAt, occurrence.startAt),
             ) ?? null;
           return { series: candidate, existing };
-        }),
-    [series, events, now, canWork],
+        })
+        // Somebody who only looks keeps the "already scheduled" rows, which are
+        // links, and loses the "schedule next" ones, which are writes.
+        .filter(
+          ({ series: { id }, existing }) =>
+            existing !== null || canOn({ id, seriesId: id, recurrenceRootId: null }, 'core'),
+        ),
+    [series, events, now, canOn],
   );
 
   const handleSchedule = (candidate: EventSeries) => {
@@ -655,10 +660,6 @@ export function EventsPage() {
     );
   }
 
-  const onUncancel = readOnly ? undefined : uncancel;
-  // A viewer keeps the "already scheduled" rows, which are links, and loses
-  // the "schedule next" ones, which are writes.
-  const shownQuickActions = readOnly ? quickActions.filter(({ existing }) => existing) : quickActions;
   // Something behind the "Later" control is still something scheduled.
   const nothingAhead =
     today.length === 0 && thisWeek.length === 0 && later.length === 0 && laterHidden === 0;
@@ -675,14 +676,14 @@ export function EventsPage() {
           </Button>
           {/* Quieter than "New event" on purpose: importing history happens a
               handful of times in an install's life, scheduling happens weekly. */}
-          {readOnly ? null : (
-            <>
-              <Button variant="secondary" onClick={() => setImporting(true)}>
-                {t('import')}
-              </Button>
-              <Button onClick={() => setEditor({ event: null })}>{t('newEvent')}</Button>
-            </>
-          )}
+          {churchLeader ? (
+            <Button variant="secondary" onClick={() => setImporting(true)}>
+              {t('import')}
+            </Button>
+          ) : null}
+          {makesEvents ? (
+            <Button onClick={() => setEditor({ event: null })}>{t('newEvent')}</Button>
+          ) : null}
         </div>
       </header>
 
@@ -734,7 +735,7 @@ export function EventsPage() {
             "+ Schedule next …", so the explainer under the title was forty
             pixels restating them.
           */}
-          {shownQuickActions.length > 0 ? (
+          {quickActions.length > 0 ? (
             <section aria-labelledby="events-series">
               <h3
                 id="events-series"
@@ -743,7 +744,7 @@ export function EventsPage() {
                 {t('nextInEachSeries')}
               </h3>
               <ul className="flex flex-col gap-2">
-                {shownQuickActions.map(({ series: candidate, existing }) => (
+                {quickActions.map(({ series: candidate, existing }) => (
                   <QuickAction
                     key={candidate.id}
                     series={candidate}
@@ -768,7 +769,7 @@ export function EventsPage() {
               description={
                 calendarUnread
                   ? tErrors('calendarUnreadBody')
-                  : readOnly
+                  : !makesEvents
                     ? undefined
                     : quickActions.length > 0
                       ? t('emptyBodyQuick')
@@ -781,14 +782,14 @@ export function EventsPage() {
             title={t('nextSevenDays')}
             events={thisWeek}
             now={now}
-            onUncancel={onUncancel}
+            onUncancel={uncancel}
             uncancelling={uncancelling}
           />
           <RowSection
             title={tCommon('later')}
             events={later}
             now={now}
-            onUncancel={onUncancel}
+            onUncancel={uncancel}
             uncancelling={uncancelling}
           >
             {/* Inside the band it extends, at row distance from it — the same

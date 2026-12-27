@@ -19,8 +19,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataProvider } from '@/context/DataProvider';
 import { useData, type DataContextValue } from '@/context/dataContext';
 import { onAccessChange, onSessionEnd } from '@/lib/sessionMemory';
-import { makeEvent, makeSettings, makeStudent } from '../../tests/factories';
-import type { AppSettings, EventAccess, EventSeries, Student, TallyEvent } from '@/types';
+import { holding, makeEvent, makeSettings, makeStudent } from '../../tests/factories';
+import { CHURCH_WIDE } from '@/lib/eventAccess';
+import type {
+  AppSettings,
+  EventAccess,
+  EventSeries,
+  Group,
+  Student,
+  TallyEvent,
+  UserProfile,
+} from '@/types';
 
 /** One stream's handlers, held so a test can drive it. */
 interface Stream<T> {
@@ -37,6 +46,7 @@ const streams = vi.hoisted(() => ({
   series: { deliver: () => {}, fail: () => {}, opened: 0, stopped: 0 },
   settings: { deliver: () => {}, fail: () => {}, opened: 0, stopped: 0 },
   access: { deliver: () => {}, fail: () => {}, opened: 0, stopped: 0 },
+  groups: { deliver: () => {}, fail: () => {}, opened: 0, stopped: 0 },
   edits: { deliver: () => {}, fail: () => {}, opened: 0, stopped: 0 },
 })) as unknown as {
   students: Stream<Student[]>;
@@ -44,6 +54,7 @@ const streams = vi.hoisted(() => ({
   series: Stream<EventSeries[]>;
   settings: Stream<AppSettings>;
   access: Stream<Map<string, EventAccess>>;
+  groups: Stream<Map<string, Group>>;
   edits: Stream<never[]>;
 };
 
@@ -51,9 +62,9 @@ const eventOptions = vi.hoisted(() => ({ latest: null as unknown }));
 const auth = vi.hoisted(
   () =>
     ({
-      profile: { id: 'uid-counselor', role: 'counselor' },
-      can: (role: string) => role === 'counselor',
-    }) as { profile: { id: string } | null; can: (role: string) => boolean },
+      profile: null,
+      can: (role: string) => role === 'counselor' || role === 'viewer',
+    }) as { profile: Pick<UserProfile, 'id' | 'memberOf'> | null; can: (role: string) => boolean },
 );
 
 /** Wires one held stream up to whatever the provider passes the service. */
@@ -69,6 +80,7 @@ function connect<T>(stream: Stream<T>) {
 }
 
 vi.mock('@/services/students', () => ({ subscribeStudents: connect(streams.students) }));
+vi.mock('@/services/groups', () => ({ subscribeGroups: connect(streams.groups) }));
 vi.mock('@/services/eventAccess', () => ({ subscribeEventAccess: connect(streams.access) }));
 const pokeUpstreamDrain = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/services/upstreamEdits', () => ({
@@ -112,13 +124,12 @@ function mount(children: ReactNode = <Probe />) {
   return render(<DataProvider>{children}</DataProvider>);
 }
 
-/** A restricted gathering's access list, with the bookkeeping filled in. */
+/** Friday's list, with the bookkeeping filled in. No groups on it unless given. */
 function access(overrides: Partial<EventAccess> = {}): EventAccess {
   return {
     id: 'friday-fellowship',
     chainKey: 'friday-fellowship',
-    restricted: true,
-    members: new Set<string>(),
+    groups: [],
     updatedAt: null,
     updatedBy: 'uid-miriam',
     ...overrides,
@@ -128,8 +139,9 @@ function access(overrides: Partial<EventAccess> = {}): EventAccess {
 beforeEach(() => {
   latest = null;
   eventOptions.latest = null;
-  auth.profile = { id: 'uid-counselor' };
-  auth.can = (role: string) => role === 'counselor';
+  // In the youth group and nothing else.
+  auth.profile = { id: 'uid-counselor', memberOf: holding('counselor', 'youth') };
+  auth.can = (role: string) => role === 'counselor' || role === 'viewer';
   for (const stream of Object.values(streams)) {
     stream.stopped = 0;
     stream.opened = 0;
@@ -143,7 +155,7 @@ afterEach(() => {
 describe('what past registers are remembered through', () => {
   const off = () => new Map([['friday-fellowship', access()]]);
   const on = () =>
-    new Map([['friday-fellowship', access({ members: new Set(['uid-counselor']) })]]);
+    new Map([['friday-fellowship', access({ groups: ['youth'] })]]);
 
   it('forgets them when the reader is put on a gathering, or taken off one', () => {
     forgetSnapshots.mockClear();
@@ -160,7 +172,7 @@ describe('what past registers are remembered through', () => {
     expect(forgetSnapshots).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps them when somebody else is added', () => {
+  it('keeps them when another group is added', () => {
     forgetSnapshots.mockClear();
     mount();
     act(() => streams.access.deliver(on()));
@@ -168,7 +180,7 @@ describe('what past registers are remembered through', () => {
     act(() =>
       streams.access.deliver(
         new Map([
-          ['friday-fellowship', access({ members: new Set(['uid-counselor', 'uid-priya']) })],
+          ['friday-fellowship', access({ groups: ['youth', 'nursery'] })],
         ]),
       ),
     );
@@ -205,13 +217,14 @@ describe('the loading gate', () => {
     act(() => streams.events.deliver([]));
     act(() => streams.series.deliver([]));
     act(() => streams.settings.deliver(makeSettings()));
+    act(() => streams.access.deliver(new Map()));
     expect(latest?.loading).toBe(true);
 
-    act(() => streams.access.deliver(new Map()));
+    act(() => streams.groups.deliver(new Map()));
     expect(latest?.loading).toBe(false);
   });
 
-  it('waits on every one of the five, not on four of them', async () => {
+  it('waits on every one of them, not on all but one', async () => {
     /*
      * One stream at a time, left out. Every screen under the provider paints a
      * spinner while `loading` is true, so a stream that was never actually
@@ -224,6 +237,7 @@ describe('the loading gate', () => {
       series: () => streams.series.deliver([]),
       settings: () => streams.settings.deliver(makeSettings()),
       access: () => streams.access.deliver(new Map()),
+      groups: () => streams.groups.deliver(new Map()),
     };
     const names = Object.keys(deliver) as (keyof typeof deliver)[];
 
@@ -253,6 +267,7 @@ describe('the loading gate', () => {
       streams.series.deliver([]);
       streams.settings.deliver(makeSettings());
       streams.access.deliver(new Map());
+      streams.groups.deliver(new Map());
     });
 
     expect(latest?.loading).toBe(false);
@@ -495,7 +510,18 @@ describe('what the streams put in the context', () => {
 describe('canWork', () => {
   const night = makeEvent({ id: 'friday-2026-02-13', seriesId: 'friday-fellowship' });
 
-  it('admits everybody to a gathering nobody has restricted', async () => {
+  it('refuses a gathering none of their groups is on, whether or not it has a list', async () => {
+    mount();
+    await waitFor(() => expect(latest).not.toBeNull());
+    act(() => streams.access.deliver(new Map()));
+    expect(latest?.canWork(night)).toBe(false);
+
+    act(() => streams.access.deliver(new Map([['friday-fellowship', access({ groups: ['nursery'] })]])));
+    expect(latest?.canWork(night)).toBe(false);
+  });
+
+  it('admits Church-wide to a gathering with nothing added to it', async () => {
+    auth.profile = { id: 'uid-counselor', memberOf: holding('counselor', CHURCH_WIDE) };
     mount();
     await waitFor(() => expect(latest).not.toBeNull());
     act(() => streams.access.deliver(new Map()));
@@ -503,18 +529,18 @@ describe('canWork', () => {
     expect(latest?.canWork(night)).toBe(true);
   });
 
-  it('refuses somebody who is not on a restricted gathering', async () => {
+  it('answers with the role held on that gathering, not the highest held anywhere', async () => {
+    auth.can = (role: string) => role !== 'admin';
+    auth.profile = {
+      id: 'uid-counselor',
+      memberOf: { ...holding('core', 'nursery'), counselor: ['youth'] },
+    };
     mount();
     await waitFor(() => expect(latest).not.toBeNull());
-    act(() =>
-      streams.access.deliver(
-        new Map([
-          ['friday-fellowship', access({ members: new Set(['uid-other']) })],
-        ]),
-      ),
-    );
+    act(() => streams.access.deliver(new Map([['friday-fellowship', access({ groups: ['youth'] })]])));
 
-    expect(latest?.canWork(night)).toBe(false);
+    expect(latest?.canOn(night, 'counselor')).toBe(true);
+    expect(latest?.canOn(night, 'core')).toBe(false);
   });
 
   it('keys the answer on the chain, not on the night', async () => {
@@ -525,7 +551,7 @@ describe('canWork', () => {
     act(() =>
       streams.access.deliver(
         new Map([
-          ['friday-fellowship', access({ members: new Set(['uid-counselor']) })],
+          ['friday-fellowship', access({ groups: ['youth'] })],
         ]),
       ),
     );
@@ -543,7 +569,7 @@ describe('canWork', () => {
     act(() =>
       streams.access.deliver(
         new Map([
-          ['friday-fellowship', access({ members: new Set(['uid-other']) })],
+          ['friday-fellowship', access({ groups: ['nursery'] })],
         ]),
       ),
     );
@@ -562,7 +588,7 @@ describe('canWork', () => {
     expect(latest?.canWork(night)).toBe(true);
   });
 
-  it('refuses a restricted gathering when nobody is signed in', async () => {
+  it('refuses every gathering when nobody is signed in', async () => {
     auth.profile = null;
     auth.can = () => false;
     mount();
@@ -570,7 +596,7 @@ describe('canWork', () => {
     act(() =>
       streams.access.deliver(
         new Map([
-          ['friday-fellowship', access({ members: new Set(['uid-other']) })],
+          ['friday-fellowship', access({ groups: ['nursery'] })],
         ]),
       ),
     );
@@ -614,7 +640,7 @@ describe('the upstream edit queue', () => {
 
     // An admin demoting somebody mid-event: the listener closes and what it
     // had already said goes with it.
-    auth.can = (role: string) => role === 'counselor';
+    auth.can = (role: string) => role === 'counselor' || role === 'viewer';
     view.rerender(
       <DataProvider>
         <Probe />

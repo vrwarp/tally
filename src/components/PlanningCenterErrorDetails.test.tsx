@@ -93,7 +93,7 @@ describe('PlanningCenterErrorDetails', () => {
     render(
       <PlanningCenterErrorDetails
         report={{
-          message: 'Only the core team can do that.',
+          message: 'Only leaders can do that.',
           code: 'functions/permission-denied',
           reportedAt: '2026-02-13T19:30:00.000Z',
           debug: null,

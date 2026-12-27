@@ -577,7 +577,7 @@ describe('JoinPage — a link that opens nothing', () => {
     expect(
       await screen.findByRole('heading', { name: 'That invitation link has stopped working' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or a leader for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/Miriam/)).not.toBeInTheDocument();
     // In case an earlier press got as far as putting them on the team.
     expect(refreshProfile).toHaveBeenCalled();
@@ -587,7 +587,7 @@ describe('JoinPage — a link that opens nothing', () => {
     invitation({ status: 'spent', invitedByName: null, gatherings: [] });
     renderJoin();
 
-    expect(await screen.findByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
+    expect(await screen.findByText('Ask an admin or a leader for a new one.')).toBeInTheDocument();
     expect(screen.queryByText(/who invited you/)).not.toBeInTheDocument();
   });
 
@@ -599,7 +599,7 @@ describe('JoinPage — a link that opens nothing', () => {
       await screen.findByRole('heading', { name: 'This invitation link doesn’t work' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/look for a newer message/)).toBeInTheDocument();
-    expect(screen.getByText('Ask an admin or someone on the core team for a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin or a leader for a new one.')).toBeInTheDocument();
   });
 
   it('says the same thing for a URL carrying no token at all, without asking the server', async () => {

@@ -20,16 +20,17 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchPeopleNamedOn,
   getUserProfileFromServer,
   subscribeUserProfile,
   subscribeUsers,
   touchLastSeen,
-  upsertUser,
 } from '@/services/users';
 import type { UserProfile } from '@/types';
 
 const onSnapshot = vi.hoisted(() => vi.fn(() => () => {}));
 const getDoc = vi.hoisted(() => vi.fn());
+const getDocs = vi.hoisted(() => vi.fn());
 const getDocFromServer = vi.hoisted(() => vi.fn());
 const setDoc = vi.hoisted(() => vi.fn(async () => {}));
 const updateDoc = vi.hoisted(() => vi.fn(async () => {}));
@@ -50,6 +51,8 @@ vi.mock('firebase/firestore', () => ({
     constraints,
   }),
   orderBy,
+  where: (...where: unknown[]) => ({ where }),
+  getDocs,
   onSnapshot,
   getDoc,
   getDocFromServer,
@@ -72,18 +75,6 @@ function snapshot(
     exists: () => data !== null,
     data: () => data ?? undefined,
     metadata: { fromCache, hasPendingWrites },
-  };
-}
-
-function written() {
-  const call = setDoc.mock.calls.at(-1) as unknown[] | undefined;
-  const ref = call?.[0];
-  const data = call?.[1];
-  const options = call?.[2];
-  return {
-    path: (ref as { path: string } | undefined)?.path,
-    data: data as Record<string, unknown>,
-    options: options as Record<string, unknown>,
   };
 }
 
@@ -330,78 +321,23 @@ describe('touchLastSeen', () => {
   });
 });
 
-describe('upsertUser', () => {
-  const patch = {
-    email: '  Miriam@Example.org  ',
-    displayName: '  Miriam  ',
-    role: 'core' as const,
-    active: true,
-  };
-
-  it('folds the address, because that is what authorisation is keyed on', async () => {
-    getDoc.mockResolvedValue(snapshot(null));
-
-    await upsertUser('uid-miriam', patch);
-
-    expect(written().path).toBe('users/uid-miriam');
-    expect(written().data).toMatchObject({
-      email: 'miriam@example.org',
-      displayName: 'Miriam',
-      role: 'core',
-      active: true,
+describe('fetchPeopleNamedOn', () => {
+  it('asks once per role, because each is its own list on the profile', async () => {
+    getDocs.mockImplementation(async (source: { constraints: { where: unknown[] }[] }) => {
+      const [field] = source.constraints[0]!.where;
+      return { docs: field === 'memberOf.counselor' ? [{ id: 'uid-jo' }, { id: 'uid-sam' }] : [] };
     });
-  });
 
-  it('stamps the joining date on somebody new', async () => {
-    getDoc.mockResolvedValue(snapshot(null));
-
-    await upsertUser('uid-miriam', patch);
-
-    expect(written().data).toMatchObject({
-      createdAt: 'server-timestamp',
-      lastSeenAt: null,
-    });
-  });
-
-  it('never re-stamps it on an edit', async () => {
-    // It is the record of when somebody joined the team.
-    getDoc.mockResolvedValue(snapshot({ email: 'miriam@example.org' }));
-
-    await upsertUser('uid-miriam', { ...patch, role: 'admin' });
-
-    expect(written().data).not.toHaveProperty('createdAt');
-    expect(written().data).not.toHaveProperty('lastSeenAt');
-    expect(written().data.role).toBe('admin');
-  });
-
-  it('merges, so an edit does not blank what it did not mention', async () => {
-    getDoc.mockResolvedValue(snapshot({ email: 'miriam@example.org' }));
-
-    await upsertUser('uid-miriam', patch);
-
-    expect(written().options).toEqual({ merge: true });
-  });
-
-  it('stores no display name rather than an empty one', async () => {
-    // A blank string would render as a nameless row on the team screen; null is
-    // what every reader already falls back from.
-    getDoc.mockResolvedValue(snapshot(null));
-
-    await upsertUser('uid-miriam', { ...patch, displayName: '   ' });
-    expect(written().data.displayName).toBeNull();
-
-    await upsertUser('uid-miriam', { ...patch, displayName: null });
-    expect(written().data.displayName).toBeNull();
-
-    await upsertUser('uid-miriam', { ...patch, displayName: undefined });
-    expect(written().data.displayName).toBeNull();
-  });
-
-  it('can deactivate somebody without touching anything else', async () => {
-    getDoc.mockResolvedValue(snapshot({ email: 'miriam@example.org' }));
-
-    await upsertUser('uid-miriam', { ...patch, active: false });
-
-    expect(written().data.active).toBe(false);
+    await expect(fetchPeopleNamedOn('friday')).resolves.toEqual([
+      { uid: 'uid-jo', role: 'counselor' },
+      { uid: 'uid-sam', role: 'counselor' },
+    ]);
+    expect(
+      getDocs.mock.calls.map(([source]) => (source as { constraints: unknown[] }).constraints[0]),
+    ).toEqual(
+      ['core', 'counselor', 'viewer'].map((role) => ({
+        where: [`memberOf.${role}`, 'array-contains', 'event:friday'],
+      })),
+    );
   });
 });

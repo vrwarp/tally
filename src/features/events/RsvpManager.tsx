@@ -37,7 +37,7 @@ import {
   SkeletonRows,
   StatTile,
 } from '@/components/ui';
-import { useAuth, useReadOnly } from '@/context/authContext';
+import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { useRsvps } from '@/hooks/useAttendance';
@@ -407,10 +407,10 @@ export interface RsvpManagerProps {
 export function RsvpManager({ event }: RsvpManagerProps) {
   const t = useTranslations('Rsvp');
   const tErrors = useTranslations('Errors');
-  const { students } = useData();
+  const { students, canOn } = useData();
   const { user } = useAuth();
-  // A viewer reads who is coming and answers for nobody.
-  const readOnly = useReadOnly();
+  // Anybody on it reads who is coming; a leader answers for them.
+  const readOnly = !canOn(event, 'core');
   const { show } = useToast();
   const { rsvps, loading, error } = useRsvps(event.id);
 

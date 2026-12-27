@@ -20,8 +20,8 @@ import { ToastContext, type ToastContextValue } from '@/context/toastContext';
 import { EventEditorModal } from '@/features/events/EventEditorModal';
 // Type-only, so it survives the module mock below untouched.
 import type { EventDraft } from '@/services/events';
-import type { EventAccess, EventSeries, TallyEvent } from '@/types';
-import { makeEvent, makeSettings } from '../../../tests/factories';
+import type { EventSeries, Group, TallyEvent, UserProfile } from '@/types';
+import { holding, makeEvent, makeSettings, makeUser } from '../../../tests/factories';
 
 const createEvent = vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'new-event');
 const updateEvent = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
@@ -32,9 +32,18 @@ vi.mock('@/services/events', () => ({
   ensureMaterialized: async (event: TallyEvent) => event.id,
 }));
 
-const restrictChain = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+const addChainGroups = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
 vi.mock('@/services/eventAccess', () => ({
-  restrictChain: (...args: unknown[]) => restrictChain(...args),
+  addChainGroups: (...args: unknown[]) => addChainGroups(...args),
+}));
+
+/** Who was added by name to what an edit is leaving. */
+let namedThere: { uid: string; role: string }[] = [];
+vi.mock('@/services/users', () => ({ fetchPeopleNamedOn: vi.fn(async () => namedThere) }));
+
+const setRoleIn = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {});
+vi.mock('@/services/groups', () => ({
+  setRoleIn: (...args: unknown[]) => setRoleIn(...args),
 }));
 
 // The backdrop service reaches for the live Firestore on import; the field it
@@ -81,6 +90,7 @@ function show(
   event: TallyEvent | null = null,
   defaults?: Partial<EventDraft>,
   overrides: Partial<DataContextValue> = {},
+  reader: UserProfile = makeUser({ id: 'core-1', role: 'core' }),
 ) {
   const data: DataContextValue = {
     students: [],
@@ -95,9 +105,10 @@ function show(
     rosterOffline: false,
     rosterFetchedAt: null,
     rosterBackends: [],
-    // Nothing restricted, which is the state every screen has to keep working in.
     access: new Map(),
+    groups: new Map(),
     canWork: () => true,
+    canOn: () => true,
     refreshRoster: async () => {},
     applyRosterPerson: () => {},
     upstreamEdits: [],
@@ -108,7 +119,7 @@ function show(
     status: 'ready',
     stage: null,
     user: { uid: 'core-1' },
-    profile: null,
+    profile: reader,
     error: null,
     signInWithGoogle: async () => {},
     signOut: async () => {},
@@ -132,16 +143,9 @@ function show(
   );
 }
 
-function limited(chain: string): EventAccess {
-  return {
-    id: chain,
-    chainKey: chain,
-    restricted: true,
-    members: new Set(['core-1', 'jo']),
-    updatedAt: null,
-    updatedBy: 'core-1',
-  };
-}
+const NURSERY = { id: 'nursery', name: 'Nursery team' };
+const YOUTH = { id: 'youth', name: 'Youth team' };
+const grouped = (...groups: Group[]) => new Map(groups.map((group) => [group.id, group]));
 
 const typeSelect = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
 
@@ -491,29 +495,92 @@ describe('EventEditorModal: the chain an edit belongs to', () => {
       mode: 'oneoff',
       recurrenceRootId: null,
     });
-    // An open gathering stays open: no list is invented for it.
-    expect(restrictChain).not.toHaveBeenCalled();
+    // Nobody was on it beyond Church-wide, so nobody is carried across.
+    expect(setRoleIn).not.toHaveBeenCalled();
   });
 
-  it('takes the team with it when the gathering it leaves was limited', async () => {
+  it('takes its groups and its people with it, the reader first', async () => {
     const user = userEvent.setup();
-    show(saturday, undefined, { access: new Map([['saturday-root', limited('saturday-root')]]) });
+    namedThere = [
+      { uid: 'jo', role: 'counselor' },
+      { uid: 'core-1', role: 'core' },
+    ];
+    const held = { id: 'saturday-root', chainKey: 'saturday-root', groups: ['youth'], updatedAt: null, updatedBy: '' };
+    show(saturday, undefined, {
+      access: new Map([['saturday-root', held]]),
+      groups: grouped(NURSERY, YOUTH),
+    });
 
     await user.selectOptions(typeSelect('Type'), 'oneoff');
     updateEvent.mockClear();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(updateEvent).toHaveBeenCalled());
-    expect(restrictChain).toHaveBeenCalledWith(
-      saturday.id,
-      ['core-1', 'jo'],
-      'core-1',
-      undefined,
-    );
-    // First, so the register is never open to the whole team in between.
-    expect(restrictChain.mock.invocationCallOrder[0]!).toBeLessThan(
+    expect(addChainGroups).toHaveBeenCalledWith(saturday.id, ['youth'], 'core-1');
+    // The reader's own role on it is what lets them give Jo one.
+    expect(setRoleIn.mock.calls).toEqual([
+      ['core-1', `event:${saturday.id}`, 'core'],
+      ['jo', `event:${saturday.id}`, 'counselor'],
+    ]);
+    // First, so nobody loses the register in between.
+    expect(setRoleIn.mock.invocationCallOrder[1]!).toBeLessThan(
       updateEvent.mock.invocationCallOrder[0]!,
     );
+  });
+});
+
+/*
+ * Who has access to a new event, asked once while it is being made.
+ */
+describe('EventEditorModal: which groups a new event is for', () => {
+  const leads = (...groups: string[]) =>
+    makeUser({ id: 'core-1', role: 'core', memberOf: holding('core', ...groups) });
+
+  async function schedule(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText(/^Title/), 'Picnic');
+    await user.click(screen.getByRole('button', { name: 'Schedule event' }));
+  }
+
+  it('starts on the groups the reader leads, and sends what is ticked', async () => {
+    const user = userEvent.setup();
+    show(null, undefined, { groups: grouped(NURSERY, YOUTH) }, leads('youth'));
+
+    expect(screen.getByRole('checkbox', { name: 'Youth team' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Nursery team' })).not.toBeChecked();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Nursery team' }));
+    await schedule(user);
+
+    await waitFor(() => expect(createEvent).toHaveBeenCalled());
+    expect(createEvent.mock.calls.at(-1)![2]).toEqual(['youth', 'nursery']);
+  });
+
+  it('will not let somebody make an event they could not open themselves', async () => {
+    const user = userEvent.setup();
+    show(null, undefined, { groups: grouped(NURSERY, YOUTH) }, leads('youth'));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Youth team' }));
+    await schedule(user);
+
+    expect(await screen.findByText(/Pick at least one group you lead/)).toBeInTheDocument();
+    expect(createEvent).not.toHaveBeenCalled();
+  });
+
+  it('lets a Church-wide leader pick none, since Church-wide is on every event', async () => {
+    const user = userEvent.setup();
+    show(null, undefined, { groups: grouped(NURSERY, YOUTH) });
+
+    expect(screen.getByRole('checkbox', { name: 'Youth team' })).not.toBeChecked();
+    await schedule(user);
+
+    await waitFor(() => expect(createEvent).toHaveBeenCalled());
+    expect(createEvent.mock.calls.at(-1)![2]).toEqual([]);
+  });
+
+  it('is not asked of an event that exists, whose list is on its own page', () => {
+    show(calendar[1]!, undefined, { groups: grouped(NURSERY, YOUTH) });
+
+    expect(screen.queryByRole('group', { name: 'Who has access' })).not.toBeInTheDocument();
   });
 });
 
@@ -605,7 +672,7 @@ describe('EventEditorModal: an extra date', () => {
 
   it('does not point at a gathering the reader is not on, where the save would be refused', async () => {
     const user = userEvent.setup();
-    show(null, undefined, { canWork: (candidate) => candidate.id !== FRIDAY });
+    show(null, undefined, { canOn: (candidate) => candidate.id !== FRIDAY });
 
     await user.selectOptions(typeSelect('Type'), 'oneoff');
     await user.type(screen.getByLabelText(/^Title/), 'Friday Fellowship Christmas Party');

@@ -8,63 +8,118 @@
  */
 
 /**
- * Whether one person may work one gathering — the rule on its own.
+ * Who may do what, on which gathering — the rule on its own.
  *
- * Tally never became a permissions product and this does not turn it into one.
- * There is exactly one question here, asked in three places, and the answer is
- * the same in all of them: the check-in screen deciding whether to mount a
- * register, a Cloud Function deciding whether to honour a call, and
- * `firestore.rules` deciding whether to let a write land.
+ * A person holds a role *in a place*, and there are three kinds of place:
  *
- * Two of those can share this module. The third cannot — rules have no imports
- * — so `onChain()` in `firestore.rules` restates it, and the rules suite is
- * what keeps the restatement honest. That is a real seam and worth naming: if
- * this file and that function ever disagree, the rules win, because they are
- * the only copy an attacker cannot skip.
+ *  - **Church-wide**, which is on every gathering and cannot be taken off one.
+ *  - **A group** — "Nursery crew" — which is on the gatherings that list it.
+ *  - **One gathering**, for somebody added to it by name.
  *
- * The functions package deploys on its own and cannot import from `src/`, so
- * `scripts/sync-functions-shared.mjs` copies this into
- * `functions/src/generated/` and `tests/functionsShared.test.ts` fails if the
- * copy goes stale. Modules in that set may import nothing but each other, which
- * is why what follows takes primitives — a `uid` and a flag — rather than a
- * `UserProfile` and a `Role`.
+ * On a gathering, the highest role held in any of its places wins. Admins are
+ * apart from all of this: they may do everything, everywhere.
+ *
+ * All of it is on the person's own profile (`memberOf`), which every rule reads
+ * already, so a check-in costs one extra lookup — the gathering's list of
+ * groups — and never one per group.
+ *
+ * `firestore.rules` cannot import, so `canOn()` there restates this, and the
+ * rules suite keeps the restatement honest. If the two disagree the rules win:
+ * they are the copy nobody can skip. The functions package gets a mechanical
+ * copy from `scripts/sync-functions-shared.mjs`, which is why this imports
+ * nothing and takes plain values.
  */
 
-/**
- * A gathering's access list, narrowed to the two fields the question needs.
- *
- * Structural rather than the stored `EventAccessDoc` so every caller can
- * satisfy it: the client holds hydrated documents with a `Set`, the functions
- * hold raw Admin SDK data, and a test holds an object literal.
- */
-export interface ChainAccess {
-  restricted: boolean;
-  members: readonly string[] | ReadonlySet<string>;
+/** What somebody can be in a place. `core` is the role the screens call Leader. */
+export type PlaceRole = 'viewer' | 'counselor' | 'core';
+
+/** Highest first, which is the order every answer below is looked for in. */
+export const PLACE_ROLES: readonly PlaceRole[] = ['core', 'counselor', 'viewer'];
+
+/** The group that is on every gathering. Not a document in `groups`. */
+export const CHURCH_WIDE = 'church-wide';
+
+const EVENT_PLACE = 'event:';
+
+/** The place that is one gathering, for people added to it by name. */
+export function eventPlace(chain: string): string {
+  return EVENT_PLACE + chain;
 }
 
-function hasMember(members: ChainAccess['members'], uid: string): boolean {
-  return members instanceof Set ? members.has(uid) : (members as readonly string[]).includes(uid);
+/** The chain an event place names, or null for Church-wide and for a group. */
+export function chainOfPlace(place: string): string | null {
+  return place.startsWith(EVENT_PLACE) ? place.slice(EVENT_PLACE.length) : null;
+}
+
+/** The places somebody holds each role in. */
+export type MemberOf = Readonly<Record<PlaceRole, readonly string[]>>;
+
+export const NOWHERE: MemberOf = { core: [], counselor: [], viewer: [] };
+
+/** `memberOf` as stored, with anything that is not a list of places dropped. */
+export function readMemberOf(value: unknown): MemberOf {
+  const held = (value ?? {}) as Partial<Record<PlaceRole, unknown>>;
+  const places = (role: PlaceRole): string[] => {
+    const list = held[role];
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  };
+  return { core: places('core'), counselor: places('counselor'), viewer: places('viewer') };
+}
+
+/** The role somebody holds in one place itself, or null. */
+export function roleIn(memberOf: MemberOf, place: string): PlaceRole | null {
+  return PLACE_ROLES.find((role) => memberOf[role].includes(place)) ?? null;
+}
+
+/** Every place that puts somebody on a gathering. */
+export function placesOn(chain: string, groups: readonly string[] | undefined): string[] {
+  return [CHURCH_WIDE, eventPlace(chain), ...(groups ?? [])];
+}
+
+/** The highest role held in any of `places`, or null for none of them. */
+export function highestRoleIn(memberOf: MemberOf, places: readonly string[]): PlaceRole | null {
+  return PLACE_ROLES.find((role) => memberOf[role].some((p) => places.includes(p))) ?? null;
+}
+
+/** The highest role somebody holds anywhere, or null for somebody in no place at all. */
+export function highestRole(memberOf: MemberOf): PlaceRole | null {
+  return PLACE_ROLES.find((role) => memberOf[role].length > 0) ?? null;
+}
+
+/** Whether holding `role` lets somebody do what `required` may do. */
+export function meets(role: PlaceRole | 'admin' | null, required: PlaceRole): boolean {
+  if (role === null) return false;
+  return role === 'admin' || PLACE_ROLES.indexOf(role) <= PLACE_ROLES.indexOf(required);
+}
+
+/** The higher of two roles. */
+export function higherRole(a: PlaceRole | null, b: PlaceRole | null): PlaceRole | null {
+  if (a === null || b === null) return a ?? b;
+  return meets(a, b) ? a : b;
+}
+
+/** `memberOf` with one place set to `role`, or left with none for null. */
+export function withPlace(memberOf: MemberOf, place: string, role: PlaceRole | null): MemberOf {
+  const next = (held: PlaceRole): string[] => {
+    const rest = memberOf[held].filter((other) => other !== place);
+    return held === role ? [...rest, place] : rest;
+  };
+  return { core: next('core'), counselor: next('counselor'), viewer: next('viewer') };
 }
 
 /**
- * May `uid` work the gathering `access` describes?
+ * Whether somebody may set another person's role in a place.
  *
- * `access` being undefined is the ordinary case, not an error case: no document
- * means nobody has ever restricted this gathering, which means everybody on the
- * team may work it. Every deployment starts there and most gatherings stay
- * there forever, so the undefined branch is the hot path rather than the edge.
- *
- * Admins pass unconditionally. That is break-glass, and it is deliberate: the
- * mistake this feature makes easiest is one core member restricting the
- * gathering the whole ministry works, and somebody has to be able to undo that
- * without a database console.
+ * `actor` is what they hold there themselves. Nobody hands out more than they
+ * hold. A counselor may add somebody who is not there yet, because that is a
+ * volunteer turning up at the door; changing a role and taking somebody off are
+ * for a leader.
  */
-export function canWorkChain(
-  access: ChainAccess | undefined,
-  uid: string,
-  isAdmin: boolean,
+export function maySetRole(
+  actor: PlaceRole | 'admin' | null,
+  held: PlaceRole | null,
+  next: PlaceRole | null,
 ): boolean {
-  if (isAdmin) return true;
-  if (!access || !access.restricted) return true;
-  return hasMember(access.members, uid);
+  if (meets(actor, 'core')) return true;
+  return actor === 'counselor' && held === null && next !== null && meets(actor, next);
 }
