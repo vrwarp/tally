@@ -70,13 +70,12 @@ reproduces there but not on your machine is the container being right.
 
 ## What CI deploys
 
-Merging to `main` ships everything. Three workflows, split by what they can reach:
+Merging to `main` ships everything. Two workflows:
 
 | Workflow | On a pull request | On merge to `main` |
 | --- | --- | --- |
 | `firebase-hosting-pull-request.yml` | Deploys a preview channel, posts the link on the PR | — |
-| `firebase-hosting-merge.yml` | — | Publishes the Hosting live channel |
-| `firebase-backend.yml` | Builds the functions, then `firebase deploy --dry-run` validates rules and indexes without deploying | Deploys Cloud Functions, Firestore rules and Firestore indexes |
+| `firebase-backend.yml` | Builds the functions, then `firebase deploy --dry-run` validates rules and indexes without deploying | Deploys Cloud Functions, Firestore rules and Firestore indexes, then publishes the website |
 
 Both pull-request jobs are skipped for forked PRs (`head.repo.full_name == github.repository`),
 because a fork cannot read repository secrets. Until the
@@ -88,7 +87,11 @@ and roles all of this assumes are in
 [Setting up deployment](deployment-setup.md); deploying by hand is
 [`npm run deploy`](deployment-setup.md#deploying).
 
-The two halves are deliberately separate, because they carry different risk.
+**The website waits for the backend.** It goes out only once the backend has, so a backend deploy that
+fails leaves people on the website that matches it. Fix the cause and re-run the failed job, and the
+website follows. Merges deploy one at a time.
+
+The two halves are separate jobs with separate keys, because they carry different risk.
 Hosting is a static bundle; a bad one is fixed by redeploying, and its key is
 scoped to Hosting and Firebase Auth *configuration* — enough to authorize a
 preview channel's URL for sign-in, see
@@ -113,7 +116,8 @@ Three things guard that, and all three are load-bearing:
 What is still a human action: **deleting** a Cloud Function (the deploy runs
 without `--force`, so a function missing from the source is left running rather
 than torn down by a robot — remove one with `npx firebase functions:delete`),
-anything touching production *data*, which no workflow does, and **granting
+anything touching production *data*, except [the changeover to
+groups](team-access.md#the-changeover), which the backend deploy runs, and **granting
 project IAM** — enabling APIs and giving Google's service agents their roles are
 owner-only, one-time steps in
 [Setting up deployment](deployment-setup.md). The deploy key can use

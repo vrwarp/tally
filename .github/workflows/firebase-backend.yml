@@ -1,10 +1,10 @@
-# Cloud Functions, Firestore security rules and Firestore indexes.
+# Cloud Functions, Firestore security rules and Firestore indexes, and then the
+# website.
 #
-# Hosting lives in the two firebase-hosting-* workflows. It is separate on
-# purpose: Hosting is a static bundle that can be rolled back by redeploying,
-# whereas these three change what the backend *does* and who can read a roster
-# of minors' data. They therefore run behind a stricter gate — see
-# docs/ci.md#what-ci-does-not-do — and use their own, more privileged key.
+# The website is its own job with its own key. It is a static bundle that can be
+# rolled back by redeploying, whereas the other three change what the backend
+# *does* and who can read a roster of minors' data, so they run behind a
+# stricter gate and use a more privileged key. See docs/ci.md#what-ci-deploys.
 name: Firebase backend
 
 on:
@@ -14,6 +14,12 @@ on:
 
 permissions:
   contents: read
+
+# One merge at a time, backend and website together, so that a slow deploy can
+# never put an older website over a newer backend. A pull request is in a group
+# of its own.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'production' || github.run_id }}
 
 env:
   NODE_VERSION: '22'
@@ -208,3 +214,34 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TALLY_BACKEND }}
           FIREBASE_PROJECT_ID: ${{ env.FIREBASE_PROJECT }}
         run: npm run functions:invokers
+
+  # Only once the backend is out. The two used to go out side by side, and the
+  # day the backend's deploy failed the website's did not: everybody had a
+  # version whose backend was not there, and only admins could open anything. If
+  # the job above fails, people stay on the website that matches what is running.
+  website:
+    name: Deploy the website
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build the app
+        run: npm run build
+        env:
+          VITE_FIREBASE_CONFIG: ${{ secrets.VITE_FIREBASE_CONFIG }}
+          # Domains serving Tally's own /__/auth handler, so the installed app
+          # can sign in — see docs/deployment-setup.md#the-sign-in-domain.
+          # Unset is fine: sign-in falls back to the console's authDomain.
+          VITE_AUTH_DOMAINS: ${{ secrets.VITE_AUTH_DOMAINS }}
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_TALLY }}'
+          channelId: live
+          projectId: ${{ env.FIREBASE_PROJECT }}
