@@ -239,6 +239,17 @@ describe('the gatherings an invitation carries', async () => {
   });
 });
 
+describe('the groups an invitation carries', () => {
+  it('writes the ticked groups whole, and none when none were ticked', async () => {
+    await inviteToTally('jo@example.org', 'counselor', 'uid-dana', undefined, [], ['youth', 'nursery']);
+    await inviteToTally('jo@example.org', 'counselor', 'uid-dana');
+    const written = (setDoc.mock.calls as unknown as [unknown, { groups: string[] }][]).map(
+      ([, invitation]) => invitation.groups,
+    );
+    expect(written).toEqual([['youth', 'nursery'], []]);
+  });
+});
+
 describe('withdrawing', () => {
   it('withdraws by deleting the document', async () => {
     await withdrawInvitation('miriam@example,org');
@@ -376,11 +387,22 @@ describe('subscribeInvitations', () => {
 
     expect(invitation).toMatchObject({
       resolvedAt: new Date(1_767_607_200_000),
+      redeemedBy: 'uid-jo',
       redeemedEmail: 'jo.smith84@gmail.com',
       redeemedName: 'Jo Smith',
       placed: ['nursery'],
       skipped: ['sunday-school'],
     });
+  });
+
+  it('says whose invitation it is now, and nothing where that was not kept', () => {
+    const [named, bare] = published([
+      { id: 'link_a', data: { kind: 'link', label: 'A', mintedBy: 'uid-dana', sentBy: 'uid-lee' } },
+      { id: 'link_b', data: { kind: 'link', label: 'B', mintedBy: 7, sentBy: null } },
+    ]);
+    expect(named).toMatchObject({ mintedBy: 'uid-dana', sentBy: 'uid-lee' });
+    expect(bare).not.toHaveProperty('mintedBy');
+    expect(bare).not.toHaveProperty('sentBy');
   });
 
   it('puts the newest first, so the row somebody just made is the one they see', () => {
