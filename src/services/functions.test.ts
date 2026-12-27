@@ -54,7 +54,8 @@ const firebaseEnv = vi.hoisted(() => ({ useEmulators: false }));
 vi.mock('firebase/functions', () => ({
   getFunctions: vi.fn(() => ({ region: 'test-region' })),
   httpsCallable: vi.fn((_functions: unknown, name: string, options?: { timeout?: number }) => {
-    const callable = () => Promise.resolve({ data: null });
+    // Echoes what it was sent, so a wrapper can be asked what it passes on.
+    const callable = (data?: unknown) => Promise.resolve({ data });
     wiredNames.set(callable, name);
     wiredOptions.set(name, options);
     return callable;
@@ -186,6 +187,47 @@ describe('the callable clients', () => {
 
     expect(calls.length).toBeGreaterThan(30);
     for (const call of calls) expect(call[0]).toBe(instance);
+  });
+});
+
+describe('the roster, which is asked for with a deadline', () => {
+  /** The deadline each `getRoster` handle was built with, in order. */
+  async function deadlines(): Promise<unknown[]> {
+    const { httpsCallable } = await import('firebase/functions');
+    return vi
+      .mocked(httpsCallable)
+      .mock.calls.filter(([, name]) => name === 'getRoster')
+      .map(([, , options]) => options);
+  }
+
+  beforeEach(async () => {
+    vi.mocked((await import('firebase/functions')).httpsCallable).mockClear();
+  });
+
+  it('waits as long as it was told to, and passes on what it was asked', async () => {
+    const { getRoster } = await load();
+
+    await expect(getRoster({ force: true }, { timeoutMs: 45_000 })).resolves.toEqual({
+      data: { force: true },
+    });
+    expect(await deadlines()).toEqual([{ timeout: 45_000 }]);
+    expect(deployedCallableNames()).toContain('getRoster');
+  });
+
+  it('gives a single attempt everything the server allows itself', async () => {
+    const { getRoster } = await load();
+
+    await getRoster();
+    expect(await deadlines()).toEqual([{ timeout: 120_000 }]);
+  });
+
+  it('builds one handle for each deadline, not one for each call', async () => {
+    const { getRoster } = await load();
+
+    await getRoster({}, { timeoutMs: 45_000 });
+    await getRoster({}, { timeoutMs: 45_000 });
+    await getRoster({}, { timeoutMs: 90_000 });
+    expect(await deadlines()).toEqual([{ timeout: 45_000 }, { timeout: 90_000 }]);
   });
 });
 
