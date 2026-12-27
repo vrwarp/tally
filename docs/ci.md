@@ -75,7 +75,7 @@ Merging to `main` ships everything. Two workflows:
 | Workflow | On a pull request | On merge to `main` |
 | --- | --- | --- |
 | `firebase-hosting-pull-request.yml` | Deploys a preview channel, posts the link on the PR | — |
-| `firebase-backend.yml` | Builds the functions, then `firebase deploy --dry-run` validates rules and indexes without deploying | Deploys Cloud Functions, Firestore rules and Firestore indexes, then publishes the website |
+| `firebase-backend.yml` | Builds the functions, then `firebase deploy --dry-run` validates rules and indexes without deploying | Deploys Cloud Functions, Firestore rules and Firestore indexes if they changed, then publishes the website |
 
 Both pull-request jobs are skipped for forked PRs (`head.repo.full_name == github.repository`),
 because a fork cannot read repository secrets. Until the
@@ -90,6 +90,15 @@ and roles all of this assumes are in
 **The website waits for the backend.** It goes out only once the backend has, so a backend deploy that
 fails leaves people on the website that matches it. Fix the cause and re-run the failed job, and the
 website follows. Merges deploy one at a time.
+
+**The backend deploys only when it has changed.** `scripts/backend-changed.mjs` compares each merge with
+the version the backend was last deployed from: the functions, the rules, the indexes, and the files in
+`src/lib` that the functions share. If none of them differ, the merge goes straight to the website. If
+the last backend deploy failed, or it cannot tell, the backend goes first.
+
+A setting kept outside the repository, such as `FUNCTIONS_ENV`, is not a change it can see. After
+changing one, open the *Firebase backend* workflow under Actions and choose **Run workflow** on `main`,
+which always deploys the backend.
 
 The two halves are separate jobs with separate keys, because they carry different risk.
 Hosting is a static bundle; a bad one is fixed by redeploying, and its key is

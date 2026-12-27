@@ -11,6 +11,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Always deploys the backend, changed or not. For a setting that is not in the
+  # repository, such as FUNCTIONS_ENV.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,7 +22,7 @@ permissions:
 # never put an older website over a newer backend. A pull request is in a group
 # of its own.
 concurrency:
-  group: ${{ github.event_name == 'push' && 'production' || github.run_id }}
+  group: ${{ github.event_name != 'pull_request' && 'production' || github.run_id }}
 
 env:
   NODE_VERSION: '22'
@@ -110,6 +113,28 @@ jobs:
           --dry-run --non-interactive
           --project "$FIREBASE_PROJECT"
 
+  # A merge that touches only the website goes straight to it. The comparison is
+  # with the version the backend was last deployed from; see the script.
+  changes:
+    name: Has the backend changed?
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      backend: ${{ steps.compare.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: compare
+        run: node scripts/backend-changed.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
   # On merge, deploy for real — but only after the suites that describe the
   # things being deployed have passed *in this job*. CI runs in a separate
   # workflow that this one cannot depend on, so re-running them here is what
@@ -117,7 +142,13 @@ jobs:
   # than merely likely.
   deploy:
     name: Deploy functions, rules and indexes
-    if: github.event_name == 'push'
+    needs: changes
+    # Anything but a clear "no" deploys, including the job above failing.
+    if: >-
+      !cancelled()
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/main'
+      && needs.changes.outputs.backend != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Add required reviewers to this environment to make a backend deploy need a
@@ -215,13 +246,18 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ env.FIREBASE_PROJECT }}
         run: npm run functions:invokers
 
-  # Only once the backend is out. The two used to go out side by side, and the
+  # Only once the backend is out, or when it had nothing to put out. The two used to go out side by side, and the
   # day the backend's deploy failed the website's did not: everybody had a
   # version whose backend was not there, and only admins could open anything. If
   # the job above fails, people stay on the website that matches what is running.
   website:
     name: Deploy the website
-    needs: deploy
+    needs: [changes, deploy]
+    if: >-
+      !cancelled()
+      && github.event_name != 'pull_request'
+      && (needs.deploy.result == 'success'
+      || (needs.deploy.result == 'skipped' && needs.changes.outputs.backend == 'false'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
