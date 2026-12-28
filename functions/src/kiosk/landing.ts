@@ -35,6 +35,7 @@ import {
   type FunctionLogger,
   type TransactionLike,
 } from '../firestore.js';
+import { parseStudentId } from '../generated/backendIds.js';
 import {
   HELD_LATE_MS,
   MAX_RECORDS_PER_CALL,
@@ -348,6 +349,15 @@ export async function landOne(
     // because this write does not pass through them.
     if (student.data()?.upstreamRecordMissing === true) {
       return park(tx, ownParking, record, 'frozen', context);
+    }
+    /*
+     * An id Tally minted always has a document behind it, until Review deletes
+     * a fake entry (`fakeEntry.ts`). Landing the tap would put the child back,
+     * half written. A backend's own person is different: their document often
+     * does not exist until this very arrival creates it.
+     */
+    if (!student.exists && parseStudentId(record.studentId) === null) {
+      return park(tx, ownParking, record, 'child-removed', context);
     }
 
     const e = event.data() ?? {};

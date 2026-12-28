@@ -172,6 +172,7 @@ import {
   parseLandRequest,
   runLandKioskRecords,
 } from './kiosk/landing.js';
+import { studentTracesIn } from './kiosk/fakeEntry.js';
 import { syncKioskPresence } from './kiosk/presence.js';
 import { runSettleParked } from './kiosk/settle.js';
 import type { SettleParkedResponse } from './generated/kioskSettle.js';
@@ -4511,9 +4512,12 @@ export const amendRegistration = onCall<
   }
 });
 
-/** No: take them off the roster, and forget the phone number. */
+/**
+ * No: take them off the roster, and forget the phone number. `fake` says the
+ * names were made up, and deletes the check-ins and the students as well.
+ */
 export const discardRegistration = onCall<
-  { registrationId: string },
+  { registrationId: string; fake?: boolean },
   Promise<DiscardRegistrationResult>
 >({ timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
   await requireChurchLeader(request.auth?.uid);
@@ -4526,6 +4530,10 @@ export const discardRegistration = onCall<
     db: db(),
     registrationId: registrationId.trim(),
     uid: request.auth!.uid,
+    // Exactly `true`: anything else is the discard that keeps the check-ins.
+    ...(request.data?.fake === true
+      ? { fake: { findTraces: studentTracesIn(getFirestore()) } }
+      : {}),
     logger,
   });
 });

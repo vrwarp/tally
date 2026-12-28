@@ -233,6 +233,14 @@ Tally has always had. And a family whose *parent* the backend refuses — usuall
 retry can fix — can be finished without them rather than retried for ever or discarded with children
 already upstream.
 
+**Discarding asks which kind of no it is.** A family who really came and does not belong on the
+roster is taken off it, and their check-ins stay, because a head count somebody has already reported
+must not drop afterwards. A name a child made up at the kiosk is the opposite: the count is the
+mistake. So **Discard** opens a dialog with two choices. **Take off the roster** keeps the check-ins,
+and **Delete fake entry** deletes the student and every check-in they have, for good. Both forget the
+phone number. Neither touches a child on the same card who was already approved or merged, and a card
+where only an adult is waiting never asks, since there is no check-in of theirs to be wrong.
+
 The same screen now settles the two questions about the *family* that the backend was answering on
 its own in a Cloud Function. **Two cards that typed the same number** — a household who registered
 twice, which is the ordinary shape of a second child or a second visit — say so on both cards and

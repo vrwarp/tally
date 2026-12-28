@@ -282,7 +282,7 @@ describe('cardAnswer', () => {
 
   it('only lets go of what there is nothing to record onto', () => {
     const students = byId(makeStudent({ id: 'student-noah' }));
-    for (const reason of ['gathering-deleted', 'no-arrival', 'unreadable'] as const) {
+    for (const reason of ['gathering-deleted', 'child-removed', 'no-arrival', 'unreadable'] as const) {
       const [card] = parkedCards([parked({ reason })]);
       expect(cardAnswer(card!, students)).toBe('let-go');
     }

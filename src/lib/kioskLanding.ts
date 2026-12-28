@@ -90,6 +90,8 @@ export type LandingOutcome = 'landed' | 'already-recorded' | 'waiting' | 'parked
  * - `frozen` — the child's record in the church's database has gone, and Tally
  *   refuses every write about them until somebody repairs it.
  * - `gathering-deleted` — the gathering was deleted after the tap.
+ * - `child-removed` — somebody on Review deleted the child as a fake entry after
+ *   the tap.
  * - `no-arrival` — a pickup whose arrival never reached the register, however
  *   long it waited.
  * - `arrival-parked` — a pickup whose arrival was itself parked; it is settled
@@ -101,6 +103,7 @@ export type LandingOutcome = 'landed' | 'already-recorded' | 'waiting' | 'parked
 export type ParkReason =
   | 'frozen'
   | 'gathering-deleted'
+  | 'child-removed'
   | 'no-arrival'
   | 'arrival-parked'
   | 'unreadable';

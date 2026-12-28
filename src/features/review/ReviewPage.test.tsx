@@ -7,7 +7,7 @@
  * asserted below is something somebody would otherwise get wrong at speed on a
  * Tuesday.
  */
-import { render, screen, waitFor } from '@/test/rtl';
+import { fireEvent, render, screen, waitFor, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -217,7 +217,7 @@ describe('a name that already exists', () => {
     expect(approve).toBeDisabled();
     expect(screen.getByText(/Waiting on Robin above/i)).toBeInTheDocument();
     // Never held: a reviewer must always be able to say this is not their family.
-    expect(screen.getByRole('button', { name: /Not ours/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Discard$/ })).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: /Robin is new/i }));
     expect(screen.getByRole('button', { name: /Approve and add/i })).toBeEnabled();
@@ -422,18 +422,100 @@ describe('the two decisions', () => {
     expect(screen.getByRole('button', { name: /Approve and add/i })).toBeInTheDocument();
   });
 
-  it('asks before discarding, and says what discarding does', async () => {
-    const user = userEvent.setup();
-    mount();
+  describe('discarding', () => {
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: /^Discard$/ }));
+      return within(screen.getByRole('dialog', { name: 'Discard Robin?' }));
+    };
 
-    await user.click(await screen.findByRole('button', { name: /Not ours/i }));
-    expect(screen.getByText(/deletes \(555\) 010-3344/i)).toBeInTheDocument();
-    expect(discardRegistration).not.toHaveBeenCalled();
+    it('asks whether they came, and says what each answer does to the check-ins', async () => {
+      const user = userEvent.setup();
+      mount();
+      const dialog = await open(user);
 
-    await user.click(screen.getByRole('button', { name: /Yes, take them off/i }));
-    await waitFor(() =>
-      expect(discardRegistration).toHaveBeenCalledWith({ registrationId: 'reg-1' }),
-    );
+      expect(dialog.getByText('Both choices delete (555) 010-3344.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: /^Take off the roster/ })).toHaveTextContent(
+        /check-ins still count/i,
+      );
+      expect(dialog.getByRole('button', { name: /^Delete fake entry/ })).toHaveTextContent(
+        /check-ins are deleted too, and this can’t be undone/i,
+      );
+      expect(discardRegistration).not.toHaveBeenCalled();
+    });
+
+    it('keeps the check-ins of somebody who came', async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.click((await open(user)).getByRole('button', { name: /^Take off the roster/ }));
+
+      await waitFor(() =>
+        expect(discardRegistration).toHaveBeenCalledWith({ registrationId: 'reg-1' }),
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('asks for the check-ins to go only when the entry is called fake', async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.click((await open(user)).getByRole('button', { name: /^Delete fake entry/ }));
+
+      await waitFor(() =>
+        expect(discardRegistration).toHaveBeenCalledWith({ registrationId: 'reg-1', fake: true }),
+      );
+    });
+
+    it('sends nothing when cancelled', async () => {
+      const user = userEvent.setup();
+      mount();
+      await user.click((await open(user)).getByRole('button', { name: /^Cancel$/ }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(discardRegistration).not.toHaveBeenCalled();
+    });
+
+    it('ignores the second half of a double press that lands on a choice', async () => {
+      const user = userEvent.setup();
+      mount();
+      const dialog = await open(user);
+      fireEvent.click(dialog.getByRole('button', { name: /^Delete fake entry/ }), { detail: 2 });
+
+      expect(discardRegistration).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('names only the children it would touch', async () => {
+      const [robin] = registration().children;
+      listPendingRegistrations.mockResolvedValue({
+        data: [
+          registration({
+            children: [
+              robin!,
+              { ...robin!, firstName: 'Sam', studentId: 'approved-1', pendingReview: false },
+              { ...robin!, firstName: 'Ash', studentId: 'held-3' },
+            ],
+          }),
+        ],
+      });
+      const user = userEvent.setup();
+      mount();
+      await user.click(await screen.findByRole('button', { name: /^Discard$/ }));
+
+      expect(screen.getByRole('dialog', { name: 'Discard Robin and Ash?' })).toBeInTheDocument();
+    });
+
+    it('says so as an error when the server would not delete them', async () => {
+      discardRegistration.mockResolvedValue({
+        data: { status: 'refused', deactivated: 0, message: 'Undo that merge first.' },
+      });
+      const user = userEvent.setup();
+      mount();
+      await user.click((await open(user)).getByRole('button', { name: /^Delete fake entry/ }));
+
+      await waitFor(() =>
+        expect(show).toHaveBeenCalledWith('Undo that merge first.', { tone: 'error' }),
+      );
+      expect(show).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('offers the escape hatch on an old record that does not say which half failed', async () => {
@@ -1162,7 +1244,7 @@ describe('what the card refuses to claim', () => {
 /**
  * The third answer this screen was missing.
  *
- * Approve is permanent and "Not ours" loses the family, so a misspelled name
+ * Approve is permanent and "Discard" loses the family, so a misspelled name
  * had no proportionate response — and the misspelling is the commonest thing
  * wrong with a form a stranger typed on a lobby touchscreen. What is asserted
  * below is not that the boxes exist: it is that a correction cannot be
@@ -1465,9 +1547,9 @@ describe('a parent taken at a door', () => {
     const user = userEvent.setup();
     mount();
 
-    // "Not ours" over a card showing a child's name reads as "remove this
+    // "Discard" over a card showing a child's name reads as "remove this
     // child" — and the callable deliberately leaves an unheld student alone.
-    expect(screen.queryByRole('button', { name: /Not ours/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Discard$/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /^Forget the number$/ }));
     expect(screen.getByText(/Maya will stay on the roster/i)).toBeInTheDocument();
 
@@ -1540,7 +1622,11 @@ describe('what is not a parent-only card', () => {
     });
     mount();
 
-    expect(await screen.findByRole('button', { name: /Not ours/i })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Discard$/ }));
     expect(screen.queryByRole('button', { name: /Forget the number/i })).not.toBeInTheDocument();
+    // Nobody was ever checked in, so there is no fake check-in to ask about.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Yes, take them off/i })).toBeInTheDocument();
   });
 });

@@ -25,7 +25,8 @@ const END = START + 90 * MINUTE;
 const EVENT = 'sunday-kids-2026-09-27';
 const DEVICE = 'kiosk-lobby-00000001';
 const KIOSK = `kiosk_${DEVICE}`;
-const ADA = 'student-ada';
+/** The church's own person: the only kind of child a tap may be the first to write down. */
+const ADA = 'pco_400';
 
 function dbWithSunday(): FakeFirestore {
   const db = new FakeFirestore();
@@ -361,6 +362,20 @@ describe('parking', () => {
     });
   });
 
+  it('parks a tap for a child Review deleted as a fake entry, and does not put them back', async () => {
+    // Held on an offline tablet since Sunday; the reviewer got there first.
+    const db = dbWithSunday();
+    const { outcomes } = await land(db, [checkIn(START, { studentId: 'madeUp1' })], END);
+
+    expect(outcomes[0]).toMatchObject({ outcome: 'parked', reason: 'child-removed' });
+    expect(db.get('students/madeUp1')).toBeUndefined();
+    expect(db.get(`events/${EVENT}/attendance/madeUp1`)).toBeUndefined();
+    expect(db.get(`${PARKED_COLLECTION}/check-in:${EVENT}:madeUp1`)).toMatchObject({
+      reason: 'child-removed',
+      settledAt: null,
+    });
+  });
+
   it('refuses a frozen child exactly as the rules do, and keeps the record for a person', async () => {
     const db = dbWithSunday();
     db.seed(`students/${ADA}`, { firstName: 'Ada', upstreamRecordMissing: true });
@@ -446,7 +461,7 @@ describe('one call', () => {
   it('lands different children side by side, one child in order, and answers in the order sent', async () => {
     const db = dbWithSunday();
     const now = START + 40 * MINUTE;
-    const kids = ['ada', 'bo', 'cyd', 'dee', 'eli', 'fay', 'gus'].map((name) => `student-${name}`);
+    const kids = ['ada', 'bo', 'cyd', 'dee', 'eli', 'fay', 'gus'].map((name) => `pco_${name}`);
     // Each child's arrival, then each child's pickup.
     const records = [
       ...kids.map((studentId, i) => checkIn(START + i, { studentId })),
@@ -488,7 +503,7 @@ describe('one call', () => {
     const db = new Flaky();
     for (const [path, value] of dbWithSunday().data) db.seed(path, value);
 
-    const other = { ...checkIn(START + MINUTE), id: 'in-other-aaaa', studentId: 'student-byron' };
+    const other = { ...checkIn(START + MINUTE), id: 'in-other-aaaa', studentId: 'pco_401' };
     const result = await land(db, [checkIn(START), other], START + 5 * MINUTE);
 
     expect(result.outcomes).toEqual([
@@ -544,7 +559,7 @@ describe('what is still on the tablet', () => {
     expect(ms(device(db).allInAt)).toBe(monday);
 
     // An ordinary tap, sent as it was made, on a tablet holding nothing, leaves the moment alone.
-    const ordinary = { ...checkIn(monday), id: 'in-next-aaaa', studentId: 'student-byron' };
+    const ordinary = { ...checkIn(monday), id: 'in-next-aaaa', studentId: 'pco_401' };
     await land(db, [ordinary], monday + MINUTE);
     expect(ms(device(db).allInAt)).toBe(monday);
   });
@@ -564,7 +579,7 @@ describe('what is still on the tablet', () => {
     await land(db, [checkIn(START)], START + 10 * MINUTE);
     expect(device(db)).not.toHaveProperty('allInAt');
 
-    await land(db, [{ ...checkIn(START + 1), id: 'in-later-aaaa', studentId: 'student-byron' }], START + 1 + 10 * MINUTE + 1);
+    await land(db, [{ ...checkIn(START + 1), id: 'in-later-aaaa', studentId: 'pco_401' }], START + 1 + 10 * MINUTE + 1);
     expect(ms(device(db).allInAt)).toBe(START + 1 + 10 * MINUTE + 1);
   });
 

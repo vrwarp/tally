@@ -244,7 +244,7 @@ test.describe('the guards on the irreversible press', () => {
       await expect(approveButton).toBeDisabled();
       await expect(card.getByText(/Waiting on/i)).toBeVisible();
       // Never held: a reviewer must always be able to say this is not theirs.
-      await expect(card.getByRole('button', { name: /Not ours/i })).toBeEnabled();
+      await expect(card.getByRole('button', { name: /^Discard$/ })).toBeEnabled();
 
       // Saying the child is new is a settling answer, and it sends nothing.
       await card.getByRole('button', { name: /is new\)$/i }).click();
@@ -721,7 +721,7 @@ test.describe('shapes the screen has to survive', () => {
 
       // Discarding it is the sane end: nothing to take off the roster, and the
       // number stops being held.
-      await card.getByRole('button', { name: /Not ours/i }).click();
+      await card.getByRole('button', { name: /^Discard$/ }).click();
       await card.getByRole('button', { name: /Yes, take them off/i }).click();
       await expect(card).toBeHidden({ timeout: 30_000 });
       const left = await readCollection('kioskRegistrations');

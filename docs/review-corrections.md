@@ -22,7 +22,7 @@ screen offered exactly three answers, all of them about **identity**:
 | --- | --- |
 | **Approve and add** | These people are real and new — put them in the church's database, permanently. |
 | **Merge** | This child is a roster row we already have. |
-| **Not ours** | None of this should be on the roster. |
+| **Discard** | None of this should be on the roster: either they came and do not belong on it, or somebody made them up. |
 
 None of them is *the details are wrong*. A reviewer holding a card that said
 `Micheal Okonkwo` had two moves: approve the misspelling into a database with no
@@ -120,7 +120,7 @@ carries an EpiPen in her bag` before approving.
 **Adding or removing a child.** A child on a registration is already a roster
 row carrying a check-in from Friday night. Removing one means deactivating that
 row, which is a different decision with a different blast radius, and it already
-has two homes: **Not ours** for the whole family, and the student's own page for
+has two homes: **Discard** for the whole family, and the student's own page for
 one of them. Adding one means a child who was never at the door being invented
 by somebody who was not there either.
 

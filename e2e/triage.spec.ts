@@ -18,7 +18,12 @@
 import type { Page } from '@playwright/test';
 import { parseStudentId } from '../src/lib/backendIds';
 import { gotoReady } from './support/auth';
-import { readCollection, simulatorPeople } from './support/emulator';
+import {
+  deleteDocument,
+  readCollection,
+  simulatorPeople,
+  writeDocument,
+} from './support/emulator';
 import { expect, test } from './support/fixtures';
 import { removeRegistration, seedRegistration } from './support/registrations';
 
@@ -406,8 +411,12 @@ test.describe('deciding a family', () => {
       const card = cardFor(page, `Ewa ${surname}`);
       await expect(card).toBeVisible({ timeout: 30_000 });
 
-      await card.getByRole('button', { name: /Not ours/i }).click();
-      await card.getByRole('button', { name: /Yes, take them off/i }).click();
+      await card.getByRole('button', { name: /^Discard$/ }).click();
+      // Only the child it would touch is named.
+      await page
+        .getByRole('dialog', { name: 'Discard Zofia?' })
+        .getByRole('button', { name: /^Take off the roster/ })
+        .click();
       await expect(card).toBeHidden({ timeout: 30_000 });
 
       const students = await readCollection('students');
@@ -416,6 +425,81 @@ test.describe('deciding a family', () => {
       expect(students.find((doc) => doc.id === heldId)!.data.status).toBe('inactive');
       expect(students.find((doc) => doc.id === approvedId)!.data.status).toBe('active');
     } finally {
+      await removeRegistration(registrationId, 2);
+    }
+  });
+
+  test('deletes a fake child everywhere, and nothing of the approved one beside them', async ({
+    page,
+    signedInAs,
+  }) => {
+    /*
+     * The real queries, which the unit tests cannot reach: a check-in at a
+     * second gathering, a trip, a release and a parked tap each live in a
+     * collection of their own.
+     */
+    const surname = `Nowak${RUN}`;
+    const registrationId = `triage-fake-${RUN}`;
+    await signedInAs('core');
+    const [approvedId, fakeId] = (await seedRegistration({
+      registrationId,
+      guardian: { firstName: 'Ola', lastName: surname, phone: '5550133558' },
+      children: [
+        { firstName: 'Adam', lastName: surname, grade: 6, approved: true },
+        { firstName: 'Blorp', lastName: surname, grade: 4 },
+      ],
+    })) as [string, string];
+    const events = (await readCollection('events')).slice(0, 2).map((event) => event.id);
+    const trip = `triage-trip-${RUN}`;
+    await writeDocument(`events/${trip}`, {
+      title: 'Trip',
+      mode: 'oneoff',
+      status: 'scheduled',
+      requiresRsvp: true,
+      startAt: new Date(Date.now() + 90 * 24 * 60 * 60_000),
+      endAt: new Date(Date.now() + 91 * 24 * 60 * 60_000),
+    });
+    const documentExists = async (path: string) => {
+      const cut = path.lastIndexOf('/');
+      const siblings = await readCollection(path.slice(0, cut));
+      return siblings.some((doc) => doc.id === path.slice(cut + 1));
+    };
+    const checkIns = (studentId: string) =>
+      events.map((eventId) => `events/${eventId}/attendance/${studentId}`);
+    for (const studentId of [approvedId, fakeId]) {
+      for (const [index, path] of checkIns(studentId).entries()) {
+        await writeDocument(path, { studentId, eventId: events[index]!, checkedInAt: new Date() });
+      }
+    }
+    const others = [
+      `events/${trip}/rsvps/${fakeId}`,
+      `transitions/chain__${fakeId}`,
+      `kioskParkedRecords/parked-${fakeId}`,
+    ];
+    for (const path of others) await writeDocument(path, { studentId: fakeId });
+
+    try {
+      await gotoReady(page, '/review');
+      const card = cardFor(page, `Ola ${surname}`);
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      await card.getByRole('button', { name: /^Discard$/ }).click();
+      await page
+        .getByRole('dialog', { name: 'Discard Blorp?' })
+        .getByRole('button', { name: /^Delete fake entry/ })
+        .click();
+      await expect(card).toBeHidden({ timeout: 30_000 });
+
+      for (const path of [`students/${fakeId}`, ...checkIns(fakeId), ...others]) {
+        expect(await documentExists(path), path).toBe(false);
+      }
+      for (const path of [`students/${approvedId}`, ...checkIns(approvedId)]) {
+        expect(await documentExists(path), path).toBe(true);
+      }
+    } finally {
+      for (const path of [...checkIns(approvedId), ...checkIns(fakeId), ...others]) {
+        await deleteDocument(path);
+      }
+      await deleteDocument(`events/${trip}`);
       await removeRegistration(registrationId, 2);
     }
   });

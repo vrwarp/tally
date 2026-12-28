@@ -27,7 +27,14 @@ import { paths } from '@/lib/paths';
 import { toDateOrNull } from '@/services/converters';
 import { parseStudentId, type Student } from '@/types';
 
-const REASONS: readonly ParkReason[] = ['frozen', 'gathering-deleted', 'no-arrival', 'arrival-parked', 'unreadable'];
+const REASONS: readonly ParkReason[] = [
+  'frozen',
+  'gathering-deleted',
+  'child-removed',
+  'no-arrival',
+  'arrival-parked',
+  'unreadable',
+];
 
 /** Who the kiosk knew the child as, from its own copy of the roster. */
 export interface KioskParkedStudent {

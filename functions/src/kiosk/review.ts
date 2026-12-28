@@ -49,8 +49,13 @@ import {
   type FunctionLogger,
 } from '../firestore.js';
 import { parseStudentId, type BackendId } from '../generated/backendIds.js';
+import {
+  anyHeldButNotErasable,
+  eraseHeldStudent,
+  type FindStudentTraces,
+} from './fakeEntry.js';
 import { mapBounded } from './mapBounded.js';
-import { PHONE_INDEX_DOC } from './phoneIndex.js';
+import { PHONE_INDEX_DOC, forgetPhonesNow } from './phoneIndex.js';
 import { bumpPulse } from './pulse.js';
 import {
   REGISTRATIONS_COLLECTION,
@@ -406,6 +411,21 @@ async function summarise(read: ReadStudent, studentId: string): Promise<ReviewSt
 }
 
 /**
+ * The hints whose row still exists.
+ *
+ * A fake entry erased from one card can be the suspected duplicate on another,
+ * and would hold that card's approve button over a nameless row nobody can
+ * merge into. Only an id Tally minted can be gone: a backend person is on the
+ * roster by id whether or not Tally has written them down.
+ */
+async function stillThere(read: ReadStudent, ids: readonly string[]): Promise<string[]> {
+  const there = await Promise.all(
+    ids.map(async (id) => parseStudentId(id) !== null || (await read(id)).exists),
+  );
+  return ids.filter((_id, index) => there[index]);
+}
+
+/**
  * Every family waiting to be reviewed, newest first.
  *
  * Reads the whole collection, which is bounded by how many families register in
@@ -481,7 +501,9 @@ export async function listPendingRegistrations(
               : null,
           allergies: record.allergies[index] ?? null,
           possibleDuplicates: await Promise.all(
-            (record.possibleDuplicateOf[String(index)] ?? []).map((id) => summarise(readStudent, id)),
+            (await stillThere(readStudent, record.possibleDuplicateOf[String(index)] ?? [])).map(
+              (id) => summarise(readStudent, id),
+            ),
           ),
           // Filled in by the passes below, which hold the backend and the
           // roster's own set of upstream ids.
@@ -901,7 +923,7 @@ export interface ApproveRegistrationResult {
  * A guardian write can fail for a reason no retry can fix — commonly that the
  * number belongs to a person the backend already has, outside this household.
  * The record then survived for ever, offering a button that reattempted the
- * same refusal every time, and a reviewer's only alternative was **Not ours**,
+ * same refusal every time, and a reviewer's only alternative was **Discard**,
  * which discards a family whose children may already be upstream where nothing
  * can delete them. Neither move ends the job, and the screen had no third.
  *
@@ -1320,21 +1342,30 @@ export async function approveRegistration(options: {
 /* -------------------------------------------------------------------------- */
 
 export interface DiscardRegistrationResult {
-  status: 'discarded' | 'not-found';
-  /** Students taken off the roster. */
+  /**
+   * `erased` is a fake entry removed, check-ins and all. `refused` changed
+   * nothing: a held child here has another roster row merged into them.
+   */
+  status: 'discarded' | 'erased' | 'refused' | 'not-found';
+  /** Students taken off the roster, or erased. */
   deactivated: number;
   message: string;
 }
 
 /**
- * Says no.
+ * Says no, in one of two ways.
  *
- * The children are taken off the roster the way every other removal works —
- * `status: 'inactive'`, never a delete, because attendance records point at
- * these documents and deleting one would silently drop a head count that has
- * already been reported. The registration document goes, and with it the
- * guardian's phone number, which is the point of discarding rather than
- * ignoring.
+ * **They came, and do not belong on the roster.** The children are taken off
+ * the way every other removal works — `status: 'inactive'`, never a delete,
+ * because attendance records point at these documents and deleting one would
+ * silently drop a head count that has already been reported.
+ *
+ * **Nobody came** (`fake`). Somebody made the names up at the kiosk, so the
+ * head count is the mistake: the check-ins go, and the students with them. See
+ * `fakeEntry.ts`.
+ *
+ * Either way the registration document goes, and with it the guardian's phone
+ * number, which is the point of discarding rather than ignoring.
  *
  * A child who has already been approved and pushed is left alone: they are in
  * the church's database now, and taking them off Tally's roster while leaving
@@ -1345,10 +1376,12 @@ export async function discardRegistration(options: {
   db: FirestoreLike;
   registrationId: string;
   uid: string;
+  /** Present when the reviewer said the entry was made up. */
+  fake?: { findTraces: FindStudentTraces };
   now?: Date;
   logger?: FunctionLogger;
 }): Promise<DiscardRegistrationResult> {
-  const { db, registrationId, uid } = options;
+  const { db, registrationId, uid, fake } = options;
   const now = options.now ?? new Date();
   const logger = options.logger ?? SILENT_LOGGER;
 
@@ -1362,31 +1395,70 @@ export async function discardRegistration(options: {
     };
   }
   const record = readRegistration(snapshot.data() ?? {});
+  const studentIds = [...new Set(record.studentIds)];
+
+  if (fake) {
+    if (await anyHeldButNotErasable(db, studentIds)) {
+      return {
+        status: 'refused',
+        deactivated: 0,
+        message:
+          'Nothing was deleted, because another student was merged into one of these children. Undo that merge first, or take them off the roster instead.',
+      };
+    }
+    const erased: string[] = [];
+    await mapBounded(studentIds, RELEASES_AT_ONCE, async (studentId) => {
+      if (await eraseHeldStudent(db, studentId, fake.findTraces)) erased.push(studentId);
+    });
+    try {
+      await forgetPhonesNow(db, registrationId, erased);
+    } catch (error) {
+      // An id left in the index finds nobody, and the entry ages out.
+      logger.warn('Could not take a fake entry out of the kiosk phone index', {
+        registrationId,
+        error: String(error),
+      });
+    }
+    // Last, so a removal that failed part way still has a card to press again.
+    await ref.delete();
+    if (erased.length > 0) await bumpPulse(db, ['roster', 'phones'], now, { logger });
+    logger.info('Erased a fake self-registration', {
+      registrationId,
+      erased: erased.length,
+      by: uid,
+    });
+    return {
+      status: 'erased',
+      deactivated: erased.length,
+      message:
+        erased.length === 0
+          ? 'The registration is gone. Nothing changed on the roster.'
+          : erased.length === 1
+            ? 'Fake entry deleted, along with its check-ins.'
+            : `${erased.length} fake entries deleted, along with their check-ins.`,
+    };
+  }
 
   const at = Timestamp.fromDate(now);
   let deactivated = 0;
-  await mapBounded(
-    [...new Set(record.studentIds)],
-    RELEASES_AT_ONCE,
-    async (studentId) => {
-      const student = await db.doc(`${PATHS.students}/${studentId}`).get();
-      if (!student.exists) return;
-      if ((student.data() ?? {}).pendingReview !== true) return;
-      await db.doc(`${PATHS.students}/${studentId}`).set(
-        {
-          status: 'inactive',
-          pendingReview: false,
-          upstreamPushPending: false,
-          reviewedAt: at,
-          reviewedBy: uid,
-          updatedAt: at,
-          updatedBy: uid,
-        },
-        { merge: true },
-      );
-      deactivated += 1;
-    },
-  );
+  await mapBounded(studentIds, RELEASES_AT_ONCE, async (studentId) => {
+    const student = await db.doc(`${PATHS.students}/${studentId}`).get();
+    if (!student.exists) return;
+    if ((student.data() ?? {}).pendingReview !== true) return;
+    await db.doc(`${PATHS.students}/${studentId}`).set(
+      {
+        status: 'inactive',
+        pendingReview: false,
+        upstreamPushPending: false,
+        reviewedAt: at,
+        reviewedBy: uid,
+        updatedAt: at,
+        updatedBy: uid,
+      },
+      { merge: true },
+    );
+    deactivated += 1;
+  });
 
   await ref.delete();
   // A discarded child must stop being findable at the lobby within a poll, not
