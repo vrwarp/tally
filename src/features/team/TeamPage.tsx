@@ -634,10 +634,12 @@ export function TeamPage() {
     },
     [disarmCard],
   );
-  const closeCard = useCallback(() => {
-    setCard(null);
-    disarmCard();
-  }, [disarmCard]);
+  /**
+   * This card and no other. A save closes the card it was made on when it is
+   * done, and by then somebody may have closed that one and opened the next.
+   */
+  const closeCard = (which: OpenCard) =>
+    setCard((current) => (current === which ? null : current));
   const stopInviting = useCallback(() => setInviting(null), []);
 
   const showPerson = useCallback((id: string) => {
@@ -1258,7 +1260,10 @@ export function TeamPage() {
               ? t('seenWhen', { when: time.relative(cardPerson.lastSeenAt) })
               : t('neverSignedIn')
           }`}
-          onClose={closeCard}
+          onClose={() => {
+            closeCard(card);
+            disarmCard();
+          }}
         >
           <PersonPanel
             member={cardPerson}
@@ -1274,7 +1279,7 @@ export function TeamPage() {
           id={card.id}
           anchor={card.anchor}
           members={users ?? NOBODY}
-          onClose={closeCard}
+          onClose={() => closeCard(card)}
           {...(canInvite && invitable.some(({ key }) => key === card.id)
             ? {
                 onInvite: () => {
@@ -1290,15 +1295,19 @@ export function TeamPage() {
           key={card.anchor}
           id={card.id}
           anchor={card.anchor}
-          onClose={closeCard}
+          onClose={() => closeCard(card)}
         />
       ) : null}
       {card?.kind === 'new' ? (
         <NewGroupCard
           anchor={card.anchor}
-          onClose={closeCard}
+          onClose={() => closeCard(card)}
           // Straight on to putting people in it, which is what it was made for.
-          onMade={(id) => setCard({ kind: 'add', id, anchor: addAnchor(id) })}
+          onMade={(id) =>
+            setCard((current) =>
+              current === card ? { kind: 'add', id, anchor: addAnchor(id) } : current,
+            )
+          }
         />
       ) : null}
     </PageFrame>

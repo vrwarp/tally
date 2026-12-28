@@ -50,6 +50,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { TeamPage } from '@/features/team/TeamPage';
 import { eventPlace } from '@/lib/eventAccess';
+import { renameGroup } from '@/services/groups';
 import { holding, makeUser, onlyOn } from '../../../tests/factories';
 
 import type { AccessRequest, Invitation, Role, UserProfile, KioskDevice} from '@/types';
@@ -1578,6 +1579,29 @@ describe('TeamPage — the groups', () => {
     expect(screen.queryByRole('button', { name: /^Add someone|^Rename or delete|^New group|^Invite/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Invited/ })).not.toBeInTheDocument();
+  });
+
+  it('leaves the next card open when a save made on the last one is done', async () => {
+    let saved = () => {};
+    vi.mocked(renameGroup).mockImplementationOnce(() => new Promise((done) => (saved = done)));
+    const user = arrive();
+    await user.click(screen.getByRole('button', { name: 'Rename or delete Youth team' }));
+    await user.type(within(card()!).getByLabelText('Group name'), ' two');
+    await user.click(within(card()!).getByRole('button', { name: 'Save' }));
+    await user.click(names(/^Sam Okafor/)[0]!);
+    expect(card()).toHaveAccessibleName('Sam Okafor');
+
+    await act(async () => saved());
+    expect(card()).toHaveAccessibleName('Sam Okafor');
+  });
+
+  it('closes the card a save was made on once it is done', async () => {
+    const user = arrive();
+    await user.click(screen.getByRole('button', { name: 'Rename or delete Youth team' }));
+    await user.type(within(card()!).getByLabelText('Group name'), ' two');
+    await user.click(within(card()!).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
   });
 
   it('looks for a name among everybody, and goes back to the groups when it is cleared', async () => {

@@ -142,7 +142,11 @@ async function closeCard(page: Page): Promise<void> {
 /** Opens somebody from the list of everybody, which has them once. */
 async function openPerson(page: Page, name: string): Promise<Locator> {
   await page.getByRole('button', { name: /^Everyone/ }).click();
-  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  // On the page: the account button beside it says the reader's own name.
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
   return page.getByRole('dialog', { name });
 }
 
@@ -450,6 +454,8 @@ test.describe('roles and groups', () => {
     await card(page).getByRole('button', { name: 'Save' }).click();
     const renamed = groupBox(page, 'Summer camp crew');
     await expect(renamed).toBeVisible();
+    // Its new name is drawn before the save is done, which is what closes the card.
+    await expect(card(page)).toHaveCount(0);
 
     await renamed.getByRole('button', { name: 'Rename or delete Summer camp crew' }).click();
     await card(page).getByRole('button', { name: 'Delete group' }).click();
