@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isWideScreen, useWideScreen } from '@/hooks/useWideScreen';
+import { isWideScreen, useWiderScreen, useWideScreen } from '@/hooks/useWideScreen';
 import { act, renderHook } from '@/test/rtl';
 
 const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 
-/** A window whose width is a yes or no, and which says when that changes. */
-function windowThatIs(wide: boolean) {
+const LG = '(min-width: 64rem)';
+const XL = '(min-width: 80rem)';
+
+/** A window that is one width or not, and which says when that changes. */
+function windowThatIs(wide: boolean, width = LG) {
   let matches = wide;
   const listeners = new Set<() => void>();
   const matchMedia = vi.fn((query: string) => ({
     media: query,
     get matches() {
-      return matches && query === '(min-width: 64rem)';
+      return matches && query === width;
     },
     addEventListener: (type: string, listener: () => void) => {
       if (type === 'change') listeners.add(listener);
@@ -53,10 +56,13 @@ describe('isWideScreen', () => {
   });
 });
 
-describe('useWideScreen', () => {
+describe.each([
+  { name: 'useWideScreen', hook: useWideScreen, width: LG },
+  { name: 'useWiderScreen', hook: useWiderScreen, width: XL },
+])('$name', ({ hook, width }) => {
   it('follows a tablet as it is turned', () => {
-    const screen = windowThatIs(false);
-    const { result } = renderHook(() => useWideScreen());
+    const screen = windowThatIs(false, width);
+    const { result } = renderHook(() => hook());
     expect(result.current).toBe(false);
     act(() => screen.turn(true));
     expect(result.current).toBe(true);
@@ -65,8 +71,8 @@ describe('useWideScreen', () => {
   });
 
   it('stops listening when nobody is asking', () => {
-    const screen = windowThatIs(true);
-    const { unmount } = renderHook(() => useWideScreen());
+    const screen = windowThatIs(true, width);
+    const { unmount } = renderHook(() => hook());
     expect(screen.listeners.size).toBe(1);
     unmount();
     expect(screen.listeners.size).toBe(0);
@@ -74,7 +80,7 @@ describe('useWideScreen', () => {
 
   it('is no, and does not fall over, where the browser cannot say', () => {
     without();
-    const { result, unmount } = renderHook(() => useWideScreen());
+    const { result, unmount } = renderHook(() => hook());
     expect(result.current).toBe(false);
     unmount();
   });
