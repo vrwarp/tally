@@ -217,6 +217,7 @@ if (flags.has('--list')) {
 }
 
 let index = 0;
+const failed = [];
 for (const { file, scope } of plan) {
   index += 1;
   const started = Number(process.hrtime.bigint() / 1_000_000n);
@@ -224,6 +225,7 @@ for (const { file, scope } of plan) {
   try {
     execFileSync('node', ['scripts/mutate.mjs', file], { stdio: 'inherit' });
   } catch {
+    failed.push(file);
     console.log(`--- ${file} run failed; continuing`);
   }
   const elapsed = Number(process.hrtime.bigint() / 1_000_000n) - started;
@@ -231,3 +233,16 @@ for (const { file, scope } of plan) {
 }
 
 console.log('\nSweep complete. Summary:  node scripts/mutation-summary.mjs');
+
+/*
+ * A run that failed left no report, so the summary cannot see it: it scores the
+ * modules it has and passes. On the pull-request gate that let a test that
+ * breaks every mutation run through on a green check, three times, and the
+ * weekly run was the first to go red. The sweep still finishes the other
+ * modules, and then says so with its exit code.
+ */
+if (failed.length > 0) {
+  console.error(`\n${failed.length} module(s) could not be mutation tested:`);
+  for (const file of failed) console.error(`  ${file}`);
+  process.exit(1);
+}
