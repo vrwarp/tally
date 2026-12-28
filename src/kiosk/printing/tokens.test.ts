@@ -9,7 +9,7 @@
  * search. These tests pin the halves apart so it cannot quietly become a
  * pass-through again.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { tokenValuesFor } from './tokens';
 import type { KioskBinding } from '../binding';
@@ -179,16 +179,28 @@ describe('tokenValuesFor', () => {
     });
 
     it('follows a tablet whose time zone is put right while the kiosk is open', () => {
-      const zone = process.env.TZ;
+      /* The zone is moved by standing in for the two things that read it, the
+         clock's offset and a new formatter's default, and not by assigning
+         `process.env.TZ`. The mutation run puts every test on a worker thread,
+         where that assignment does nothing (see `vitest.mutation.config.ts`),
+         and one failing test there stops the whole run. */
       const at = Date.UTC(2026, 1, 15, 15, 32);
+      const Real = Intl.DateTimeFormat;
+      let zone = { name: 'America/New_York', offset: 300 };
+      class Zoned extends Real {
+        constructor(locale?: string, options?: Intl.DateTimeFormatOptions) {
+          super(locale, { timeZone: zone.name, ...options });
+        }
+      }
+      vi.spyOn(Date.prototype, 'getTimezoneOffset').mockImplementation(() => zone.offset);
+      Intl.DateTimeFormat = Zoned as unknown as typeof Real;
       try {
-        process.env.TZ = 'America/New_York';
-        expect(tokenValuesFor(grades, 'en', student(), BINDING, at).time).toMatch(/^10:32/);
-        process.env.TZ = 'America/Los_Angeles';
-        expect(tokenValuesFor(grades, 'en', student(), BINDING, at).time).toMatch(/^7:32/);
+        // A locale no other case here asks for, so no formatter is held already.
+        expect(tokenValuesFor(grades, 'en-AU', student(), BINDING, at).time).toMatch(/^10:32/);
+        zone = { name: 'America/Los_Angeles', offset: 480 };
+        expect(tokenValuesFor(grades, 'en-AU', student(), BINDING, at).time).toMatch(/^7:32/);
       } finally {
-        if (zone === undefined) delete process.env.TZ;
-        else process.env.TZ = zone;
+        Intl.DateTimeFormat = Real;
       }
     });
 
