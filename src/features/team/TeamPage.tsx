@@ -1,19 +1,24 @@
 /**
  * Who can use Tally, and what they can do with it.
  *
- * Two lists, because there are genuinely two states. *Invited* is an address an
- * admin has said may sign in; it has to exist before the person ever appears,
- * since there is no uid to grant a role on until they do. *Signed in* is a real
- * profile, and from that point it — not the invitation — decides what they may
+ * Three tabs. *Groups* is first, because who is where is what the screen is
+ * opened to find out; *Everyone* is the same people as one list, with when they
+ * were last here and the switch that ends their access; *Invited* is who has not
+ * turned up yet.
+ *
+ * The last two are apart because there are genuinely two states. *Invited* is an
+ * address an admin has said may sign in; it has to exist before the person ever
+ * appears, since there is no uid to grant a role on until they do. *Everyone* is
+ * real profiles, and from that point it — not the invitation — decides what they may
  * do. So withdrawing an invitation stops somebody arriving; deactivating a
  * profile is what removes access from somebody already here.
  *
  * That is also why *Invited* lists only the addresses without a profile yet.
  * Nothing consumes an invitation when it is used, so every address that ever
- * signed in stayed on this card too, in both columns at once, under a heading
+ * signed in stayed on that list too, in both at once, under a heading
  * that said they had not — beside a switch reading "may sign in" that could
  * not touch them. The switch is gone entirely (see `@/services/access`) and the
- * list is filtered, so what is on this card is what the card claims: people who
+ * list is filtered, so what is on that tab is what the tab claims: people who
  * have been let in and have not turned up.
  *
  * Access used to come from a Planning Center List, and this screen used to say
@@ -34,13 +39,9 @@
  * knowing before editing this file, because each looks like an oddity and is
  * not:
  *
- * **The row is a container query, not a breakpoint.** An inviter's roster
- * shares its width with the 24rem invite column, so at `lg` the row has 296px
- * and at 1440px it has 712px; a counselor's, which has no second card beside
- * it, is wide at both. `lg:` cannot be right for all three. `@2xl` asks the
- * row whether it has room, which is the actual question, and turns three
- * stacked facts into four aligned columns — eleven profiles and four
- * invitations on one laptop screen instead of six.
+ * **The row is a container query, not a breakpoint.** It asks the row whether it
+ * has room for columns, which is the actual question, and turns three stacked
+ * facts into four aligned columns.
  *
  * **A badge here means an exception, never a role.** Counselor is plain text.
  * What wears a ring is the thing worth spotting: an elevated role, a suspended
@@ -82,18 +83,20 @@
  * here that takes everything away from somebody who may be standing at a door,
  * so it costs a second tap over a sentence that says where they have a role.
  * Un-suspending is armed for the mirror reason: roles survive suspension by
- * design. A role is changed in the panel under the row, or in the group, and
- * gets a toast with Undo instead — see `useSetRole`.
+ * design. A role is changed on the person's card and gets a toast with Undo
+ * instead — see `useSetRole`.
  *
- * **Groups are on this screen, above the people.** What somebody may do comes
- * from the groups they are in, so the two are read together.
+ * **A name opens a card, and nothing moves.** Everything the app knows about a
+ * person is on a card over the page — see `PersonPanel` and `BesideCard` —
+ * because the journey it exists for is somebody standing in a nursery doorway
+ * holding a list they still want when they are done.
  *
- * **A row opens rather than navigating.** Everything the app knows about a
- * person is a disclosure under their row — see `PersonPanel` — because the
- * journey it exists for is somebody standing in a nursery doorway holding a
- * list they still want when they are done.
+ * **What is waiting is beside the groups, and gone when nothing is.** Somebody
+ * in no group can open no event, and used to be found by reading every row. The
+ * column they are in is dropped only on the way out: placing the last of them
+ * must not send every box somewhere else. See `SideColumn`.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,
@@ -102,6 +105,7 @@ import {
   EmptyState,
   ErrorBanner,
   SkeletonRows,
+  TabBar,
   TextField,
 } from '@/components/ui';
 import { PageFrame } from '@/components/PageFrame';
@@ -109,9 +113,21 @@ import { Identity, ROLE_LABEL, RoleTag } from '@/features/team/Identity';
 import { openAddressesBy, openLinksBy } from '@/features/team/standing';
 import { InviteCard } from '@/features/team/InviteCard';
 import { PersonPanel } from '@/features/team/PersonPanel';
-import { GroupsCard } from '@/features/team/GroupsCard';
-import { heldPlaces, usePlaceName } from '@/features/team/gatherings';
-import { useAuth } from '@/context/authContext';
+import { BesideCard } from '@/features/team/BesideCard';
+import { AddToGroupCard, ManageGroupCard, NewGroupCard } from '@/features/team/GroupCards';
+import { GroupBoxes } from '@/features/team/GroupBoxes';
+import {
+  heldPlaces,
+  shownAs,
+  useGroupIds,
+  usePlaceName,
+  usePlacesToGive,
+} from '@/features/team/gatherings';
+import { useInvitationLists } from '@/features/team/invitationLists';
+import { addAnchor, type OpenCard } from '@/features/team/openCard';
+import { InNoGroup, OnTheirWay } from '@/features/team/SideColumn';
+import { useAuth, useChurchLeader } from '@/context/authContext';
+import { useData } from '@/context/dataContext';
 import { useToast } from '@/context/toastContext';
 import { highestRole } from '@/lib/eventAccess';
 import { createSearchMatcher } from '@/lib/utils';
@@ -128,6 +144,7 @@ import {
 } from '@/types';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
+import { useWiderScreen, useWideScreen } from '@/hooks/useWideScreen';
 
 /**
  * The addresses the deployment pins as admins, as this screen knows them.
@@ -148,6 +165,9 @@ interface PinnedAdmins {
 
 const NO_PINNED: ReadonlySet<string> = new Set();
 const NOBODY: readonly UserProfile[] = [];
+const NOTHING_TICKED: readonly string[] = [];
+
+type Tab = 'groups' | 'everyone' | 'invited';
 
 /**
  * The row, as columns, once there is room for columns.
@@ -184,15 +204,17 @@ function AccessToggle({
   checked,
   disabled,
   label,
+  word,
   onChange,
 }: {
   id: string;
   checked: boolean;
   disabled: boolean;
   label: string;
+  /** What is printed beside it, for somebody who can see whose it is. */
+  word: string;
   onChange: (next: boolean) => void;
 }) {
-  const tCommon = useTranslations('Common');
   return (
     <label className="-mr-2 flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm text-ink-400 pointer-fine:min-h-9 @2xl:mr-0">
       <input
@@ -207,7 +229,7 @@ function AccessToggle({
         aria-label={label}
         onChange={(event) => onChange(event.target.checked)}
       />
-      {tCommon('active')}
+      {word}
     </label>
   );
 }
@@ -330,11 +352,14 @@ function useConsequence(
 /** What the reader is being asked to confirm, and about whom. */
 interface Armed {
   id: string;
+  /** Asked where the switch was pressed, which can be the row or the card. */
+  on: 'row' | 'card';
   /** The state the confirming press would write. */
   active: boolean;
 }
 
 export function TeamPage() {
+  const tGroups = useTranslations('Groups');
   const time = useTimeFormats();
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
@@ -362,8 +387,15 @@ export function TeamPage() {
    * should have.
    */
   const [armed, setArmed] = useState<Armed | null>(null);
-  /** Which person's facts are open. One at a time: this is a list, not a stack. */
-  const [openPerson, setOpenPerson] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('groups');
+  /** The card that is open. One at a time: this is a page, not a stack. */
+  const [card, setCard] = useState<OpenCard | null>(null);
+  /** The groups the invite form opens with ticked, or null while it is shut. */
+  const [inviting, setInviting] = useState<readonly string[] | null>(null);
+  /** Whether the reader wants to read how access works. */
+  const [explaining, setExplaining] = useState(false);
+  /** Somebody to go to under Everyone, once that tab is on screen. */
+  const [goingTo, setGoingTo] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   /** Whether the reader has opened the fold themselves; see `foldOpen`. */
   const [foldChosen, setFoldChosen] = useState(false);
@@ -421,6 +453,7 @@ export function TeamPage() {
     return subscribeKioskDevices(setDevices, () => setDevices(null));
   }, [isAdmin]);
   const consequence = useConsequence(byUid, invitations, devices);
+  const { lists, dismissSkip } = useInvitationLists(invitations, users, usersError);
 
   const [pinned, setPinned] = useState<PinnedAdmins>({ status: 'loading', emails: NO_PINNED });
   /** Bumped by Retry, so a failed answer can be asked for again. */
@@ -564,10 +597,64 @@ export function TeamPage() {
    * searches for is the leaver's, and a search that returned nothing while the
    * answer sat folded underneath would be the screen lying.
    */
+  const searching = query.trim().length > 0;
   const foldOpen =
-    foldChosen || query.trim().length > 0 || (working !== null && working.length === 0);
+    foldChosen || searching || (working !== null && working.length === 0);
 
   const columns = isAdmin ? COLUMNS_EDITABLE : COLUMNS_READ_ONLY;
+
+  /*
+   * A name typed over the groups is looked for in the one list that has
+   * everybody in it, the people who have left included. Clearing it goes back.
+   */
+  const shown: Tab = searching ? 'everyone' : tab;
+
+  /* ---- The tabs ---------------------------------------------------------- */
+
+  const churchLeader = useChurchLeader();
+  const { loading, streamErrors } = useData();
+  /** Without the groups, everybody would be drawn as being in none of them. */
+  const groupsError = usersError ?? streamErrors?.groups ?? null;
+  const wide = useWideScreen();
+  const wider = useWiderScreen();
+  const groupIds = useGroupIds();
+  /** The groups the reader could invite somebody into, at the role the form opens on. */
+  const invitable = usePlacesToGive('counselor').groups;
+
+  /** A question asked on a card goes with it, and is not there when it is opened again. */
+  const disarmCard = useCallback(
+    () => setArmed((current) => (current?.on === 'card' ? null : current)),
+    [],
+  );
+  const openCard = useCallback(
+    (next: OpenCard) => {
+      // Pressed again, it closes.
+      setCard((current) => (current?.anchor === next.anchor ? null : next));
+      disarmCard();
+    },
+    [disarmCard],
+  );
+  const closeCard = useCallback(() => {
+    setCard(null);
+    disarmCard();
+  }, [disarmCard]);
+  const stopInviting = useCallback(() => setInviting(null), []);
+
+  const showPerson = useCallback((id: string) => {
+    setInviting(null);
+    setQuery('');
+    setTab('everyone');
+    setGoingTo(id);
+  }, []);
+  useEffect(() => {
+    if (!goingTo) return;
+    // They may be one of the people who have left, whose list is folded away.
+    if (byUid.get(goingTo)?.active === false) setFoldChosen(true);
+    const row = document.getElementById(`row-${goingTo}`);
+    row?.scrollIntoView?.({ block: 'center' });
+    row?.focus({ preventScroll: true });
+    setGoingTo(null);
+  }, [goingTo, byUid]);
 
   /** The most they are anywhere. Where, and changing it, is in the panel below. */
   const roleTag = (member: UserProfile) =>
@@ -579,6 +666,87 @@ export function TeamPage() {
       </span>
     );
 
+  const isPinned = (member: UserProfile) =>
+    isAdmin && pinned.emails.has(canonicalEmail(member.email));
+
+  const accessToggle = (member: UserProfile, on: Armed['on']) => (
+    <AccessToggle
+      id={`access-${on}-${member.id}`}
+      checked={member.active}
+      disabled={busyId === member.id}
+      label={t('maySignIn', { name: member.displayName || member.email })}
+      word={on === 'card' ? t('canSignIn') : tCommon('active')}
+      onChange={(active) =>
+        setArmed((current) =>
+          current?.id === member.id && current.active === active && current.on === on
+            ? null
+            : { id: member.id, on, active },
+        )
+      }
+    />
+  );
+
+  /*
+   * The consequence, then the two presses — a lane of its own at every width,
+   * because the sentence is the control here and a sentence that sets a
+   * column's width is one nobody finishes reading.
+   *
+   * Only while the question is still open. The pinned lookup can answer after
+   * the press, and another admin can end the access first; a confirm left
+   * standing would write a change that reverts, or stamp a second ending over
+   * the first.
+   */
+  const question = (member: UserProfile, on: Armed['on']) =>
+    armed?.id === member.id && armed.on === on && armed.active !== member.active ? (
+      <div className="w-full basis-full @2xl:col-span-full">
+        <p role="alert" className="text-xs leading-snug text-ink-300">
+          {consequence(member, armed.active)}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {/* This button goes with the question, and the focus with it: hand it
+              back to the switch that asked, or a keyboard reader forty rows
+              down starts again from the top of the page. */}
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setArmed(null);
+              document.getElementById(`access-${on}-${member.id}`)?.focus();
+            }}
+          >
+            {t('leaveItAsIs')}
+          </Button>
+          <Button
+            variant={armed.active ? 'primary' : 'danger'}
+            loading={busyId === member.id}
+            onClick={() => void applyAccess(member, armed.active)}
+          >
+            {armed.active ? t('yesRestore') : t('yesEndAccess')}
+          </Button>
+        </div>
+      </div>
+    ) : null;
+
+  /** The same switch on the person's card, or why there is none. */
+  const cardAccess = (member: UserProfile): ReactNode => {
+    if (!isAdmin) return null;
+    if (isPinned(member) || member.id === profile?.id) {
+      return (
+        <p className="text-xs leading-snug text-ink-400">
+          {isPinned(member) ? t('pinnedExplain') : t('otherAdminOnly')}
+        </p>
+      );
+    }
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <span className="-ml-2">{accessToggle(member, 'card')}</span>
+        {question(member, 'card')}
+        {pinned.status === 'failed' && member.role === 'admin' ? (
+          <p className="text-xs leading-snug text-warn-400">{t('pinnedNotLoaded')}</p>
+        ) : null}
+      </div>
+    );
+  };
+
   /**
    * One person's row, drawn the same in both lists.
    *
@@ -589,44 +757,36 @@ export function TeamPage() {
    */
   const memberRow = (member: UserProfile) => {
     const isSelf = member.id === profile?.id;
-    const isPinned = isAdmin && pinned.emails.has(canonicalEmail(member.email));
+    const fixed = isPinned(member);
     // A row whose controls are an explanation rather than a
     // select and a toggle: the admin's own, and one the
     // deployment pins. Neither can be changed from here, and each
     // says by whom.
-    const explained = isAdmin && (isSelf || isPinned);
+    const explained = isAdmin && (isSelf || fixed);
     const editable = isAdmin && !explained;
     const name = member.displayName || member.email;
-    const open = openPerson === member.id;
-    const panelId = `person-${member.id}`;
+    const anchor = `row-${member.id}`;
 
     /*
-     * The name is the door, and the whole of it is the target.
-     *
-     * A separate chevron button beside the name would be a 20px target in a
-     * lane that already holds a role select and the switch that ends somebody's
-     * access — and the journey this opens is somebody on a phone in a doorway.
-     * A button rather than a `<summary>` because the row carries two other
-     * controls, and a `<details>` wrapped round them would make the select and
-     * the toggle part of the thing that opens the panel.
+     * The name is the door, and the whole of it is the target. A 20px chevron
+     * beside it would be in a lane that already holds the switch that ends
+     * somebody's access, and the journey this opens is somebody on a phone in a
+     * doorway.
      */
     const identity = (
       <button
         type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpenPerson(open ? null : member.id)}
-        className="-mx-2 flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2 text-left hover:bg-ink-800/60 pointer-fine:min-h-9"
+        id={anchor}
+        aria-haspopup="dialog"
+        aria-expanded={card?.anchor === anchor}
+        onClick={() => openCard({ kind: 'person', id: member.id, anchor })}
+        className={cn(
+          '-mx-2 flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2 text-left pointer-fine:min-h-9',
+          card?.kind === 'person' && card.id === member.id
+            ? 'bg-brand-500/15'
+            : 'hover:bg-ink-800/60',
+        )}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'inline-block shrink-0 text-xs text-ink-500 transition-transform',
-            open && 'rotate-90',
-          )}
-        >
-          ▸
-        </span>
         <Identity
           phrasing
           title={name}
@@ -708,23 +868,11 @@ export function TeamPage() {
                 asked for — while the sentence and the confirming press sit in
                 the lane below. A switch that flipped first would be a change
                 that has already happened wearing a question's clothes. */}
-            <AccessToggle
-              id={`access-${member.id}`}
-              checked={member.active}
-              disabled={busyId === member.id}
-              label={t('maySignIn', { name })}
-              onChange={(active) =>
-                setArmed((current) =>
-                  current?.id === member.id && current.active === active
-                    ? null
-                    : { id: member.id, active },
-                )
-              }
-            />
+            {accessToggle(member, 'row')}
           </div>
         ) : explained ? (
           <div className="flex flex-wrap items-center gap-1.5 @2xl:col-span-2 @2xl:flex-col @2xl:items-start @2xl:gap-0 @2xl:pl-3">
-            {isPinned ? (
+            {fixed ? (
               /* Pinned by the deployment: no select and no toggle,
                  because a change made here would revert at their
                  next sign-in, and a control that reverts is worse
@@ -761,112 +909,201 @@ export function TeamPage() {
           </div>
         ) : null}
 
-        {/*
-          * The consequence, then the two presses — a lane of its own at every
-          * width, because the sentence is the control here and a sentence that
-          * sets a column's width is one nobody finishes reading.
-          *
-          * Only while the row still has the toggle that asked, and the
-          * question is still open. The pinned lookup can answer after the
-          * press, and another admin can end the access first; a confirm left
-          * standing would write a change that reverts, or stamp a second
-          * ending over the first.
-          */}
-        {editable && armed?.id === member.id && armed.active !== member.active ? (
-          <div className="w-full basis-full @2xl:col-span-full">
-            <p role="alert" className="text-xs leading-snug text-ink-300">
-              {consequence(member, armed.active)}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {/* This button goes with the question, and the focus with it:
-                  hand it back to the switch that asked, or a keyboard reader
-                  forty rows down starts again from the top of the page. */}
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setArmed(null);
-                  document.getElementById(`access-${member.id}`)?.focus();
-                }}
-              >
-                {t('leaveItAsIs')}
-              </Button>
-              <Button
-                variant={armed.active ? 'primary' : 'danger'}
-                loading={busyId === member.id}
-                onClick={() => void applyAccess(member, armed.active)}
-              >
-                {armed.active ? t('yesRestore') : t('yesEndAccess')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {open ? (
-          <div id={panelId} className="w-full basis-full @2xl:col-span-full">
-            <PersonPanel member={member} byUid={byUid} pinned={isPinned} />
-          </div>
-        ) : null}
+        {editable ? question(member, 'row') : null}
       </li>
     );
   };
 
-  return (
-    <PageFrame>
-      <header>
-        <h1 className="text-xl font-bold text-ink-50">{t('title')}</h1>
-        <p className="mt-0.5 max-w-2xl text-balance text-sm text-ink-400">
-          {t('description')}
-        </p>
-        {onlyAdmin ? (
-          <p className="mt-2 max-w-2xl text-sm text-warn-400">{t('onlyAdmin')}</p>
-        ) : null}
+  const loose = (users ?? []).filter(
+    (member) => member.active && !groupIds.some((group) => shownAs(member, group) !== null),
+  );
+  /*
+   * Everything the Groups tab is made of, or a placeholder. The boxes, the
+   * column beside them and how many go across all come from these reads
+   * together, so drawing any one of them early is a page that moves twice.
+   */
+  const settled =
+    users !== null && !loading && (!canInvite || invitations !== null || invitationsError !== null);
+  /** What the column has had to say since the screen opened. It is not taken back. */
+  const [aside, setAside] = useState({ loose: false, invited: false });
+  const asideNow = {
+    loose: aside.loose || (settled && loose.length > 0),
+    invited: aside.invited || (lists !== null && lists.pending.length + lists.outstanding.length > 0),
+  };
+  if (asideNow.loose !== aside.loose || asideNow.invited !== aside.invited) setAside(asideNow);
+  const beside = asideNow.loose || asideNow.invited;
 
-        {/* Reference, not instruction. It was a boxed paragraph that owned half
-            of the first screen — including for a core member, who cannot invite
-            anybody — and the one sentence in it worth keeping is the last. */}
-        <details className="group mt-2 max-w-2xl">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 py-3 text-sm font-medium text-ink-400 hover:text-ink-100 pointer-fine:py-1">
-            <span
-              aria-hidden="true"
-              className="inline-block text-xs text-ink-400 transition-transform group-open:rotate-90"
+  const cardPerson = card?.kind === 'person' ? byUid.get(card.id) : undefined;
+
+  const find =
+    ordered && ordered.length > FIND_FROM ? (
+      /*
+       * Only once there are enough people to lose somebody in: a search box
+       * over five names costs a line of the first screen and answers nothing.
+       */
+      <TextField
+        label={t('findLabel')}
+        labelHidden
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder={t('findPlaceholder')}
+        value={query}
+        onChange={(changed) => {
+          setQuery(changed.target.value);
+          setCard(null);
+        }}
+        onClear={() => setQuery('')}
+      />
+    ) : null;
+
+  return (
+    // What the open card is placed against, so that it scrolls with the page.
+    <PageFrame className="relative">
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-ink-50">{t('title')}</h1>
+          <p className="mt-0.5 max-w-2xl text-sm text-ink-400">
+            {t('description')}{' '}
+            {/* Reference, not instruction, so it is behind a press. */}
+            <button
+              type="button"
+              aria-expanded={explaining}
+              onClick={() => setExplaining(!explaining)}
+              className="text-ink-300 underline underline-offset-4 hover:text-ink-100"
             >
-              ▸
-            </span>
-            {t('howSummary')}
-          </summary>
-          <p className="pb-2 text-sm leading-snug text-ink-500">
-            {t('howBody')}
+              {t('howSummary')}
+            </button>
           </p>
-        </details>
+          {explaining ? (
+            <p className="mt-2 max-w-2xl text-sm leading-snug text-ink-400">{t('howBody')}</p>
+          ) : null}
+          {onlyAdmin ? (
+            <p className="mt-2 max-w-2xl text-sm text-warn-400">{t('onlyAdmin')}</p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {wide && find ? <div className="w-56">{find}</div> : null}
+          {churchLeader ? (
+            <Button
+              id="new-group"
+              variant="secondary"
+              className="order-last lg:order-none"
+              aria-haspopup="dialog"
+              aria-expanded={card?.kind === 'new'}
+              onClick={() => {
+                setTab('groups');
+                setQuery('');
+                openCard({ kind: 'new', anchor: 'new-group' });
+              }}
+            >
+              {tGroups('newGroup')}
+            </Button>
+          ) : null}
+          {canInvite ? (
+            <Button
+              className="flex-1 lg:flex-none"
+              aria-haspopup="dialog"
+              onClick={() => setInviting(NOTHING_TICKED)}
+            >
+              {t('inviteSomeone')}
+            </Button>
+          ) : null}
+        </div>
       </header>
 
-      {/*
-        * Two columns exactly when there are two cards.
-        *
-        * This asked `isAdmin` back when the invitations were an admin's alone,
-        * and kept asking it after P4 widened them to core — so a core member's
-        * laptop stacked a 24rem card's worth of invitation under the roster in
-        * one 48rem column, and the roster's own read then decided where the
-        * invite card sat. A roster is a list of unknown length: its placeholder
-        * stands for three rows, the ministry it draws may be one or eleven, and
-        * whichever way that lands the card below it moves — 172px up on a
-        * runner slow enough to paint the placeholder first, which is what
-        * `e2e/layout-shift.spec.ts` caught. Side by side, the length of the
-        * roster is not a fact the invitations can feel.
-        */}
-      <div
-        className={cn(
-          'grid gap-4',
-          canInvite ? 'lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6' : 'lg:max-w-3xl',
-        )}
-      >
+      <TabBar
+        label={t('tabsLabel')}
+        options={[
+          {
+            id: 'groups',
+            label: t('groupsLabel'),
+            ...(settled ? { count: groupIds.length } : {}),
+          },
+          {
+            id: 'everyone',
+            label: t('tabEveryone'),
+            ...(users ? { count: users.filter((member) => member.active).length } : {}),
+          },
+          ...(canInvite
+            ? [
+                {
+                  id: 'invited',
+                  label: t('statusInvited'),
+                  // No number at all when the read failed: a stale count is a
+                  // claim about who may be on their way to a roster of minors.
+                  ...(lists && !invitationsError ? { count: lists.pending.length } : {}),
+                },
+              ]
+            : []),
+        ]}
+        selected={shown}
+        onSelect={(next) => {
+          setTab(next as Tab);
+          setQuery('');
+          setCard(null);
+        }}
+      />
+
+      {!wide ? find : null}
+
+      {shown === 'groups' ? (
+        groupsError ? (
+          <ErrorBanner message={groupsError} />
+        ) : !settled ? (
+          <>
+            <span role="status" className="sr-only">
+              {t('loadingTeam')}
+            </span>
+            <div aria-hidden="true" className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <SkeletonRows count={3} />
+              </Card>
+              <Card>
+                <SkeletonRows count={3} />
+              </Card>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+            {beside ? (
+              <aside
+                aria-label={t('waitingLabel')}
+                className="flex shrink-0 flex-col gap-4 lg:order-last lg:w-60"
+              >
+                {asideNow.loose ? (
+                  <InNoGroup people={loose} open={card} onOpen={openCard} />
+                ) : null}
+                {asideNow.invited && lists ? (
+                  <OnTheirWay lists={lists} wide={wide} onSeeAll={() => setTab('invited')} />
+                ) : null}
+              </aside>
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <GroupBoxes
+                members={users ?? NOBODY}
+                columns={!wide ? 1 : (wider ? 3 : 2) - (beside ? 1 : 0)}
+                open={card}
+                onOpen={openCard}
+              />
+            </div>
+          </div>
+        )
+      ) : null}
+
+      {shown === 'everyone' ? (
         <Card className="@container">
           <CardHeader
             title={t('membersTitle')}
             // What the card is listing, which while somebody is typing is not
             // the same as how many profiles exist: a count over a filter has to
             // be a promise about what is under it, or it is worse than none.
-            count={ordered ? (working?.length ?? 0) + left.length : undefined}
+            // Whoever has left is counted on their own line below, as the tab
+            // above does not count them either.
+            count={ordered ? working?.length : undefined}
             // A core member is told the category exists rather than shown it:
             // `invitations` is get/list admin-only in the rules, so a count here
             // would be invented. Without the line, eleven profiles read as the
@@ -896,34 +1133,6 @@ export function TeamPage() {
               >
                 {t('retry')}
               </Button>
-            </div>
-          ) : null}
-
-          {/*
-            * Find by name, over both lists.
-            *
-            * Only once there are enough rows to lose somebody in — a search box
-            * over five names is a control that costs a line of the first screen
-            * and answers nothing. It searches the fold as well, and opens it on
-            * a match, because the person a director most often looks for by
-            * name is the one who left in June.
-            */}
-          {ordered && ordered.length > FIND_FROM ? (
-            <div className="border-b border-ink-800 px-4 py-2">
-              <TextField
-                label={t('findLabel')}
-                labelHidden
-                type="search"
-                inputMode="search"
-                enterKeyHint="search"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder={t('findPlaceholder')}
-                value={query}
-                onChange={(changed) => setQuery(changed.target.value)}
-                onClear={() => setQuery('')}
-              />
             </div>
           ) : null}
 
@@ -1021,32 +1230,77 @@ export function TeamPage() {
             </>
           )}
         </Card>
+      ) : null}
 
-        {/*
-          * Who is on their way in, one card over from who is already here.
-          *
-          * Lifted out whole when the invitation grew a second door: a link is
-          * minted rather than typed, lives on a token nobody can recover, and
-          * carries four kinds of row — see `InviteCard`. Keeping that inside
-          * this file would have made the screen a place where two unrelated
-          * jobs shared one set of `useState` calls.
-          *
-          * Core and up, not admin only. A children's director recruiting her
-          * own nursery team used to need an admin over everyone's access to a
-          * roster of minors, because she had one nineteen-year-old to add.
-          */}
-        <div className="contents lg:flex lg:flex-col lg:gap-6">
-          <GroupsCard members={users ?? NOBODY} />
-          {canInvite ? (
-            <InviteCard
-              members={users}
-              membersError={usersError}
-              invitations={invitations}
-              invitationsError={invitationsError}
-            />
-          ) : null}
-        </div>
-      </div>
+      {/* Always here, because the form opens over any tab and the link it makes
+          is the only copy of it there will be. */}
+      {canInvite ? (
+        <InviteCard
+          members={users}
+          invitations={invitations}
+          invitationsError={invitationsError}
+          lists={lists}
+          dismissSkip={dismissSkip}
+          listed={shown === 'invited'}
+          inviting={inviting}
+          onInvitingDone={stopInviting}
+          onShowPerson={showPerson}
+        />
+      ) : null}
+
+      {card?.kind === 'person' && cardPerson ? (
+        <BesideCard
+          key={card.anchor}
+          anchor={card.anchor}
+          title={cardPerson.displayName || cardPerson.email}
+          detail={`${cardPerson.email} · ${
+            cardPerson.lastSeenAt
+              ? t('seenWhen', { when: time.relative(cardPerson.lastSeenAt) })
+              : t('neverSignedIn')
+          }`}
+          onClose={closeCard}
+        >
+          <PersonPanel
+            member={cardPerson}
+            byUid={byUid}
+            pinned={isPinned(cardPerson)}
+            access={cardAccess(cardPerson)}
+          />
+        </BesideCard>
+      ) : null}
+      {card?.kind === 'add' ? (
+        <AddToGroupCard
+          key={card.anchor}
+          id={card.id}
+          anchor={card.anchor}
+          members={users ?? NOBODY}
+          onClose={closeCard}
+          {...(canInvite && invitable.some(({ key }) => key === card.id)
+            ? {
+                onInvite: () => {
+                  setCard(null);
+                  setInviting([card.id]);
+                },
+              }
+            : {})}
+        />
+      ) : null}
+      {card?.kind === 'manage' ? (
+        <ManageGroupCard
+          key={card.anchor}
+          id={card.id}
+          anchor={card.anchor}
+          onClose={closeCard}
+        />
+      ) : null}
+      {card?.kind === 'new' ? (
+        <NewGroupCard
+          anchor={card.anchor}
+          onClose={closeCard}
+          // Straight on to putting people in it, which is what it was made for.
+          onMade={(id) => setCard({ kind: 'add', id, anchor: addAnchor(id) })}
+        />
+      ) : null}
     </PageFrame>
   );
 }

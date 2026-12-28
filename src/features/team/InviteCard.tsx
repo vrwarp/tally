@@ -1,8 +1,9 @@
 /**
- * Who has been let in and has not turned up yet — and what happened to the
- * ones who have.
+ * Inviting somebody, and who has been invited and has not turned up yet — with
+ * what happened to the ones who have.
  *
- * The card holds four kinds of row, and they are four kinds rather than one
+ * The form opens over whichever tab the reader is on. The list is the Invited
+ * tab, and holds four kinds of row, and they are four kinds rather than one
  * list with badges because each of them is a different question:
  *
  * - **A link** is named by the words the inviter typed, because it has no
@@ -16,7 +17,7 @@
  *   for.
  * - **Arrived this week** is the confirmation the inviter would otherwise have
  *   to go looking for: the name and the address the link was actually spent
- *   by. A name nobody recognises is one tap from a suspension, one card over.
+ *   by. A name nobody recognises is one tap from a suspension, one tab over.
  *   These rows carry no Withdraw — the invitation is now the audit record of
  *   who arrived on it, and deleting it would evict nobody.
  * - **An outstanding placement** is the one thing on this card that is somebody's
@@ -29,13 +30,14 @@
  * created. Extend and QR likewise: the person who made the link, or an admin. A
  * control that produces a permission error is worse than no control.
  */
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
   Card,
   EmptyState,
   ErrorBanner,
+  Modal,
   SkeletonRows,
 } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
@@ -44,24 +46,16 @@ import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { Identity, RoleTag } from '@/features/team/Identity';
 import { invitedPlaces, useMyRoleOver, usePlaceName } from '@/features/team/gatherings';
-import { standsOn } from '@/features/team/standing';
+import type { InvitationLists, OutstandingSkip } from '@/features/team/invitationLists';
+import { hasStopped as stoppedWithMaker, standsOn } from '@/features/team/standing';
 import { InviteForm } from '@/features/team/InviteForm';
 import { InviteLinkPanel, type MintedLink } from '@/features/team/InviteLinkPanel';
-import {
-  readDismissedSkips,
-  skipId,
-  writeDismissedSkips,
-} from '@/features/team/dismissedSkips';
-import { cn } from '@/lib/cn';
-import { eventPlace, maySetRole, roleIn, type PlaceRole } from '@/lib/eventAccess';
+import { maySetRole, type PlaceRole } from '@/lib/eventAccess';
 import { inviteToTally, withdrawInvitation } from '@/services/access';
 import { setRoleIn } from '@/services/groups';
 import { refreshInvitationLink, type InviteLife } from '@/services/functions';
-import { canonicalEmail, type Invitation, type UserProfile } from '@/types';
+import type { Invitation, UserProfile } from '@/types';
 import { useTranslations } from 'use-intl';
-
-/** How long an arrival stays news. The proposal's word for it is "this week". */
-const ARRIVED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** What an invitation makes somebody in each place it names. */
 const roleAsked = (invitation: Invitation): PlaceRole =>
@@ -70,32 +64,30 @@ const roleAsked = (invitation: Invitation): PlaceRole =>
 export interface InviteCardProps {
   /** The signed-in team. Null while the roster read is in flight. */
   members: UserProfile[] | null;
-  /** Set when that read failed — see the sorting note below. */
-  membersError: string | null;
   /** Everybody invited, or null while that read is in flight. */
   invitations: Invitation[] | null;
   invitationsError: string | null;
+  /** The same, sorted. Null until both reads can say what each one is. */
+  lists: InvitationLists | null;
+  dismissSkip: (skip: OutstandingSkip) => void;
+  /** Whether the list is the tab on screen. The form can open over any of them. */
+  listed: boolean;
+  /** The groups to open the form with already ticked, or null while it is shut. */
+  inviting: readonly string[] | null;
+  onInvitingDone: () => void;
+  onShowPerson: (id: string) => void;
 }
 
-/** One gathering one redemption could not carry out. */
-interface OutstandingSkip {
-  invitation: Invitation;
-  /** A group, or `event:<chain>`. */
-  place: string;
-  id: string;
-}
-
-/*
- * Memoised because the screen it sits on holds the roster's find field: every
- * letter typed there re-rendered this card, its form and every invitation in
- * it, and none of them read the query. Every prop keeps its identity between
- * roster snapshots.
- */
-export const InviteCard = memo(function InviteCard({
+export function InviteCard({
   members,
-  membersError,
   invitations,
   invitationsError,
+  lists,
+  dismissSkip,
+  listed,
+  inviting,
+  onInvitingDone,
+  onShowPerson,
 }: InviteCardProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
@@ -116,36 +108,6 @@ export const InviteCard = memo(function InviteCard({
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The token in hand, if there is one. See `InviteLinkPanel`. */
   const [minted, setMinted] = useState<MintedLink | null>(null);
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-
-  /*
-   * The invite card is a disclosure on a phone and an ordinary card on a laptop.
-   *
-   * Below `lg` it opens on a tap, because promoting the *form* above eleven
-   * people — which is what an earlier round did — put zero of them on the first
-   * screen and the person an admin came to switch off two and a half viewports
-   * down. What is promoted now is the action, at 44px, at the top of the page.
-   *
-   * `open` is driven rather than left to the browser so the laptop is never in
-   * the collapsed state: at `lg` the body is always shown and the summary takes
-   * no pointer events. Doing it with `::details-content` instead would have
-   * pinned the layout to a browser floor Tally does not otherwise need.
-   */
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [wide, setWide] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setWide(query.matches);
-    sync();
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
-
-  // Read once at mount rather than on every render: it is the reader's own
-  // note to themselves, and nothing else in the app writes the key.
-  useEffect(() => setDismissed(readDismissedSkips()), []);
 
   const uid = profile?.id ?? '';
   const isAdmin = can('admin');
@@ -153,60 +115,6 @@ export const InviteCard = memo(function InviteCard({
     () => new Map((members ?? []).map((member) => [member.id, member])),
     [members],
   );
-
-  /*
-   * The three lists this card draws, cut from one subscription.
-   *
-   * Held at `null` until the roster arrives, because until then the screen
-   * cannot say which address invitations are outstanding and a count is a
-   * claim. A roster that failed outright is the one case they are listed
-   * unfiltered — the card beside this one is already carrying that error, and
-   * a list with a stale row in it is a better answer there than a card that
-   * has gone silent about who may arrive.
-   *
-   * Compared on the canonical address rather than lowercased: an invitation
-   * typed `josmith@gmail.com` is the profile that signed in as
-   * `jo.smith@gmail.com`, and a plain `toLowerCase()` here would keep that
-   * mailbox under "have not yet" for as long as the deployment lived.
-   */
-  const lists = useMemo(() => {
-    if (!invitations || !(members || membersError)) return null;
-    const signedIn = new Set((members ?? []).map((member) => canonicalEmail(member.email)));
-    const since = Date.now() - ARRIVED_WINDOW_MS;
-
-    const pending: Invitation[] = [];
-    const arrived: Invitation[] = [];
-    const outstanding: OutstandingSkip[] = [];
-
-    for (const invitation of invitations) {
-      if (invitation.resolvedAt) {
-        if (invitation.resolvedAt.getTime() >= since) arrived.push(invitation);
-        for (const place of [
-          ...(invitation.skippedGroups ?? []),
-          ...(invitation.skipped ?? []).map(eventPlace),
-        ]) {
-          /*
-           * A skip that has since been fixed disappears on its own, because
-           * "fixed" is a fact on their profile, which every phone can read —
-           * whether it was fixed by Add now, by an admin, or by somebody at a
-           * door three days later. Only the explicit Dismiss needs storage.
-           */
-          const who = invitation.redeemedBy ? byUid.get(invitation.redeemedBy) : undefined;
-          if (who && (who.role === 'admin' || roleIn(who.memberOf, place) !== null)) continue;
-          outstanding.push({ invitation, place, id: skipId(invitation.id, place) });
-        }
-        continue;
-      }
-      if (invitation.email && signedIn.has(canonicalEmail(invitation.email))) continue;
-      pending.push(invitation);
-    }
-
-    return {
-      pending,
-      arrived,
-      outstanding: outstanding.filter((skip) => !dismissed.has(skip.id)),
-    };
-  }, [invitations, members, membersError, byUid, dismissed]);
 
   const nameOf = (id: string | null): string => {
     const member = id ? byUid.get(id) : undefined;
@@ -216,21 +124,9 @@ export const InviteCard = memo(function InviteCard({
   /** Who sent it, by name, for the "invited by" every row now carries. */
   const inviterName = (invitation: Invitation): string => nameOf(invitation.invitedBy);
 
-  /**
-   * One that no longer lets anybody in, because whoever it stands on is off the
-   * team — see `standsOn`. Never guessed at from a roster that has not arrived.
-   * An address whose writer has no profile at all still works, as on the server.
-   */
-  const hasStopped = (invitation: Invitation): boolean => {
-    if (!members) return false;
-    const maker = standsOn(invitation);
-    const profile = maker ? byUid.get(maker) : undefined;
-    return invitation.kind === 'link' ? profile?.active !== true : profile?.active === false;
-  };
-  /** One that had already run out was not what stopped them. */
-  const needsAnother = (invitation: Invitation): boolean =>
-    hasStopped(invitation) &&
-    (invitation.kind !== 'link' || (invitation.tokenExpiresAt?.getTime() ?? 0) > Date.now());
+  /** Never guessed at from a roster that has not arrived. */
+  const hasStopped = (invitation: Invitation): boolean =>
+    members !== null && stoppedWithMaker(invitation, byUid);
 
   const gatheringNames = (invitation: Invitation): string | null => {
     const named = invitedPlaces(invitation, placeName);
@@ -350,14 +246,6 @@ export const InviteCard = memo(function InviteCard({
     }
   };
 
-  const dismissSkip = (skip: OutstandingSkip) => {
-    setDismissed((current) => {
-      const next = new Set(current).add(skip.id);
-      writeDismissedSkips(next);
-      return next;
-    });
-  };
-
   /** Mirrors the delete rule in `firestore.rules`; it does not enforce it. */
   const mayWithdraw = (invitation: Invitation) =>
     invitation.resolvedAt === null &&
@@ -382,97 +270,45 @@ export const InviteCard = memo(function InviteCard({
   const holdingAnother = (invitation: Invitation) =>
     minted !== null && minted.id !== invitation.id;
 
-  const pendingCount = lists && !invitationsError ? lists.pending.length : null;
   /*
-   * What is behind the disclosure that is somebody's to *do*, as opposed to
-   * what is merely waiting on somebody else.
-   *
-   * On a phone this card is shut on every mount, and the count beside its
-   * title counted invitations only — so the one item on the Team screen that
-   * needs an admin's hand, and which this card is the only place in the app
-   * that ever mentions, was invisible behind a closed header with nothing to
-   * suggest opening it. At `lg` the card is forced open and the band is simply
-   * on the page, which is why this was a phone-only blind spot.
-   *
-   * An invitation that stopped with whoever sent it is one of those: somebody
-   * is counting on it, and nothing else will say so before they are at the door.
+   * The token is the only copy that will ever exist. Made in the form, it is
+   * shown where the form was; closing that window without pressing Done keeps
+   * it at the top of this tab, because a tap beside a window is an easy thing
+   * to do by accident and nothing could bring the link back.
    */
-  const outstandingCount =
-    lists && !invitationsError
-      ? lists.outstanding.length + lists.pending.filter(needsAnother).length
-      : 0;
+  const inHand = minted ? (
+    <InviteLinkPanel
+      minted={minted}
+      usedBy={usedBy}
+      onDismiss={() => {
+        setMinted(null);
+        if (inviting) onInvitingDone();
+      }}
+    />
+  ) : null;
 
   return (
-    <Card className="order-first lg:order-none">
-      <details
-        className="group"
-        open={wide || inviteOpen}
-        onToggle={(event) => setInviteOpen(event.currentTarget.open)}
-      >
-        <summary
-          className={cn(
-            'flex list-none items-center justify-between gap-3 border-b border-transparent px-4 py-3 group-open:border-ink-800',
-            wide ? 'pointer-events-none' : 'cursor-pointer',
+    <>
+      {inviting ? (
+        <Modal open onClose={onInvitingDone} title={t('inviteSomeone')} autoFocusField={!minted}>
+          {inHand ?? (
+            <InviteForm
+              members={members}
+              invitations={invitations}
+              places={inviting}
+              onMinted={setMinted}
+              onInvited={onInvitingDone}
+              onShowPerson={onShowPerson}
+            />
           )}
-        >
-          <div className="flex min-h-11 flex-col justify-center">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-ink-100">
-              <span
-                aria-hidden="true"
-                className="inline-block text-xs text-ink-400 transition-transform group-open:rotate-90 lg:hidden"
-              >
-                ▸
-              </span>
-              {t('statusInvited')}
-              {/* No number at all when the read failed: a stale count is the
-                  same false claim the empty state used to make. */}
-              {pendingCount !== null ? (
-                <span className="rounded-full bg-ink-800 px-2 py-0.5 text-xs font-semibold text-ink-300">
-                  {pendingCount}
-                </span>
-              ) : null}
-              {/* Amber, and a word rather than a number, because it is the one
-                  thing here somebody has to act on. Hidden at `lg`, where the
-                  band it stands for is already open below. */}
-              {outstandingCount > 0 ? (
-                <span className="whitespace-nowrap rounded-full bg-warn-500/10 px-2 py-0.5 text-xs font-semibold text-warn-300 lg:hidden">
-                  {t('outstandingBadge', { count: outstandingCount })}
-                </span>
-              ) : null}
-            </h2>
-            {/* Shut, the card would otherwise say nothing whatever when the
-                read failed, beside a "＋ Invite someone" that reads as "nobody
-                is waiting". The banner itself is inside the card. */}
-            {invitationsError ? (
-              <p className="mt-0.5 group-open:hidden lg:hidden">
-                <Badge tone="danger">{t('invitesNotLoaded')}</Badge>
-              </p>
-            ) : null}
-            <p className="mt-0.5 hidden text-sm text-ink-500 lg:block">{t('invitesDescription')}</p>
-          </div>
-          <span className="-mr-2 flex shrink-0 items-center lg:hidden">
-            <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-brand-300 group-open:hidden">
-              <span aria-hidden="true">＋</span>
-              {t('inviteSomeone')}
-            </span>
-            <span className="hidden min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-ink-400 group-open:inline-flex">
-              {tCommon('close')}
-            </span>
-          </span>
-        </summary>
+        </Modal>
+      ) : null}
 
-        {/* The token replaces the form rather than sitting under it. It is the
-            only copy that will ever exist, and a form still on screen is an
-            invitation to press Create again and lose it. */}
-        {minted ? (
-          <InviteLinkPanel minted={minted} usedBy={usedBy} onDismiss={() => setMinted(null)} />
-        ) : (
-          <InviteForm
-            members={members}
-            invitations={invitations}
-            onMinted={setMinted}
-          />
-        )}
+      {listed ? (
+      <Card className="overflow-hidden">
+        {inHand && !inviting ? (
+          <div className="border-b border-ink-800 px-4 py-3">{inHand}</div>
+        ) : null}
 
         {invitationsError ? (
           <div className="px-4 py-3">
@@ -490,7 +326,7 @@ export const InviteCard = memo(function InviteCard({
         ) : (
           <>
             {lists.outstanding.length > 0 ? (
-              <section aria-labelledby="team-outstanding">
+              <section aria-labelledby="team-outstanding" className="first:[&>h3]:border-t-0">
                 {/* A rule above as well as below. With only the lower one the
                     amber band welded itself to the primary button 12px above
                     it and read as a footnote about that button, rather than as
@@ -554,7 +390,7 @@ export const InviteCard = memo(function InviteCard({
             {lists.pending.length === 0 ? (
               <EmptyState title={t('invitesEmptyTitle')} description={t('invitesEmptyBody')} />
             ) : (
-              <section aria-labelledby="team-pending">
+              <section aria-labelledby="team-pending" className="first:[&>h3]:border-t-0">
                 {/* Its own heading, so the amber section visibly closes before
                     this one opens. Without it an unused invitation is the next
                     thing under "Add now / Dismiss" and reads as a second item
@@ -585,7 +421,7 @@ export const InviteCard = memo(function InviteCard({
                   return (
                     <li
                       key={invitation.id}
-                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:flex-col lg:items-stretch lg:gap-2"
+                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                     >
                       <Identity
                         title={link ? (invitation.label ?? '') : (invitation.email ?? '')}
@@ -726,7 +562,7 @@ export const InviteCard = memo(function InviteCard({
             {/* Nothing at all when nobody has arrived this week: a heading over
                 an empty list is a week that went wrong, said in chrome. */}
             {lists.arrived.length > 0 ? (
-              <section aria-labelledby="team-arrived">
+              <section aria-labelledby="team-arrived" className="first:[&>h3]:border-t-0">
                 <h3
                   id="team-arrived"
                   className="border-y border-ink-800 px-4 py-1.5 text-xs font-semibold text-ink-400"
@@ -766,7 +602,8 @@ export const InviteCard = memo(function InviteCard({
             ) : null}
           </>
         )}
-      </details>
-    </Card>
+      </Card>
+      ) : null}
+    </>
   );
-});
+}

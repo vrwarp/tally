@@ -10,7 +10,7 @@
  * An address is the same: it is whoever last invited it, and stops with them
  * (`grantedByAddress` in `functions/src/access.ts`).
  */
-import type { Invitation } from '@/types';
+import type { Invitation, UserProfile } from '@/types';
 
 export function standsOn(invitation: Invitation): string | null {
   return invitation.mintedBy ?? invitation.sentBy ?? invitation.invitedBy;
@@ -37,4 +37,18 @@ export function openAddressesBy(invitations: readonly Invitation[], uid: string)
     (one) =>
       one.kind !== 'link' && one.email && one.resolvedAt === null && standsOn(one) === uid,
   );
+}
+
+/**
+ * One that no longer lets anybody in, because whoever it stands on is off the
+ * team. An address whose writer has no profile at all still works, as on the
+ * server.
+ */
+export function hasStopped(
+  invitation: Invitation,
+  byUid: ReadonlyMap<string, UserProfile>,
+): boolean {
+  const maker = standsOn(invitation);
+  const profile = maker ? byUid.get(maker) : undefined;
+  return invitation.kind === 'link' ? profile?.active !== true : profile?.active === false;
 }

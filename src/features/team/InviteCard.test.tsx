@@ -7,11 +7,12 @@
  * which draws this card inside the screen it lives on.
  */
 import { useState } from 'react';
-import { act, render, screen, within } from '@/test/rtl';
+import { act, render, screen, waitFor, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { InviteCard } from '@/features/team/InviteCard';
+import { useInvitationLists } from '@/features/team/invitationLists';
 import { eventPlace } from '@/lib/eventAccess';
 import { holding, makeUser, onlyOn } from '../../../tests/factories';
 import type { Invitation, Role, UserProfile } from '@/types';
@@ -78,33 +79,50 @@ function address(overrides: Partial<Invitation> = {}): Invitation {
   };
 }
 
-function draw(invitations: Invitation[], members: UserProfile[] = [ADMIN, CORE]) {
-  function Screen() {
+const onShowPerson = vi.fn();
+
+/** The Invited tab, with the form open over it when a test is about the form. */
+function draw(
+  invitations: Invitation[],
+  members: UserProfile[] = [ADMIN, CORE],
+  inviting: readonly string[] | null = null,
+) {
+  function Card() {
     const [held, setHeld] = useState(invitations);
+    const [form, setForm] = useState(inviting);
+    const { lists, dismissSkip } = useInvitationLists(held, members, null);
     deliver = setHeld;
     return (
-      <ToastProvider>
+      <>
+        <p data-testid="to-do">{lists?.toDo}</p>
+        <button type="button" onClick={() => setForm([])}>
+          Open the form
+        </button>
         <InviteCard
           members={members}
-          membersError={null}
           invitations={held}
           invitationsError={null}
+          lists={lists}
+          dismissSkip={dismissSkip}
+          listed
+          inviting={form}
+          onInvitingDone={() => setForm(null)}
+          onShowPerson={onShowPerson}
         />
-      </ToastProvider>
+      </>
     );
   }
-  render(<Screen />);
+  render(
+    <ToastProvider>
+      <Card />
+    </ToastProvider>,
+  );
 }
 
 const row = (text: string) => screen.getByText(text).closest('li')!;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // A laptop: the card is open without a press.
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
-  });
   window.localStorage.clear();
   data.events = [];
   data.series = [];
@@ -140,7 +158,7 @@ describe('a link whose maker is no longer on the team', () => {
     expect(jo.getByRole('button', { name: 'Extend' })).toBeInTheDocument();
   });
 
-  it('counts as something to do, on a phone where the card is shut', () => {
+  it('counts as something to do, which the Groups tab says beside it', () => {
     draw(
       [
         link({ invitedBy: GONE.id }),
@@ -150,7 +168,7 @@ describe('a link whose maker is no longer on the team', () => {
       [ADMIN, CORE, GONE],
     );
 
-    expect(screen.getByText('1 to do')).toBeInTheDocument();
+    expect(screen.getByTestId('to-do')).toHaveTextContent('1');
   });
 
   it('sends a leader to an admin for it', () => {
@@ -187,7 +205,7 @@ describe('a link whose maker is no longer on the team', () => {
         'Stopped working when Marcus Webb’s access ended. Invite them again above.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('1 to do')).toBeInTheDocument();
+    expect(screen.getByTestId('to-do')).toHaveTextContent('1');
   });
 
   it('sends a leader to an admin for an address invited as one', () => {
@@ -246,7 +264,7 @@ const typeAddress = async (value: string) => {
 describe('inviting an address that is already invited', () => {
   it('says what they were invited as before writing over it', async () => {
     data.series = [{ id: 'nursery', title: 'Nursery' }];
-    draw([address({ role: 'core', gatherings: ['nursery'], groups: ['youth'] })]);
+    draw([address({ role: 'core', gatherings: ['nursery'], groups: ['youth'] })], [ADMIN, CORE], []);
     const user = await typeAddress('Jo@Example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
@@ -260,7 +278,7 @@ describe('inviting an address that is already invited', () => {
 
   it('sends a leader to an admin when it is for an admin', async () => {
     signInAs(CORE);
-    draw([address({ role: 'admin' })]);
+    draw([address({ role: 'admin' })], [ADMIN, CORE], []);
     await typeAddress('jo@example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
@@ -269,7 +287,7 @@ describe('inviting an address that is already invited', () => {
   });
 
   it('forgets the answer once the address is edited', async () => {
-    draw([address()]);
+    draw([address()], [ADMIN, CORE], []);
     const user = await typeAddress('jo@example.org');
     expect(screen.getByText(/already invited as/)).toBeInTheDocument();
 
@@ -281,13 +299,14 @@ describe('inviting an address that is already invited', () => {
 describe('inviting an address that is already on the team', () => {
   it('does not claim somebody suspended has access', async () => {
     const gone = makeUser({ id: 'sam', email: 'sam@example.org', displayName: 'Sam', active: false });
-    draw([], [ADMIN, gone]);
+    draw([], [ADMIN, gone], []);
     await typeAddress('sam@example.org');
 
     expect(inviteToTally).not.toHaveBeenCalled();
     expect(screen.queryByText(/already has access/)).not.toBeInTheDocument();
     expect(screen.getByText(/Sam’s access has ended/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Show their row' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show their row' }));
+    expect(onShowPerson).toHaveBeenCalledWith('sam');
   });
 });
 
@@ -357,7 +376,7 @@ describe('what an invitation may be for', () => {
     createInvitationLink.mockResolvedValue({
       data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
     });
-    draw([]);
+    draw([], [ADMIN, CORE], []);
 
     await user.click(screen.getByRole('checkbox', { name: 'Youth team' }));
     await user.click(screen.getByText('Or just one event'));
@@ -384,7 +403,7 @@ describe('what an invitation may be for', () => {
         memberOf: { ...holding('core', 'toddlers'), counselor: ['youth'] },
       }),
     );
-    draw([]);
+    draw([], [ADMIN, CORE], []);
     expect(ticks()).toEqual(['Toddlers team', 'Youth team']);
 
     // They help with the youth, and cannot make anybody a leader there.
@@ -394,7 +413,7 @@ describe('what an invitation may be for', () => {
 
   it('is nothing in particular for an admin, who is everywhere', async () => {
     const user = userEvent.setup();
-    draw([]);
+    draw([], [ADMIN, CORE], []);
     await user.selectOptions(screen.getByLabelText('Role'), 'admin');
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
@@ -438,8 +457,9 @@ describe('the token in hand', () => {
     await user.click(within(row('Jo, nursery')).getByRole('button', { name: 'Withdraw' }));
     await user.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
 
-    expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument(),
+    );
   });
 
   it('says who joined with it, and stops offering it', async () => {
@@ -475,6 +495,48 @@ describe('the token in hand', () => {
   });
 });
 
+describe('a link made in the form', () => {
+  const mint = async () => {
+    const user = userEvent.setup();
+    createInvitationLink.mockResolvedValue({
+      data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
+    });
+    draw([], [ADMIN, CORE], ['youth']);
+    await user.type(screen.getByLabelText(/Who is this for/), 'Jo');
+    await user.click(screen.getByRole('button', { name: 'Create link' }));
+    await screen.findByRole('heading', { name: /A link for Jo/ });
+    return user;
+  };
+
+  it('is for the group somebody was being added to, which starts out ticked', async () => {
+    await mint();
+
+    expect(createInvitationLink).toHaveBeenCalledWith(
+      expect.objectContaining({ groups: ['youth'], gatherings: [] }),
+    );
+  });
+
+  it('is kept when its window is closed, because it cannot be shown again', async () => {
+    const user = await mint();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Invitation link')).toBeInTheDocument();
+
+    // Nor is it lost to the next press of Invite someone.
+    await user.click(screen.getByRole('button', { name: 'Open the form' }));
+    expect(within(screen.getByRole('dialog')).getByLabelText('Invitation link')).toBeInTheDocument();
+  });
+
+  it('goes, and its window with it, on Done', async () => {
+    const user = await mint();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Invitation link')).not.toBeInTheDocument();
+  });
+});
+
 describe('an event ticked and then lost', () => {
   it('is not sent once its box has gone, which the server would refuse', async () => {
     const user = userEvent.setup();
@@ -483,7 +545,7 @@ describe('an event ticked and then lost', () => {
     createInvitationLink.mockResolvedValue({
       data: { id: 'link_new', token: 'tok_abcdefghijklmnop', expiresAt: Date.now() + 86_400_000 },
     });
-    draw([]);
+    draw([], [ADMIN, CORE], []);
     await user.click(screen.getByRole('checkbox', { name: 'Nursery' }));
 
     signInAs({ ...onlyOn(CORE, 'nursery'), memberOf: holding('core', 'youth') });

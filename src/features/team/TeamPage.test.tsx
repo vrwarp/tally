@@ -44,13 +44,13 @@
  *    A role change is neither, and both carry Undo.
  * 8. A row opens into the person rather than navigating to them.
  */
-import { act, render, screen, waitFor, within } from '@/test/rtl';
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/rtl';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/context/ToastProvider';
 import { TeamPage } from '@/features/team/TeamPage';
 import { eventPlace } from '@/lib/eventAccess';
-import { holding, makeUser } from '../../../tests/factories';
+import { holding, makeUser, onlyOn } from '../../../tests/factories';
 
 import type { AccessRequest, Invitation, Role, UserProfile, KioskDevice} from '@/types';
 
@@ -149,6 +149,7 @@ const calendar = vi.hoisted(
     series: { id: string; title: string }[];
     access: Map<string, { id: string; groups: string[] }>;
     groups: Map<string, { id: string; name: string }>;
+    streamErrors?: Record<string, string>;
   },
 );
 vi.mock('@/context/dataContext', () => ({
@@ -195,12 +196,12 @@ function makeInvitation(overrides: Partial<Invitation> = {}): Invitation {
   };
 }
 
-/** A laptop: the invite card is an ordinary card rather than a disclosure. */
-function useWideViewport() {
+/** A laptop, or with `false` a phone. */
+function useViewport(wide: boolean) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: (query: string) => ({
-      matches: query.includes('1024'),
+      matches: wide && query.includes('min-width'),
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -213,7 +214,7 @@ function useWideViewport() {
 }
 
 beforeEach(() => {
-  useWideViewport();
+  useViewport(true);
 
   subscribeUsers.mockImplementation((next: UsersListener, onError: Fail) => {
     usersListener = next;
@@ -252,17 +253,34 @@ beforeEach(() => {
   calendar.series = [];
   calendar.access = new Map();
   calendar.groups = new Map();
+  calendar.streamErrors = undefined;
 
   useAuth.mockReturnValue({ profile: ADMIN, can: () => true });
 });
 
-function renderTeam() {
+/** The screen, on the tab a test is about. Most of them are about the list of everybody. */
+function renderTeam(tab: 'Groups' | 'Everyone' | 'Invited' = 'Everyone') {
   render(
     <ToastProvider>
       <TeamPage />
     </ToastProvider>,
   );
+  if (tab !== 'Groups') goTo(tab);
 }
+
+const tabButton = (name: string) =>
+  within(screen.getByRole('group', { name: 'Show' })).getByRole('button', {
+    name: new RegExp(`^${name}`),
+  });
+
+function goTo(tab: 'Groups' | 'Everyone' | 'Invited') {
+  // A press, and not only its click: a window closed by the test before this one
+  // is still waiting to swallow a click that no press began.
+  fireEvent.pointerDown(tabButton(tab));
+  fireEvent.click(tabButton(tab));
+}
+
+const openInvite = () => fireEvent.click(screen.getByRole('button', { name: 'Invite someone' }));
 
 /** The team list, delivered, so what follows is about invitations. */
 function settleUsers(others: UserProfile[] = []) {
@@ -289,7 +307,7 @@ describe('TeamPage — "Show their row" has a row to go to', () => {
 
 describe('TeamPage — a failed read is not an empty list', () => {
   it('shows the failure rather than "No pending invitations."', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     failInvitations();
 
@@ -301,7 +319,7 @@ describe('TeamPage — a failed read is not an empty list', () => {
   });
 
   it('draws no count from a read that failed', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     failInvitations();
 
@@ -310,7 +328,7 @@ describe('TeamPage — a failed read is not an empty list', () => {
   });
 
   it('still trusts a snapshot that genuinely arrived empty', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([]);
 
@@ -331,17 +349,17 @@ describe('TeamPage — invited means invited, not arrived', () => {
   const arrived = makeInvitation({ id: 'sam,example,org', email: MATE.email, role: 'core' });
 
   it('leaves out an address that already has a profile', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([arrived, makeInvitation()]);
 
-    // Once on the screen, in the card that decides their access.
-    expect(screen.getAllByText(MATE.email)).toHaveLength(1);
     expect(screen.getByText('volunteer@example.org')).toBeInTheDocument();
+    // Under Everyone, where their access is decided, and not here as well.
+    expect(screen.queryByText(MATE.email)).not.toBeInTheDocument();
   });
 
   it('matches however the address was typed into the invite box', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([makeInvitation({ id: 'sam,example,org', email: 'Sam@Example.org' })]);
 
@@ -349,16 +367,16 @@ describe('TeamPage — invited means invited, not arrived', () => {
   });
 
   it('counts what it lists', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([arrived, makeInvitation()]);
 
     // The badge read `2` beside a list of one.
-    expect(screen.getByRole('heading', { name: 'Invited1' })).toBeInTheDocument();
+    expect(tabButton('Invited')).toHaveTextContent('Invited1');
   });
 
   it('says nobody is waiting when everybody invited has arrived', () => {
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([arrived]);
 
@@ -368,7 +386,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
   it('waits for the roster before claiming anything is outstanding', () => {
     // Invitations first, roster still in flight: until it lands the screen does
     // not know which of these are pending, and a count is a claim.
-    renderTeam();
+    renderTeam('Invited');
     deliverInvitations([arrived]);
 
     expect(screen.getByText('Loading invitations')).toBeInTheDocument();
@@ -378,7 +396,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
   it('lists them unfiltered rather than emptied when the roster read fails', () => {
     // The card beside this one is already carrying that error. A stale row here
     // is a better answer than a card that has gone silent about who may arrive.
-    renderTeam();
+    renderTeam('Invited');
     act(() => usersFailed(new Error('Missing or insufficient permissions.')));
     deliverInvitations([arrived]);
 
@@ -390,7 +408,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
     // account registered. Typed without dots on Tuesday, signed in with them
     // on Sunday — one mailbox, and it has arrived.
     const jo = makeUser({ id: 'user-3', email: 'jo.smith@gmail.com', displayName: 'Jo Smith' });
-    renderTeam();
+    renderTeam('Invited');
     act(() => usersListener([ADMIN, MATE, jo]));
     deliverInvitations([
       makeInvitation({ id: 'josmith@gmail,com', email: 'josmith+tally@googlemail.com' }),
@@ -402,7 +420,7 @@ describe('TeamPage — invited means invited, not arrived', () => {
   it('does not merge two Workspace addresses that differ by a dot', () => {
     // Everywhere but consumer Gmail the dot is significant; a filter that
     // dropped it would hide a real outstanding invitation behind a colleague.
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([makeInvitation({ id: 'sa,m@example,org', email: 'sa.m@example.org' })]);
 
@@ -513,27 +531,21 @@ describe('TeamPage — the rows the deployment pins', () => {
 });
 
 describe('TeamPage — the skeletons say something', () => {
-  it('announces each loading region while the reads are in flight', () => {
-    renderTeam();
+  it.each([
+    ['Groups', 'Loading the team'],
+    ['Everyone', 'Loading the team'],
+    ['Invited', 'Loading invitations'],
+  ] as const)('says %s is loading, and says it once', (tab, sentence) => {
+    renderTeam(tab);
 
-    expect(screen.getByText('Loading the team')).toBeInTheDocument();
-    expect(screen.getByText('Loading invitations')).toBeInTheDocument();
-  });
-
-  it('announces each region once', () => {
-    renderTeam();
-
-    // Two waits, two voices. The skeleton component announces for itself at
-    // every other call site, so a third "Loading" here would be this screen
-    // talking over it — filtered by text rather than counted outright, since
-    // the always-mounted toast stack is a `status` with nothing in it.
+    // The skeleton component announces for itself at every other call site, so a
+    // second "Loading" here would be this screen talking over it — filtered by
+    // text rather than counted outright, since the always-mounted toast stack is
+    // a `status` with nothing in it.
     const announcements = screen
       .getAllByRole('status')
       .filter((node) => /Loading/.test(node.textContent ?? ''));
-    expect(announcements.map((node) => node.textContent)).toEqual([
-      'Loading the team',
-      'Loading invitations',
-    ]);
+    expect(announcements.map((node) => node.textContent)).toEqual([sentence]);
   });
 
   it('stops announcing once the rows arrive', () => {
@@ -541,15 +553,17 @@ describe('TeamPage — the skeletons say something', () => {
     settleUsers();
     deliverInvitations([makeInvitation()]);
 
-    expect(screen.queryByText('Loading the team')).not.toBeInTheDocument();
-    expect(screen.queryByText('Loading invitations')).not.toBeInTheDocument();
+    for (const tab of ['Groups', 'Everyone', 'Invited'] as const) {
+      goTo(tab);
+      expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument();
+    }
   });
 });
 
 describe('TeamPage — withdrawing an invitation', () => {
   function arrive(invitation = makeInvitation()) {
     const user = userEvent.setup();
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([invitation]);
     return { user, invitation };
@@ -630,7 +644,7 @@ describe('TeamPage — withdrawing an invitation', () => {
 describe('TeamPage — the way back from a delete', () => {
   async function withdraw(invitation: Invitation) {
     const user = userEvent.setup();
-    renderTeam();
+    renderTeam('Invited');
     settleUsers();
     deliverInvitations([invitation]);
 
@@ -655,7 +669,7 @@ describe('TeamPage — the way back from a delete', () => {
   it('offers no Undo on one that had stopped, which putting back would start again', async () => {
     const gone = makeUser({ id: 'gone-1', email: 'gone@example.org', active: false });
     const user = userEvent.setup();
-    renderTeam();
+    renderTeam('Invited');
     settleUsers([gone]);
     const invitation = makeInvitation({ invitedBy: gone.id });
     deliverInvitations([invitation]);
@@ -706,20 +720,22 @@ describe('TeamPage — what a leader may do', () => {
     expect(screen.queryByRole('checkbox', { name: /can sign in/ })).not.toBeInTheDocument();
   });
 
-  it('gives them the invite card', async () => {
+  it('lets them invite', async () => {
     renderTeam();
     settleUsers();
 
-    // The card subscribes for itself, and the link door — the default — is the
-    // one a core member reaches for: they know the person, not the account.
+    // The link door — the default — is the one a core member reaches for: they
+    // know the person, not the account.
     expect(subscribeInvitations).toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
+    openInvite();
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeInTheDocument();
   });
 
   it('lets them invite as anything but an admin', async () => {
     renderTeam();
     settleUsers();
 
+    openInvite();
     const create = await screen.findByRole('button', { name: 'Create link' });
     const role = within(create.closest('form')!).getByLabelText('Role');
     expect(role).toHaveValue('counselor');
@@ -760,6 +776,7 @@ describe('TeamPage — an admin picks the role an invitation grants', () => {
     renderTeam();
     settleUsers();
 
+    openInvite();
     const create = await screen.findByRole('button', { name: 'Create link' });
     const form = within(create.closest('form')!);
     expect(form.getByLabelText('Role')).toHaveValue('counselor');
@@ -780,6 +797,7 @@ describe('TeamPage — an admin picks the role an invitation grants', () => {
     renderTeam();
     settleUsers();
 
+    openInvite();
     await user.click(await screen.findByRole('button', { name: 'By email address' }));
     const submit = screen.getByRole('button', { name: 'Invite' });
     const form = within(submit.closest('form')!);
@@ -855,7 +873,7 @@ describe('TeamPage — the list folds its leavers', () => {
 
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('How sign-in access works'));
+    await user.click(screen.getByText('How it works'));
     expect(screen.getByText(/without losing past attendance/)).toBeInTheDocument();
   });
 });
@@ -1022,31 +1040,6 @@ describe('TeamPage — finding somebody', () => {
       expect(screen.getByText('Joanna S')).toBeInTheDocument();
       expect(screen.queryByText('Sam Counselor')).not.toBeInTheDocument();
     }
-  });
-
-  it('does not redraw the invitations for a letter typed over the roster', async () => {
-    const user = arrive();
-    // A row the invite card reads each time it draws, counted.
-    let reads = 0;
-    const counted = makeInvitation();
-    Object.defineProperty(counted, 'role', {
-      get: () => {
-        reads += 1;
-        return 'counselor';
-      },
-    });
-    deliverInvitations([counted]);
-    const find = screen.getByPlaceholderText('Find by name');
-    // The disclosure reports itself open a moment after it mounts, which is a
-    // draw of its own; count from after it.
-    await user.click(find);
-    const drawn = reads;
-    expect(drawn).toBeGreaterThan(0);
-
-    await user.type(find, 'Sam');
-
-    expect(screen.queryByText('Volunteer 1')).not.toBeInTheDocument();
-    expect(reads).toBe(drawn);
   });
 
   it('says so when the name is on neither list', async () => {
@@ -1397,5 +1390,216 @@ describe('TeamPage — a row opens into the person', () => {
       'false',
     );
     expect(screen.getAllByText('Invited by')).toHaveLength(1);
+  });
+});
+
+/*
+ * The first tab: every group with everybody in it, and beside them whoever is
+ * waiting on somebody.
+ */
+describe('TeamPage — the groups', () => {
+  const SAM = makeUser({
+    id: 'sam',
+    email: 'sam.ok@example.org',
+    displayName: 'Sam Okafor',
+    memberOf: holding('counselor', 'youth', 'nursery'),
+  });
+  const LOOSE = (id: string, overrides: Partial<UserProfile> = {}) =>
+    makeUser({ id, displayName: `Loose ${id}`, memberOf: holding('counselor'), ...overrides });
+
+  beforeEach(() => {
+    calendar.series = [{ id: 'friday', title: 'Friday Fellowship' }];
+    calendar.groups = new Map([
+      ['youth', { id: 'youth', name: 'Youth team' }],
+      ['nursery', { id: 'nursery', name: 'Nursery team' }],
+    ]);
+    calendar.access = new Map([['friday', { id: 'friday', groups: ['youth'] }]]);
+  });
+
+  function arrive(others: UserProfile[] = [SAM], invitations: Invitation[] = []) {
+    const user = userEvent.setup();
+    renderTeam('Groups');
+    act(() => usersListener([ADMIN, ...others]));
+    deliverInvitations(invitations);
+    return user;
+  }
+  const card = () => screen.queryByRole('dialog');
+  const names = (label: RegExp) => screen.getAllByRole('button', { name: label });
+
+  it('is the tab the screen opens on', () => {
+    arrive();
+
+    expect(tabButton('Groups')).toHaveAttribute('aria-pressed', 'true');
+    expect(tabButton('Groups')).toHaveTextContent('Groups3');
+    expect(tabButton('Everyone')).toHaveTextContent('Everyone2');
+  });
+
+  it('waits for the invitations before drawing any of it, so that nothing is moved by them', () => {
+    renderTeam('Groups');
+    act(() => usersListener([ADMIN, SAM]));
+    expect(screen.queryByRole('heading', { name: /^Youth team/ })).not.toBeInTheDocument();
+
+    deliverInvitations([]);
+    expect(screen.getByRole('heading', { name: /^Youth team/ })).toBeInTheDocument();
+  });
+
+  it('says the groups could not be read, rather than that nobody is in one', () => {
+    calendar.streamErrors = { groups: 'Could not load groups.' };
+    arrive();
+
+    expect(screen.getByText('Could not load groups.')).toBeInTheDocument();
+    expect(screen.queryByText('In no group')).not.toBeInTheDocument();
+  });
+
+  it('opens one card on somebody, and lights them up everywhere they are', async () => {
+    const user = arrive();
+    const [nursery, youth] = names(/^Sam Okafor/);
+    await user.click(nursery!);
+
+    expect(card()).toHaveAccessibleName('Sam Okafor');
+    for (const one of [nursery!, youth!]) expect(one.className).toMatch(/bg-brand-500/);
+
+    // From the other box: still one card, opened from there now.
+    await user.click(youth!);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(youth).toHaveAttribute('aria-expanded', 'true');
+    expect(nursery).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(youth!);
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  it('closes the card on Escape and gives the keyboard back to the name', async () => {
+    const user = arrive();
+    const [first] = names(/^Sam Okafor/);
+    await user.click(first!);
+    expect(card()).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(card()).not.toBeInTheDocument();
+    expect(first).toHaveFocus();
+  });
+
+  it('closes the card on a press outside it, but not on the Undo it led to', async () => {
+    const user = arrive();
+    await user.click(names(/^Sam Okafor/)[0]!);
+    await user.selectOptions(screen.getByLabelText('What Sam Okafor is in Youth team'), 'core');
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(setRoleIn).toHaveBeenLastCalledWith('sam', 'youth', 'counselor');
+    expect(card()).toBeInTheDocument();
+
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  it('ends somebody’s access from their card, on the second press', async () => {
+    const user = arrive();
+    await user.click(names(/^Sam Okafor/)[0]!);
+    await user.click(screen.getByRole('checkbox', { name: 'Sam Okafor can sign in' }));
+    expect(setAccessActive).not.toHaveBeenCalled();
+    expect(within(card()!).getByRole('alert')).toHaveTextContent(/Ends Sam Okafor’s access/);
+
+    await user.click(screen.getByRole('button', { name: 'Yes, end access' }));
+    expect(setAccessActive).toHaveBeenCalledWith('sam', false, ADMIN.id);
+  });
+
+  it('comes up over the page on a phone, and a press on the page puts it away', async () => {
+    useViewport(false);
+    const user = arrive();
+    await user.click(names(/^Sam Okafor/)[0]!);
+    expect(card()!.className).toMatch(/fixed/);
+
+    await user.click(card()!.previousElementSibling!);
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  it('goes from the + on a group to an invitation for that group', async () => {
+    const user = arrive();
+    await user.click(screen.getByRole('button', { name: 'Add someone to Youth team' }));
+    await user.click(screen.getByRole('button', { name: /Invite them to Youth team/ }));
+
+    const form = within(screen.getByRole('dialog', { name: 'Invite someone' }));
+    expect(form.getByRole('checkbox', { name: 'Youth team' })).toBeChecked();
+    expect(form.getByRole('checkbox', { name: 'Nursery team' })).not.toBeChecked();
+  });
+
+  it('puts somebody in no group in one from beside the groups', async () => {
+    const user = arrive([SAM, LOOSE('a'), LOOSE('b', { memberOf: onlyOn(SAM, 'friday').memberOf })]);
+    const waiting = within(screen.getByRole('complementary'));
+    expect(waiting.getByRole('heading', { name: /^In no group\s?2$/ })).toBeInTheDocument();
+    expect(waiting.getByText('No role yet')).toBeInTheDocument();
+    expect(waiting.getByText('Only on Friday Fellowship')).toBeInTheDocument();
+
+    await user.selectOptions(waiting.getByLabelText('Choose a group for Loose a'), 'nursery');
+    expect(setRoleIn).toHaveBeenCalledWith('a', 'nursery', 'counselor');
+  });
+
+  it('counts an admin as placed, and leaves out somebody whose access has ended', () => {
+    arrive([SAM, LOOSE('gone', { active: false })]);
+
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('keeps the column until the reader leaves, once it has been there', () => {
+    arrive([SAM, LOOSE('a')]);
+    act(() => usersListener([ADMIN, SAM, LOOSE('a', { memberOf: holding('counselor', 'youth') })]));
+
+    expect(
+      within(screen.getByRole('complementary')).getByText('Everyone is in a group.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows four people in no group, and the rest when asked', async () => {
+    const user = arrive(['a', 'b', 'c', 'd', 'e'].map((id) => LOOSE(id)));
+    expect(screen.queryByText('Loose e')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show all 5' }));
+    expect(screen.getByText('Loose e')).toBeInTheDocument();
+  });
+
+  it('says who is on their way and where to, and goes to the tab that can do something', async () => {
+    const user = arrive([SAM], [makeInvitation({ groups: ['youth'] })]);
+    const waiting = within(screen.getByRole('complementary'));
+    expect(waiting.getByText('volunteer@example.org').closest('li')).toHaveTextContent('Youth team');
+
+    await user.click(waiting.getByRole('button', { name: 'Extend or withdraw' }));
+    expect(tabButton('Invited')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
+  });
+
+  it('shows a leader without a say in a group who is in it, and offers nothing to do', () => {
+    const reader = makeUser({ id: 'viv', displayName: 'Viv Tan', role: 'viewer', memberOf: holding('viewer', 'church-wide') });
+    useAuth.mockReturnValue({ profile: reader, can: () => false });
+    renderTeam('Groups');
+    act(() => usersListener([ADMIN, SAM, reader, LOOSE('a')]));
+
+    expect(names(/^Sam Okafor/)).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /^Add someone|^Rename or delete|^New group|^Invite/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Invited/ })).not.toBeInTheDocument();
+  });
+
+  it('looks for a name among everybody, and goes back to the groups when it is cleared', async () => {
+    const user = arrive(Array.from({ length: 9 }, (_, at) => LOOSE(`${at}`)));
+    const field = screen.getByPlaceholderText('Find by name');
+    await user.type(field, 'Loose 3');
+    expect(tabButton('Everyone')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.clear(field);
+    expect(tabButton('Groups')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('goes to somebody’s row from the invitation they did not need', async () => {
+    const user = arrive([SAM, LOOSE('gone', { email: 'gone@example.org', active: false })]);
+    openInvite();
+    await user.click(screen.getByRole('button', { name: 'By email address' }));
+    await user.type(screen.getByLabelText(/Google address/), 'gone@example.org');
+    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    await user.click(screen.getByRole('button', { name: 'Show their row' }));
+
+    const row = screen.getByRole('button', { name: /^Loose gone/ });
+    expect(row).toHaveFocus();
+    expect(row.closest('details')).toHaveAttribute('open');
   });
 });

@@ -29,3 +29,21 @@ function subscribe(onChange: () => void): () => void {
 export function useWideScreen(): boolean {
   return useSyncExternalStore(subscribe, isWideScreen);
 }
+
+/** Tailwind's `xl`, where the rail has words in it and Team has room for more groups abreast. */
+const WIDER = '(min-width: 80rem)';
+
+function widerQuery(): MediaQueryList | null {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(WIDER) : null;
+}
+
+function subscribeWider(onChange: () => void): () => void {
+  const list = widerQuery();
+  list?.addEventListener('change', onChange);
+  return () => list?.removeEventListener('change', onChange);
+}
+
+/** The same, one step up. */
+export function useWiderScreen(): boolean {
+  return useSyncExternalStore(subscribeWider, () => widerQuery()?.matches === true);
+}
