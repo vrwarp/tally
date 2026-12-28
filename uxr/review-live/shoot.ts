@@ -107,7 +107,7 @@ const server = await createServer({
   // Without this the dependency scan crawls `index.html` — the app's entry, not
   // this one — and fails on the PWA plugin's virtual module.
   optimizeDeps: { entries: ['uxr/review-live/index.html'] },
-  server: { port: 5198, strictPort: true },
+  server: { port: 5198, strictPort: true, host: '127.0.0.1' },
   logLevel: 'error',
 });
 await server.listen();
