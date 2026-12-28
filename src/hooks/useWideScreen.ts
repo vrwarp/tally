@@ -1,21 +1,28 @@
 import { useSyncExternalStore } from 'react';
 
-/** Tailwind's `lg`, which is where the rail appears and check-in turns into tiles. */
-const WIDE = '(min-width: 64rem)';
-
-function query(): MediaQueryList | null {
-  return typeof window.matchMedia === 'function' ? window.matchMedia(WIDE) : null;
+/** Whether the window is at least this wide, and how to hear when that changes. */
+function widthOf(minimum: string) {
+  const query = (): MediaQueryList | null =>
+    typeof window.matchMedia === 'function' ? window.matchMedia(minimum) : null;
+  return {
+    matches: () => query()?.matches === true,
+    subscribe: (onChange: () => void) => {
+      const list = query();
+      list?.addEventListener('change', onChange);
+      return () => list?.removeEventListener('change', onChange);
+    },
+  };
 }
+
+/** Tailwind's `lg`, which is where the rail appears and check-in turns into tiles. */
+const WIDE = widthOf('(min-width: 64rem)');
+
+/** Tailwind's `xl`, where the rail has words in it and Team has room for more groups abreast. */
+const WIDER = widthOf('(min-width: 80rem)');
 
 /** Asked once, for something that happens on a tap rather than on screen. */
 export function isWideScreen(): boolean {
-  return query()?.matches === true;
-}
-
-function subscribe(onChange: () => void): () => void {
-  const list = query();
-  list?.addEventListener('change', onChange);
-  return () => list?.removeEventListener('change', onChange);
+  return WIDE.matches();
 }
 
 /**
@@ -27,5 +34,10 @@ function subscribe(onChange: () => void): () => void {
  * `lg:` variant.
  */
 export function useWideScreen(): boolean {
-  return useSyncExternalStore(subscribe, isWideScreen);
+  return useSyncExternalStore(WIDE.subscribe, WIDE.matches);
+}
+
+/** The same, one step up. */
+export function useWiderScreen(): boolean {
+  return useSyncExternalStore(WIDER.subscribe, WIDER.matches);
 }

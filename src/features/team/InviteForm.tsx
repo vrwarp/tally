@@ -61,13 +61,21 @@ const ROLE_HINT = {
 export function InviteForm({
   members,
   invitations,
+  places,
   onMinted,
+  onInvited,
+  onShowPerson,
 }: {
   /** The signed-in team, for "Sam already has access". Null while it loads. */
   members: UserProfile[] | null;
   /** Every invitation, for "Jo is already invited". Null while it loads. */
   invitations: Invitation[] | null;
+  /** What is ticked to begin with: the group somebody was being added to. */
+  places: readonly string[];
   onMinted: (minted: MintedLink) => void;
+  /** An address has been invited, and there is nothing left here to do. */
+  onInvited: () => void;
+  onShowPerson: (id: string) => void;
 }) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
@@ -83,14 +91,14 @@ export function InviteForm({
   const [role, setRole] = useState<Role>('counselor');
   const offered = usePlacesToGive(role === 'admin' ? 'core' : role);
   const [note, setNote] = useState('');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(places));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /**
    * The person an address turned out to belong to.
    *
    * Kept as the profile rather than as a sentence, because the answer is a row
-   * on the card beside this one and the useful next act is looking at it.
+   * under Everyone and the useful next act is looking at it.
    */
   const [already, setAlready] = useState<UserProfile | null>(null);
   /** The unused invitation the address already has, held until they say. */
@@ -219,6 +227,7 @@ export function InviteForm({
       setRole('counselor');
       clear();
       show(t('canNowSignIn', { address }), { tone: 'success' });
+      onInvited();
     } catch (cause) {
       setRefusal(serverText(cause, t('saveInviteFailed')));
     } finally {
@@ -235,7 +244,7 @@ export function InviteForm({
   const waitingFor = waiting ? invitedPlaces(waiting, placeName) : [];
 
   return (
-    <form className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3" onSubmit={submit}>
+    <form className="flex flex-col gap-3" onSubmit={submit}>
       <TabBar
         label={t('doorLabel')}
         options={[
@@ -304,7 +313,9 @@ export function InviteForm({
       {role === 'admin' ? null : (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="text-sm font-medium text-ink-200">{t('putThemOn')}</legend>
-          {offered.groups.map((place) => box(place, groups.length >= MAX_PLACES))}
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {offered.groups.map((place) => box(place, groups.length >= MAX_PLACES))}
+          </div>
           {/* Shut, because a group is the usual answer and there can be thirty
               of these. Its count is outside, so a tick is never out of sight. */}
           {offered.events.length > 0 ? (
@@ -317,7 +328,7 @@ export function InviteForm({
                   </span>
                 ) : null}
               </summary>
-              <div className="flex flex-col gap-1.5 pt-1">
+              <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
                 {offered.events.map((place) => box(place, events.length >= MAX_PLACES))}
               </div>
             </details>
@@ -346,13 +357,14 @@ export function InviteForm({
             : t('alreadySuspended', { name: already.displayName || already.email })}{' '}
           {/* The row itself, rather than a repeat of what it says: the next
               act is usually reading the rest of it — is the account even
-              active? — and that is one card over. */}
-          <a
-            href={`#member-${already.id}`}
+              active? — and that is one tab over. */}
+          <button
+            type="button"
+            onClick={() => onShowPerson(already.id)}
             className="font-semibold text-brand-300 underline underline-offset-4"
           >
             {t('showTheirRow')}
-          </a>
+          </button>
         </p>
       ) : null}
 

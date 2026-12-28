@@ -127,15 +127,27 @@ async function openEvent(page: Page, id: string): Promise<void> {
 
 const openMenu = (page: Page) => page.locator('[aria-haspopup="menu"]:visible').click();
 
-const groupRow = (page: Page, name: string) =>
-  page.getByRole('listitem').filter({ has: page.getByRole('button', { name: new RegExp(`^▸?\\s*${name}`) }) });
+/** A group on the Team page: its box, with everybody in it. */
+const groupBox = (page: Page, name: string) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }) });
 
-/** Opens a group on the Team page and hands back its row. */
-async function openGroup(page: Page, name: string): Promise<Locator> {
-  await gotoReady(page, '/team');
-  const row = groupRow(page, name).first();
-  await row.getByRole('button', { name: new RegExp(name) }).first().click();
-  return row;
+/** The one card open on the Team page: a person, a group, or somebody to add. */
+const card = (page: Page) => page.getByRole('dialog');
+
+async function closeCard(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toHaveCount(0);
+}
+
+/** Opens somebody from the list of everybody, which has them once. */
+async function openPerson(page: Page, name: string): Promise<Locator> {
+  await page.getByRole('button', { name: /^Everyone/ }).click();
+  // On the page: the account button beside it says the reader's own name.
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+  return page.getByRole('dialog', { name });
 }
 
 test.describe('roles and groups', () => {
@@ -376,8 +388,7 @@ test.describe('roles and groups', () => {
     await put('tess', BY_NAME, 'core');
     await signIn(page, CAST.miriam.email);
     await gotoReady(page, '/team');
-    const row = page.locator(`#member-${uidOfCast('tess')}`);
-    await row.getByRole('button', { name: /Tess Moran/ }).first().click();
+    const row = await openPerson(page, 'Tess Moran');
     for (const [place, role] of [
       ['Church-wide', 'viewer'],
       ['Nursery team', 'counselor'],
@@ -418,31 +429,40 @@ test.describe('roles and groups', () => {
   }) => {
     await signIn(page, CAST.miriam.email);
     await gotoReady(page, '/team');
-    await page.getByLabel('New group').fill('Camp crew');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByRole('button', { name: 'New group' }).click();
+    await card(page).getByLabel('Group name').fill('Camp crew');
+    await card(page).getByRole('button', { name: 'Create', exact: true }).click();
 
-    const row = groupRow(page, 'Camp crew').first();
-    await row.getByLabel('Add someone to Camp crew').fill('Tess');
-    await row.getByRole('button', { name: /Tess Moran.*Add as Counselor/ }).click();
-    await expect(row.getByLabel('What Tess Moran is here')).toHaveValue('counselor');
-    await row.getByLabel('What Tess Moran is here').selectOption({ label: 'Leader' });
-    await expect(row.getByLabel('What Tess Moran is here')).toHaveValue('core');
-    await shot(page, 'miriam', 'A new group, with Tess in it as Leader.', row);
+    // Straight on to putting people in it.
+    await card(page).getByLabel('Add someone to Camp crew').fill('Tess');
+    await card(page).getByRole('button', { name: /Tess Moran.*Add as Counselor/ }).click();
+    const crew = groupBox(page, 'Camp crew');
+    await expect(crew.getByRole('list', { name: /Counselor/ })).toContainText('Tess Moran');
+    await closeCard(page);
+
+    await crew.getByRole('button', { name: /^Tess Moran/ }).click();
+    await card(page).getByLabel('What Tess Moran is in Camp crew').selectOption({ label: 'Leader' });
+    await expect(crew.getByRole('list', { name: /Leader/ })).toContainText('Tess Moran');
+    await shot(page, 'miriam', 'A new group, with Tess in it as Leader.', crew);
+    await closeCard(page);
 
     const [camp] = (await readCollection('groups')).filter(({ data }) => data.name === 'Camp crew');
     await putGroupsOn(FRIDAY_CHAIN, [VOLUNTEERS, camp!.id]);
 
-    await row.getByRole('button', { name: 'Rename' }).click();
-    await row.getByLabel('Group name').fill('Summer camp crew');
-    await row.getByRole('button', { name: 'Save' }).click();
-    const renamed = groupRow(page, 'Summer camp crew').first();
+    await crew.getByRole('button', { name: 'Rename or delete Camp crew' }).click();
+    await card(page).getByLabel('Group name').fill('Summer camp crew');
+    await card(page).getByRole('button', { name: 'Save' }).click();
+    const renamed = groupBox(page, 'Summer camp crew');
     await expect(renamed).toBeVisible();
+    // Its new name is drawn before the save is done, which is what closes the card.
+    await expect(card(page)).toHaveCount(0);
 
-    await renamed.getByRole('button', { name: 'Delete group' }).click();
-    await expect(renamed.getByText(/lose the access it gave them to 1 event/)).toBeVisible();
+    await renamed.getByRole('button', { name: 'Rename or delete Summer camp crew' }).click();
+    await card(page).getByRole('button', { name: 'Delete group' }).click();
+    await expect(card(page).getByText(/lose the access it gave them to 1 event/)).toBeVisible();
     await shot(page, 'miriam', 'Deleting one asks once, and says what it takes away.', renamed);
-    await renamed.getByRole('button', { name: 'Yes, delete' }).click();
-    await expect(groupRow(page, 'Summer camp crew')).toHaveCount(0);
+    await card(page).getByRole('button', { name: 'Yes, delete' }).click();
+    await expect(groupBox(page, 'Summer camp crew')).toHaveCount(0);
 
     // Gone from the event and from Tess, and Tess is still on the team.
     await expect(async () => {
@@ -456,33 +476,49 @@ test.describe('roles and groups', () => {
 
   test('CUJ 15: a group’s Leader looks after who is in it, and no other group', async ({ page }) => {
     await signIn(page, CAST.nadia.email);
-    const mine = await openGroup(page, 'Nursery team');
+    await gotoReady(page, '/team');
+    const mine = groupBox(page, 'Nursery team');
 
-    await mine.getByLabel('What Vera Santos is here').selectOption({ label: 'Counselor' });
-    await expect(mine.getByLabel('What Vera Santos is here')).toHaveValue('counselor');
-    await mine.getByLabel('Add someone to Nursery team').fill('Tess');
-    await mine.getByRole('button', { name: /Tess Moran/ }).click();
-    await expect(mine.getByLabel('What Tess Moran is here')).toHaveValue('counselor');
-    await mine.getByRole('button', { name: 'Remove Tess Moran' }).click();
-    await expect(mine.getByLabel('What Tess Moran is here')).toHaveCount(0);
+    await mine.getByRole('button', { name: /^Vera Santos/ }).click();
+    await card(page).getByLabel('What Vera Santos is in Nursery team').selectOption({ label: 'Counselor' });
+    await expect(mine.getByRole('list', { name: /Counselor/ })).toContainText('Vera Santos');
+    await closeCard(page);
+
+    await mine.getByRole('button', { name: 'Add someone to Nursery team' }).click();
+    await card(page).getByLabel('Add someone to Nursery team').fill('Tess');
+    await card(page).getByRole('button', { name: /Tess Moran/ }).click();
+    await expect(mine.getByRole('button', { name: /^Tess Moran/ })).toBeVisible();
+    await closeCard(page);
+    await mine.getByRole('button', { name: /^Tess Moran/ }).click();
+    await card(page).getByRole('button', { name: 'Remove Tess Moran from Nursery team' }).click();
+    await expect(mine.getByRole('button', { name: /^Tess Moran/ })).toHaveCount(0);
+    await closeCard(page);
 
     // Three roles to give, and Admin is not one of them, here or anywhere.
-    await expect(mine.getByLabel('What Noah Park is here').locator('option')).toHaveText([
+    await mine.getByRole('button', { name: /^Noah Park/ }).click();
+    await expect(card(page).getByLabel('What Noah Park is in Nursery team').locator('option')).toHaveText([
       'Viewer',
       'Counselor',
       'Leader',
     ]);
-    // Not their own, or a slip could not be undone.
-    await expect(mine.getByLabel('What Nadia Farouk is here')).toHaveCount(0);
     await shot(page, 'nadia', 'Nadia chooses what each person in Nursery team is.', mine);
+    await closeCard(page);
+    // Not their own, or a slip could not be undone.
+    await mine.getByRole('button', { name: /^Nadia Farouk/ }).click();
+    await expect(card(page).getByLabel(/^What Nadia Farouk is in/)).toHaveCount(0);
+    await closeCard(page);
 
-    for (const name of ['Church-wide', 'Volunteers']) {
-      const row = await openGroup(page, name);
-      await expect(row.getByRole('list')).toBeVisible();
-      await expect(row.getByRole('combobox')).toHaveCount(0);
-      await expect(row.getByLabel(/^Add someone to/)).toHaveCount(0);
+    for (const [name, somebody] of [
+      ['Church-wide', 'Ruth Lindqvist'],
+      ['Volunteers', 'Sam Whitfield'],
+    ] as const) {
+      const other = groupBox(page, name);
+      await expect(other.getByLabel(/^Add someone to/)).toHaveCount(0);
+      await other.getByRole('button', { name: new RegExp(`^${somebody}`) }).click();
+      await expect(card(page).getByLabel(new RegExp(`is in ${name}$`))).toHaveCount(0);
+      await closeCard(page);
     }
-    await expect(page.getByLabel('New group')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'New group' })).toHaveCount(0);
   });
 
   test('CUJ 16: a role changed in a group changes at once, on every event the group is on', async ({
@@ -510,16 +546,16 @@ test.describe('roles and groups', () => {
   test('CUJ 17: only an Admin makes an Admin, and never of themselves', async ({ page }) => {
     await signIn(page, CAST.dana.email);
     await gotoReady(page, '/team');
-    const noah = page.locator(`#member-${uidOfCast('noah')}`);
-    await noah.getByRole('button', { name: /Noah Park/ }).first().click();
+    const noah = await openPerson(page, 'Noah Park');
+    await noah.getByText('History, kiosks, admin').click();
     await noah.getByRole('button', { name: 'Make admin' }).click();
     await expect(noah.getByText('Every event, and who’s on the team')).toBeVisible();
     await shot(page, 'dana', 'Admin sits apart from the groups. Noah keeps the role in Nursery team.', noah);
     await noah.getByRole('button', { name: 'Stop being admin' }).click();
-    await expect(noah.getByRole('button', { name: 'Make admin' })).toBeVisible();
+    await expect(noah.getByText('Every event, and who’s on the team')).toHaveCount(0);
+    await closeCard(page);
 
-    const dana = page.locator(`#member-${uidOfCast('dana')}`);
-    await dana.getByRole('button', { name: /Dana Ruiz/ }).first().click();
+    const dana = await openPerson(page, 'Dana Ruiz');
     await expect(dana.getByText('Every event, and who’s on the team')).toBeVisible();
     await expect(dana.getByRole('button', { name: 'Stop being admin' })).toHaveCount(0);
 
@@ -758,11 +794,7 @@ test.describe('roles and groups', () => {
       const email = `new.${role.toLowerCase()}@example.org`;
       await signIn(page, CAST.nadia.email);
       await gotoReady(page, '/team');
-      // Folded away on a phone, and an ordinary card on a computer.
-      const invite = page.getByText('Invite someone').first();
-      const whoFor = page.getByLabel('Who is this for?');
-      await invite.or(whoFor).filter({ visible: true }).first().waitFor();
-      if (await invite.isVisible()) await invite.click();
+      await page.getByRole('button', { name: 'Invite someone' }).click();
       await page.getByLabel('Who is this for?').fill(name);
       await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption({ label: role });
       // Only where Nadia has a say.
@@ -822,6 +854,7 @@ test.describe('roles and groups', () => {
 
     await signIn(page, CAST.dana.email);
     await gotoReady(page, '/team');
+    await page.getByRole('button', { name: /^Everyone/ }).click();
     await page.getByRole('checkbox', { name: 'Nadia Farouk can sign in' }).click();
     const yes = page.getByRole('button', { name: 'Yes, end access' });
     await expect(yes).toBeVisible();

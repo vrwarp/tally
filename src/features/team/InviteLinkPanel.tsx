@@ -231,7 +231,7 @@ export function InviteLinkPanel({
 
   if (usedBy || expired) {
     return (
-      <div className="flex flex-col items-start gap-3 border-b border-ink-800 px-4 py-3">
+      <div className="flex flex-col items-start gap-3">
         <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-ink-50">
           {t('linkReadyTitle', { label: minted.label })}
         </h3>
@@ -246,7 +246,7 @@ export function InviteLinkPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3 border-b border-ink-800 px-4 py-3">
+    <div className="flex flex-col gap-3">
       <div>
         <h3
           ref={heading}

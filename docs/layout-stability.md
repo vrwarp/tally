@@ -224,6 +224,10 @@ there the invite card is already a disclosure at the top of the page and the
 roster is the last thing on it, which is the same property arrived at from the
 other side.
 
+The screen is three tabs now, and the same rule is kept a different way. Groups is made of the team, the
+groups and the invitations together: how many boxes go across depends on whether anybody is waiting beside
+them. So nothing on that tab is drawn until all of those reads have answered, and then all of it is.
+
 ### Three more of the same shape, found by holding the reads back
 
 The Team screen's 172px came from CI rather than from this spec, so the spec

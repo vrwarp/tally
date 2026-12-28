@@ -82,6 +82,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
 
   let invitedThroughForm = false;
   try {
+    await page.getByRole('button', { name: 'Invite someone' }).click({ timeout: 5_000 });
     await page.getByRole('radio', { name: 'By email address' }).or(
       page.getByRole('button', { name: 'By email address' }),
     ).first().click({ timeout: 5_000 });
@@ -115,6 +116,7 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
   }
   await gotoReady(page, '/team');
   await settled(page);
+  await page.getByRole('button', { name: /^Invited/ }).first().click();
   await page.getByText(VIEWER.email).first().scrollIntoViewIfNeeded().catch(() => {});
   await capture(page, {
     journey: 'An admin grants the role',
@@ -273,8 +275,8 @@ test('capture the viewer walkthrough', async ({ page, signedInAs }) => {
     journey: 'A leader’s screens, read',
     title: 'Team',
     caption:
-      'Who is on the team and in what role, to read. No invite card, no pending invitations, ' +
-      'and a person’s panel shows their gatherings without Add, Remove or the kiosks they paired.',
+      'Who is in each group and in what role, to read. No Invite button, no pending invitations, ' +
+      'and a person’s card shows their gatherings without Add, Remove or the kiosks they paired.',
   });
 
   await gotoReady(page, '/review');

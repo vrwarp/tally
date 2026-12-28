@@ -518,6 +518,15 @@ add one nineteen-year-old to the nursery had to be made an admin over everyone's
 of minors. Now a leader invites into the groups they lead, as anything up to Leader. Only an admin
 invites an admin.
 
+**Team opens on the groups.** Each group is a box with everybody in it, by role, and the events it is on,
+because the question the screen is opened with is who is where. Beside the boxes is whoever is waiting on
+somebody: people in no group, who can be placed from there, and people who were invited and have not
+signed in. That column is not drawn when nobody is waiting. A name opens a card over the page, with their
+roles, whether they can sign in, and their history behind a second press. *Everyone* is the same people as
+one list, with when each was last here and, at the foot, the people who have left. *Invited* is every
+invitation and what can be done with it. On a phone the boxes are one column, and the card comes up from
+the bottom of the screen.
+
 Team is its own route rather than the last card on Settings, which is where it lived until it was
 the one thing on that page anybody came back to and the only one below a colour picker. Four rounds
 of critique on the split-out screen are summarised in

@@ -19,11 +19,12 @@ import {
   NOWHERE,
   PLACE_ROLES,
   placesOn,
+  roleIn,
   type MemberOf,
   type PlaceRole,
 } from '@/lib/eventAccess';
 import { chainKey } from '@/lib/materialize';
-import type { Invitation } from '@/types';
+import type { Invitation, Role, UserProfile } from '@/types';
 
 export interface Place {
   /** As it is stored on a person: `church-wide`, a group's id, or `event:<chain>`. */
@@ -79,6 +80,24 @@ export function usePlaceName(): (place: string) => string | null {
     },
     [groupName, titles],
   );
+}
+
+/** Every group, Church-wide first and then by name. */
+export function useGroupIds(): string[] {
+  const { groups } = useData();
+  return useMemo(
+    () => [
+      CHURCH_WIDE,
+      ...[...groups.values()].sort((a, b) => a.name.localeCompare(b.name)).map(({ id }) => id),
+    ],
+    [groups],
+  );
+}
+
+/** What somebody is drawn as in a group, or null for not in it. */
+export function shownAs(member: UserProfile, group: string): Role | null {
+  if (group === CHURCH_WIDE && member.role === 'admin') return 'admin';
+  return roleIn(member.memberOf, group);
 }
 
 /** What the reader holds over a place, which is what they may give out in it. */

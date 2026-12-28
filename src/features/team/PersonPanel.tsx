@@ -2,16 +2,20 @@
  * One person, gathered — the facts a director is actually looking for when
  * they tap a name on Team.
  *
- * A disclosure rather than a route, and that is the whole design. The journey
- * this exists for is 9:22 on a Sunday: Sam is standing at the nursery door,
- * somebody with a phone opens Team, finds him, and puts him on Nursery. A page
- * would cost a navigation, a back button and a lost scroll position on the one
- * screen where the reader is holding a list they still want. So the row opens
- * in place, below itself, and closing it puts the list back exactly as it was.
+ * A card rather than a route, and that is the whole design. The journey this
+ * exists for is 9:22 on a Sunday: Sam is standing at the nursery door, somebody
+ * with a phone opens Team, finds him, and puts him on Nursery. A page would cost
+ * a navigation, a back button and a lost scroll position on the one screen where
+ * the reader is holding a list they still want. So it opens over the list, and
+ * closing it leaves the list exactly as it was. See `BesideCard`.
+ *
+ * What somebody opens it to change is first. The record of how their access
+ * came about, their kiosks and making them an admin are one press further in,
+ * because each is wanted about once a year.
  *
  * ## What it gathers, and why each thing is here
  *
- * - **Role, last seen, how access began and ended.** Four stamps —
+ * - **How access began and ended.** Four stamps —
  *   `createdAt`, `invitedBy`, `accessEndedAt`/`accessEndedBy`,
  *   `accessRestoredAt` — are the narrow safeguarding fact a children's
  *   director asked to be able to answer: when access was granted, by whom, and
@@ -115,6 +119,8 @@ export interface PersonPanelProps {
   byUid: ReadonlyMap<string, UserProfile>;
   /** An admin by the installation's settings, which nothing here can change. */
   pinned?: boolean;
+  /** Whether they can sign in, and the switch for it where the reader has one. */
+  access?: ReactNode;
   /** The clock the week's asks and a kiosk's liveness are measured against. */
   now?: Date;
 }
@@ -145,7 +151,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** A heading inside the panel: quieter than the card's, louder than a fact's label. */
 function PanelHeading({ children }: { children: ReactNode }) {
   return (
-    <h4 className="text-xs font-semibold text-ink-300">{children}</h4>
+    <h3 className="text-xs font-semibold text-ink-300">{children}</h3>
   );
 }
 
@@ -195,7 +201,13 @@ function useAsksOnChains(chains: readonly string[], nowMs: number): AccessReques
   }, [byChain, key, nowMs]);
 }
 
-export function PersonPanel({ member, byUid, pinned = false, now = new Date() }: PersonPanelProps) {
+export function PersonPanel({
+  member,
+  byUid,
+  pinned = false,
+  access: accessSwitch,
+  now = new Date(),
+}: PersonPanelProps) {
   const t = useTranslations('Team');
   const tCommon = useTranslations('Common');
   const time = useTimeFormats();
@@ -211,6 +223,7 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
   const isAdminHere = member.role === 'admin';
   // Nobody ends their own, and one the deployment pins would come back.
   const mayChangeAdmin = can('admin') && member.id !== uid && !pinned;
+  const mayMakeAdmin = mayChangeAdmin && !isAdminHere && member.active;
   const nowMs = now.getTime();
 
   const placeName = usePlaceName();
@@ -333,29 +346,9 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
   };
 
   return (
-    <div className="flex flex-col gap-4 border-t border-ink-800 pt-3 pl-5">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
-        <Fact label={t('columnLastSeen')}>
-          {member.lastSeenAt ? time.relative(member.lastSeenAt, now) : t('neverSignedIn')}
-        </Fact>
-        <Fact label={t('factInvitedBy')}>{invitedByLine()}</Fact>
-        <Fact label={t('factAccessBegan')}>{datedDay(member.createdAt)}</Fact>
-        {member.accessEndedAt ? (
-          <Fact label={t('factAccessEnded')}>{endedLine(member.accessEndedAt)}</Fact>
-        ) : !member.active ? (
-          // Ended before the stamp existed. Leaving the line out would draw the
-          // dates of somebody whose access never ended.
-          <Fact label={t('factAccessEnded')}>{notRecorded}</Fact>
-        ) : null}
-        {member.accessRestoredAt ? (
-          <Fact label={t('factAccessRestored')}>
-            {datedDay(member.accessRestoredAt)}
-          </Fact>
-        ) : null}
-      </dl>
-
+    <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-1.5">
-        <PanelHeading>{t('rolesHeading')}</PanelHeading>
+        <h3 className="sr-only">{t('rolesHeading')}</h3>
         {!member.active ? (
           <p className="text-xs leading-snug text-ink-500">{t('rolesSuspended', { name })}</p>
         ) : null}
@@ -428,32 +421,33 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
             remembers granting. */}
         {member.active && groupsToGive.length + eventsToGive.length > 0 ? (
           <div className="flex items-end gap-2">
-            <SelectField
-              className="min-w-0 flex-1"
-              label={t('addTo', { name })}
-              value={adding}
-              onChange={(changed) => setAdding(changed.target.value)}
-            >
-              <option value="">{t('addToChoose')}</option>
-              {groupsToGive.length > 0 ? (
-                <optgroup label={t('groupsLabel')}>
-                  {groupsToGive.map((place) => (
-                    <option key={place.key} value={place.key}>
-                      {place.title}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {eventsToGive.length > 0 ? (
-                <optgroup label={t('eventsLabel')}>
-                  {eventsToGive.map((place) => (
-                    <option key={place.key} value={place.key}>
-                      {place.title}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </SelectField>
+            <div className="min-w-0 flex-1">
+              <SelectField
+                label={t('addTo', { name })}
+                value={adding}
+                onChange={(changed) => setAdding(changed.target.value)}
+              >
+                <option value="">{t('addToChoose')}</option>
+                {groupsToGive.length > 0 ? (
+                  <optgroup label={t('groupsLabel')}>
+                    {groupsToGive.map((place) => (
+                      <option key={place.key} value={place.key}>
+                        {place.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {eventsToGive.length > 0 ? (
+                  <optgroup label={t('eventsLabel')}>
+                    {eventsToGive.map((place) => (
+                      <option key={place.key} value={place.key}>
+                        {place.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </SelectField>
+            </div>
             <Button
               variant="secondary"
               disabled={!adding || busy !== null}
@@ -463,38 +457,7 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
             </Button>
           </div>
         ) : null}
-        {mayChangeAdmin && !isAdminHere && member.active ? (
-          <Button
-            variant="ghost"
-            className="self-start"
-            disabled={busy !== null}
-            onClick={() => void changeAdmin(member, true)}
-          >
-            {t('makeAdmin')}
-          </Button>
-        ) : null}
       </section>
-
-      {seesKiosks ? (
-        <section className="flex flex-col gap-1.5">
-          <PanelHeading>{t('kiosksHeading')}</PanelHeading>
-          {devicesFailed ? (
-            <p className="text-sm text-warn-400">{t('kiosksNotLoaded')}</p>
-          ) : devices === null ? (
-            // Not "None." yet: on a slow phone that is read, and believed,
-            // before the row for the tablet in the lobby has arrived.
-            <p className="text-sm text-ink-400">{tCommon('loading')}</p>
-          ) : theirKiosks.length === 0 ? (
-            <p className="text-sm text-ink-400">{t('kiosksNone')}</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {theirKiosks.map((device) => (
-                <KioskDeviceRow key={device.id} device={device} now={now} />
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
 
       {/* Nothing at all in a week nobody asked: a heading over an empty list is
           chrome saying something happened when it did not. */}
@@ -521,7 +484,70 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
         </p>
       ) : null}
 
-      <p className="text-xs leading-snug text-ink-500">{t('noHistoryNote')}</p>
+      {accessSwitch ? <div className="border-t border-ink-800 pt-3">{accessSwitch}</div> : null}
+
+      <details className="group border-t border-ink-800 pt-1">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-brand-300 pointer-fine:min-h-9">
+          <span
+            aria-hidden="true"
+            className="inline-block text-xs transition-transform group-open:rotate-90"
+          >
+            ▸
+          </span>
+          {t(mayMakeAdmin ? 'moreAdmin' : seesKiosks ? 'moreHistoryKiosks' : 'moreHistory')}
+        </summary>
+        <div className="flex flex-col gap-4 pt-1">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+            <Fact label={t('factInvitedBy')}>{invitedByLine()}</Fact>
+            <Fact label={t('factAccessBegan')}>{datedDay(member.createdAt)}</Fact>
+            {member.accessEndedAt ? (
+              <Fact label={t('factAccessEnded')}>{endedLine(member.accessEndedAt)}</Fact>
+            ) : !member.active ? (
+              // Ended before the stamp existed. Leaving the line out would draw the
+              // dates of somebody whose access never ended.
+              <Fact label={t('factAccessEnded')}>{notRecorded}</Fact>
+            ) : null}
+            {member.accessRestoredAt ? (
+              <Fact label={t('factAccessRestored')}>
+                {datedDay(member.accessRestoredAt)}
+              </Fact>
+            ) : null}
+          </dl>
+
+          {seesKiosks ? (
+            <section className="flex flex-col gap-1.5">
+              <PanelHeading>{t('kiosksHeading')}</PanelHeading>
+              {devicesFailed ? (
+                <p className="text-sm text-warn-400">{t('kiosksNotLoaded')}</p>
+              ) : devices === null ? (
+                // Not "None." yet: on a slow phone that is read, and believed,
+                // before the row for the tablet in the lobby has arrived.
+                <p className="text-sm text-ink-400">{tCommon('loading')}</p>
+              ) : theirKiosks.length === 0 ? (
+                <p className="text-sm text-ink-400">{t('kiosksNone')}</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {theirKiosks.map((device) => (
+                    <KioskDeviceRow key={device.id} device={device} now={now} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+
+          {mayMakeAdmin ? (
+            <Button
+              variant="secondary"
+              className="self-start"
+              disabled={busy !== null}
+              onClick={() => void changeAdmin(member, true)}
+            >
+              {t('makeAdmin')}
+            </Button>
+          ) : null}
+          <p className="text-xs leading-snug text-ink-500">{t('noHistoryNote')}</p>
+        </div>
+      </details>
     </div>
   );
 }

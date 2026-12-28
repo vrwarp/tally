@@ -4803,22 +4803,22 @@
     "zh-Hant": "machine"
   },
   "Team.description": {
-    "source": "Who can sign in to Tally and what they can do. Changes apply to every phone right away.",
+    "source": "Who can sign in to Tally and what they can do.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.howSummary": {
-    "source": "How sign-in access works",
+    "source": "How it works",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Team.howBody": {
-    "source": "Invite team members by Google address or with a link. What someone can do comes from their role in each group and event, and the highest one wins. Ending someone’s access signs them out without losing past attendance.",
+    "source": "Invite team members by Google address or with a link. What someone can do comes from their role in each group and event, and the highest one wins. Changes apply to every phone right away. Ending someone’s access signs them out without losing past attendance.",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Team.roleCounselor": {
     "source": "Counselor",
@@ -4959,18 +4959,6 @@
   "Team.onlyAdmin": {
     "source": "You’re the only admin who can manage the team. Make someone else an admin before stepping back.",
     "context": "Warning under the Team screen heading, shown only to an admin when no other active admin exists. Nobody can change their own role, so they must make somebody else an admin before leaving. \"Promote\" means give the admin role.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.invitesNotLoaded": {
-    "source": "Not loaded",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Team.invitesDescription": {
-    "source": "People invited who haven’t signed in yet.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6162,6 +6150,62 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Team.tabsLabel": {
+    "source": "Show",
+    "context": "Accessible name of the row of three tabs on the Team screen: Groups, Everyone, Invited. Only a screen reader says it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.tabEveryone": {
+    "source": "Everyone",
+    "context": "A tab on the Team screen, with a count: everybody on the team as one list.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.waitingLabel": {
+    "source": "Waiting for someone",
+    "context": "Accessible name of the column beside the groups that holds people in no group and people who were invited. Only a screen reader says it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.seenWhen": {
+    "source": "seen {when}",
+    "context": "On a person’s card, after their email address: when they last opened Tally. {when} is “11 days ago” or similar.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.canSignIn": {
+    "source": "Can sign in",
+    "context": "Beside the checkbox on a person’s card that ends or restores their access.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreAdmin": {
+    "source": "History, kiosks, admin",
+    "context": "A line on a person’s card that opens the rest: when their access began, the kiosks they paired, and making them an admin.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreHistoryKiosks": {
+    "source": "History and kiosks",
+    "context": "The same line, for a reader who cannot make anybody an admin.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Team.moreHistory": {
+    "source": "History",
+    "context": "The same line, for a reader who may only see when the person’s access began and ended.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "KioskPair.title": {
     "source": "Pair a kiosk",
     "es-MX": "machine",
@@ -6537,6 +6581,12 @@
   "KioskPair.hideRetiredKiosks": {
     "source": "Hide retired kiosks",
     "context": "Button that hides the retired kiosks again.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "KioskPair.technicalDetails": {
+    "source": "Technical details",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -15070,12 +15120,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Chooser.pickAGathering": {
-    "source": "Pick a gathering",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Chooser.notYours": {
     "source": "Not yours",
     "es-MX": "machine",
@@ -15190,6 +15234,12 @@
   "Chooser.extraDate": {
     "source": "Extra date",
     "context": "Kiosk event chooser (staff binding a lobby tablet): marks an extra date beside its hours. Short.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Chooser.pickAGathering": {
+    "source": "Pick a gathering",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -16563,13 +16613,6 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "Groups.title": {
-    "source": "Groups",
-    "context": "Heading of the card of groups (named lists of people such as “Nursery team”) on the Team screen.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
   "Groups.description": {
     "source": "Everyone in a group has a role. Put the group on an event, and they have that role there.",
     "es-MX": "machine",
@@ -16591,12 +16634,6 @@
   },
   "Groups.nobodyYet": {
     "source": "Nobody is in this group yet.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Groups.peopleIn": {
-    "source": "People in {group}",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -16628,12 +16665,6 @@
   "Groups.create": {
     "source": "Create",
     "context": "Button beside the “New group” box.",
-    "es-MX": "machine",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Groups.rename": {
-    "source": "Rename",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -16680,8 +16711,149 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
-  "KioskPair.technicalDetails": {
-    "source": "Technical details",
+  "Groups.addTo": {
+    "source": "Add to {group}",
+    "context": "Title of the small card that opens from the + on a group, where a leader finds someone to put in that group. {group} is the group’s name.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.inGroups": {
+    "source": "in {groups}",
+    "context": "Small grey text beside a person’s name in a search result: the groups they are already in. {groups} is a list of names.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.inviteTo": {
+    "source": "New to Tally? Invite them to {group}",
+    "context": "A link under the search on the “Add to {group}” card. Pressing it opens the invitation form with this group already ticked.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.onEvents": {
+    "source": "on {events}",
+    "context": "Small grey text after a group’s name: the events the group is on. {events} is a list of event names.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.onNoEvent": {
+    "source": "on no event yet",
+    "context": "Small grey text after a group’s name when nobody has put the group on an event, so its people have no access through it yet.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.alsoIn": {
+    "source": "also {groups}",
+    "context": "Small grey text after a person’s name inside one group: the other groups they are in. Keep it very short.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.manage": {
+    "source": "Rename or delete {group}",
+    "context": "Accessible name of the ⋯ button on a group. Only a screen reader says it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.admins": {
+    "source": "{count, plural, one {Admin} other {Admins}}",
+    "context": "Heading beside the names of the admins in a group. The column is 80 px wide.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.leaders": {
+    "source": "{count, plural, one {Leader} other {Leaders}}",
+    "context": "Heading beside the names of the people with the Leader role in a group. The role, not the everyday word. The column is 80 px wide.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.counselors": {
+    "source": "{count, plural, one {Counselor} other {Counselors}}",
+    "context": "Heading beside the names of the counselors in a group. The column is 80 px wide.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.viewers": {
+    "source": "{count, plural, one {Viewer} other {Viewers}}",
+    "context": "Heading beside the names of the viewers in a group. The column is 80 px wide.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.neverSignedIn": {
+    "source": "never signed in",
+    "context": "Small yellow text after a person’s name inside a group: they are on the team and have not opened Tally once.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.inNoGroup": {
+    "source": "In no group",
+    "context": "Heading of the yellow panel beside the groups: people on the team who are in none of them and need placing.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.allPlaced": {
+    "source": "Everyone is in a group.",
+    "context": "Takes the place of the “In no group” panel once the last person in it has been put in a group.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.onlyOn": {
+    "source": "Only on {events}",
+    "context": "Small grey text beside someone in no group who was added to an event by name. {events} is a list of event names.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.choose": {
+    "source": "Choose a group",
+    "context": "First option of the select beside someone in no group. Choosing a group puts them in it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.chooseFor": {
+    "source": "Choose a group for {name}",
+    "context": "Accessible name of that select. Only a screen reader says it.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.showAll": {
+    "source": "Show all {count}",
+    "context": "A link at the foot of a short list of people that has more in it than are shown.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.invitedNotSignedIn": {
+    "source": "Invited, not signed in yet",
+    "context": "On a phone, a one-line button above the groups with a count on its right. Opens the Invited tab.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.notSignedInYet": {
+    "source": "Not signed in yet",
+    "context": "Small line under the heading “Invited”, over the names of the people who were invited.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Groups.extendOrWithdraw": {
+    "source": "Extend or withdraw",
+    "context": "A link under the invited people’s names. It opens the Invited tab, where each invitation has an Extend and a Withdraw button.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
