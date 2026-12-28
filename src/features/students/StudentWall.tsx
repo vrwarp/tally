@@ -15,7 +15,7 @@
 import { memo } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { ProfileLink } from '@/components/ProfileLink';
-import { Badge, WarningBadge } from '@/components/ui';
+import { Badge, CakeIcon, WarningBadge } from '@/components/ui';
 import { JobChip } from '@/features/students/JobChip';
 import type { RowBadgeAction } from '@/features/students/RowBadgeModal';
 import type { Gaps } from '@/features/students/rosterViews';
@@ -82,7 +82,7 @@ export const StudentWall = memo(function StudentWall({
         <section key={key} aria-label={heading}>
           <h2
             style={{ top: 'var(--app-header-h, 0px)' }}
-            className="sticky z-20 flex items-center gap-2.5 bg-ink-950/95 py-2.5 text-base font-semibold text-ink-50 backdrop-blur lg:text-[17px]"
+            className="sticky z-20 flex items-center gap-2.5 bg-ink-950 py-2.5 text-base font-semibold text-ink-50 lg:text-[17px]"
           >
             <span className="shrink-0">{heading}</span>{' '}
             {counted ? (
@@ -363,7 +363,7 @@ function Birthday({
       {/* A glyph and a short date, so on a phone, where there is no button to
           carry the sentence, it has to come from in here. */}
       <span className="sr-only lg:hidden">{spoken}</span>
-      <span aria-hidden="true">🎂</span>
+      <CakeIcon />
       <span aria-hidden="true">
         {state === 'today' ? tTime('today') : formatBirthdayShort(locale, student.birthday, now)}
       </span>

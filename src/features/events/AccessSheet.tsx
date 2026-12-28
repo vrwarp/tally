@@ -324,7 +324,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
             so a viewer is not the person shown them — Clear included. */}
         {mayAdd && asks.outstanding.length > 0 ? (
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+            <h3 className="text-xs font-semibold text-ink-400">
               {t('askHeading')}
             </h3>
             {/*
@@ -412,7 +412,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
 
         {!onIt ? (
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+            <h3 className="text-xs font-semibold text-ink-400">
               {tEvents('askOneOfThese')}
             </h3>
             {canAdd.length > 0 ? (
@@ -420,7 +420,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                 {canAdd.map(({ member, role }) => (
                   <li key={member.id} className="flex min-h-11 items-center gap-2 text-sm">
                     <span className="text-ink-200">{fullName(member)}</span>
-                    <span className="text-xs uppercase tracking-wider text-ink-600">
+                    <span className="text-xs text-ink-500">
                       {tTeam(ROLE_LABEL[role])}
                     </span>
                   </li>
@@ -445,7 +445,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
         ) : (
           <>
             <section>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+              <h3 className="text-xs font-semibold text-ink-400">
                 {t('groupsHeading')}
               </h3>
               <ul className="flex flex-col divide-y divide-ink-800 pt-1">
@@ -465,7 +465,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
                       </span>
                     </span>
                     {group.id === CHURCH_WIDE ? (
-                      <span className="shrink-0 text-xs uppercase tracking-wider text-ink-600">
+                      <span className="shrink-0 text-xs text-ink-500">
                         {t('always')}
                       </span>
                     ) : leads ? (
@@ -502,7 +502,7 @@ function AccessSheetBody({ open, onClose, event, now }: AccessSheetProps) {
             </section>
 
             <section className="flex flex-col gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-400">
+              <h3 className="text-xs font-semibold text-ink-400">
                 {t('byNameHeading')}
               </h3>
               {byNameHere.length > 0 ? (

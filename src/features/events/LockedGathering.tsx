@@ -31,7 +31,7 @@
  * only thing that knows what was mounted before.
  */
 import { Link } from 'react-router-dom';
-import { EventIcon } from '@/components/ui';
+import { EventIcon, LockIcon } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { fallbackAdmin, rankApprovers } from '@/features/events/approvers';
@@ -134,7 +134,7 @@ export function LockedGathering({
 
       <div className="rounded-2xl bg-ink-900 p-4 ring-1 ring-ink-800">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink-200">
-          <span aria-hidden>🔒</span> {t('lockedRestricted')}
+          <LockIcon className="text-ink-400" /> {t('lockedRestricted')}
         </p>
         {/*
           * Three sentences, and which one is true is something the app knows
@@ -161,7 +161,7 @@ export function LockedGathering({
 
         {askable.length > 0 ? (
           <>
-            <h2 className="pt-4 text-xs font-bold uppercase tracking-wider text-ink-400">
+            <h2 className="pt-4 text-xs font-semibold text-ink-400">
               {t('askOneOfThese')}
             </h2>
             <ul className="flex flex-col pt-1">
@@ -170,7 +170,7 @@ export function LockedGathering({
                   {/* An address stands in for a name nobody has set, and it is one
                       unbroken word that can be wider than the phone. */}
                   <span className="min-w-0 wrap-anywhere text-ink-200">{fullName(member)}</span>
-                  <span className="shrink-0 text-xs uppercase tracking-wider text-ink-600">
+                  <span className="shrink-0 text-xs text-ink-500">
                     {tTeam(ROLE_LABEL[role])}
                   </span>
                 </li>

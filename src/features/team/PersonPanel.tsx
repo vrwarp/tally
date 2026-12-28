@@ -145,7 +145,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** A heading inside the panel: quieter than the card's, louder than a fact's label. */
 function PanelHeading({ children }: { children: ReactNode }) {
   return (
-    <h4 className="text-xs font-bold uppercase tracking-wider text-ink-400">{children}</h4>
+    <h4 className="text-xs font-semibold text-ink-300">{children}</h4>
   );
 }
 
@@ -333,7 +333,7 @@ export function PersonPanel({ member, byUid, pinned = false, now = new Date() }:
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl bg-ink-900/60 p-3 ring-1 ring-ink-800">
+    <div className="flex flex-col gap-4 border-t border-ink-800 pt-3 pl-5">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
         <Fact label={t('columnLastSeen')}>
           {member.lastSeenAt ? time.relative(member.lastSeenAt, now) : t('neverSignedIn')}

@@ -1003,7 +1003,7 @@ export function TeamPage() {
                       }
                     }}
                   >
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg text-xs font-bold uppercase tracking-wider text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-500">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg text-xs font-semibold text-ink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-500">
                       <span>{t('noLongerOnTeam', { count: left.length })}</span>
                       <span
                         aria-hidden

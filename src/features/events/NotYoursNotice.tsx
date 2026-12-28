@@ -26,6 +26,7 @@
  * day somebody adds this reader to Friday, the notice disappearing is the signal.
  */
 import { useMemo } from 'react';
+import { LockIcon } from '@/components/ui';
 import { useAuth } from '@/context/authContext';
 import { useData } from '@/context/dataContext';
 import { approvers, approversFallback } from '@/features/events/approvers';
@@ -91,9 +92,7 @@ export function NotYoursNotice({ events }: NotYoursNoticeProps) {
       className="flex flex-col gap-2 rounded-xl bg-ink-900 px-4 py-3 ring-1 ring-ink-800 lg:flex-row lg:items-center lg:gap-8"
     >
       <span className="flex min-w-0 items-start gap-3 lg:flex-1">
-        <span aria-hidden="true" className="shrink-0 text-sm grayscale opacity-70">
-          🔒
-        </span>
+        <LockIcon className="mt-0.5 text-ink-400" />
         <span className="min-w-0 flex-1">
           <span id="not-yours" className="block text-sm font-semibold text-ink-100">
             {t('notOnGatherings', { titles: join(locale, titles) })}

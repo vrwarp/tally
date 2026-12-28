@@ -14,7 +14,7 @@
  */
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { Badge, Button, Card, CardHeader, ErrorBanner, SkeletonRows, TextField } from '@/components/ui';
+import { Button, Card, CardHeader, ErrorBanner, SkeletonRows, TextField } from '@/components/ui';
 import { useToast } from '@/context/toastContext';
 import { useServerText } from '@/hooks/useServerText';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
@@ -245,9 +245,11 @@ export const PrintServerCard = memo(function PrintServerCard() {
           <>
             <div className="flex flex-wrap items-center gap-2">
               {stored.exists ? (
-                <Badge tone="success">{t('inUse', { host: printServerHostOf(stored.url) })}</Badge>
+                <span className="text-sm font-medium text-ink-100">
+                  {t('inUse', { host: printServerHostOf(stored.url) })}
+                </span>
               ) : (
-                <Badge tone="neutral">{t('none')}</Badge>
+                <span className="text-sm text-ink-400">{t('none')}</span>
               )}
               {stored.exists && stored.updatedAt ? (
                 <span className="text-sm text-ink-300">{t('savedWhen', { when: time.relative(stored.updatedAt) })}</span>
