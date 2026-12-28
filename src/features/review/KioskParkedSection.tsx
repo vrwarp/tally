@@ -236,6 +236,8 @@ function ParkedCardView({
           : t('parkedFrozen', { name, ...taps });
       case 'gathering-deleted':
         return t('parkedGatheringDeleted', { name, ...taps });
+      case 'child-removed':
+        return t('parkedChildRemoved');
       case 'no-arrival':
         return t('parkedNoArrival', {
           name,

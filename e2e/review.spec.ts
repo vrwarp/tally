@@ -34,6 +34,15 @@ const RUN = Array.from({ length: 4 }, () =>
 ).join('');
 const PHONE = '5550163311';
 
+/** The gatherings one student is on the register of. */
+async function checkInsOf(studentId: string): Promise<string[]> {
+  const events = await readCollection('events');
+  const registers = await Promise.all(
+    events.map(async ({ id }) => ({ id, rows: await readCollection(`events/${id}/attendance`) })),
+  );
+  return registers.filter(({ rows }) => rows.some((row) => row.id === studentId)).map(({ id }) => id);
+}
+
 async function enterChild(kiosk: Page, first: string, last: string, grade: string) {
   await typeOnKiosk(kiosk, first);
   await kiosk.getByRole('button', { name: /^Next$/ }).click();
@@ -232,7 +241,7 @@ test.describe('reviewing a family the kiosk recorded', () => {
     }
   });
 
-  test('takes a family off the roster, and forgets them, when they are not ours', async ({
+  test('takes a family off the roster, and forgets them, when the family does not belong on it', async ({
     browser,
     page,
     signedInAs,
@@ -251,11 +260,12 @@ test.describe('reviewing a family the kiosk recorded', () => {
       await expect(card).toBeVisible({ timeout: 30_000 });
 
       // Two presses, because the number goes and the students come off the
-      // roster — the sentence comes before the second one.
-      await card.getByRole('button', { name: /Not ours/i }).click();
+      // roster — the second one is also where a reviewer says which kind.
+      await card.getByRole('button', { name: /^Discard$/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Discard Nino?' });
       // The sentence names the number it deletes rather than referring to it.
-      await expect(card.getByText(/deletes \(555\) 016-3311/i)).toBeVisible();
-      await card.getByRole('button', { name: /Yes, take them off/i }).click();
+      await expect(dialog.getByText('Both choices delete (555) 016-3311.')).toBeVisible();
+      await dialog.getByRole('button', { name: /^Take off the roster/ }).click();
 
       // This card, not the whole queue — see the note in the test above.
       await expect(card).toBeHidden({ timeout: 30_000 });
@@ -267,7 +277,47 @@ test.describe('reviewing a family the kiosk recorded', () => {
       // Inactive, never deleted: the check-in it already recorded points here.
       expect(discarded!.data.status).toBe('inactive');
       expect(discarded!.data.pendingReview).toBe(false);
+      expect(await checkInsOf(discarded!.id)).toHaveLength(1);
       expect((await simulatorPeople()).some((person) => person.first_name === 'Nino')).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('deletes a made-up name, and the check-in it was counted by', async ({
+    browser,
+    page,
+    signedInAs,
+  }) => {
+    const SURNAME = `Madeup${RUN}`;
+    await signedInAs('core');
+    const { context, page: kiosk } = await openKiosk(browser);
+
+    try {
+      await pairKiosk(kiosk, page);
+      await bindTo(kiosk, /nursery/i);
+      await registerAtKiosk(kiosk, 'Zorp', SURNAME);
+
+      const searchName = `zorp ${SURNAME}`.toLowerCase();
+      const fake = (await readCollection('students')).find(
+        (doc) => doc.data.searchName === searchName,
+      );
+      expect(await checkInsOf(fake!.id)).toHaveLength(1);
+
+      await gotoReady(page, '/review');
+      const card = page.locator('section', { hasText: `Renata ${SURNAME}` }).first();
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      await card.getByRole('button', { name: /^Discard$/ }).click();
+      await page
+        .getByRole('dialog', { name: 'Discard Zorp?' })
+        .getByRole('button', { name: /^Delete fake entry/ })
+        .click();
+      await expect(card).toBeHidden({ timeout: 30_000 });
+
+      // Gone rather than inactive, because nothing is left that points at it.
+      const after = await readCollection('students');
+      expect(after.some((doc) => doc.id === fake!.id)).toBe(false);
+      expect(await checkInsOf(fake!.id)).toEqual([]);
     } finally {
       await context.close();
     }

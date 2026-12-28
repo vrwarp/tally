@@ -13,7 +13,7 @@
  * Built by the scheduled nightly rebuild, by the Settings button, and by a
  * pairing approval that finds it stale — see the wiring in ../index.ts.
  */
-import { Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { BackendRegistry } from '../backends/registry.js';
 import { scanRoster, studentDocFor } from '../backends/scan.js';
 import { toDateOrNull, type FirestoreLike, type FunctionLogger } from '../firestore.js';
@@ -216,10 +216,8 @@ function withStudents(existing: unknown, studentIds: readonly string[]): string[
  *
  * Both buckets in one read and one write — the same read-modify-write on the
  * same document as `patchPhonesNow`, with the same benign race. A bucket that
- * empties is left as `[]` rather than removed, because a merged write has no
- * way to say "this key is gone" without `FieldValue`, which nothing in
- * `functions/src` uses; an empty bucket answers nobody, and the nightly rebuild
- * rewrites the map from scratch anyway.
+ * empties is left as `[]`: it answers nobody, and the nightly rebuild rewrites
+ * the map from scratch anyway.
  */
 export async function movePhonesNow(
   db: FirestoreLike,
@@ -238,6 +236,52 @@ export async function movePhonesNow(
     if (kept.length !== leaving.length) patch[move.from] = kept.sort();
   }
   await ref.set({ last4: patch }, { merge: true });
+}
+
+/**
+ * Takes erased students out of every four digits that found them, and out of
+ * the overlay that would put them back at the next rebuild.
+ *
+ * Every bucket rather than the registration's own, because a sibling
+ * registration is filed under each number its family answers to. A bucket or an
+ * entry left with nobody goes altogether: the digits were typed for a family
+ * that does not exist. The same read-modify-write as `patchPhonesNow`, with the
+ * same benign race.
+ */
+export async function forgetPhonesNow(
+  db: FirestoreLike,
+  registrationId: string,
+  studentIds: readonly string[],
+): Promise<void> {
+  const erased = new Set<unknown>(studentIds);
+  const without = (ids: readonly unknown[]) => {
+    const kept = ids.filter((id) => !erased.has(id));
+    return kept.length > 0 ? kept : FieldValue.delete();
+  };
+  const indexRef = db.doc(PHONE_INDEX_DOC);
+  const overlayRef = db.doc(PENDING_LAST4_DOC);
+  const [index, overlay] = await Promise.all([indexRef.get(), overlayRef.get()]);
+
+  const buckets = (index.data()?.last4 ?? {}) as Record<string, unknown>;
+  const last4 = Object.fromEntries(
+    Object.entries(buckets).flatMap(([digits, ids]) =>
+      Array.isArray(ids) && ids.some((id) => erased.has(id)) ? [[digits, without(ids)]] : [],
+    ),
+  );
+  if (Object.keys(last4).length > 0) await indexRef.set({ last4 }, { merge: true });
+
+  const entry = readPendingEntries(overlay.data()).get(registrationId);
+  if (entry) {
+    const kept = entry.studentIds.filter((id) => !erased.has(id));
+    await overlayRef.set(
+      {
+        entries: {
+          [registrationId]: kept.length > 0 ? { studentIds: kept } : FieldValue.delete(),
+        },
+      },
+      { merge: true },
+    );
+  }
 }
 
 /**

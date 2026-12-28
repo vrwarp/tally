@@ -13781,11 +13781,54 @@
     "zh-Hans": "reviewed",
     "zh-Hant": "machine"
   },
-  "Review.notOurs": {
-    "source": "Not ours",
+  "Review.discard": {
+    "source": "Discard",
+    "context": "Button on a Review card for a self-registered family. Opens a dialog that asks which kind of discard. Short: it sits beside \"Approve and add\".",
     "es-MX": "machine",
-    "zh-Hans": "reviewed",
-    "zh-Hant": "reviewed"
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardTitle": {
+    "source": "Discard {names}?",
+    "context": "Dialog title after pressing Discard. {names} is the children still waiting for review.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardPhoneNote": {
+    "source": "Both choices delete {number}.",
+    "context": "Under the dialog title. {number} is the adult’s phone number; Tally forgets it whichever of the two choices is pressed.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardKeep": {
+    "source": "Take off the roster",
+    "context": "First of two choices in the Discard dialog: the child leaves the roster, attendance is untouched.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardKeepCaption": {
+    "source": "For someone who really came. Their check-ins still count.",
+    "context": "Under \"Take off the roster\". Says who it is for and what happens to attendance. Parallel to discardFakeCaption.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardFake": {
+    "source": "Delete fake entry",
+    "context": "Second of two choices in the Discard dialog, in red: somebody made the name up at the kiosk, so the child and every check-in are deleted.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.discardFakeCaption": {
+    "source": "For a made-up name. Their check-ins are deleted too, and this can’t be undone.",
+    "context": "Under \"Delete fake entry\". Parallel to discardKeepCaption. Must say that it cannot be undone.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   },
   "Review.withoutAdultCaption": {
     "source": "Adds {names} with no adult attached and deletes {number}. Someone will need to add them to a household in your church directory later.",
@@ -13979,6 +14022,13 @@
   "Review.parkedGatheringDeleted": {
     "source": "This gathering was deleted. To keep the check-in, add it manually on the right date.",
     "context": "Why a kiosk card on Review cannot be recorded: the gathering it was tapped in for has been deleted. Someone can still record it by hand on the right night.",
+    "es-MX": "machine",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.parkedChildRemoved": {
+    "source": "This child was deleted as a fake entry, so there’s nobody to record this for. If they’re real, add them again.",
+    "context": "Why a kiosk check-in or pickup on Review cannot be recorded: somebody deleted the child as a fake entry after the tap.",
     "es-MX": "machine",
     "zh-Hans": "machine",
     "zh-Hant": "machine"

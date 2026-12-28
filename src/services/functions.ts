@@ -1483,7 +1483,7 @@ export const approveRegistration = httpsCallable<
 
 /** Mirrors `DiscardRegistrationResult` in functions/src/kiosk/review.ts. */
 export interface DiscardRegistrationResult {
-  status: 'discarded' | 'not-found';
+  status: 'discarded' | 'erased' | 'refused' | 'not-found';
   deactivated: number;
   message: string;
 }
@@ -1491,9 +1491,12 @@ export interface DiscardRegistrationResult {
 /**
  * Takes a registration off the roster and forgets the phone number. The
  * students go inactive rather than away — attendance records point at them.
+ *
+ * `fake` says the names were made up: the students and every check-in they have
+ * are deleted instead, for good.
  */
 export const discardRegistration = httpsCallable<
-  { registrationId: string },
+  { registrationId: string; fake?: boolean },
   DiscardRegistrationResult
 >(functions, 'discardRegistration');
 

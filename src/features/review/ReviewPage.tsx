@@ -20,8 +20,10 @@
  *
  * Three actions, and the two destructive ones say what they will do before they
  * do it. **Approve** pushes every child and then builds one household for the
- * family. **Merge** folds a child into the roster row they duplicate. **Not
- * ours** takes the whole registration off the roster and forgets the number.
+ * family. **Merge** folds a child into the roster row they duplicate.
+ * **Discard** takes the whole registration off the roster and forgets the
+ * number, after asking whether the children really came: a real child's
+ * check-ins stay, and a made-up one's are deleted (`DiscardDialog`).
  *
  * And a fourth thing that is deliberately not one of them. All three above
  * decide *identity*; none of them says **the details are wrong**, which is the
@@ -73,6 +75,7 @@ import { useGrades } from '@/hooks/usePureStrings';
 import { useLocale, useTranslations } from 'use-intl';
 import { useTimeFormats } from '@/hooks/useTimeFormats';
 import { useFieldError } from '@/hooks/useFieldError';
+import { DiscardDialog } from '@/features/review/DiscardDialog';
 import { KioskParkedSection } from '@/features/review/KioskParkedSection';
 
 /**
@@ -205,11 +208,13 @@ export function ReviewPage() {
     [load, show, t],
   );
 
-  const act = async (registrationId: string, run: () => Promise<string>) => {
+  /** `run` answers with what to say, or null when it has already said it. */
+  const act = async (registrationId: string, run: () => Promise<string | null>) => {
     if (busy) return;
     setBusy(registrationId);
     try {
-      show(await run(), { tone: 'success' });
+      const said = await run();
+      if (said !== null) show(said, { tone: 'success' });
       await load();
     } catch {
       show(t('actionFailed'), { tone: 'error' });
@@ -305,11 +310,16 @@ export function ReviewPage() {
                     return data.message;
                   })
                 }
-                onDiscard={() =>
+                onDiscard={({ fake }) =>
                   void act(row.registrationId, async () => {
                     const { data } = await discardRegistration({
                       registrationId: row.registrationId,
+                      ...(fake ? { fake: true } : {}),
                     });
+                    if (data.status === 'refused') {
+                      show(data.message, { tone: 'error' });
+                      return null;
+                    }
                     return data.message;
                   })
                 }
@@ -379,7 +389,8 @@ interface RegistrationCardProps {
   busy: boolean;
   disabled: boolean;
   onApprove: (decision?: ApproveDecision) => void;
-  onDiscard: () => void;
+  /** `fake`: the names were made up, so their check-ins go too. */
+  onDiscard: (choice: { fake: boolean }) => void;
   onMerge: (keeperId: string, foldId: string) => void;
   onUnmerge: (foldId: string) => void;
   /** One person corrected, answered with what the server made of it. */
@@ -827,6 +838,9 @@ function RegistrationCard({
   const t = useTranslations('Review');
   const locale = useLocale();
   const grades = useGrades();
+  /** Asking which kind of discard, on a card with children still held. */
+  const [choosingDiscard, setChoosingDiscard] = useState(false);
+  /** The plain confirm, on a card where no child is left to ask about. */
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [confirmingApprove, setConfirmingApprove] = useState(false);
   /**
@@ -955,7 +969,7 @@ function RegistrationCard({
    * "somebody with this name is already on the roster" — and used to offer, in
    * the same brand blue as a routine family, the button that makes a second
    * one permanently in a database with no delete. Choosing a candidate settles
-   * it and so does saying the child is new; "Not ours" is never held, so
+   * it and so does saying the child is new; Discard is never held, so
    * nobody is stuck on a card they cannot decide.
    */
   const unsettled = held.filter(
@@ -1804,7 +1818,7 @@ function RegistrationCard({
                     <Button
                       variant="danger"
                       className="min-h-12 w-full lg:w-auto"
-                      onClick={onDiscard}
+                      onClick={() => onDiscard({ fake: false })}
                       disabled={locked}
                     >
                       {adultOnly ? t('yesForgetNumber') : t('yesTakeThemOff')}
@@ -1822,7 +1836,7 @@ function RegistrationCard({
                 <Decision
                   caption={
                     adultOnly
-                      ? // The one card where "Not ours" cannot mean "take them
+                      ? // The one card where "Discard" cannot mean "take them
                         // off the roster": the discard leaves an unheld student
                         // alone, deliberately, and a leader who wants that child
                         // gone does it on the Students screen looking at them.
@@ -1836,16 +1850,30 @@ function RegistrationCard({
                   <Button
                     variant="secondary"
                     className="mt-auto min-h-12 w-full lg:w-auto"
-                    onClick={() => setConfirmingDiscard(true)}
+                    onClick={() =>
+                      held.length > 0 ? setChoosingDiscard(true) : setConfirmingDiscard(true)
+                    }
                     disabled={locked}
                   >
-                    {adultOnly ? t('forgetTheNumber') : t('notOurs')}
+                    {adultOnly ? t('forgetTheNumber') : t('discard')}
                   </Button>
                 </Decision>
               )}
             </>
           )}
         </div>
+
+        {choosingDiscard ? (
+          <DiscardDialog
+            names={names(held)}
+            number={row.guardian ? formatPhone(row.guardian.phone) : null}
+            onCancel={() => setChoosingDiscard(false)}
+            onChoose={(choice) => {
+              setChoosingDiscard(false);
+              onDiscard(choice);
+            }}
+          />
+        ) : null}
 
         {/*
           The instrument a half-failed push actually needs.

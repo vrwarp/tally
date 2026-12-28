@@ -343,7 +343,7 @@ Every child first, then **one** call to build the family — approving child by 
 
 *Core team, on a weekday*
 
-Discarding takes the children off the roster and forgets the phone number — the sentence comes before the second press, because that half is not reversible. The students go inactive rather than away: every attendance record points at these documents, and deleting one would silently drop a head count somebody has already reported to a room full of parents.
+Discarding asks one question first: did they really come? Taking a child off the roster forgets the phone number and leaves the student inactive rather than away, because every attendance record points at that document and deleting it would silently drop a head count somebody has already reported to a room full of parents. A name somebody made up at the kiosk is the opposite case, where the head count is the mistake, so deleting a fake entry takes the check-ins with it. Each choice says who it is for and what happens to the check-ins, because neither can be undone.
 
 ![And the other answer — wide](shots/wide-39-and-the-other-answer.png)
 

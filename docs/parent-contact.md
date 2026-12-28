@@ -108,9 +108,9 @@ way the copy has to carry:
   **adult**, attached to that child's household.
 - Discarding does not take a child off the roster — `discardRegistration`
   deliberately leaves an unheld student alone. It forgets a phone number, and
-  the button says so: **Forget the number**, not **Not ours**.
+  the button says so: **Forget the number**, not **Discard**.
 
-Getting that wrong is not a copy nit. "Not ours" over a card showing a child's
+Getting that wrong is not a copy nit. "Discard" over a card showing a child's
 name reads as "remove this child", and a reviewer who presses it expecting that
 and gets something else has been lied to by a screen about an irreversible-
 feeling action.

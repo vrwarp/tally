@@ -8,6 +8,7 @@ describe('isRecordable', () => {
       frozen: true,
       'arrival-parked': true,
       'gathering-deleted': false,
+      'child-removed': false,
       'no-arrival': false,
       unreadable: false,
     };

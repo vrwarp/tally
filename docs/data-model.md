@@ -281,7 +281,9 @@ child the row refers to, so a client may not assert it: adding somebody goes thr
 door, and check-in itself writes `firstAttendedAt` / `lastAttendedAt`.
 
 **Nobody may delete.** Attendance documents reference students by id; deleting one would silently
-orphan history and change past head counts. Set `status: 'inactive'` instead.
+orphan history and change past head counts. Set `status: 'inactive'` instead. The server makes one
+exception, for a name somebody made up at the lobby kiosk: there the head count is what is wrong, so
+the attendance goes with the student. See [`kioskRegistrations`](#kioskregistrationsregistrationid).
 
 The linkage fields are the exception to counselor write access. A client may declare a student as
 "mine, not yet pushed" (no linkage, `upstreamPushPending: true`) but may never assert an id — legacy
@@ -779,7 +781,7 @@ record that did not parse.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `kind`, `eventId`, `studentId` | — | What the tap was, and for whom. |
-| `reason` | `'frozen' \| 'gathering-deleted' \| 'no-arrival' \| 'arrival-parked' \| 'unreadable'` | Why it is here: the child's upstream record is missing; the gathering was deleted after the tap; a pickup whose arrival never reached the register by a day after the gathering ended; a pickup whose arrival is itself parked; or a record the server could not read. |
+| `reason` | `'frozen' \| 'gathering-deleted' \| 'child-removed' \| 'no-arrival' \| 'arrival-parked' \| 'unreadable'` | Why it is here: the child's upstream record is missing; the gathering was deleted after the tap; the child was deleted on Review as a fake entry after the tap; a pickup whose arrival never reached the register by a day after the gathering ended; a pickup whose arrival is itself parked; or a record the server could not read. |
 | `tappedAt`, `recordId`, `arrivalId?` | — | The tap as the kiosk kept it. |
 | `student?` | `{ firstName, lastName, grade, searchName }` | A check-in's names, as the kiosk had them — so a card can name a child whose record is gone. |
 | `gathering` | string or null | The gathering's title, from the event if it still exists. |
@@ -1039,8 +1041,8 @@ nothing about them reaches the church's database until somebody looks. A `counse
 is not: they were quick-added by a member of the team standing next to them, they are on the roster
 and queued upstream in the ordinary way before this document exists, and the only thing waiting on
 the reviewer is the adult. Approving one is therefore a `createFamily` and nothing else; discarding
-one forgets a phone number and leaves the roster alone (`discardRegistration` deactivates held
-students only, which was already true and is now load-bearing).
+one forgets a phone number and leaves the roster alone (`discardRegistration` deactivates or erases
+held students only, which was already true and is now load-bearing).
 
 A parent taps once. A wifi blip means the call runs twice, and the kiosk's retry queue is no help —
 it replays direct Firestore writes, and a callable is not one. So the client mints a
@@ -1092,6 +1094,13 @@ So it waits here, and "waits" is enforced rather than asserted:
   the `listPendingRegistrations` callable, which is core team only — the same role that may already
   push a student into the church's database.
 - **It may be corrected, never widened.** `amendRegistration` (core team, `functions/src/kiosk/amend.ts`) rewrites one child or the adult on a registration that is still held — the third answer between approving a misspelling into a database with no delete and discarding a real family. It corrects fields that are already here; it cannot add a person, and it refuses a child who has already been pushed or merged. The adult is editable for as long as the adult has not been written — this record's survival is the evidence, since it is deleted the moment the guardian lands — so a counselor's contact and a kiosk family whose guardian was refused are both still correctable, and only `lastErrorKind: 'children'` (guardian written, children still to retry) is refused. A corrected number moves the family between buckets in [`kioskIndex/phones`](#kioskindexphones) in both directions, so the digits they mistyped stop finding their children.
+- **A fake entry takes its students with it.** Discarding with `fake` is for names somebody made up at
+  the kiosk, and it is the one path that deletes a student document (`functions/src/kiosk/fakeEntry.ts`).
+  It deletes the attendance, RSVPs, releases and parked kiosk records filed under each held child in
+  the same transaction, so nothing is left pointing at a student who is gone, and takes them out of
+  `kioskIndex/phones` and `kioskIndex/pendingLast4`. A child who was approved or merged is untouched,
+  and a card with a child somebody else was merged *into* is refused whole. The record itself goes
+  last, so a removal that failed part way can be finished by pressing again.
 - **It is deleted on decision.** Approve or discard, the document goes. An approval whose family
   write *failed* keeps it, with the reason, so pressing the button again can still finish the job —
   that is the only case where it survives a review.

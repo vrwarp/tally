@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BackendRegistry } from '../backends/registry.js';
 import type { CreateFamilyResult, PeopleBackend } from '../backends/types.js';
 import { FakeFirestore } from '../testing/fakeFirestore.js';
-import { PHONE_INDEX_DOC } from './phoneIndex.js';
+import { PENDING_LAST4_DOC, PHONE_INDEX_DOC } from './phoneIndex.js';
 import { PULSE_DOC } from './pulse.js';
 import { REGISTRATIONS_COLLECTION } from './registration.js';
 import { approveRegistration, discardRegistration, listPendingRegistrations } from './review.js';
@@ -599,6 +599,169 @@ describe('discarding', () => {
     // different decision, made on the Students screen.
     expect(db.get('students/held-1')!.status).toBe('active');
     expect(db.get('students/held-2')!.status).toBe('inactive');
+  });
+});
+
+describe('discarding a fake entry', () => {
+  /** What `studentTracesIn` finds in the real database, read off the double. */
+  const tracesIn = (db: FakeFirestore) => async (studentId: string) =>
+    [...db.data.keys()].filter(
+      (path) =>
+        path !== `students/${studentId}` &&
+        (path.endsWith(`/${studentId}`) || db.get(path)!.studentId === studentId),
+    );
+
+  const discardFake = (db: FakeFirestore, findTraces = tracesIn(db)) =>
+    discardRegistration({
+      db,
+      registrationId: ID,
+      uid: 'core-uid',
+      fake: { findTraces },
+      now: NOW,
+    });
+
+  it('deletes the children and their check-ins at every gathering, and nobody else’s', async () => {
+    const db = dbWithRegistration();
+    for (const id of ['held-1', 'held-2', 'pco_9']) {
+      db.seed(`events/friday-today/attendance/${id}`, { studentId: id });
+    }
+    // Checked in again on Sunday, and checked out.
+    db.seed('events/sunday/attendance/held-1', { studentId: 'held-1', checkedOutAt: NOW });
+    db.seed('events/retreat/rsvps/held-1', { studentId: 'held-1' });
+    db.seed('kioskParkedRecords/check-out:gone:held-2', { studentId: 'held-2', settledAt: null });
+
+    const result = await discardFake(db);
+
+    expect(result).toMatchObject({ status: 'erased', deactivated: 2 });
+    expect([...db.data.keys()].filter((path) => path.includes('held-'))).toEqual([]);
+    expect(db.get('events/friday-today/attendance/pco_9')).toBeDefined();
+    expect(db.get(`${REGISTRATIONS_COLLECTION}/${ID}`)).toBeUndefined();
+    expect((db.get(PULSE_DOC)?.roster as { rev?: number })?.rev).toBeDefined();
+  });
+
+  it('stops the four digits finding them, now and after the nightly rebuild', async () => {
+    const db = dbWithRegistration();
+    db.seed(PHONE_INDEX_DOC, {
+      last4: { '3344': ['held-1', 'held-2'], '9001': ['held-2', 'pco_9'], '7777': ['pco_8'] },
+    });
+    db.seed(PENDING_LAST4_DOC, {
+      entries: {
+        [ID]: { last4: '3344', studentIds: ['held-1', 'held-2'], addedAt: REGISTERED_AT },
+        other: { last4: '7777', studentIds: ['held-9'], addedAt: REGISTERED_AT },
+      },
+    });
+
+    await discardFake(db);
+
+    expect(db.get(PHONE_INDEX_DOC)!.last4).toEqual({ '9001': ['pco_9'], '7777': ['pco_8'] });
+    expect(Object.keys(db.get(PENDING_LAST4_DOC)!.entries as object)).toEqual(['other']);
+  });
+
+  it('leaves an approved or merged sibling, and their check-in, exactly as they were', async () => {
+    const db = dbWithRegistration({}, ['approved', 'merged', 'held']);
+    const approved = { ...db.get('students/approved')!, pendingReview: false, pcoPersonId: '400' };
+    const merged = {
+      ...db.get('students/merged')!,
+      pendingReview: false,
+      status: 'inactive',
+      mergedIntoStudentId: 'pco_7',
+    };
+    db.seed('students/approved', approved);
+    db.seed('students/merged', merged);
+    for (const id of ['approved', 'merged', 'held']) {
+      db.seed(`events/friday-today/attendance/${id}`, { studentId: id });
+    }
+
+    const result = await discardFake(db);
+
+    expect(result.deactivated).toBe(1);
+    expect(db.get('students/approved')).toEqual(approved);
+    expect(db.get('students/merged')).toEqual(merged);
+    expect(db.get('events/friday-today/attendance/approved')).toBeDefined();
+    expect(db.get('events/friday-today/attendance/merged')).toBeDefined();
+    expect(db.get('students/held')).toBeUndefined();
+    expect(db.get('events/friday-today/attendance/held')).toBeUndefined();
+  });
+
+  it('lets an approval made in the same moment win', async () => {
+    const db = dbWithRegistration({}, ['held-1']);
+    db.seed('events/friday-today/attendance/held-1', { studentId: 'held-1' });
+    const find = tracesIn(db);
+
+    const result = await discardFake(db, async (studentId) => {
+      const found = await find(studentId);
+      // Another reviewer approves between the search and the delete.
+      await db.doc(`students/${studentId}`).set({ pendingReview: false }, { merge: true });
+      return found;
+    });
+
+    expect(result.deactivated).toBe(0);
+    expect(db.get('students/held-1')!.status).toBe('active');
+    expect(db.get('events/friday-today/attendance/held-1')).toBeDefined();
+  });
+
+  it('takes a kiosk tap that landed while it was looking', async () => {
+    const db = dbWithRegistration({}, ['held-1']);
+    const find = tracesIn(db);
+    let looked = false;
+    await discardFake(db, async (studentId) => {
+      const found = await find(studentId);
+      if (!looked) db.seed('events/sunday/attendance/held-1', { studentId });
+      looked = true;
+      return found;
+    });
+    expect(db.get('events/sunday/attendance/held-1')).toBeUndefined();
+  });
+
+  it('refuses, and changes nothing, when somebody was merged into one of them', async () => {
+    const db = dbWithRegistration();
+    db.seed('students/held-2', { ...db.get('students/held-2')!, mergedFromStudentIds: ['pco_7'] });
+    const before = new Map(db.data);
+
+    const result = await discardFake(db);
+
+    expect(result).toMatchObject({ status: 'refused', deactivated: 0 });
+    expect(db.data).toEqual(before);
+  });
+
+  it('keeps the card when it fails part way, and finishes on the next press', async () => {
+    const db = dbWithRegistration();
+    db.seed(PHONE_INDEX_DOC, { last4: { '3344': ['held-1', 'held-2'] } });
+    const find = tracesIn(db);
+
+    await expect(
+      discardFake(db, async (studentId) => {
+        if (studentId === 'held-2') throw new Error('UNAVAILABLE');
+        return find(studentId);
+      }),
+    ).rejects.toThrow('UNAVAILABLE');
+    expect(db.get(`${REGISTRATIONS_COLLECTION}/${ID}`)).toBeDefined();
+
+    await discardFake(db);
+    expect(db.get('students/held-1')).toBeUndefined();
+    expect(db.get('students/held-2')).toBeUndefined();
+    expect(db.get(PHONE_INDEX_DOC)!.last4).toEqual({});
+    expect(db.get(`${REGISTRATIONS_COLLECTION}/${ID}`)).toBeUndefined();
+  });
+
+  it('never deletes a church person whose roster document does not exist yet', async () => {
+    // A counselor's contact card can name one.
+    const db = dbWithRegistration({ source: 'counselor' }, ['pco_12']);
+    db.data.delete('students/pco_12');
+    db.seed('events/friday-today/attendance/pco_12', { studentId: 'pco_12' });
+
+    await discardFake(db);
+
+    expect(db.get('events/friday-today/attendance/pco_12')).toBeDefined();
+  });
+
+  it('stops another card asking whether its child is the one that was deleted', async () => {
+    const db = dbWithRegistration({ possibleDuplicateOf: { '0': ['erased-1', 'held-9'] } });
+    db.seed('students/held-9', { status: 'active', firstName: 'Robin', lastName: 'Fields' });
+
+    const [row] = await listPendingRegistrations(db, NOW);
+
+    expect(row!.children[0]!.possibleDuplicates.map((hint) => hint.studentId)).toEqual(['held-9']);
   });
 });
 
