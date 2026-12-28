@@ -18,6 +18,8 @@
  */
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
+import { IntlProvider } from 'use-intl';
+import messages from '../../messages/en.json';
 import '@/index.css';
 import { ReviewPage } from '@/features/review/ReviewPage';
 import { Toast } from './Toast';
@@ -31,7 +33,7 @@ const NAV: readonly (readonly [string, string])[] = [
 ];
 
 createRoot(document.getElementById('root')!).render(
-  <MemoryRouter>
+  <IntlProvider locale="en" messages={messages} timeZone="America/Los_Angeles"><MemoryRouter>
     <div data-rail="" className="group/shell flex min-h-dvh flex-col bg-ink-950 lg:flex-row">
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-56 lg:shrink-0 lg:flex-col lg:gap-1 lg:self-start lg:border-r lg:border-ink-800 lg:px-3 lg:py-4">
         <span className="px-2 pb-4 text-sm font-bold uppercase tracking-widest text-brand-400">
@@ -98,5 +100,5 @@ createRoot(document.getElementById('root')!).render(
       </div>
       <Toast />
     </div>
-  </MemoryRouter>,
+  </MemoryRouter></IntlProvider>,
 );

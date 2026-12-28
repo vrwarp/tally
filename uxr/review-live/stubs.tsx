@@ -188,3 +188,7 @@ export async function discardRegistration(): Promise<{ data: { message: string }
   commit([]);
   return { data: { message: 'Taken off the roster.' } };
 }
+
+export function KioskParkedSection() {
+  return null;
+}

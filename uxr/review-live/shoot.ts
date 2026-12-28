@@ -101,6 +101,7 @@ const server = await createServer({
       { find: /^@\/services\/functions$/, replacement: stubs },
       { find: /^@\/context\/toastContext$/, replacement: stubs },
       { find: /^@\/context\/dataContext$/, replacement: stubs },
+      { find: /^@\/features\/review\/KioskParkedSection$/, replacement: stubs },
       { find: /^@\//, replacement: `${src}/` },
     ],
   },
@@ -125,6 +126,8 @@ for (const [name, view] of Object.entries(VIEWPORTS)) {
     isMobile: view.touch,
   });
   const page = await context.newPage();
+  page.on('console', (m) => console.log(m.text()));
+  page.on('pageerror', (e) => console.log(String(e)));
   await page.goto(url, { waitUntil: 'networkidle' });
 
   const card = page.locator('section').filter({ hasText: SURNAME }).first();
