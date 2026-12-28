@@ -45,14 +45,14 @@ export const AS_TYPED: PendingRegistration = {
   eventId: 'friday-today',
   registeredAt: now - 3 * DAY,
   expiresInMs: 27 * DAY,
-  guardian: { firstName: 'MOM', lastName: 'Okonkwo', phone: '5550163344' },
+  guardian: { firstName: 'Captain', lastName: 'Pickle', phone: '5550163344' },
   typedGuardianName: null,
   phoneCorrected: false,
   last4: '3344',
   children: [
     {
-      firstName: 'Micheal',
-      lastName: 'Okonkwo',
+      firstName: 'Blorp',
+      lastName: 'Pickle',
       // The grade a parent guessed at the door. He is in 4th.
       grade: 5,
       studentId: 'held-okonkwo-1',
