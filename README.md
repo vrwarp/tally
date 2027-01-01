@@ -213,3 +213,17 @@ and no more:
 | --- | --- |
 | [docs/refinements.md](docs/refinements.md) | The eight design campaigns that changed the product: what was argued, and what each settled |
 | [uxr/README.md](uxr/README.md) | The harness that runs those campaigns, for the next one |
+
+---
+
+## License
+
+Copyright (C) 2026 Benson Tsai
+
+Tally is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at
+your option) any later version. It comes with no warranty. The full text is in [LICENSE](LICENSE).
+
+The kiosk prints through
+[`@vrwarp/brother-ql-webusb`](https://github.com/vrwarp/brother_ql), which is GPL-3.0-or-later too,
+so a build that includes it has to be offered on compatible terms.
